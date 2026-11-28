@@ -306,13 +306,13 @@ final class MacPlatformServices: NSObject {
         DispatchQueue.global(qos:.userInitiated).async {
             var task = initial
             if var record = task.originalExport {
-                if token.isCancelled { record.state = "待继续（本轮已停止）" }
+                if token.isCancelled { record.state = FileExportRequest.interruptedState(deferred:true,cancelled:true) }
                 else {
                     do {
                         try self.runExport(&record,token:token) { checkpoint in
                             var saved = task; saved.originalExport = checkpoint; try self.deliveryStore.save(saved)
                         }
-                    } catch { record.state = token.isCancelled ? "已停止" : "未完成"; record.detail = error.localizedDescription }
+                    } catch { record.state = FileExportRequest.interruptedState(deferred:false,cancelled:token.isCancelled); record.detail = error.localizedDescription }
                 }
                 task.originalExport = record
             }
@@ -380,7 +380,7 @@ final class MacPlatformServices: NSObject {
                 try self.runExport(&record,token:token) { checkpoint in
                     var saved = task; saved.resultExport = checkpoint; try self.deliveryStore.save(saved)
                 }
-            } catch { record.state = token.isCancelled ? "已停止" : "未完成"; record.detail = error.localizedDescription }
+            } catch { record.state = FileExportRequest.interruptedState(deferred:false,cancelled:token.isCancelled); record.detail = error.localizedDescription }
             task.resultExport = record
             let save = Result { try self.deliveryStore.save(task) }
             DispatchQueue.main.async {
