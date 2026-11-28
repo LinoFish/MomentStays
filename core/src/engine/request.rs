@@ -126,7 +126,11 @@ pub fn handle(
     req: &Value,
 ) -> Result<Value> {
     let mut reply = respond(native, events, token, req)?;
-    if req["messages"] == true {
+    // The `messages-*` replies carry messages already.
+    let own = req["mode"]
+        .as_str()
+        .is_some_and(|m| m.starts_with("messages-"));
+    if req["messages"] == true && !own {
         crate::messages::annotate(&mut reply);
     }
     Ok(reply)

@@ -146,7 +146,8 @@ extension RustCore {
             }) else { throw Failure("Rust engine: missing response") }
             defer { ms_core_free(reply) }
             let payload = try bytes(reply,0)
-            guard let value = try CoreText.take(JSONSerialization.jsonObject(with:Data(payload))) as? [String:Any] else { throw Failure("Rust engine: invalid response") }
+            let data = Data(payload), parsed = try JSONSerialization.jsonObject(with:data)
+            guard let value = (CoreText.carries(data) ? CoreText.take(parsed) : parsed) as? [String:Any] else { throw Failure("Rust engine: invalid response") }
             if let error = value["error"] as? String { throw Failure(error) }
             return value
         }
@@ -245,6 +246,9 @@ enum CoreText {
         lock.lock(); defer { lock.unlock() }
         return known[text]
     }
+    private static let marker = Data("_message".utf8)
+    /// Whether a reply's JSON has any message codes (most replies have none).
+    static func carries(_ json: Data) -> Bool { json.range(of: marker) != nil }
     /// The value without its `<key>_message` / `<key>_messages` entries, each registered
     /// with the text beside it.
     static func take(_ value: Any) -> Any {
