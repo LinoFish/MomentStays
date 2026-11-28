@@ -20,8 +20,12 @@ enum RustCore {
             throw Failure("Rust bridge: missing response")
         }
         defer { ms_core_free(response) }
-        let reply = try JSONDecoder().decode(Reply.self, from: Data(bytes(response, 0)))
-        if let error = reply.error { throw Failure(error) }
+        let payload = try Data(bytes(response, 0))
+        let reply = try JSONDecoder().decode(Reply.self, from: payload)
+        if let error = reply.error {
+            if let value = try? JSONSerialization.jsonObject(with: payload) { _ = CoreText.take(value) }
+            throw Failure(error)
+        }
         return try consume(reply, response)
     }
 
@@ -92,12 +96,16 @@ extension RustCore {
                        progress: ((BatchProgress)->Void)? = nil,
                        existing: ((URL,URL)->ExistingOutputDecision)? = nil,
                        rows: (([ScanRow])->Void)? = nil, outputTimes: OutputTimeProcessor? = nil) throws -> [String:Any] {
+        // Ask for the message codes of the reply's texts; CoreText keeps them and
+        // removes them, so callers see the reply exactly as before.
+        var request = request
+        request["messages"] = true
         let context = RustEngineContext()
         context.progress = progress; context.existing = existing; context.rows = rows; context.outputTimes = outputTimes
         var host = MsNative()
         host.context = Unmanaged.passUnretained(context).toOpaque()
         host.progress = { ctx,p,n in
-            guard let v = rustJSON(p,n) as? [String:Any] else { return }
+            guard let v = rustJSON(p,n).map(CoreText.take) as? [String:Any] else { return }
             rustContext(ctx).progress?(BatchProgress(index:v["index"] as? Int ?? 0,total:v["total"] as? Int ?? 0,
                 relative:v["relative"] as? String ?? "",status:v["status"] as? String ?? "",detail:v["detail"] as? String ?? ""))
         }
@@ -111,7 +119,7 @@ extension RustCore {
             }
         }
         host.rows_ready = { ctx,p,n in
-            guard let a = rustJSON(p,n) as? [[String:Any]] else { return }
+            guard let a = rustJSON(p,n).map(CoreText.take) as? [[String:Any]] else { return }
             rustContext(ctx).rows?(a.compactMap(RustCore.scanRow))
         }
         if outputTimes != nil {
@@ -138,7 +146,8 @@ extension RustCore {
             }) else { throw Failure("Rust engine: missing response") }
             defer { ms_core_free(reply) }
             let payload = try bytes(reply,0)
-            guard let value = try JSONSerialization.jsonObject(with:Data(payload)) as? [String:Any] else { throw Failure("Rust engine: invalid response") }
+            let data = Data(payload), parsed = try JSONSerialization.jsonObject(with:data)
+            guard let value = (CoreText.carries(data) ? CoreText.take(parsed) : parsed) as? [String:Any] else { throw Failure("Rust engine: invalid response") }
             if let error = value["error"] as? String { throw Failure(error) }
             return value
         }
@@ -215,5 +224,86 @@ extension RustCore {
         let v = try engine(req,token:token,progress:progress,existing:existing,outputTimes:outputTimes)
         return BatchOutcome(counts:v["counts"] as? [String:Int] ?? [:],report:(v["report"] as? String).map { URL(fileURLWithPath:$0) },
             reportData:v["report_data"] as? [String:Any] ?? [:],cancelled:v["cancelled"] as? Bool ?? false)
+    }
+}
+
+/// The message codes of the texts the core returns (core/src/messages.rs). The core's
+/// texts stay Chinese (zh-Hans) in every reply, record and report; each reply also
+/// carries the code and parameters of each text (`<key>_message`), which RustCore
+/// registers here and removes. The UI shows a text in its language from its code
+/// (CoreMessages, generated from core/messages/catalog.json).
+enum CoreText {
+    private static let lock = NSLock()
+    private static var known: [String: [String: Any]] = [:]
+
+    static func register(_ text: String, _ message: Any?) {
+        guard let message = message as? [String: Any], message["code"] is String else { return }
+        lock.lock(); defer { lock.unlock() }
+        if known.count >= 20_000 { known.removeAll(keepingCapacity: true) }
+        known[text] = message
+    }
+    static func message(for text: String) -> [String: Any]? {
+        lock.lock(); defer { lock.unlock() }
+        return known[text]
+    }
+    private static let marker = Data("_message".utf8)
+    /// Whether a reply's JSON has any message codes (most replies have none).
+    static func carries(_ json: Data) -> Bool { json.range(of: marker) != nil }
+    /// The value without its `<key>_message` / `<key>_messages` entries, each registered
+    /// with the text beside it.
+    static func take(_ value: Any) -> Any {
+        if var map = value as? [String: Any] {
+            for key in Array(map.keys) {
+                if key.hasSuffix("_messages"), let messages = map[key] as? [Any] {
+                    if let texts = map[String(key.dropLast(9))] as? [String], texts.count == messages.count {
+                        for (text, message) in zip(texts, messages) { register(text, message) }
+                    }
+                    map[key] = nil
+                } else if key.hasSuffix("_message"), map[key] is [String: Any] {
+                    if let text = map[String(key.dropLast(8))] as? String { register(text, map[key]) }
+                    map[key] = nil
+                }
+            }
+            for (key, inner) in map where inner is [String: Any] || inner is [Any] { map[key] = take(inner) }
+            return map
+        }
+        if let list = value as? [Any] { return list.map(take) }
+        return value
+    }
+    /// A message in zh-Hans (the core's own text) or English. `plain` maps a plain-text
+    /// parameter or a `verbatim` text (English only).
+    static func render(_ message: [String: Any], chinese: Bool, plain: (String) -> String = { $0 }) -> String? {
+        guard let code = message["code"] as? String else { return nil }
+        let params = message["params"] as? [String: Any] ?? [:]
+        if code == "verbatim" { return (params["text"] as? String).map { chinese ? $0 : plain($0) } }
+        guard let entry = CoreMessages.table[code] else { return nil }
+        let template = Array((chinese ? entry.zh : entry.en).unicodeScalars)
+        var out = String.UnicodeScalarView(), i = 0
+        while i < template.count {
+            let c = template[i]
+            if (c == "{" || c == "}") && i + 1 < template.count && template[i + 1] == c { out.append(c); i += 2; continue }
+            if c == "{", let close = template[i...].firstIndex(of: "}") {
+                let name = String(String.UnicodeScalarView(template[(i + 1)..<close]))
+                switch params[name] {
+                case let text as String: out.append(contentsOf: (chinese ? text : plain(text)).unicodeScalars)
+                case let inner as [String: Any]:
+                    guard let rendered = render(inner, chinese: chinese, plain: plain) else { return nil }
+                    out.append(contentsOf: rendered.unicodeScalars)
+                default: return nil
+                }
+                i = close + 1; continue
+            }
+            out.append(c); i += 1
+        }
+        return String(out)
+    }
+    /// A core text in English, or nil when its code is not known.
+    static func english(_ text: String, plain: (String) -> String = { $0 }) -> String? {
+        message(for: text).flatMap { render($0, chinese: false, plain: plain) }
+    }
+    /// A core text in the app's language (the text itself for Chinese).
+    static func display(_ text: String) -> String {
+        let language = Bundle.main.preferredLocalizations.first ?? Locale.preferredLanguages.first ?? "en"
+        return language.hasPrefix("zh") ? text : english(text) ?? text
     }
 }

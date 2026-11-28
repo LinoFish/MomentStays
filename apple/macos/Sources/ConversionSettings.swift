@@ -405,6 +405,8 @@ enum AppText {
         func translate(_ value:String) -> String { render(value,depth:0) }
         private func render(_ value:String,depth:Int) -> String {
             guard depth<5, !value.hasPrefix("/"),value.unicodeScalars.contains(where:{$0.value>=0x4e00 && $0.value<=0x9fff}) else { return value }
+            // A text the core returned (or part of one): its message code and parameters.
+            if let result=CoreText.english(value,plain:{ self.render($0,depth:depth+1) }) { return result }
             if let result=strings[value] { return result }
             if let result=cache.object(forKey:value as NSString) { return result as String }
             let full=NSRange(value.startIndex...,in:value)

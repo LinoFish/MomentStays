@@ -10,7 +10,3962 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: src/main.rs:20 src/ui/window.rs:75 src/ui/window.rs:829
+#: src/core_messages.rs:11
+msgid "The legacy gain map version is not supported yet; the original data was kept"
+msgstr "旧版增益图版本尚不支持，已保留原始数据"
+
+#: src/core_messages.rs:12
+msgid "An auxiliary image exists, but verifiable HDR luminance parameters are missing; kept unchanged without guessing a gain"
+msgstr "已有辅助图，但缺少可验证的 HDR 亮度参数；原样保留，不推测增益"
+
+#: src/core_messages.rs:13
+msgid "No recoverable HDR gain data; SDR kept unchanged"
+msgstr "没有可恢复的 HDR 增益数据；SDR 保持原样"
+
+#: src/core_messages.rs:14
+msgid "Several legacy gain maps exist; their meaning was not guessed"
+msgstr "存在多个旧增益图，未推测其含义"
+
+#: src/core_messages.rs:15
+msgid "Recoverable legacy Apple HDR detected"
+msgstr "检测到可恢复的旧 Apple HDR"
+
+#: src/core_messages.rs:16
+msgid "Legacy gain map luminance parameters are incomplete; the original data was kept"
+msgstr "旧增益图亮度参数不完整，已保留原始数据"
+
+#: src/core_messages.rs:17
+msgid "This HEIC HDR cannot be extracted safely on macOS 12; keep the original HEIC encoding or provide a supported Apple HDR gain map"
+msgstr "此 HEIC HDR 不能在 macOS 12 安全提取；请保留 HEIC 原编码，或提供支持的 Apple HDR 增益图"
+
+#: src/core_messages.rs:18
+msgid "No recoverable HDR detected; no gain map is generated"
+msgstr "未检测到可恢复 HDR；不生成增益图"
+
+#: src/core_messages.rs:19
+msgid "Apple HEIC HDR gain map detected (pixels decoded by the system)"
+msgstr "检测到 Apple HEIC HDR 增益图（像素由系统解码）"
+
+#: src/core_messages.rs:20
+msgid "Invalid Apple MakerNote byte order"
+msgstr "Apple MakerNote 字节序无效"
+
+#: src/core_messages.rs:21
+msgid "Invalid legacy HDR luminance parameter offset"
+msgstr "旧 HDR 亮度参数偏移无效"
+
+#: src/core_messages.rs:22
+msgid "Legacy HDR luminance parameter denominator is zero"
+msgstr "旧 HDR 亮度参数分母为零"
+
+#: src/core_messages.rs:23
+msgid "Invalid legacy MakerNote"
+msgstr "旧 MakerNote 无效"
+
+#: src/core_messages.rs:24
+msgid "HEIC EXIF is truncated"
+msgstr "HEIC EXIF 被截断"
+
+#: src/core_messages.rs:25
+msgid "HEIC EXIF TIFF offset out of range"
+msgstr "HEIC EXIF TIFF 偏移越界"
+
+#: src/core_messages.rs:26
+msgid "HEIC ipma is truncated"
+msgstr "HEIC ipma 被截断"
+
+#: src/core_messages.rs:27
+msgid "HEIC iref is truncated"
+msgstr "HEIC iref 被截断"
+
+#: src/core_messages.rs:28
+msgid "File metadata is truncated"
+msgstr "文件元数据被截断"
+
+#: src/core_messages.rs:29
+msgid "File offset out of range"
+msgstr "文件偏移超出范围"
+
+#: src/core_messages.rs:30
+msgid "Cannot safely fix file offsets"
+msgstr "无法安全修正文件偏移"
+
+#: src/core_messages.rs:31
+msgid "The video has no video track; the cover cannot be mapped"
+msgstr "视频没有视频轨，无法换算封面"
+
+#: src/core_messages.rs:32
+msgid "The video has several video tracks; the cover track cannot be determined"
+msgstr "视频含多个视频轨，无法确定封面所在轨"
+
+#: src/core_messages.rs:33
+msgid "Cover frame number is outside the video samples"
+msgstr "封面帧号超出视频样本范围"
+
+#: src/core_messages.rs:34
+msgid "The cover frame's display time is negative and cannot be mapped"
+msgstr "封面帧的显示时间为负，无法换算"
+
+#: src/core_messages.rs:35
+msgid "Invalid video timescale"
+msgstr "视频时间尺度无效"
+
+#: src/core_messages.rs:36
+msgid "Cover time out of range"
+msgstr "封面时间超出范围"
+
+#: src/core_messages.rs:37
+msgid "The cover time is negative and cannot be mapped"
+msgstr "封面时间为负，无法换算"
+
+#: src/core_messages.rs:38
+msgid "The video has no samples; the cover cannot be mapped"
+msgstr "视频没有样本，无法换算封面"
+
+#: src/core_messages.rs:39
+msgid "The cover time matches several samples and is ambiguous"
+msgstr "封面时间对应多个样本，存在歧义"
+
+#: src/core_messages.rs:40
+msgid "Invalid cover sample duration; cannot be mapped"
+msgstr "封面样本时长无效，无法换算"
+
+#: src/core_messages.rs:41
+msgid "The cover time is out of range or more than half a sample duration away"
+msgstr "封面时间越界或超出半个样本时长"
+
+#: src/core_messages.rs:42
+msgid "The source list has changed; scan again before converting"
+msgstr "来源清单已变化，请重新扫描后转换"
+
+#: src/core_messages.rs:43
+msgid "Still photo, skipped"
+msgstr "静态照片，已跳过"
+
+#: src/core_messages.rs:44
+msgid "Several sources map to the same output path; convert them in separate batches"
+msgstr "多个来源映射到同一输出路径，请分批转换"
+
+#: src/core_messages.rs:45
+msgid "Output exists and was skipped as chosen; the existing file is unchanged"
+msgstr "输出已存在，已按选择跳过；已有文件未改动"
+
+#: src/core_messages.rs:46 src/model/plan.rs:136
+msgid "Burst conversion currently supports Apple targets only"
+msgstr "连拍目前仅支持 Apple 目标"
+
+#: src/core_messages.rs:47
+msgid "Bursts do not support Live Photo cover or video track options"
+msgstr "连拍不支持实况封面或视频轨选项"
+
+#: src/core_messages.rs:48
+msgid "Burst member versions changed; the representative frame or independent export confirmation is no longer valid"
+msgstr "连拍成员版本变化，代表帧或独立导出确认已失效"
+
+#: src/core_messages.rs:49
+#, python-brace-format
+msgid "{detail}; PhotoTime filled in {count} photo resources, the rest were kept as recorded or not recognized"
+msgstr "{detail}；PhotoTime 补缺 {count} 个照片资源，其余按记录保留或未识别"
+
+#: src/core_messages.rs:50
+#, python-brace-format
+msgid "{p1}; this frame {p2}"
+msgstr "{p1}；本帧 {p2}"
+
+#: src/core_messages.rs:51
+#, python-brace-format
+msgid "Invalid or conflicting Google burst XMP field: {name}"
+msgstr "Google 连拍 XMP 字段无效或冲突：{name}"
+
+#: src/core_messages.rs:52
+msgid "Google portrait or depth combinations are not verified yet and were not converted as ordinary bursts"
+msgstr "Google 人像或景深组合尚未验证，未作为普通连拍转换"
+
+#: src/core_messages.rs:53
+msgid "Google BurstID and CameraBurstID differ or are missing"
+msgstr "Google BurstID 与 CameraBurstID 不一致或缺失"
+
+#: src/core_messages.rs:54
+msgid "This Google BurstPrimary value is not supported yet"
+msgstr "Google BurstPrimary 取值尚未支持"
+
+#: src/core_messages.rs:55
+msgid "Google filename COVER conflicts with BurstPrimary"
+msgstr "Google 文件名 COVER 与 BurstPrimary 冲突"
+
+#: src/core_messages.rs:56
+msgid "Samsung JPEG image is missing"
+msgstr "三星 JPEG 图像缺失"
+
+#: src/core_messages.rs:57
+msgid "Samsung burst Live Photo or non-still combinations are not supported yet"
+msgstr "三星连拍实况或非静态组合尚未支持"
+
+#: src/core_messages.rs:58
+msgid "Samsung numbered files lack SEF burst evidence and were not grouped automatically"
+msgstr "三星序号文件缺少 SEF 连拍证据，未自动分组转换"
+
+#: src/core_messages.rs:59
+msgid "This Samsung SEF version is not supported yet; a newer version was not guessed"
+msgstr "三星 SEF 版本尚未支持，未猜测新版本"
+
+#: src/core_messages.rs:60
+msgid "Samsung SEF contains unrecognized gaps or extra resources"
+msgstr "三星 SEF 含未识别的间隙或额外资源"
+
+#: src/core_messages.rs:61
+msgid "The Samsung burst contains SEF entries that are not supported yet; the original was not rewritten"
+msgstr "三星连拍包含尚未支持的 SEF 条目，原片未改写"
+
+#: src/core_messages.rs:62
+msgid "Samsung SEF burst names, duplicate entries or data encodings are not supported yet"
+msgstr "三星 SEF 连拍名称、重复条目或数据编码尚未支持"
+
+#: src/core_messages.rs:63
+msgid "Samsung SEF lacks a unique burst entry or contains extra resources"
+msgstr "三星 SEF 缺少唯一连拍条目或包含额外资源"
+
+#: src/core_messages.rs:64
+msgid "Unknown burst source format"
+msgstr "未知连拍来源格式"
+
+#: src/core_messages.rs:65
+msgid "Burst resources exceed the safety limit"
+msgstr "连拍资源超过安全上限"
+
+#: src/core_messages.rs:66
+msgid "Bursts support only complete still JPEGs; Live Photo combinations are not verified yet"
+msgstr "连拍仅支持完整静态 JPEG；实况组合尚未验证"
+
+#: src/core_messages.rs:67
+msgid "The burst carries an Apple Live Photo pairing identifier; this combination is not verified yet and the paired resources were not discarded"
+msgstr "连拍含 Apple 实况配对标识；此组合尚未验证，未丢弃配对资源"
+
+#: src/core_messages.rs:68
+msgid "Unsupported source"
+msgstr "来源不支持"
+
+#: src/core_messages.rs:69
+msgid "The XMP group identifier of a Google burst member is missing or conflicting; check the complete originals"
+msgstr "Google 连拍成员的 XMP 组标识缺失或冲突，请检查完整原片"
+
+#: src/core_messages.rs:70
+msgid "The SEF burst data of Samsung burst members is inconsistent; check the complete originals"
+msgstr "三星连拍成员的 SEF 连拍数据不一致，请检查完整原片"
+
+#: src/core_messages.rs:71
+msgid "Duplicate frame numbers, the original order cannot be determined; you can explicitly export them as independent photos"
+msgstr "帧序号重复，无法确定原始顺序；可显式按独立照片导出"
+
+#: src/core_messages.rs:72
+msgid "Several original COVER frames found; choose a representative frame"
+msgstr "发现多个原始 COVER；请选择代表帧"
+
+#: src/core_messages.rs:73
+msgid "Invalid burst member list"
+msgstr "连拍成员清单无效"
+
+#: src/core_messages.rs:74
+msgid "Invalid burst member path"
+msgstr "连拍成员路径无效"
+
+#: src/core_messages.rs:75
+msgid "The burst source folder cannot be read"
+msgstr "连拍来源目录不可读取"
+
+#: src/core_messages.rs:76
+msgid "The source folder exceeds the safe enumeration limit"
+msgstr "来源目录超过安全枚举上限"
+
+#: src/core_messages.rs:77
+msgid "The burst source folder changed while it was read; check again"
+msgstr "读取期间连拍来源目录发生变化，请重新检查"
+
+#: src/core_messages.rs:78
+msgid "Invalid burst source folder"
+msgstr "连拍来源目录无效"
+
+#: src/core_messages.rs:79
+msgid "Duplicate burst sources or sources across folders"
+msgstr "连拍来源重复或跨目录"
+
+#: src/core_messages.rs:80
+msgid "Invalid burst source group"
+msgstr "连拍来源组无效"
+
+#: src/core_messages.rs:81
+msgid "The burst member scope changed or only part of the group was scanned; add the complete source folder and check again"
+msgstr "连拍成员范围发生变化或仅扫描了部分组，请添加完整来源目录后重新检查"
+
+#: src/core_messages.rs:82
+msgid "A burst member is missing or not a regular file"
+msgstr "连拍成员缺失或不是普通文件"
+
+#: src/core_messages.rs:83
+msgid "The burst source version changed; scan again"
+msgstr "连拍来源版本发生变化，请重新扫描"
+
+#: src/core_messages.rs:84
+msgid "Burst image over the 256 MiB safety limit"
+msgstr "连拍单图超过 256 MiB 安全上限"
+
+#: src/core_messages.rs:85
+msgid "Invalid MakerNote length"
+msgstr "MakerNote 长度无效"
+
+#: src/core_messages.rs:86
+msgid "MakerNote is truncated"
+msgstr "MakerNote 被截断"
+
+#: src/core_messages.rs:87
+msgid "Apple MakerNote directory is truncated"
+msgstr "Apple MakerNote 目录被截断"
+
+#: src/core_messages.rs:88
+msgid "Invalid burst identifier type or length"
+msgstr "连拍标识类型或长度无效"
+
+#: src/core_messages.rs:89
+msgid "Invalid burst identifier offset"
+msgstr "连拍标识偏移无效"
+
+#: src/core_messages.rs:90
+msgid "Invalid burst identifier encoding"
+msgstr "连拍标识编码无效"
+
+#: src/core_messages.rs:91
+msgid "The JPEG contains several EXIF blocks; the active one was not guessed"
+msgstr "JPEG 包含多个 EXIF，未猜测活动目录"
+
+#: src/core_messages.rs:92
+msgid "Reading back the burst markers failed"
+msgstr "连拍标记读回失败"
+
+#: src/core_messages.rs:93
+msgid "JPEG trailing resources changed"
+msgstr "JPEG 尾部资源发生变化"
+
+#: src/core_messages.rs:94
+msgid "This burst contains an unverified combination; features were not stripped"
+msgstr "此连拍含尚未验证的组合，未剥离特性"
+
+#: src/core_messages.rs:95
+msgid "Invalid burst selection"
+msgstr "连拍选取范围无效"
+
+#: src/core_messages.rs:96
+msgid "Burst source evidence is no longer valid"
+msgstr "连拍来源证据已失效"
+
+#: src/core_messages.rs:97
+msgid "Burst source evidence does not match the scan plan; check again"
+msgstr "连拍来源证据与扫描计划不符，请重新检查"
+
+#: src/core_messages.rs:98
+msgid "The vendor grouping evidence of burst members is missing or conflicting"
+msgstr "连拍成员的厂商分组证据缺失或冲突"
+
+#: src/core_messages.rs:99
+msgid "Duplicate burst frame numbers or only some scanned members selected; check the selection, or explicitly export them as independent photos"
+msgstr "连拍帧序号重复或仅选了部分已扫描成员；请检查选取范围，或显式按独立照片导出"
+
+#: src/core_messages.rs:100
+msgid "Choose one valid burst representative frame"
+msgstr "请选择一张有效的连拍代表帧"
+
+#: src/core_messages.rs:101
+msgid "Stopped; the group was not published"
+msgstr "已停止，整组未发布"
+
+#: src/core_messages.rs:102
+msgid "The burst originals' SHA-256 does not match the scan plan; check again"
+msgstr "连拍原片 SHA-256 与扫描计划不符，请重新检查"
+
+#: src/core_messages.rs:103
+msgid "The existing burst result differs in source, scope or representative frame; overwrite explicitly"
+msgstr "已有连拍结果与来源、范围或代表帧不同，请显式覆盖"
+
+#: src/core_messages.rs:104
+msgid "Stopped"
+msgstr "已停止"
+
+#: src/core_messages.rs:105
+#, python-brace-format
+msgid "Verified and reused; {p1}"
+msgstr "已校验复用；{p1}"
+
+#: src/core_messages.rs:106
+msgid "Independent unchanged photos verified and reused; burst markers not converted"
+msgstr "独立照片原样输出已校验复用；未转换连拍标记"
+
+#: src/core_messages.rs:107
+msgid "Group files verified; the Photos grouping must be checked separately"
+msgstr "整组文件已校验；图库成组状态需单独回查"
+
+#: src/core_messages.rs:108
+msgid "The burst originals changed"
+msgstr "连拍原片发生变化"
+
+#: src/core_messages.rs:109
+msgid "Burst evidence is no longer valid"
+msgstr "连拍证据已失效"
+
+#: src/core_messages.rs:110
+msgid "The actual burst content is not supported"
+msgstr "连拍实际内容不受支持"
+
+#: src/core_messages.rs:111
+msgid "The burst original cannot be decoded"
+msgstr "连拍原图无法解码"
+
+#: src/core_messages.rs:112
+msgid "Independent photo exported unchanged; HDR conversion not performed"
+msgstr "独立照片原样输出，未执行 HDR 转换"
+
+#: src/core_messages.rs:113
+msgid "Writing the burst markers changes HDR or private resources"
+msgstr "连拍标记写入改变 HDR 或私有资源"
+
+#: src/core_messages.rs:114
+msgid "Burst output image integrity check failed"
+msgstr "连拍输出图像完整性校验失败"
+
+#: src/core_messages.rs:115
+msgid "Burst filename conflict"
+msgstr "连拍文件名冲突"
+
+#: src/core_messages.rs:116
+#, python-brace-format
+msgid "HDR converted {p1} / kept {p2} / ignored {p3}; per-member details are available"
+msgstr "HDR 转换 {p1} / 保留 {p2} / 忽略 {p3}；逐成员详情可查看"
+
+#: src/core_messages.rs:117
+msgid "The burst originals changed during conversion; the group was not published"
+msgstr "转换期间连拍原片变化，整组未发布"
+
+#: src/core_messages.rs:118
+msgid "Independent photo exported unchanged; burst markers not converted"
+msgstr "独立照片原样输出；未转换连拍标记"
+
+#: src/core_messages.rs:119
+msgid "The whole burst group was generated and verified; the Photos grouping must be checked separately"
+msgstr "连拍整组已生成并校验；图库成组需单独回查"
+
+#: src/core_messages.rs:120
+msgid "The whole burst group's files were generated and verified; the Photos grouping must be checked separately"
+msgstr "连拍整组文件已生成并校验；图库成组状态需单独回查"
+
+#: src/core_messages.rs:121
+msgid "Invalid burst output member"
+msgstr "连拍输出成员无效"
+
+#: src/core_messages.rs:122
+msgid "Invalid burst output role"
+msgstr "连拍输出角色无效"
+
+#: src/core_messages.rs:123
+msgid "The burst output lacks members or the originals archive"
+msgstr "连拍输出缺少成员或原片归档"
+
+#: src/core_messages.rs:124
+msgid "Invalid burst filename"
+msgstr "连拍文件名无效"
+
+#: src/core_messages.rs:125
+msgid "Burst member role mismatch"
+msgstr "连拍成员角色不匹配"
+
+#: src/core_messages.rs:126
+msgid "Invalid burst original identity"
+msgstr "连拍原片身份无效"
+
+#: src/core_messages.rs:127
+msgid "The burst archive lacks source evidence"
+msgstr "连拍归档缺少来源证据"
+
+#: src/core_messages.rs:128
+msgid "The burst archive evidence does not match the list"
+msgstr "连拍归档证据与清单不符"
+
+#: src/core_messages.rs:129
+msgid "The SEF burst evidence of the Samsung burst output changed"
+msgstr "三星连拍输出的 SEF 连拍证据变化"
+
+#: src/core_messages.rs:130
+msgid "Samsung burst SEF trailing resources were not kept unchanged"
+msgstr "三星连拍 SEF 尾部资源未原样保留"
+
+#: src/core_messages.rs:131
+msgid "Burst originals archive or image encoding check failed"
+msgstr "连拍原片归档或图像编码校验失败"
+
+#: src/core_messages.rs:132
+msgid "Burst HDR output resources do not match the processing record"
+msgstr "连拍 HDR 输出资源与处理记录不一致"
+
+#: src/core_messages.rs:133
+msgid "Burst resources without HDR conversion changed"
+msgstr "未转换 HDR 的连拍资源发生变化"
+
+#: src/core_messages.rs:134
+msgid "Burst group identifier or per-frame identifiers are inconsistent"
+msgstr "连拍组标识或逐帧标识不一致"
+
+#: src/core_messages.rs:135
+msgid "Independent photos or single-frame output must not rewrite burst markers"
+msgstr "独立照片或单帧输出不应改写连拍标记"
+
+#: src/core_messages.rs:136
+msgid "The burst archive contains conflicting vendor group evidence"
+msgstr "连拍归档包含冲突的厂商组证据"
+
+#: src/core_messages.rs:137
+msgid "A burst must have exactly one representative frame"
+msgstr "连拍必须恰有一张代表帧"
+
+#: src/core_messages.rs:138
+msgid "The path contains a NUL character"
+msgstr "路径包含 NUL 字符"
+
+#: src/core_messages.rs:139
+#, python-brace-format
+msgid "{what} failed"
+msgstr "{what}失败"
+
+#: src/core_messages.rs:140
+msgid "Fill in photo capture dates"
+msgstr "补全照片拍摄时间"
+
+#: src/core_messages.rs:141
+msgid "Photo time processing returned an invalid record"
+msgstr "照片时间处理返回无效记录"
+
+#: src/core_messages.rs:142
+msgid "sRGB ICC color profile"
+msgstr "sRGB ICC 色彩描述"
+
+#: src/core_messages.rs:143
+msgid "Read sRGB ICC"
+msgstr "读取 sRGB ICC"
+
+#: src/core_messages.rs:144
+msgid "Decode legacy Apple gain map"
+msgstr "解码旧 Apple 增益图"
+
+#: src/core_messages.rs:145
+msgid "Decode gain map"
+msgstr "解码增益图"
+
+#: src/core_messages.rs:146
+msgid "Encode gain map JPEG"
+msgstr "编码增益图 JPEG"
+
+#: src/core_messages.rs:147
+msgid "Encode gain map"
+msgstr "编码增益图"
+
+#: src/core_messages.rs:148
+msgid "Re-encode still image"
+msgstr "重新编码静态图"
+
+#: src/core_messages.rs:149
+msgid "Read HEIC HDR gain map"
+msgstr "读取 HEIC HDR 增益图"
+
+#: src/core_messages.rs:150
+msgid "Read HEIC gain map"
+msgstr "读取 HEIC 增益图"
+
+#: src/core_messages.rs:151
+msgid "Invalid HEIC gain map information"
+msgstr "HEIC 增益图信息无效"
+
+#: src/core_messages.rs:152
+msgid "Decode high-resolution auxiliary track frame"
+msgstr "解码辅助轨高清画面"
+
+#: src/core_messages.rs:153
+msgid "Decode high-resolution frame"
+msgstr "解码高清画面"
+
+#: src/core_messages.rs:154
+msgid "Invalid high-resolution frame size"
+msgstr "高清画面尺寸无效"
+
+#: src/core_messages.rs:155
+msgid "Invalid gain map size"
+msgstr "增益图尺寸无效"
+
+#: src/core_messages.rs:156
+msgid "Gain map data is truncated"
+msgstr "增益图数据被截断"
+
+#: src/core_messages.rs:157
+msgid "The auxiliary track's edit timeline cannot locate the candidate frame uniquely"
+msgstr "辅助轨编辑时间线无法唯一定位候选画面"
+
+#: src/core_messages.rs:158
+msgid "High-resolution candidates need exactly one auxiliary video track"
+msgstr "高清候选需要唯一的辅助视频轨"
+
+#: src/core_messages.rs:159
+msgid "The auxiliary track has no uniquely locatable high-resolution candidate frame"
+msgstr "辅助轨没有可唯一定位的高清候选帧"
+
+#: src/core_messages.rs:160
+msgid "High-resolution candidate time descriptors do not match the auxiliary track's frame count"
+msgstr "高清候选时间描述符与辅助轨帧数不一致"
+
+#: src/core_messages.rs:161
+msgid "Auxiliary track time is outside the supported range"
+msgstr "辅助轨时间超出支持范围"
+
+#: src/core_messages.rs:162
+msgid "Invalid high-resolution candidate time"
+msgstr "高清候选时间无效"
+
+#: src/core_messages.rs:163
+msgid "The selected high-resolution candidate no longer exists; choose the cover again"
+msgstr "所选高清候选不存在；请重新选择封面"
+
+#: src/core_messages.rs:164
+msgid "Encoding the candidate photo failed"
+msgstr "候选照片编码失败"
+
+#: src/core_messages.rs:165
+msgid "Exporting"
+msgstr "正在导出"
+
+#: src/core_messages.rs:166
+msgid "Nothing to export in this run"
+msgstr "本轮无待导出项"
+
+#: src/core_messages.rs:167
+msgid "Nothing to export"
+msgstr "没有可导出项"
+
+#: src/core_messages.rs:168
+msgid "Partly Failed"
+msgstr "部分失败"
+
+#: src/core_messages.rs:169
+msgid "Finished"
+msgstr "已结束"
+
+#: src/core_messages.rs:170
+msgid "Incomplete"
+msgstr "未完成"
+
+#: src/core_messages.rs:171
+msgid "Pending continuation (stopped in this run)"
+msgstr "待继续（本轮已停止）"
+
+#: src/core_messages.rs:172 src/ui/flow.rs:1086
+msgid "Export Unchanged"
+msgstr "原样导出"
+
+#: src/core_messages.rs:173
+msgid "Result Export"
+msgstr "结果导出"
+
+#: src/core_messages.rs:174
+#, python-brace-format
+msgid "{title}: new {p1} · reused {p2} · skipped {p3} · failed {p4} · {state}"
+msgstr "{title}：新增 {p1} · 复用 {p2} · 跳过 {p3} · 失败 {p4} · {state}"
+
+#: src/core_messages.rs:175
+msgid "Previously imported photos are deleted or unreadable; they were not restored automatically"
+msgstr "上次导入的照片已删除或不可读，未自动补回"
+
+#: src/core_messages.rs:176
+msgid "The last import status needs verification; no duplicate photo was created automatically"
+msgstr "上次入库状态待核对，未自动重复创建照片"
+
+#: src/core_messages.rs:177
+msgid "Unknown export record stage"
+msgstr "未知导出记录阶段"
+
+#: src/core_messages.rs:178
+msgid "HEIC (kept unchanged)"
+msgstr "HEIC（原样保留）"
+
+#: src/core_messages.rs:179
+msgid "Ultra HDR · kept"
+msgstr "Ultra HDR · 保留"
+
+#: src/core_messages.rs:180
+msgid "HONOR Private HDR"
+msgstr "荣耀私有 HDR"
+
+#: src/core_messages.rs:181
+msgid "Legacy Apple HDR"
+msgstr "旧 Apple HDR"
+
+#: src/core_messages.rs:182
+msgid "OPPO UHDR (experimental)"
+msgstr "OPPO UHDR（实验）"
+
+#: src/core_messages.rs:183
+msgid "SDR / Other"
+msgstr "SDR / 其他"
+
+#: src/core_messages.rs:184
+msgid "Original image"
+msgstr "原始图像"
+
+#: src/core_messages.rs:185
+msgid "Original JPEG"
+msgstr "原始 JPEG"
+
+#: src/core_messages.rs:186
+#, python-brace-format
+msgid "Missing {key}"
+msgstr "缺少 {key}"
+
+#: src/core_messages.rs:187
+msgid "Unknown conversion direction"
+msgstr "未知转换方向"
+
+#: src/core_messages.rs:188
+msgid "Unknown neutral parse state"
+msgstr "未知中性解析状态"
+
+#: src/core_messages.rs:189
+msgid "Unreachable inspection state"
+msgstr "不可达的检查状态"
+
+#: src/core_messages.rs:190
+msgid "Missing version list"
+msgstr "缺少版本列表"
+
+#: src/core_messages.rs:191
+msgid "Unknown inspection stage"
+msgstr "未知检查阶段"
+
+#: src/core_messages.rs:192
+msgid "The selected video has no unique matching still photo"
+msgstr "所选视频缺少唯一匹配的静态照片"
+
+#: src/core_messages.rs:193
+msgid "Only ordinary photo files are supported."
+msgstr "仅支持普通照片文件。"
+
+#: src/core_messages.rs:194
+msgid "Unsupported, damaged, or multi-frame photo."
+msgstr "不支持的格式、损坏或多帧照片。"
+
+#: src/core_messages.rs:195
+msgid "Invalid date."
+msgstr "时间无效。"
+
+#: src/core_messages.rs:196
+msgid "The date is outside the EXIF range."
+msgstr "时间超出 EXIF 日期范围。"
+
+#: src/core_messages.rs:197
+msgid "Cannot create a photo-date plan"
+msgstr "无法生成照片时间计划"
+
+#: src/core_messages.rs:198
+msgid "The source has a nonempty date that was not fully carried into the output. No filename or synthetic date was substituted. Check this action combination"
+msgstr "原片已有非空时间，但当前输出未完整传递；未使用文件名或合成时间覆盖，请检查此处理组合"
+
+#: src/core_messages.rs:199
+msgid "Date rewriting for this target motion container is not supported yet. No flattened or incomplete output was published"
+msgstr "当前目标动态容器的时间重封装尚未支持；未拆成静态照片或发布不完整结果"
+
+#: src/core_messages.rs:200
+msgid "Unknown (select a frame)"
+msgstr "未确定（需选帧）"
+
+#: src/core_messages.rs:201
+msgid "Not recorded"
+msgstr "未记录"
+
+#: src/core_messages.rs:202
+msgid "Choose an Android Motion Photo JPEG/HEIC or a photo folder"
+msgstr "请选择 Android 动态照片 JPEG/HEIC 或照片文件夹"
+
+#: src/core_messages.rs:203
+msgid "The input isn't a readable file or folder"
+msgstr "输入不是可读取的文件或文件夹"
+
+#: src/core_messages.rs:204
+msgid "Cannot read the photo folder"
+msgstr "无法读取照片文件夹"
+
+#: src/core_messages.rs:205
+#, python-brace-format
+msgid "Some folders can't be read: {e}"
+msgstr "部分目录不可读取：{e}"
+
+#: src/core_messages.rs:206
+msgid "Choose photos or a folder"
+msgstr "请选择照片或文件夹"
+
+#: src/core_messages.rs:207
+msgid "No complete Live Photo was found"
+msgstr "未找到完整实况照片"
+
+#: src/core_messages.rs:208
+msgid "Choose an output location outside the source folder"
+msgstr "请选择原片文件夹之外的输出位置"
+
+#: src/core_messages.rs:209
+msgid "MP4 sample outside the file"
+msgstr "MP4 采样超出文件范围"
+
+#: src/core_messages.rs:210 src/model/plan.rs:228
+msgid "HONOR private HDR failed the profile checks and cannot be converted"
+msgstr "荣耀私有 HDR 未通过配置检查，不能转换"
+
+#: src/core_messages.rs:211 src/model/plan.rs:239
+msgid "The selected Live Photo auxiliary-output options cannot currently be combined with static HDR. Adjust those options or process separately"
+msgstr "本轮实况附加输出选项与静态 HDR 的组合尚未支持；请调整实况选项或分批处理"
+
+#: src/core_messages.rs:212 src/model/plan.rs:252
+msgid "Target JPEG requires HDR reconstruction. HDR cannot be safely preserved while its action is off; change the format or selected features"
+msgstr "目标 JPEG 需要 HDR 重建，未选择 HDR 时不能安全保留；请调整格式或特性"
+
+#: src/core_messages.rs:213 src/model/plan.rs:257
+msgid "HDR-only processing cannot safely preserve the original burst container yet. Enable burst conversion or export unchanged resources"
+msgstr "仅 HDR 尚不能安全保留原连拍封装；请启用连拍或原样输出"
+
+#: src/core_messages.rs:214 src/model/plan.rs:259
+msgid "Burst conversion is not selected; original burst resources are preserved"
+msgstr "未选择连拍转换；原连拍资源保持不变"
+
+#: src/core_messages.rs:215 src/model/plan.rs:265
+msgid "HDR-only processing cannot safely preserve this motion container yet. Enable Live Photo conversion or export unchanged resources"
+msgstr "仅 HDR 尚不能安全保留此原动态封装；请启用实况或原样输出"
+
+#: src/core_messages.rs:216 src/model/plan.rs:267
+msgid "Live Photo conversion is not selected; original motion resources are preserved"
+msgstr "未选择实况转换；原动态资源保持不变"
+
+#: src/core_messages.rs:217 src/model/plan.rs:272
+msgid "HDR conversion is not selected; original HDR resources are preserved"
+msgstr "未选择 HDR 转换；原 HDR 资源保持不变"
+
+#: src/core_messages.rs:218
+msgid "This HONOR private HDR source is outside the verified profiles and cannot be converted as HDR"
+msgstr "当前荣耀私有 HDR 不在已验证配置内，不能转换 HDR"
+
+#: src/core_messages.rs:219 src/model/plan.rs:280
+msgid "A custom cover cannot preserve unselected HDR. Restore the original cover or change the selected features"
+msgstr "自选封面不能保留未选择转换的 HDR；请恢复原封面或调整特性"
+
+#: src/core_messages.rs:220
+msgid "Stopped; the current export was not published"
+msgstr "已停止；未发布当前导出"
+
+#: src/core_messages.rs:221
+#, python-brace-format
+msgid "Export is missing {key}"
+msgstr "导出缺少 {key}"
+
+#: src/core_messages.rs:222
+msgid "An export resource is not a regular file or cannot be read"
+msgstr "导出资源不是普通文件或不可读取"
+
+#: src/core_messages.rs:223
+msgid "The original or result changed during the check; check again"
+msgstr "原片或结果在检查期间变化，请重新检查"
+
+#: src/core_messages.rs:224
+msgid "Invalid export resource name or conflict with a reserved name"
+msgstr "导出资源名称无效或保留名称冲突"
+
+#: src/core_messages.rs:225
+msgid "Invalid export resource list"
+msgstr "导出资源清单无效"
+
+#: src/core_messages.rs:226
+msgid "The conversion result is not a readable regular folder"
+msgstr "转换结果不是可读取的普通目录"
+
+#: src/core_messages.rs:227
+msgid "The number of result resources exceeds the safety limit"
+msgstr "结果资源数量超过安全上限"
+
+#: src/core_messages.rs:228
+msgid "The result contains folders or symbolic links; untrusted resources were not exported"
+msgstr "结果包含目录或符号链接，未导出不可信资源"
+
+#: src/core_messages.rs:229
+msgid "Missing record of the original resource scope"
+msgstr "缺少原片资源范围记录"
+
+#: src/core_messages.rs:230
+msgid "The source member scope changed; check again"
+msgstr "来源成员范围发生变化，请重新检查"
+
+#: src/core_messages.rs:231
+msgid "Duplicate or unsafe export filename"
+msgstr "导出文件名重复或不安全"
+
+#: src/core_messages.rs:232
+msgid "The source changed or resources are missing; the export confirmation is no longer valid"
+msgstr "来源已变化或资源缺失，导出确认已失效"
+
+#: src/core_messages.rs:233
+msgid "The result resource scope changed; check again"
+msgstr "结果资源范围已变化，请重新检查"
+
+#: src/core_messages.rs:234
+msgid "The original is not a readable regular file"
+msgstr "原片不是可读普通文件"
+
+#: src/core_messages.rs:235
+msgid "Checking the original exceeds the 256 MiB safety limit"
+msgstr "原片检查超过 256 MiB 安全上限"
+
+#: src/core_messages.rs:236
+msgid "Unchanged export lacks the frozen scan record"
+msgstr "原样导出缺少冻结扫描记录"
+
+#: src/core_messages.rs:237
+msgid "The original's scan version is no longer valid; scan again"
+msgstr "原片扫描版本已失效，请重新扫描"
+
+#: src/core_messages.rs:238
+msgid "Unchanged export accepts only selected photo resources"
+msgstr "原样导出仅接受已选照片资源"
+
+#: src/core_messages.rs:239
+msgid "Unchanged export lacks the source type"
+msgstr "原样导出缺少来源类型"
+
+#: src/core_messages.rs:240
+msgid "Still photos from the system Photos library are not in this unchanged export"
+msgstr "系统图库静态照片不在本轮原样导出范围"
+
+#: src/core_messages.rs:241
+msgid "Invalid original path"
+msgstr "原片路径无效"
+
+#: src/core_messages.rs:242
+msgid "The source folder cannot be read"
+msgstr "来源目录不可读取"
+
+#: src/core_messages.rs:243
+msgid "The original changed during the image check"
+msgstr "图像检查期间原片已变化"
+
+#: src/core_messages.rs:244
+msgid "The original image cannot be fully decoded and was not exported unchanged"
+msgstr "原片图像无法完整解码，未原样导出"
+
+#: src/core_messages.rs:245
+msgid "The pairing folder is too large; narrow the source scope"
+msgstr "配对目录过大，请缩小来源范围"
+
+#: src/core_messages.rs:246
+msgid "A pairing candidate cannot be read or is a symbolic link"
+msgstr "配对候选不可读取或为符号链接"
+
+#: src/core_messages.rs:247
+msgid "Checking the paired video exceeds the safety limit; isolate the complete pair and try again"
+msgstr "配对视频检查超过安全上限，请隔离完整配对后重试"
+
+#: src/core_messages.rs:248
+msgid "The pairing scope changed"
+msgstr "配对范围发生变化"
+
+#: src/core_messages.rs:249
+msgid "The original resources cannot be proven complete; unknown or damaged photos were not counted as exported unchanged"
+msgstr "无法证明原片资源完整，未将未知或损坏照片算作原样导出"
+
+#: src/core_messages.rs:250
+msgid "The original changed during the check"
+msgstr "原片在检查期间变化"
+
+#: src/core_messages.rs:251
+msgid "The source member scope changed during the check"
+msgstr "来源成员范围在检查期间变化"
+
+#: src/core_messages.rs:252
+msgid "Unknown export type"
+msgstr "未知导出类型"
+
+#: src/core_messages.rs:253
+msgid "Invalid export scope"
+msgstr "导出范围无效"
+
+#: src/core_messages.rs:254
+msgid "The unchanged export group exceeds the resource limit"
+msgstr "原样导出组超过资源上限"
+
+#: src/core_messages.rs:255
+msgid "Frozen original resources are missing"
+msgstr "原片冻结资源缺失"
+
+#: src/core_messages.rs:256
+msgid "Original filenames in the same group conflict; resources were not overwritten or split"
+msgstr "同组原片文件名冲突，未覆盖或拆散资源"
+
+#: src/core_messages.rs:257
+msgid "The export copy's resource scope changed or attachments are missing"
+msgstr "导出副本资源范围改变或附件缺失"
+
+#: src/core_messages.rs:258
+msgid "The export copy failed verification or attachments are missing"
+msgstr "导出副本校验失败或附件缺失"
+
+#: src/core_messages.rs:259
+msgid "The export plan changed; check again"
+msgstr "导出计划已变化，请重新检查"
+
+#: src/core_messages.rs:260
+msgid "Invalid export target name"
+msgstr "导出目标名称无效"
+
+#: src/core_messages.rs:261
+msgid "Export stopped"
+msgstr "已停止导出"
+
+#: src/core_messages.rs:262
+msgid "An output with the same name exists; skipped as chosen for this run"
+msgstr "已有同名输出，按本次选择跳过"
+
+#: src/core_messages.rs:263
+msgid "The target with the same name is not a regular folder; not overwritten"
+msgstr "同名目标不是普通目录，未覆盖"
+
+#: src/core_messages.rs:264
+msgid "The existing export is not a regular folder; not reused"
+msgstr "已有导出不是普通目录，未复用"
+
+#: src/core_messages.rs:265
+msgid "The existing export's verification record cannot be read or exceeds the safety limit"
+msgstr "已有导出校验记录不可读或超过安全上限"
+
+#: src/core_messages.rs:266
+msgid "The existing export lacks a valid verification record"
+msgstr "已有导出缺少有效校验记录"
+
+#: src/core_messages.rs:267
+msgid "The existing export differs from this run's sources or scope; not reused"
+msgstr "已有导出与本次来源或范围不同，未复用"
+
+#: src/core_messages.rs:268
+msgid "Verified and reused the complete export without copying again"
+msgstr "已校验并复用完整导出，未重新复制"
+
+#: src/core_messages.rs:269
+msgid "The source changed during copying; the export was not published"
+msgstr "复制期间来源变化，未发布导出"
+
+#: src/core_messages.rs:270
+msgid "Complete resources were copied unchanged and verified; not counted as converted"
+msgstr "完整资源已原样复制并校验；未计为转换成功"
+
+#: src/core_messages.rs:271
+msgid "The export location must be an absolute folder path"
+msgstr "导出位置必须是绝对目录路径"
+
+#: src/core_messages.rs:272
+msgid "Invalid export plan scope"
+msgstr "导出计划范围无效"
+
+#: src/core_messages.rs:273
+msgid "JPEG quality must be between 1 and 100%"
+msgstr "JPEG 质量需在 1–100% 之间"
+
+#: src/core_messages.rs:274
+msgid "HEIC output that keeps the original encoding needs a HEIC original; the JPEG was not re-encoded as HEIC"
+msgstr "保留原编码的 HEIC 输出需要 HEIC 原图；未将 JPEG 再编码成 HEIC"
+
+#: src/core_messages.rs:275
+msgid "All original HEIC image and gain map encodings and properties kept; Android rendering of Apple private HDR is not guaranteed"
+msgstr "HEIC 全部原始图像/增益图编码及属性保留；Apple 私有 HDR 的安卓渲染兼容性未保证"
+
+#: src/core_messages.rs:276
+msgid "Existing Ultra HDR original JPEG and gain map kept; the quality setting applies only when re-encoding"
+msgstr "已有 Ultra HDR 原始 JPEG 和增益图保留；质量设置仅在重新编码时生效"
+
+#: src/core_messages.rs:277
+msgid "Unsupported Ultra HDR gain map layout"
+msgstr "Ultra HDR 增益图布局不受支持"
+
+#: src/core_messages.rs:278
+msgid "Primary image re-encoded at the chosen quality; the existing Ultra HDR gain map and parameters kept"
+msgstr "主图按指定质量重编码，已有 Ultra HDR 增益图与参数保留"
+
+#: src/core_messages.rs:279
+msgid "Apple HDR needs an 8-bit single-channel gain map"
+msgstr "Apple HDR 需要 8 位单通道增益图"
+
+#: src/core_messages.rs:280
+msgid "Existing Apple gain map converted to Ultra HDR with the Rec.709 model"
+msgstr "已有 Apple 增益图按 Rec.709 模型转为 Ultra HDR"
+
+#: src/core_messages.rs:281
+msgid "The original JPEG contains unknown auxiliary images or HDR parameters; nothing was discarded or guessed"
+msgstr "原始 JPEG 含未知辅助图/HDR 参数，未丢弃或推测"
+
+#: src/core_messages.rs:282
+msgid "SDR: no gain map generated"
+msgstr "SDR 不生成增益图"
+
+#: src/core_messages.rs:283
+msgid "The HEIC gain map lacks a verifiable Apple HDR version; keep the original encoding"
+msgstr "HEIC 增益图缺少可验证的 Apple HDR 版本；请保留原编码"
+
+#: src/core_messages.rs:284
+msgid "This HEIC gain map is not a supported Apple HDR; keep the original HEIC encoding"
+msgstr "此 HEIC 增益图不是支持的 Apple HDR；请保留 HEIC 原编码"
+
+#: src/core_messages.rs:285
+msgid "Newer Apple HDR parameters cannot be verified as a supported model; keep the original HEIC encoding"
+msgstr "新版 Apple HDR 参数不能验证为已支持模型；请保留 HEIC 原编码"
+
+#: src/core_messages.rs:286
+msgid "Apple HEIC HDR gain map or luminance parameters are incomplete; not reduced to SDR and HDR not guessed"
+msgstr "Apple HEIC HDR 增益图/亮度参数不完整，未降为 SDR 或猜测 HDR"
+
+#: src/core_messages.rs:287
+msgid "Original Apple HEIC gain map converted to Ultra HDR; the primary JPEG and gain JPEG use separate qualities"
+msgstr "Apple HEIC 原始增益图转 Ultra HDR；主 JPEG 和增益 JPEG 使用独立质量"
+
+#: src/core_messages.rs:288
+#, python-brace-format
+msgid "Experimental HONOR EHDR conversion was not applied: {reason}"
+msgstr "荣耀 EHDR 实验转换未执行：{reason}"
+
+#: src/core_messages.rs:289
+msgid "Unsupported JPEG frame structure"
+msgstr "JPEG 帧结构不受支持"
+
+#: src/core_messages.rs:290
+msgid "Unsupported JPEG bit depth or component structure"
+msgstr "JPEG 位深或分量结构不受支持"
+
+#: src/core_messages.rs:291
+msgid "HONOR device information is missing"
+msgstr "缺少荣耀设备信息"
+
+#: src/core_messages.rs:292
+msgid "Invalid HONOR device information type"
+msgstr "荣耀设备信息类型无效"
+
+#: src/core_messages.rs:293
+msgid "HONOR device information out of range"
+msgstr "荣耀设备信息越界"
+
+#: src/core_messages.rs:294
+msgid "Invalid HONOR device information encoding"
+msgstr "荣耀设备信息编码无效"
+
+#: src/core_messages.rs:295
+msgid "No EHDR extension was found"
+msgstr "未找到 EHDR 扩展"
+
+#: src/core_messages.rs:296
+msgid "The source has no luminance JPEG"
+msgstr "原片不含亮度 JPEG"
+
+#: src/core_messages.rs:297
+msgid "Auxiliary images already exist; private HDR reconstruction will not be added"
+msgstr "已存在辅助图，不对其叠加私有 HDR 重建"
+
+#: src/core_messages.rs:298
+msgid "The camera model, firmware, or color declaration is outside the calibrated profiles"
+msgstr "机型、固件或色彩声明不属于当前标定配置"
+
+#: src/core_messages.rs:299
+msgid "The EHDR parameter header, including ISO/exposure fields, does not match the four calibrated profiles. Standard gain parameters cannot be established, so it was not wrapped as Ultra HDR"
+msgstr "EHDR 参数头未命中四组标定配置（含 ISO/曝光字段）；无法确认私有亮度图对应的标准增益参数，未直接封装为 Ultra HDR"
+
+#: src/core_messages.rs:300
+msgid "The main-image and luminance-image dimensions are outside the calibrated profiles"
+msgstr "主图与亮度图尺寸不属于当前标定配置"
+
+#: src/core_messages.rs:301
+msgid "Cannot decode the single-channel luminance image"
+msgstr "无法读取单通道亮度图"
+
+#: src/core_messages.rs:302
+msgid "Cannot decode the sRGB main-image pixels"
+msgstr "无法读取 sRGB 主图像素"
+
+#: src/core_messages.rs:303
+msgid "Decoded main-image or luminance-image dimensions do not match"
+msgstr "主图或亮度图解码尺寸不一致"
+
+#: src/core_messages.rs:304
+msgid "HONOR EHDR gain map encoding check failed"
+msgstr "荣耀 EHDR 增益图编码校验失败"
+
+#: src/core_messages.rs:305
+msgid "The primary image or private extension failed verification after the HONOR EHDR conversion"
+msgstr "荣耀 EHDR 转换后主图或私有扩展校验失败"
+
+#: src/core_messages.rs:306
+msgid "HONOR EHDR experimental conversion not performed: invalid luminance map or sRGB primary pixel range"
+msgstr "荣耀 EHDR 实验转换未执行：亮度图或 sRGB 主图像素范围无效"
+
+#: src/core_messages.rs:307
+msgid "HONOR EHDR experimental conversion not performed: luminance code values outside the verified 0–141 range"
+msgstr "荣耀 EHDR 实验转换未执行：亮度码值超出已验证的 0–141 范围"
+
+#: src/core_messages.rs:308
+msgid "HONOR EHDR experimental conversion not performed: the primary image must be an opaque sRGB JPEG"
+msgstr "荣耀 EHDR 实验转换未执行：主图必须是不透明 sRGB JPEG"
+
+#: src/core_messages.rs:309
+msgid "Ultra HDR metadata added to the existing ISO gain map; neither the primary image nor the gain map was re-encoded"
+msgstr "已有 ISO 增益图已补充 Ultra HDR 元数据；主图及增益图均未重新编码"
+
+#: src/core_messages.rs:310
+msgid "ISO HDR data kept; no verifiable single gain map layout, conversion not guessed"
+msgstr "ISO HDR 数据已保留；缺少可验证的单增益图布局，未推测转换"
+
+#: src/core_messages.rs:311
+msgid "Existing legacy Apple gain map converted; the primary image was not re-encoded"
+msgstr "已有旧 Apple 增益图已转换，主图未重新编码"
+
+#: src/core_messages.rs:312
+msgid "Legacy HDR lacks an ICC or explicit sRGB color declaration; original format kept"
+msgstr "旧 HDR 缺少 ICC 或明确的 sRGB 色彩声明，保留原始格式"
+
+#: src/core_messages.rs:313
+msgid "Invalid XMP RDF structure"
+msgstr "XMP RDF 结构无效"
+
+#: src/core_messages.rs:314
+msgid "Image check failed after the legacy HDR conversion"
+msgstr "旧 HDR 转换后的图像校验失败"
+
+#: src/core_messages.rs:315
+msgid "Invalid Ultra HDR gain parameters"
+msgstr "Ultra HDR 增益参数无效"
+
+#: src/core_messages.rs:316
+msgid "This ISO HDR gain map version is not supported yet; the original data was kept"
+msgstr "ISO HDR 增益图版本尚不支持，原数据已保留"
+
+#: src/core_messages.rs:317
+msgid "The ISO HDR color space or inverse gain is not suitable for adding Ultra HDR metadata losslessly; original format kept"
+msgstr "ISO HDR 色彩空间或反向增益不适合无损补充 Ultra HDR 元数据，原格式已保留"
+
+#: src/core_messages.rs:318
+msgid "ISO HDR parameter denominator is zero"
+msgstr "ISO HDR 参数分母为零"
+
+#: src/core_messages.rs:319
+msgid "ISO HDR gain parameters are invalid or outside the supported range; the original data was kept"
+msgstr "ISO HDR 增益参数无效或超出支持范围，原数据已保留"
+
+#: src/core_messages.rs:320
+msgid "ISO HDR gain map compressed data changed"
+msgstr "ISO HDR 增益图压缩数据发生变化"
+
+#: src/core_messages.rs:321
+msgid "HEIC image encoding, color and orientation properties kept unchanged; no HDR added or converted, unknown HDR not rebuilt"
+msgstr "HEIC 图像编码、色彩与方向属性原样保留；未新增或转换 HDR，未知 HDR 未重建"
+
+#: src/core_messages.rs:322
+msgid "Ultra HDR primary image and gain map kept unchanged"
+msgstr "Ultra HDR 主图及增益图原样保留"
+
+#: src/core_messages.rs:323
+msgid "HONOR EHDR converted to Ultra HDR with the experimental profile, no reference image needed; the primary image encoding and the original private extension are kept. Compared with four official edited images, but full recovery of the original HDR is not proven and local differences may remain"
+msgstr "荣耀 EHDR 已按实验配置转为 Ultra HDR，无需参考图；主图编码及原私有扩展均已保留。已比较四组官方编辑成片，但未证明完整原 HDR 还原，局部差异仍可能存在"
+
+#: src/core_messages.rs:324
+#, python-brace-format
+msgid "{p1}; the original private HDR still extension is kept, Apple devices may show only SDR"
+msgstr "{p1}；原私有 HDR 静态扩展已保留，Apple 设备可能仅显示 SDR"
+
+#: src/core_messages.rs:325
+msgid "Private HDR conversion is off; the HONOR still extension is kept unchanged, Apple devices may show only SDR"
+msgstr "私有 HDR 尝试转换已关闭，荣耀静态扩展原样保留；Apple 设备可能仅显示 SDR"
+
+#: src/core_messages.rs:326
+msgid "Legacy HDR conversion is off"
+msgstr "旧版 HDR 转换已关闭"
+
+#: src/core_messages.rs:327
+msgid "The legacy HDR conversion attempt did not complete; original format kept"
+msgstr "旧 HDR 尝试转换未完成，原格式已保留"
+
+#: src/core_messages.rs:328
+msgid "Independent photo exported unchanged"
+msgstr "独立照片原样输出"
+
+#: src/core_messages.rs:329
+msgid "HDR not processed: independent photo written with its original bytes"
+msgstr "HDR 未处理：独立照片按原字节输出"
+
+#: src/core_messages.rs:330
+msgid "HDR processed per member"
+msgstr "HDR 逐成员处理"
+
+#: src/core_messages.rs:331
+msgid "HDR converted"
+msgstr "HDR 已转换"
+
+#: src/core_messages.rs:332
+msgid "HDR kept"
+msgstr "HDR 已保留"
+
+#: src/core_messages.rs:333
+msgid "SDR, no HDR generated"
+msgstr "SDR，不生成 HDR"
+
+#: src/core_messages.rs:334
+msgid "HDR ignored"
+msgstr "HDR 已忽略"
+
+#: src/core_messages.rs:335
+msgid "Processed as actually supported"
+msgstr "按实际支持处理"
+
+#: src/core_messages.rs:336
+msgid "The primary image cannot be decoded; ignoring HDR cannot bypass the primary resource check"
+msgstr "主图无法解码；HDR 忽略策略不能绕过主资源校验"
+
+#: src/core_messages.rs:337
+msgid "HDR gain map decoding is unavailable; original resources kept, continuing with the other supported steps"
+msgstr "HDR 增益图解码不可用；原资源保留，继续其他已支持步骤"
+
+#: src/core_messages.rs:338
+msgid "HDR gain map decoding is unavailable"
+msgstr "HDR 增益图解码不可用"
+
+#: src/core_messages.rs:339
+msgid "Unknown or conflicting HDR version; HDR conversion ignored, original image and auxiliary resources kept, not rewritten as Ultra HDR 1.0"
+msgstr "HDR 版本未知或冲突，已忽略 HDR 转换并保留原图和辅助资源；不重写为 Ultra HDR 1.0"
+
+#: src/core_messages.rs:340
+msgid "Existing ISO HDR image, gain map and parameters kept unchanged; no private HDR reconstruction"
+msgstr "已有 ISO HDR 图像、增益图及参数原样保留；未执行私有 HDR 重建"
+
+#: src/core_messages.rs:341
+msgid "No HDR detected; no gain map generated"
+msgstr "未检测到 HDR，不生成增益图"
+
+#: src/core_messages.rs:342
+msgid "Keeping HEIC output needs a HEIC original; a JPEG is not disguised as HEIC"
+msgstr "保留 HEIC 输出需要 HEIC 原图，不将 JPEG 伪装成 HEIC"
+
+#: src/core_messages.rs:343
+msgid "The primary image cannot be decoded"
+msgstr "主图无法解码"
+
+#: src/core_messages.rs:344
+#, python-brace-format
+msgid "{p1}; the HDR-preserving path keeps the primary image encoding, the JPEG re-encoding quality was not applied"
+msgstr "{p1}；HDR 资源保真路径保留主图原编码，未应用 JPEG 重编码质量"
+
+#: src/core_messages.rs:345
+msgid "SDR primary image written in the chosen container; no gain map generated"
+msgstr "SDR 主图按所选容器输出，不生成增益图"
+
+#: src/core_messages.rs:346
+msgid "Private HDR conversion is off; the target JPEG contains only the primary image, the source resources are unchanged"
+msgstr "私有 HDR 尝试转换已关闭；目标 JPEG 仅输出主图，来源原资源未改动"
+
+#: src/core_messages.rs:347
+msgid "HONOR → Google supports only recognized HONOR Live Photo JPEGs, not HEIC"
+msgstr "荣耀 → Google 仅支持已识别的荣耀实况 JPEG，不支持 HEIC"
+
+#: src/core_messages.rs:348
+msgid "HONOR → Google needs an explicit HONOR source; other vendors or unknown sources are not accepted"
+msgstr "荣耀 → Google 需要明确的 HONOR 来源，不接受其他厂商或未知来源"
+
+#: src/core_messages.rs:349
+msgid "The source carries an Apple Live Photo pairing identifier; use Apple Live Photo → Google and provide the complete paired resources"
+msgstr "来源含 Apple 实况配对标识；请使用苹果实况 → Google，并提供完整配对资源"
+
+#: src/core_messages.rs:350
+msgid "The HONOR primary image cannot be decoded"
+msgstr "荣耀主图无法解码"
+
+#: src/core_messages.rs:351
+msgid "The HONOR Live Photo lacks a trusted cover time or frame number"
+msgstr "荣耀实况缺少可信封面时间或帧号"
+
+#: src/core_messages.rs:352
+msgid "The existing HONOR → Google result differs in source or HDR policy; overwrite explicitly"
+msgstr "已有荣耀 → Google 结果与来源或HDR策略不同，请显式覆盖"
+
+#: src/core_messages.rs:353
+#, python-brace-format
+msgid "Live Photo reused; {p1}"
+msgstr "实况已复用；{p1}"
+
+#: src/core_messages.rs:354
+msgid "HONOR → Google read-back failed: primary image, HDR, video or cover differ"
+msgstr "荣耀 → Google 读回失败：主图/HDR/视频或封面不一致"
+
+#: src/core_messages.rs:355
+#, python-brace-format
+msgid "HONOR → Google Live Photo converted; {p1}"
+msgstr "荣耀 → Google 实况已转换；{p1}"
+
+#: src/core_messages.rs:356
+msgid "The photo has no Apple Live Photo content identifier; export the unmodified original with its paired video from Photos"
+msgstr "照片缺少 Apple 实况内容标识；请从「照片」导出完整原片与配对视频"
+
+#: src/core_messages.rs:357
+msgid "The video has no unique Live Photo content identifier"
+msgstr "视频缺少唯一实况内容标识"
+
+#: src/core_messages.rs:358
+msgid "No video with a matching content identifier found; a shared still alone cannot restore a Live Photo"
+msgstr "未找到内容标识匹配的视频；仅分享静态图不能恢复实况"
+
+#: src/core_messages.rs:359
+msgid "Several videos use the same content identifier; put the correct pair in a folder of its own"
+msgstr "多个视频使用同一内容标识，请将正确配对单独放入文件夹"
+
+#: src/core_messages.rs:360
+msgid "The Live Photo video lacks a unique valid still-image-time cover marker"
+msgstr "实况视频缺少唯一有效 still-image-time 封面标记"
+
+#: src/core_messages.rs:361
+msgid "The Live Photo lacks a video track"
+msgstr "实况缺少视频轨"
+
+#: src/core_messages.rs:362
+msgid "The video has no valid frames"
+msgstr "视频没有有效画面"
+
+#: src/core_messages.rs:363
+msgid "The cover time is out of range or the edit timeline is ambiguous; the midpoint was not guessed, check the advanced time domain option"
+msgstr "封面时间越界或编辑时间线存在歧义；未使用中点猜测，请检查高级时间域选项"
+
+#: src/core_messages.rs:364
+#, python-brace-format
+msgid "{p1} s"
+msgstr "{p1} 秒"
+
+#: src/core_messages.rs:365
+msgid "Live Photo content identifiers match; cover from the video's timed metadata"
+msgstr "实况内容标识匹配；封面来自视频 timed metadata"
+
+#: src/core_messages.rs:366
+msgid "Apple"
+msgstr "苹果"
+
+#: src/core_messages.rs:367
+msgid "Paired by: Apple ContentIdentifier"
+msgstr "配对依据：Apple ContentIdentifier"
+
+#: src/core_messages.rs:368
+msgid "Apple / to be checked"
+msgstr "苹果 / 待检查"
+
+#: src/core_messages.rs:369
+msgid "Invalid Android target vendor or container"
+msgstr "安卓目标厂商或容器无效"
+
+#: src/core_messages.rs:370
+msgid "There is no verifiable HEIC motion layout for this vendor yet; choose JPEG"
+msgstr "此厂商的 HEIC 动态封装尚无可验证方案；请选择 JPEG"
+
+#: src/core_messages.rs:371
+msgid "The existing output uses the old HDR layout; choose Overwrite to fix it"
+msgstr "已有输出使用旧版 HDR 封装，请选择覆盖以修复"
+
+#: src/core_messages.rs:372
+msgid "The existing HONOR output uses the old private trailer, which may rotate the video wrongly; choose Overwrite to fix it"
+msgstr "已有荣耀输出使用旧版私有尾标，可能导致视频方向错误；请选择覆盖以修复"
+
+#: src/core_messages.rs:373
+msgid "The existing output uses the old video layout; choose Overwrite and convert again"
+msgstr "已有输出使用旧版视频封装，请选择覆盖后重新转换"
+
+#: src/core_messages.rs:374
+msgid "The existing output uses the old XMP form; choose Overwrite and convert again"
+msgstr "已有输出使用旧版XMP写法，请选择覆盖后重新转换"
+
+#: src/core_messages.rs:375
+msgid "The existing output has different inputs or settings; choose Overwrite or Skip"
+msgstr "已有输出的输入或设置不同，请选择覆盖或跳过"
+
+#: src/core_messages.rs:376
+#, python-brace-format
+msgid "Verified Android motion photo; {p1}"
+msgstr "已验证安卓动态照片；{p1}"
+
+#: src/core_messages.rs:377
+msgid "Android container read-back failed: image or video data differ"
+msgstr "安卓封装读回校验失败：图像或视频数据不同"
+
+#: src/core_messages.rs:378
+msgid "Vendor cover frame number check failed"
+msgstr "厂商封面帧号校验失败"
+
+#: src/core_messages.rs:379
+msgid "Android cover time check failed"
+msgstr "安卓封面时间校验失败"
+
+#: src/core_messages.rs:380
+msgid "Original HEIC HDR encoding kept; display compatibility of Apple private HDR on the target Android vendor needs testing on a device"
+msgstr "HEIC 原始 HDR 编码已保留；目标安卓厂商对 Apple 私有 HDR 的显示兼容性需真机验证"
+
+#: src/core_messages.rs:381
+msgid "The vendor container passed local parsing checks; recognition by different phone firmware and HDR display still need testing on a device"
+msgstr "厂商封装已通过本地解析校验；不同手机固件识别与 HDR 显示仍需真机验证"
+
+#: src/core_messages.rs:382
+msgid "The source video's audio is PCM, which some Android galleries may not recognize or play; the audio was kept, not transcoded or muted"
+msgstr "源视频音频为 PCM，部分安卓相册可能无法识别或播放；已保留音频，未自动转码或静音"
+
+#: src/core_messages.rs:383
+msgid "The HONOR format is only a fallback; for newer HONOR phones choose Google / Generic. This compatibility applies to files exported by MomentStays, not to Google Camera originals"
+msgstr "荣耀格式仅作备用，新款荣耀推荐选择 Google / 通用。此兼容性针对留刻导出的文件，不代表能识别 Google 相机原片"
+
+#: src/core_messages.rs:384
+msgid "The paired video changed during conversion; not published"
+msgstr "配对视频在转换期间发生变化，未发布"
+
+#: src/core_messages.rs:385
+#, python-brace-format
+msgid "Exported {p1} {p2} motion photo; cover {p3} s; {p4}"
+msgstr "已导出 {p1} {p2} 动态照片；封面 {p3} 秒；{p4}"
+
+#: src/core_messages.rs:386
+msgid "Invalid track or export mode"
+msgstr "轨道或导出模式无效"
+
+#: src/core_messages.rs:387
+msgid "The photo cover cannot be changed when exporting only the auxiliary track"
+msgstr "仅导出辅助轨时不能更换照片封面"
+
+#: src/core_messages.rs:388
+msgid "A high-resolution candidate cover needs the primary motion track"
+msgstr "高清候选封面需搭配主运动轨"
+
+#: src/core_messages.rs:389
+msgid "Invalid delivery format for the candidate photo"
+msgstr "候选照片的交付格式无效"
+
+#: src/core_messages.rs:390
+msgid "The old Huawei still is damaged; manual selection cannot repair the input"
+msgstr "旧华为静态照片损坏，人工选择不能修复输入"
+
+#: src/core_messages.rs:391
+msgid "The old-style Huawei cover is undetermined; choose a primary video frame manually, the original two numbers or the midpoint are not guessed"
+msgstr "旧式华为封面未确定；请人工选择主视频帧，不使用原双数字或中点猜测"
+
+#: src/core_messages.rs:392
+msgid "Manual frame selection for old-style Huawei supports only a Live Photo with the primary video and the original still; auxiliary track candidates are not used"
+msgstr "旧式华为人工选帧仅支持主视频与原静态照片 Live Photo；不使用辅助轨候选"
+
+#: src/core_messages.rs:393
+msgid "The original has no valid cover timestamp or cover frame number; no guessed position was used"
+msgstr "原片没有有效封面时间戳或封面帧号，未使用推测位置"
+
+#: src/core_messages.rs:394
+msgid "The original has no high-resolution auxiliary candidates; use the original cover"
+msgstr "原片没有辅助高清候选，请使用原始封面"
+
+#: src/core_messages.rs:395
+msgid "The repaired auxiliary track's compressed data differs from the original"
+msgstr "修复后的辅助轨压缩数据与原片不一致"
+
+#: src/core_messages.rs:396
+msgid "; zero durations repaired as set, frame data unchanged"
+msgstr "；已按设置修复零时长，画面数据未改变"
+
+#: src/core_messages.rs:397
+#, python-brace-format
+msgid "Auxiliary track exported separately: {p1} × {p2}, {p3} frames, {p4} s; no audio, not re-encoded{repaired}"
+msgstr "辅助轨已单独导出：{p1} × {p2}，{p3} 帧，{p4} 秒；无音频，未重新编码{repaired}"
+
+#: src/core_messages.rs:398
+msgid "Zero durations of the separate auxiliary video repaired per the advanced setting; compressed frames and the primary cover time unchanged"
+msgstr "已按高级设置修复独立辅助视频的零时长，压缩画面与主封面时间未改变"
+
+#: src/core_messages.rs:399
+msgid "High-resolution auxiliary frame decoded as a JPEG cover; the primary motion track keeps its encoding, the original cover's HDR gain map was not copied"
+msgstr "辅助高清帧已解码为 JPEG 封面；主运动轨保持原编码，未复制原封面的 HDR 增益图"
+
+#: src/core_messages.rs:400
+msgid "HONOR private HDR still extension byte check failed"
+msgstr "荣耀私有 HDR 静态扩展字节校验失败"
+
+#: src/core_messages.rs:401
+msgid "The exported still still contains data outside the image"
+msgstr "导出静态图片仍包含图片范围之外的数据"
+
+#: src/core_messages.rs:402
+msgid "The still primary image's compressed data changed"
+msgstr "静态主图压缩数据发生变化"
+
+#: src/core_messages.rs:403
+msgid "Primary XMP missing; the original cover time was recovered from the embedded video metadata"
+msgstr "主 XMP 缺失；已从内嵌视频元数据恢复原始封面时间"
+
+#: src/core_messages.rs:404
+msgid "Apple native audio decoding check failed; a Live Photo result that might be silent was not published"
+msgstr "Apple 原生音频解码校验失败；未发布可能无声的实况结果"
+
+#: src/core_messages.rs:405
+msgid "Apple native audio decoding check failed; the candidate Live Photo result was not published"
+msgstr "Apple 原生音频解码校验失败；未发布候选实况结果"
+
+#: src/core_messages.rs:406
+msgid "Motion cover located manually, original camera still kept; the original EXIF, private blocks and trailer are in the output folder's auxiliary data, Photos receives only the JPEG/MOV"
+msgstr "人工定位动态封面，原相机静态照片保留；原EXIF、私有块和尾标在输出目录附属数据中，相册仅接收JPEG/MOV"
+
+#: src/core_messages.rs:407
+msgid "Converted and verified"
+msgstr "已转换并校验"
+
+#: src/core_messages.rs:408
+#, python-brace-format
+msgid "Live Photo converted; {p1}; {p2}"
+msgstr "实况已转换；{p1}；{p2}"
+
+#: src/core_messages.rs:409
+#, python-brace-format
+msgid "; {p1} more saved as {p2}"
+msgstr "；另存 {p1} 张{p2}"
+
+#: src/core_messages.rs:410
+msgid "independent Live Photos"
+msgstr "独立实况照片"
+
+#: src/core_messages.rs:411
+msgid "independent high-resolution stills"
+msgstr "独立高清静态照片"
+
+#: src/core_messages.rs:412
+msgid "Damaged file"
+msgstr "文件损坏"
+
+#: src/core_messages.rs:413
+msgid "Cover time unclear"
+msgstr "封面时间不明确"
+
+#: src/core_messages.rs:414
+msgid "The structure cannot be kept losslessly"
+msgstr "结构无法无损保留"
+
+#: src/core_messages.rs:415
+#, python-brace-format
+msgid "Damaged file: {p1}"
+msgstr "文件损坏：{p1}"
+
+#: src/core_messages.rs:416
+msgid "Unsupported source: only Google → HONOR Motion Photo JPEGs are supported for now, not HEIC"
+msgstr "来源不支持：暂仅支持 Google → 荣耀的 Motion Photo JPEG，不支持 HEIC"
+
+#: src/core_messages.rs:417
+msgid "Damaged file: the JPEG image cannot be read completely"
+msgstr "文件损坏：JPEG 图像无法完整读取"
+
+#: src/core_messages.rs:418
+msgid "Unsupported source: Google Motion Photo declaration missing"
+msgstr "来源不支持：缺少 Google Motion Photo 声明"
+
+#: src/core_messages.rs:419
+msgid "Damaged file: conflicting Google motion declarations"
+msgstr "文件损坏：Google 动态声明冲突"
+
+#: src/core_messages.rs:420
+msgid "Unsupported source: unknown Google motion version"
+msgstr "来源不支持：未知 Google 动态版本"
+
+#: src/core_messages.rs:421
+msgid "Unsupported source: another vendor's motion structure detected"
+msgstr "来源不支持：检测到其他厂商动态结构"
+
+#: src/core_messages.rs:422
+msgid "The structure cannot be kept losslessly: unknown gain map version"
+msgstr "结构无法无损保留：未知增益图版本"
+
+#: src/core_messages.rs:423
+msgid "Unsupported source: not a standard Google motion layout"
+msgstr "来源不支持：不是 Google 标准动态封装"
+
+#: src/core_messages.rs:424
+msgid "The structure cannot be kept losslessly: an additional image cannot be confirmed as a gain map"
+msgstr "结构无法无损保留：附加图片无法确认是增益图"
+
+#: src/core_messages.rs:425
+msgid "The structure cannot be kept losslessly: unexplained payload between images"
+msgstr "结构无法无损保留：图片之间存在未解释载荷"
+
+#: src/core_messages.rs:426
+msgid "The structure cannot be kept losslessly: extra trailers, gaps or unexplained payload"
+msgstr "结构无法无损保留：存在额外尾标、间隙或未解释载荷"
+
+#: src/core_messages.rs:427
+msgid "Damaged file: the legacy offset conflicts with the video length"
+msgstr "文件损坏：旧版偏移与视频长度冲突"
+
+#: src/core_messages.rs:428
+msgid "The structure cannot be kept losslessly: Google directory missing or duplicated"
+msgstr "结构无法无损保留：Google 目录缺失或重复"
+
+#: src/core_messages.rs:429
+msgid "The structure cannot be kept losslessly: the directory contains unknown fields"
+msgstr "结构无法无损保留：目录包含未知字段"
+
+#: src/core_messages.rs:430
+msgid "The structure cannot be kept losslessly: the directory contains unknown attributes"
+msgstr "结构无法无损保留：目录包含未知属性"
+
+#: src/core_messages.rs:431
+msgid "The structure cannot be kept losslessly: the directory contains unknown or duplicate payloads"
+msgstr "结构无法无损保留：目录含未知或重复载荷"
+
+#: src/core_messages.rs:432
+msgid "Damaged file: duplicate or conflicting directory attributes"
+msgstr "文件损坏：目录属性重复或冲突"
+
+#: src/core_messages.rs:433
+msgid "Damaged file: directory length, type or padding does not match the actual payload"
+msgstr "文件损坏：目录长度、类型或填充与实际载荷不符"
+
+#: src/core_messages.rs:434
+msgid "Cover time unclear: time missing, invalid or conflicting declarations"
+msgstr "封面时间不明确：时间缺失、无效或声明冲突"
+
+#: src/core_messages.rs:435
+msgid "The structure cannot be kept losslessly: image, EXIF, gain map or required metadata check failed"
+msgstr "结构无法无损保留：图像、EXIF、增益图或必要元数据校验失败"
+
+#: src/core_messages.rs:436
+msgid "Damaged file: the video lacks a picture track"
+msgstr "文件损坏：视频缺少画面轨"
+
+#: src/core_messages.rs:437
+#, python-brace-format
+msgid "Cover time unclear: {p1}"
+msgstr "封面时间不明确：{p1}"
+
+#: src/core_messages.rs:438
+msgid "Google → HONOR; original video and source cover unchanged"
+msgstr "Google → 荣耀；原视频与源封面保持不变"
+
+#: src/core_messages.rs:439
+msgid "Google standard"
+msgstr "Google 标准"
+
+#: src/core_messages.rs:440
+msgid "Based on XMP, the directory and the actual media structure"
+msgstr "依据 XMP、目录及实际媒体结构"
+
+#: src/core_messages.rs:441
+msgid "The existing output has a different source or settings; choose Overwrite or Skip"
+msgstr "已有输出的来源或设置不同，请选择覆盖或跳过"
+
+#: src/core_messages.rs:442
+msgid "Google → HONOR result verified; repeated conversion skipped"
+msgstr "已校验 Google → 荣耀结果，跳过重复转换"
+
+#: src/core_messages.rs:443
+msgid "JPEG, EXIF, original video, source cover and gain map unchanged"
+msgstr "JPEG、EXIF、原视频、源封面及增益图保持不变"
+
+#: src/core_messages.rs:444
+msgid "Google → HONOR: original video and source cover kept losslessly and verified"
+msgstr "Google → 荣耀：已无损保留原视频和源封面并校验"
+
+#: src/core_messages.rs:445
+msgid "The old-style Huawei trailer is not ASCII"
+msgstr "旧式华为尾标不是 ASCII"
+
+#: src/core_messages.rs:446
+msgid "Invalid old-style Huawei trailer field"
+msgstr "旧式华为尾标字段无效"
+
+#: src/core_messages.rs:447
+msgid "Invalid old-style Huawei trailer number"
+msgstr "旧式华为尾标数字无效"
+
+#: src/core_messages.rs:448
+msgid "Old-style Huawei trailer number overflow"
+msgstr "旧式华为尾标数字溢出"
+
+#: src/core_messages.rs:449
+msgid "Invalid Huawei/HONOR LIVE_ trailer"
+msgstr "华为/荣耀 LIVE_ 尾标无效"
+
+#: src/core_messages.rs:450
+msgid "The old-style Huawei trailer lacks the two-number field"
+msgstr "旧式华为尾标缺少双数字字段"
+
+#: src/core_messages.rs:451
+msgid "Old-style Huawei LIVE_ trailer missing"
+msgstr "旧式华为 LIVE_ 尾标缺失"
+
+#: src/core_messages.rs:452
+msgid "Old-style Huawei video length out of range"
+msgstr "旧式华为视频长度越界"
+
+#: src/core_messages.rs:453
+msgid "The old-style Huawei video overlaps the still image"
+msgstr "旧式华为视频与静态图片重叠"
+
+#: src/core_messages.rs:454
+msgid "Old-style Huawei XMP or additional image structure not verified yet"
+msgstr "旧式华为 XMP/附加图片结构尚未验证"
+
+#: src/core_messages.rs:455
+msgid "Old-style Huawei ctrace trailer box or length not verified"
+msgstr "旧式华为 ctrace 尾框或长度未经验证"
+
+#: src/core_messages.rs:456
+msgid "The old-style Huawei video lacks a unique ftyp/moov or mdat"
+msgstr "旧式华为视频缺少唯一 ftyp/moov 或 mdat"
+
+#: src/core_messages.rs:457
+msgid "Invalid old-style Huawei video sample range"
+msgstr "旧式华为视频采样范围无效"
+
+#: src/core_messages.rs:458
+msgid "The source does not exist or cannot be read"
+msgstr "来源不存在或不可读"
+
+#: src/core_messages.rs:459
+msgid "The manual cover does not match the source version, SHA or primary video track; choose the frame again"
+msgstr "人工封面与来源版本、SHA 或主视频轨不匹配，请重新选帧"
+
+#: src/core_messages.rs:460
+msgid "This input does not use the old Huawei manual frame selection"
+msgstr "此输入不使用旧华为人工选帧策略"
+
+#: src/core_messages.rs:461
+msgid "This input needs no old Huawei manual primary track frame selection"
+msgstr "此输入无需旧华为人工主轨选帧"
+
+#: src/core_messages.rs:462
+msgid "The source changed or has no selectable frames"
+msgstr "来源已变化或没有可选画面"
+
+#: src/core_messages.rs:463
+msgid "The source changed; read the candidates again"
+msgstr "来源已变化，请重新读取候选"
+
+#: src/core_messages.rs:464
+msgid "The source field is out of range when tried as milliseconds"
+msgstr "源字段按毫秒尝试时超出范围"
+
+#: src/core_messages.rs:465
+msgid "The possible times of the source field are outside the visible samples"
+msgstr "源字段的可能时间超出可见采样范围"
+
+#: src/core_messages.rs:466
+#, python-brace-format
+msgid "JSON encoding failed: {e}"
+msgstr "JSON 编码失败：{e}"
+
+#: src/core_messages.rs:467
+msgid "EXIF capture time is before the Unix epoch"
+msgstr "EXIF 拍摄时间早于 Unix 纪元"
+
+#: src/core_messages.rs:468
+msgid "The output path contains NUL"
+msgstr "输出路径包含 NUL"
+
+#: src/core_messages.rs:469
+msgid "The cover time maps to different frames on the media and presentation timelines"
+msgstr "封面时间在媒体时间线与显示时间线上对应不同帧"
+
+#: src/core_messages.rs:470
+msgid "The cover time is not on the video media timeline"
+msgstr "封面时间不在视频媒体时间线"
+
+#: src/core_messages.rs:471
+msgid "The auxiliary track cannot match the original cover time; the cover was not changed or replaced by the primary track. The auxiliary track can be exported separately"
+msgstr "辅助轨无法对应原始封面时间；未修改封面或替换为主轨。可单独导出辅助轨"
+
+#: src/core_messages.rs:472
+msgid "Unknown video track choice"
+msgstr "未知的视频轨选择"
+
+#: src/core_messages.rs:473
+msgid "The original has no auxiliary video track; choose the primary track"
+msgstr "原片没有辅助视频轨，请选择主轨"
+
+#: src/core_messages.rs:474
+#, python-brace-format
+msgid "The auxiliary track has only {p1} frames and cannot be used as motion video; use the primary track or export the auxiliary track separately"
+msgstr "辅助轨只有 {p1} 帧，不能作为动态视频；请使用主轨或单独导出辅助轨"
+
+#: src/core_messages.rs:475
+msgid "The original Huawei/HONOR cover frame number is outside the video; the cover position was not guessed"
+msgstr "华为/荣耀原始封面帧号超出视频范围，未推测封面位置"
+
+#: src/core_messages.rs:476
+msgid "The original has no unique auxiliary video track and cannot be exported separately"
+msgstr "原片没有唯一的辅助视频轨，无法单独导出"
+
+#: src/core_messages.rs:477
+msgid "The system cannot read valid samples of the auxiliary track; if they are zero-duration samples, allow the repair in Advanced settings and export separately"
+msgstr "系统无法读取辅助轨有效样本；若为零时长样本，可在高级设置中允许修复后单独导出"
+
+#: src/core_messages.rs:478
+msgid "Auxiliary video track count check failed"
+msgstr "辅助视频轨数校验失败"
+
+#: src/core_messages.rs:479
+msgid "Auxiliary video compressed data check failed"
+msgstr "辅助视频压缩数据校验失败"
+
+#: src/core_messages.rs:480
+#, python-brace-format
+msgid "Google video metadata lacks a unique {p1}"
+msgstr "Google 视频元数据缺少唯一的 {p1}"
+
+#: src/core_messages.rs:481
+msgid "Google video metadata table is truncated"
+msgstr "Google 视频元数据表被截断"
+
+#: src/core_messages.rs:482
+msgid "The layout of the zero-duration auxiliary track cannot be repaired safely"
+msgstr "零时长辅助轨的布局不能安全修复"
+
+#: src/core_messages.rs:483
+msgid "Invalid zero-duration auxiliary track offset"
+msgstr "零时长辅助轨偏移无效"
+
+#: src/core_messages.rs:484
+msgid "Invalid compressed sample range of the zero-duration auxiliary track"
+msgstr "零时长辅助轨的压缩样本范围无效"
+
+#: src/core_messages.rs:485
+msgid "Invalid primary track frame duration table"
+msgstr "主轨帧长表无效"
+
+#: src/core_messages.rs:486
+msgid "Cannot determine a valid frame duration from the primary track"
+msgstr "无法从主轨确定有效帧长"
+
+#: src/core_messages.rs:487
+msgid "The repaired auxiliary track duration exceeds the container's range"
+msgstr "修复辅助轨时长超出容器范围"
+
+#: src/core_messages.rs:488
+#, python-brace-format
+msgid "Needs native processing: {what}"
+msgstr "需要原生处理：{what}"
+
+#: src/core_messages.rs:489
+msgid "Decode HDR grayscale resource"
+msgstr "解码 HDR 灰度资源"
+
+#: src/core_messages.rs:490
+msgid "Decode sRGB primary pixels"
+msgstr "解码 sRGB 主图像素"
+
+#: src/core_messages.rs:491
+msgid "The current host does not provide PhotoTime date writing; the result was not published"
+msgstr "当前宿主未接入 PhotoTime 时间写入，未发布结果"
+
+#: src/core_messages.rs:492
+msgid "Time processing lacks the resource role"
+msgstr "时间处理缺少资源角色"
+
+#: src/core_messages.rs:493
+msgid "The burst sources changed during time processing; the group was not published"
+msgstr "时间处理期间连拍来源变化，整组未发布"
+
+#: src/core_messages.rs:494
+msgid "The original paired video changed during time processing; not published"
+msgstr "时间处理期间原配对视频变化，未发布"
+
+#: src/core_messages.rs:495
+msgid "The original changed during conversion; the result was not published"
+msgstr "转换期间原片发生变化，未发布结果"
+
+#: src/core_messages.rs:496
+msgid "Stopped; the current staged result was not published"
+msgstr "已停止；当前暂存结果未发布"
+
+#: src/core_messages.rs:497
+#, python-brace-format
+msgid "Cannot publish the result (a file with the same name may exist or permissions are insufficient): {e}"
+msgstr "无法发布结果（可能有同名文件或权限不足）：{e}"
+
+#: src/core_messages.rs:498
+msgid "Invalid verification list of the existing output"
+msgstr "已有输出的校验清单无效"
+
+#: src/core_messages.rs:499
+msgid "The old Huawei original auxiliary data list is missing"
+msgstr "旧华为原始附属数据清单缺失"
+
+#: src/core_messages.rs:500
+msgid "Verification of the old Huawei original backup or manual policy failed"
+msgstr "旧华为原片备份或人工策略校验失败"
+
+#: src/core_messages.rs:501
+msgid "Static HDR output must not contain video or pairing roles"
+msgstr "静态 HDR 输出不能包含视频或配对角色"
+
+#: src/core_messages.rs:502
+msgid "Invalid static HDR output list"
+msgstr "静态 HDR 输出清单无效"
+
+#: src/core_messages.rs:503
+msgid "Invalid paired filename of the existing output"
+msgstr "已有输出的配对文件名无效"
+
+#: src/core_messages.rs:504
+msgid "Invalid output file extension"
+msgstr "输出文件扩展名无效"
+
+#: src/core_messages.rs:505
+#, python-brace-format
+msgid "Existing output failed verification: {name}"
+msgstr "已有输出校验失败：{name}"
+
+#: src/core_messages.rs:506
+msgid "Stopped; the original filenames were not changed"
+msgstr "已停止；原有文件名未改动"
+
+#: src/core_messages.rs:507
+#, python-brace-format
+msgid "Cannot restore the output filenames; the original result was kept: {e}"
+msgstr "无法恢复输出文件名；原结果已保留：{e}"
+
+#: src/core_messages.rs:508
+msgid "The existing Live Photo result did not apply the current HDR policy; overwrite explicitly"
+msgstr "已有实况结果未执行当前 HDR 策略，请显式覆盖"
+
+#: src/core_messages.rs:509
+msgid "An output with the same name exists with different content or settings; not overwritten, choose a new output folder"
+msgstr "同名输出已存在且内容或设置不同；未覆盖，请选择新的输出目录"
+
+#: src/core_messages.rs:510
+msgid "The existing output uses another HONOR EHDR experimental profile; choose Overwrite to apply the current profile"
+msgstr "已有输出使用其他荣耀 EHDR 实验配置，请选择覆盖以应用当前配置"
+
+#: src/core_messages.rs:511
+msgid "The older Live Photo did not pass the current Apple audio compatibility check; overwrite explicitly to process again, the old audio layout was not reused"
+msgstr "旧版实况未通过当前 Apple 音频兼容校验，请显式覆盖重新处理；未复用旧音频封装"
+
+#: src/core_messages.rs:512
+msgid "The older output did not keep the HONOR private HDR still extension; choose Overwrite and convert again"
+msgstr "旧版本输出未保留荣耀私有 HDR 静态扩展，请在界面选择覆盖后重新转换"
+
+#: src/core_messages.rs:513
+msgid "The existing output was made by the older HDR process; choose Overwrite to try the HONOR EHDR experimental conversion"
+msgstr "已有输出由旧版 HDR 流程生成，请选择覆盖以尝试荣耀 EHDR 实验转换"
+
+#: src/core_messages.rs:514
+msgid "The existing output filenames differ from the chosen mode; use a new output location"
+msgstr "已有输出文件名与所选模式不同，请使用新的输出位置"
+
+#: src/core_messages.rs:515
+msgid "Original filenames restored; images and videos were not re-encoded"
+msgstr "已恢复原始文件名，图片和视频未重新编码"
+
+#: src/core_messages.rs:516
+#, python-brace-format
+msgid "Verified; {p1}"
+msgstr "已验证；{p1}"
+
+#: src/core_messages.rs:517
+#, python-brace-format
+msgid "The input file is outside the selected folder: {s} / {p1}"
+msgstr "输入文件位于所选目录之外：{s} / {p1}"
+
+#: src/core_messages.rs:518
+msgid "Unknown"
+msgstr "未知"
+
+#: src/core_messages.rs:519
+msgid "Apple native audio decoding failed; convert again before delivering, the old result that might be silent was not imported"
+msgstr "Apple 原生音频解码失败，请重新转换后交付；未导入可能无声的旧结果"
+
+#: src/core_messages.rs:520
+msgid "This platform lacks native audio verification"
+msgstr "当前平台缺少原生音频校验能力"
+
+#: src/core_messages.rs:521
+msgid "Missing source"
+msgstr "缺少来源"
+
+#: src/core_messages.rs:522
+msgid "Bursts must run through a batch group plan so the complete members and the group transaction are checked"
+msgstr "连拍必须通过批次组计划执行，以检查完整成员和组事务"
+
+#: src/core_messages.rs:523
+msgid "The still image still contains embedded video or extra payload"
+msgstr "静态图片仍含嵌入视频或额外载荷"
+
+#: src/core_messages.rs:524
+msgid "Generate test media (H.264 encoding)"
+msgstr "生成测试素材（H.264 编码）"
+
+#: src/core_messages.rs:525
+msgid "No video track available for preview"
+msgstr "没有可预览的视频轨"
+
+#: src/core_messages.rs:526
+msgid "The video has no previewable frames"
+msgstr "视频没有可预览的画面"
+
+#: src/core_messages.rs:527
+msgid "The source changed during the scan; scan again"
+msgstr "扫描期间来源发生变化，请重新扫描"
+
+#: src/core_messages.rs:528
+msgid "Burst image over the safety limit; not read or converted"
+msgstr "连拍单图超过安全上限，未读取或转换"
+
+#: src/core_messages.rs:529 src/ui/direction.rs:30
+msgid "Huawei"
+msgstr "华为"
+
+#: src/core_messages.rs:530
+msgid "Old-style Huawei motion photo; the original cover time is undetermined, choose a primary video frame manually; the original still and original auxiliary data are kept"
+msgstr "旧式华为动态照片；原封面时间未确定，请人工选择主视频帧；保留原静态照片及原始附属数据"
+
+#: src/core_messages.rs:531
+msgid "N/A"
+msgstr "不适用"
+
+#: src/core_messages.rs:532
+msgid "Experimental OPPO UHDR, exported only toward Apple as ISO HDR HEIC; primary image and gain map encodings kept, Apple HDR display compatibility to be verified"
+msgstr "实验性 OPPO UHDR，仅向苹果方向输出 ISO HDR HEIC；保留主图与增益图编码，Apple HDR 显示兼容性待验证"
+
+#: src/core_messages.rs:533
+msgid "Static HDR; can be processed and exported as a still image"
+msgstr "静态 HDR，可处理并导出静态图片"
+
+#: src/core_messages.rs:534
+msgid "Google JPEG burst member (experimental); kept in the original frame order, check the whole group and the representative frame"
+msgstr "Google JPEG 连拍成员（实验支持）；按原帧序保留，需检查整组与代表帧"
+
+#: src/core_messages.rs:535
+msgid "Huawei JPEG burst member (same format as known HONOR); compatibility with newer versions not promised"
+msgstr "华为 JPEG 连拍成员（已知荣耀同格式）；未承诺新版本兼容"
+
+#: src/core_messages.rs:536
+msgid "Samsung JPEG burst member (experimental); choose a representative frame explicitly"
+msgstr "三星 JPEG 连拍成员（实验支持）；请明确选择代表帧"
+
+#: src/core_messages.rs:537
+msgid "HONOR JPEG burst member; kept in the original frame order, check the whole group and the representative frame"
+msgstr "荣耀 JPEG 连拍成员；按原帧序保留，需检查整组与代表帧"
+
+#: src/core_messages.rs:538
+msgid "Unsupported burst combination"
+msgstr "不支持的连拍组合"
+
+#: src/core_messages.rs:539
+msgid "The original JPEG cannot be decoded"
+msgstr "JPEG 原图无法解码"
+
+#: src/core_messages.rs:540
+msgid "OPPO UHDR primary image is damaged"
+msgstr "OPPO UHDR 主图损坏"
+
+#: src/core_messages.rs:541
+msgid "The image carries an Apple Live Photo pairing identifier; the complete pair must be checked, it cannot be processed as an independent static HDR"
+msgstr "图片带 Apple 实况配对标识，必须检查完整配对；不能作为独立静态 HDR 处理"
+
+#: src/core_messages.rs:542
+msgid "Unknown or incomplete static HEIC HDR; processing not guessed"
+msgstr "未知或不完整的静态 HEIC HDR，未推测处理"
+
+#: src/core_messages.rs:543
+msgid "Static Ultra HDR lacks a unique valid gain map"
+msgstr "静态 Ultra HDR 缺少唯一有效增益图"
+
+#: src/core_messages.rs:544
+msgid "Static ISO HDR lacks a unique valid gain map"
+msgstr "静态 ISO HDR 缺少唯一有效增益图"
+
+#: src/core_messages.rs:545
+msgid "The still contains unknown HDR or auxiliary resources; nothing was guessed or discarded"
+msgstr "静态图片包含未知 HDR/辅助资源，未推测或丢弃"
+
+#: src/core_messages.rs:546
+msgid "The static HDR image is damaged"
+msgstr "静态 HDR 图像损坏"
+
+#: src/core_messages.rs:547
+msgid "Static HDR does not support video track, auxiliary track or cover choices; use the original still mode"
+msgstr "静态 HDR 不支持视频轨、辅助轨或封面选择，请使用原静态图片模式"
+
+#: src/core_messages.rs:548
+msgid "The first OPPO UHDR standardization is available only toward Apple"
+msgstr "OPPO UHDR 标准化首版仅向苹果方向开放"
+
+#: src/core_messages.rs:549
+msgid "The source is not a processable static HDR"
+msgstr "来源不是可处理的静态 HDR"
+
+#: src/core_messages.rs:550
+msgid "Static HEIC output needs a HEIC original; the JPEG was not re-encoded as HEIC"
+msgstr "静态 HEIC 输出需要 HEIC 原图，未将 JPEG 再编码为 HEIC"
+
+#: src/core_messages.rs:551
+msgid "The existing still output differs in source or settings; choose Overwrite explicitly"
+msgstr "已有静态输出与来源或设置不同，请显式选择覆盖"
+
+#: src/core_messages.rs:552
+msgid "Private HDR conversion is off; the OPPO UHDR original file is kept"
+msgstr "私有 HDR 尝试转换已关闭，OPPO UHDR 原文件保留"
+
+#: src/core_messages.rs:553
+#, python-brace-format
+msgid "{p1}; no still conversion can be performed, it can be exported unchanged with the chosen policy"
+msgstr "{p1}；没有可执行的静态转换，可按已选策略原样导出"
+
+#: src/core_messages.rs:554
+msgid "The static private HDR extension was not kept completely"
+msgstr "静态私有 HDR 扩展未完整保留"
+
+#: src/core_messages.rs:555
+msgid "The static HDR output cannot be decoded"
+msgstr "静态 HDR 输出无法解码"
+
+#: src/core_messages.rs:556
+msgid "The still primary image encoding changed unexpectedly"
+msgstr "静态主图编码发生意外变化"
+
+#: src/core_messages.rs:557
+msgid "Static HDR exported unchanged, the existing gain map kept directly, HDR not rebuilt"
+msgstr "静态 HDR 原样输出，直接保留已有 gainmap，未重建 HDR"
+
+#: src/core_messages.rs:558
+msgid "Still image processed"
+msgstr "静态图片已处理"
+
+#: src/core_messages.rs:559
+msgid "The existing time processing result differs from this run's settings; convert again explicitly"
+msgstr "已有时间处理结果与本轮设置不同，请显式重新转换"
+
+#: src/core_messages.rs:560
+msgid "Time-processed copy verified"
+msgstr "已校验时间处理副本"
+
+#: src/core_messages.rs:561
+msgid "Date filling accepts only confirmed stills and does not split motion containers"
+msgstr "时间补全只接收已确认的静态照片，不拆动态容器"
+
+#: src/core_messages.rs:562
+msgid "PhotoTime processed missing dates in the output copy; motion was not converted and HDR was not reconstructed"
+msgstr "PhotoTime 已处理输出副本的缺失时间；未转换动态或重建 HDR"
+
+#: src/core_messages.rs:563
+msgid "The JPEG contains several EXIF segments"
+msgstr "JPEG 包含多个 EXIF 数据段"
+
+#: src/core_messages.rs:564
+msgid "Gain map byte check failed"
+msgstr "增益图字节校验失败"
+
+#: src/core_messages.rs:565
+msgid "Not a supported motion photo"
+msgstr "不是受支持的动态照片"
+
+#: src/core_messages.rs:566
+msgid "Motion video length missing"
+msgstr "动态视频长度缺失"
+
+#: src/core_messages.rs:567
+msgid "Conflicting motion video lengths"
+msgstr "动态视频长度冲突"
+
+#: src/core_messages.rs:568
+msgid "Cannot locate the motion video from XMP"
+msgstr "无法从 XMP 定位动态视频"
+
+#: src/core_messages.rs:569
+msgid "Invalid OPPO video length"
+msgstr "OPPO 视频长度无效"
+
+#: src/core_messages.rs:570
+msgid "The video overlaps the JPEG image"
+msgstr "视频与 JPEG 图像范围重叠"
+
+#: src/core_messages.rs:571
+msgid "The XMP offset does not point to an MP4 video"
+msgstr "XMP 偏移没有指向 MP4 视频"
+
+#: src/core_messages.rs:572
+msgid "The video lacks moov/mdat"
+msgstr "视频缺少 moov/mdat"
+
+#: src/core_messages.rs:573
+msgid "The original lacks the primary XMP and the embedded video records no valid cover time; the cover position cannot be restored losslessly"
+msgstr "原片缺少主 XMP，内嵌视频也未记录有效封面时间，无法无损恢复封面位置"
+
+#: src/core_messages.rs:574
+msgid "Declared as Ultra HDR, but the MPF gain map is missing"
+msgstr "声明为 Ultra HDR，但缺少 MPF 增益图"
+
+#: src/core_messages.rs:575
+msgid "HEIC top-level box is truncated"
+msgstr "HEIC 顶层 box 被截断"
+
+#: src/core_messages.rs:576
+msgid "Invalid HEIC top-level box length"
+msgstr "HEIC 顶层 box 长度无效"
+
+#: src/core_messages.rs:577
+msgid "Inconsistent mpvd/SEF video bounds in the Samsung HEIC"
+msgstr "三星 HEIC 的 mpvd/SEF 视频边界不一致"
+
+#: src/core_messages.rs:578
+msgid "The HEIC lacks a unique motion photo XMP item"
+msgstr "HEIC 缺少唯一动态照片 XMP 项目"
+
+#: src/core_messages.rs:579
+msgid "The Samsung HEIC's sefd does not extend to the end of the file"
+msgstr "三星 HEIC 的 sefd 未延伸至文件末尾"
+
+#: src/core_messages.rs:580
+msgid "Inconsistent sefd/SEF video bounds in the Samsung HEIC"
+msgstr "三星 HEIC 的 sefd/SEF 视频边界不一致"
+
+#: src/core_messages.rs:581
+msgid "Conflicting HEIC cover times"
+msgstr "HEIC 封面时间冲突"
+
+#: src/core_messages.rs:582
+msgid "Invalid HEIC motion video"
+msgstr "HEIC 动态视频无效"
+
+#: src/core_messages.rs:583
+msgid "Invalid HONOR private HDR still extension range; the original data was not discarded"
+msgstr "荣耀私有 HDR 静态扩展范围无效，未丢弃原数据"
+
+#: src/core_messages.rs:584
+msgid "This HONOR private HDR extension version is not supported yet; the original data was not discarded"
+msgstr "荣耀私有 HDR 扩展版本尚不支持，未丢弃原数据"
+
+#: src/core_messages.rs:585
+msgid "Invalid HONOR private HDR extension length; the original data was not discarded"
+msgstr "荣耀私有 HDR 扩展长度无效，未丢弃原数据"
+
+#: src/core_messages.rs:586
+msgid "Invalid HONOR private HDR luminance JPEG range; the original data was not discarded"
+msgstr "荣耀私有 HDR 亮度 JPEG 范围无效，未丢弃原数据"
+
+#: src/core_messages.rs:587
+msgid "Unsupported HEIC still container structure, or it still contains video"
+msgstr "HEIC 静态容器结构不受支持或仍包含视频"
+
+#: src/core_messages.rs:588
+msgid "Unsupported HEIC meta version"
+msgstr "HEIC meta 版本不受支持"
+
+#: src/core_messages.rs:589
+#, python-brace-format
+msgid "HEIC lacks a unique {p1}"
+msgstr "HEIC 缺少唯一的 {p1}"
+
+#: src/core_messages.rs:590
+msgid "The HEIC is not a still image container"
+msgstr "HEIC 不是静态图像容器"
+
+#: src/core_messages.rs:591
+msgid "HEIC iinf is truncated"
+msgstr "HEIC iinf 被截断"
+
+#: src/core_messages.rs:592
+msgid "Unsupported HEIC iinf version"
+msgstr "HEIC iinf 版本不受支持"
+
+#: src/core_messages.rs:593
+msgid "Invalid HEIC item count"
+msgstr "HEIC 项目数量无效"
+
+#: src/core_messages.rs:594
+msgid "Invalid HEIC infe"
+msgstr "HEIC infe 无效"
+
+#: src/core_messages.rs:595
+msgid "Unsupported HEIC infe version"
+msgstr "HEIC infe 版本不受支持"
+
+#: src/core_messages.rs:596
+msgid "Encrypted HEIC items are not supported"
+msgstr "HEIC 加密项目不受支持"
+
+#: src/core_messages.rs:597
+msgid "The HEIC contains unknown or duplicate items; processing not guessed"
+msgstr "HEIC 含未知或重复项目，未推测处理"
+
+#: src/core_messages.rs:598
+msgid "HEIC MIME item is truncated"
+msgstr "HEIC MIME 项目被截断"
+
+#: src/core_messages.rs:599
+msgid "Unknown HEIC MIME items are not supported"
+msgstr "HEIC 未知 MIME 项目不受支持"
+
+#: src/core_messages.rs:600
+msgid "HEIC iloc field is truncated"
+msgstr "HEIC iloc 字段被截断"
+
+#: src/core_messages.rs:601
+msgid "Unsupported HEIC iloc version"
+msgstr "HEIC iloc 版本不受支持"
+
+#: src/core_messages.rs:602
+msgid "Unsupported HEIC iloc field width"
+msgstr "HEIC iloc 字段宽度不受支持"
+
+#: src/core_messages.rs:603
+msgid "HEIC item descriptions and the location table differ in count"
+msgstr "HEIC 项目描述与位置表数量不同"
+
+#: src/core_messages.rs:604
+msgid "Unsupported HEIC item reference or storage method"
+msgstr "HEIC 项目引用或存储方式不受支持"
+
+#: src/core_messages.rs:605
+msgid "Invalid HEIC extent count"
+msgstr "HEIC extent 数量无效"
+
+#: src/core_messages.rs:606
+msgid "Unsupported HEIC extent index"
+msgstr "HEIC extent 索引不受支持"
+
+#: src/core_messages.rs:607
+msgid "HEIC idat is not unique"
+msgstr "HEIC idat 不唯一"
+
+#: src/core_messages.rs:608
+msgid "HEIC extent offset out of range"
+msgstr "HEIC extent 偏移越界"
+
+#: src/core_messages.rs:609
+msgid "HEIC extent is outside the image data"
+msgstr "HEIC extent 不在图像数据范围"
+
+#: src/core_messages.rs:610
+msgid "HEIC item data overlaps"
+msgstr "HEIC 项目数据重叠"
+
+#: src/core_messages.rs:611
+msgid "Invalid HEIC iloc trailing data"
+msgstr "HEIC iloc 尾部数据无效"
+
+#: src/core_messages.rs:612
+msgid "The HEIC lacks a unique EXIF item; a new item is not created for now"
+msgstr "HEIC 缺少唯一 EXIF 项目，暂不新建项目"
+
+#: src/core_messages.rs:613
+msgid "Unsupported HEIC iref version"
+msgstr "HEIC iref 版本不受支持"
+
+#: src/core_messages.rs:614
+#, python-brace-format
+msgid "HEIC lacks a unique {what}"
+msgstr "HEIC 缺少唯一的{what}"
+
+#: src/core_messages.rs:615
+msgid "Invalid HEIC primary image reference"
+msgstr "HEIC 主图引用无效"
+
+#: src/core_messages.rs:616
+msgid "HEIC lacks ftyp"
+msgstr "HEIC 缺少 ftyp"
+
+#: src/core_messages.rs:617
+msgid "HEIC metadata reference ID over the limit"
+msgstr "HEIC 元数据引用 ID 超限"
+
+#: src/core_messages.rs:618
+msgid "HEIC image, gain map or orientation/color properties changed"
+msgstr "HEIC 图像、增益图或方向/色彩属性发生变化"
+
+#: src/core_messages.rs:619
+msgid "The HEIC contains unknown top-level structures; encodings and private references were not risked"
+msgstr "HEIC 含未知顶层结构，未冒险修改编码或私有引用"
+
+#: src/core_messages.rs:620
+msgid "HEIC metadata reference is truncated"
+msgstr "HEIC 元数据引用被截断"
+
+#: src/core_messages.rs:621
+msgid "Invalid HEIC metadata reference length"
+msgstr "HEIC 元数据引用长度无效"
+
+#: src/core_messages.rs:622
+msgid "The HEIC primary image has several XMP items; replacement not guessed"
+msgstr "HEIC 主图有多份 XMP，未推测替换"
+
+#: src/core_messages.rs:623
+msgid "HEIC item count over the limit"
+msgstr "HEIC 项目数量超限"
+
+#: src/core_messages.rs:624
+msgid "The EXIF identification result lacks the Exif header"
+msgstr "EXIF 标识结果缺少 Exif 头"
+
+#: src/core_messages.rs:625
+msgid "Not a HEIC file"
+msgstr "不是 HEIC 文件"
+
+#: src/core_messages.rs:626
+msgid "The HEIC has several EXIF items; replacement not guessed"
+msgstr "HEIC 有多份 EXIF 项目，未推测替换"
+
+#: src/core_messages.rs:627
+msgid "There is no verifiable HEIC motion layout for this vendor yet; choose Google or Samsung"
+msgstr "此厂商的 HEIC 动态封装尚无可验证方案；请选择 Google 或三星"
+
+#: src/core_messages.rs:628
+msgid "Invalid HEIC cover time"
+msgstr "HEIC 封面时间无效"
+
+#: src/core_messages.rs:629
+msgid "The HEIC motion video exceeds 4 GB and cannot be written as a 32-bit mpvd"
+msgstr "HEIC 动态视频超过 4 GB，无法写入 32 位 mpvd"
+
+#: src/core_messages.rs:630
+msgid "Not a JPEG file"
+msgstr "不是 JPEG 文件"
+
+#: src/core_messages.rs:631
+msgid "Invalid JPEG marker"
+msgstr "JPEG 标记无效"
+
+#: src/core_messages.rs:632
+msgid "Unexpected standalone marker in the JPEG"
+msgstr "JPEG 中出现意外独立标记"
+
+#: src/core_messages.rs:633
+msgid "JPEG segment is truncated"
+msgstr "JPEG 数据段被截断"
+
+#: src/core_messages.rs:634
+msgid "JPEG scan data does not end"
+msgstr "JPEG 扫描数据未结束"
+
+#: src/core_messages.rs:635
+msgid "JPEG scan marker is truncated"
+msgstr "JPEG 扫描标记被截断"
+
+#: src/core_messages.rs:636
+msgid "Missing JPEG end marker"
+msgstr "缺少 JPEG 结束标记"
+
+#: src/core_messages.rs:637
+msgid "A JPEG metadata segment exceeds 64 KiB and cannot be written safely"
+msgstr "JPEG 元数据段超过 64 KiB，无法安全写入"
+
+#: src/core_messages.rs:638
+msgid "MPF image is truncated"
+msgstr "MPF 图片被截断"
+
+#: src/core_messages.rs:639
+msgid "Invalid MPF image index"
+msgstr "MPF 图片索引无效"
+
+#: src/core_messages.rs:640
+msgid "MPF image index is truncated"
+msgstr "MPF 图片索引被截断"
+
+#: src/core_messages.rs:641
+msgid "The JPEG contains several MPF indexes"
+msgstr "JPEG 包含多个 MPF 索引"
+
+#: src/core_messages.rs:642
+msgid "Invalid MPF primary image offset"
+msgstr "MPF 主图偏移无效"
+
+#: src/core_messages.rs:643
+msgid "MPF additional image out of range"
+msgstr "MPF 附加图超出范围"
+
+#: src/core_messages.rs:644
+msgid "An MPF additional image contains non-image data or overlapping ranges"
+msgstr "MPF 附加图包含非图片数据或范围重叠"
+
+#: src/core_messages.rs:645
+msgid "The content identifier must not be empty"
+msgstr "内容标识不能为空"
+
+#: src/core_messages.rs:646
+msgid "Live Photo video read-back failed: different content identifier"
+msgstr "实况视频读回校验失败：内容标识不同"
+
+#: src/core_messages.rs:647
+msgid "Live Photo video read-back failed: different cover marker time"
+msgstr "实况视频读回校验失败：封面标记时间不同"
+
+#: src/core_messages.rs:648
+msgid "Live Photo video read-back failed: the cover marker is not on the original cover frame"
+msgstr "实况视频读回校验失败：封面标记不在原封面帧上"
+
+#: src/core_messages.rs:649
+msgid "Live Photo still read-back failed: different image encoding data"
+msgstr "实况静态图读回校验失败：图像编码数据不同"
+
+#: src/core_messages.rs:650
+msgid "Live Photo still read-back failed: different content identifier"
+msgstr "实况静态图读回校验失败：内容标识不同"
+
+#: src/core_messages.rs:651
+msgid "Live Photo still read-back failed: still contains motion photo data"
+msgstr "实况静态图读回校验失败：仍含动态照片数据"
+
+#: src/core_messages.rs:652
+msgid "The video has no samples; the cover cannot be determined"
+msgstr "视频没有样本，无法确定封面"
+
+#: src/core_messages.rs:653
+msgid "The video contains negative-time samples; lossless conversion is not available yet"
+msgstr "视频含负时间样本，暂不无损转换"
+
+#: src/core_messages.rs:654
+msgid "Video edit list duration out of range"
+msgstr "视频编辑列表时长超出范围"
+
+#: src/core_messages.rs:655
+msgid "The cover time is not within the video media timeline or edit list; another frame is not used automatically"
+msgstr "封面时间不在视频媒体时间线或编辑列表范围内；不自动改用其他帧"
+
+#: src/core_messages.rs:656
+msgid "The cover time maps to different frames on the media and presentation timelines and is ambiguous; specify --time-domain media or presentation"
+msgstr "封面时间在媒体时间线与显示时间线上对应不同帧，存在歧义；请用 --time-domain media 或 presentation 指定"
+
+#: src/core_messages.rs:657
+msgid "The cover frame is outside the video's edit list and not visible in the Live Photo"
+msgstr "封面帧不在视频编辑列表内，实况照片中不可见"
+
+#: src/core_messages.rs:658
+msgid "MakerNote out of range"
+msgstr "MakerNote 越界"
+
+#: src/core_messages.rs:659
+msgid "Apple MakerNote is truncated"
+msgstr "Apple MakerNote 被截断"
+
+#: src/core_messages.rs:660
+msgid "Apple MakerNote content identifier out of range"
+msgstr "Apple MakerNote 内容标识越界"
+
+#: src/core_messages.rs:661
+#, python-brace-format
+msgid "still-image-time lacks a unique {what}"
+msgstr "still-image-time 缺少唯一的{what}"
+
+#: src/core_messages.rs:662
+msgid "Several still-image-time tracks"
+msgstr "多个 still-image-time 轨道"
+
+#: src/core_messages.rs:663
+msgid "Unexpected number of still-image-time markers"
+msgstr "still-image-time 标记数量异常"
+
+#: src/core_messages.rs:664
+msgid "Invalid still-image-time track timescale"
+msgstr "still-image-time 轨道时间尺度无效"
+
+#: src/core_messages.rs:665
+msgid "The still-image-time marker is outside the edit list"
+msgstr "still-image-time 标记不在编辑列表内"
+
+#: src/core_messages.rs:666
+msgid "The still-image-time marker time is negative"
+msgstr "still-image-time 标记时间为负"
+
+#: src/core_messages.rs:667
+msgid "The still-image-time marker time is out of range"
+msgstr "still-image-time 标记时间超出范围"
+
+#: src/core_messages.rs:668
+msgid "Cover time or frame number missing; cannot convert losslessly"
+msgstr "缺少封面时间或帧号，无法无损转换"
+
+#: src/core_messages.rs:669
+msgid "Extended XMP lacks the main packet and cannot be rewritten safely"
+msgstr "Extended XMP 缺少主包，无法安全重写"
+
+#: src/core_messages.rs:670
+msgid "Auxiliary image data changed"
+msgstr "辅助图数据变化"
+
+#: src/core_messages.rs:671
+msgid "Samsung SEF exceeds the 4 GiB range"
+msgstr "三星 SEF 4 GiB 范围超限"
+
+#: src/core_messages.rs:672
+msgid "Vendor trailer value over the limit"
+msgstr "厂商尾标数值超限"
+
+#: src/core_messages.rs:673
+#, python-brace-format
+msgid "{label} container read-back failed: different video data"
+msgstr "{label}封装读回校验失败：视频数据不同"
+
+#: src/core_messages.rs:674
+#, python-brace-format
+msgid "{label} container read-back failed: different image encoding data"
+msgstr "{label}封装读回校验失败：图像编码数据不同"
+
+#: src/core_messages.rs:675
+#, python-brace-format
+msgid "{label} container read-back failed: different cover time"
+msgstr "{label}封装读回校验失败：封面时间不同"
+
+#: src/core_messages.rs:676
+#, python-brace-format
+msgid "{label} container read-back failed: different cover frame number"
+msgstr "{label}封装读回校验失败：封面帧号不同"
+
+#: src/core_messages.rs:677
+msgid "The motion photo contains several auxiliary JPEGs; a directory cannot be built safely"
+msgstr "动态照片含多个辅助 JPEG，无法安全建立目录"
+
+#: src/core_messages.rs:678
+msgid "Android"
+msgstr "安卓"
+
+#: src/core_messages.rs:679
+msgid "Huawei/HONOR targets need a cover frame number; time → frame number conversion is not implemented yet"
+msgstr "华为/荣耀目标需要封面帧号；时间→帧号转换尚未实现"
+
+#: src/core_messages.rs:680
+msgid "The target vendor needs a cover time; frame number → time conversion is not implemented yet"
+msgstr "目标厂商需要封面时间；帧号→时间转换尚未实现"
+
+#: src/core_messages.rs:681
+msgid "Invalid MP4 metadata range"
+msgstr "MP4 元数据范围无效"
+
+#: src/core_messages.rs:682
+msgid "MP4 metadata header is truncated"
+msgstr "MP4 元数据头被截断"
+
+#: src/core_messages.rs:683
+msgid "MP4 extended data header is truncated"
+msgstr "MP4 扩展数据头被截断"
+
+#: src/core_messages.rs:684
+msgid "Invalid MP4 metadata length"
+msgstr "MP4 元数据长度无效"
+
+#: src/core_messages.rs:685
+msgid "Google cover descriptor is truncated"
+msgstr "Google 封面描述符被截断"
+
+#: src/core_messages.rs:686
+msgid "Invalid Google cover descriptor length"
+msgstr "Google 封面描述符长度无效"
+
+#: src/core_messages.rs:687
+msgid "Google cover metadata is not a single-sample layout"
+msgstr "Google 封面元数据不是单样本布局"
+
+#: src/core_messages.rs:688
+msgid "Invalid Google cover chunk offset"
+msgstr "Google 封面块偏移无效"
+
+#: src/core_messages.rs:689
+msgid "Google cover sample is outside the media data"
+msgstr "Google 封面样本超出媒体数据范围"
+
+#: src/core_messages.rs:690
+msgid "Invalid Google cover root descriptor"
+msgstr "Google 封面根描述符无效"
+
+#: src/core_messages.rs:691
+msgid "Invalid Google cover score descriptor"
+msgstr "Google 封面评分描述符无效"
+
+#: src/core_messages.rs:692
+msgid "Invalid Google original cover time descriptor"
+msgstr "Google 原始封面时间描述符无效"
+
+#: src/core_messages.rs:693
+msgid "Duplicate Google high-resolution candidate time descriptor"
+msgstr "Google 高清候选时间描述符重复"
+
+#: src/core_messages.rs:694
+msgid "Google high-resolution candidate time descriptor is truncated"
+msgstr "Google 高清候选时间描述符被截断"
+
+#: src/core_messages.rs:695
+msgid "Google high-resolution candidate frame count does not match the time descriptor"
+msgstr "Google 高清候选帧数与时间描述符不一致"
+
+#: src/core_messages.rs:696
+msgid "Google high-resolution candidate times are not in order"
+msgstr "Google 高清候选时间未按顺序排列"
+
+#: src/core_messages.rs:697
+msgid "Conflicting cover time descriptors in the video"
+msgstr "视频中的封面时间描述符冲突"
+
+#: src/core_messages.rs:698
+#, python-brace-format
+msgid "MP4 sample table lacks a unique {p1}"
+msgstr "MP4 采样表缺少唯一的 {p1}"
+
+#: src/core_messages.rs:699
+#, python-brace-format
+msgid "MP4 sample table repeats {p1}"
+msgstr "MP4 采样表重复出现 {p1}"
+
+#: src/core_messages.rs:700
+msgid "MP4 sample table is truncated"
+msgstr "MP4 采样表被截断"
+
+#: src/core_messages.rs:701
+msgid "MP4 lacks moov"
+msgstr "MP4 缺少 moov"
+
+#: src/core_messages.rs:702
+msgid "The video lacks the selected video track"
+msgstr "视频没有所选的视频轨"
+
+#: src/core_messages.rs:703
+msgid "MP4 sample table has both stco and co64"
+msgstr "MP4 采样表同时出现 stco 与 co64"
+
+#: src/core_messages.rs:704
+msgid "MP4 sample table lacks chunk offsets"
+msgstr "MP4 采样表缺少块偏移"
+
+#: src/core_messages.rs:705
+msgid "MP4 sample count exceeds the safe resource limit"
+msgstr "MP4 样本数量超出安全资源限制"
+
+#: src/core_messages.rs:706
+msgid "Inconsistent MP4 sample table sample counts"
+msgstr "MP4 采样表样本数不一致"
+
+#: src/core_messages.rs:707
+msgid "MP4 timestamp out of range"
+msgstr "MP4 时间戳超出范围"
+
+#: src/core_messages.rs:708
+msgid "MP4 sample table lacks the sample-to-chunk map"
+msgstr "MP4 采样表缺少块样本映射"
+
+#: src/core_messages.rs:709
+msgid "Invalid MP4 sample table chunk map"
+msgstr "MP4 采样表块映射无效"
+
+#: src/core_messages.rs:710
+msgid "MP4 sample table chunk map out of range"
+msgstr "MP4 采样表块映射越界"
+
+#: src/core_messages.rs:711
+msgid "MP4 sample table chunk count does not match the chunk offset count"
+msgstr "MP4 采样表块数与块偏移数不一致"
+
+#: src/core_messages.rs:712
+msgid "MP4 sample table chunk sample counts do not match the total sample count"
+msgstr "MP4 采样表块样本数与样本总数不一致"
+
+#: src/core_messages.rs:713
+msgid "MP4 sample table sync sample out of range"
+msgstr "MP4 采样表同步样本越界"
+
+#: src/core_messages.rs:714
+msgid "MP4 sample lies outside the file"
+msgstr "MP4 样本超出文件范围"
+
+#: src/core_messages.rs:715
+#, python-brace-format
+msgid "{prefix} data header is truncated"
+msgstr "{prefix} 数据头被截断"
+
+#: src/core_messages.rs:716
+#, python-brace-format
+msgid "Invalid {prefix} box length"
+msgstr "{prefix} box 长度无效"
+
+#: src/core_messages.rs:717
+msgid "MP4 track repeats edts"
+msgstr "MP4 轨道重复出现 edts"
+
+#: src/core_messages.rs:718
+msgid "MP4 edit list lacks a unique elst"
+msgstr "MP4 编辑列表缺少唯一的 elst"
+
+#: src/core_messages.rs:719
+msgid "MP4 elst is truncated"
+msgstr "MP4 elst 被截断"
+
+#: src/core_messages.rs:720
+msgid "Unsupported MP4 elst version"
+msgstr "MP4 elst 版本不受支持"
+
+#: src/core_messages.rs:721
+msgid "MP4 edit duration out of range"
+msgstr "MP4 编辑时长超出范围"
+
+#: src/core_messages.rs:722
+msgid "MP4 lacks a unique mvhd"
+msgstr "MP4 缺少唯一的 mvhd"
+
+#: src/core_messages.rs:723
+msgid "MP4 mvhd is truncated"
+msgstr "MP4 mvhd 被截断"
+
+#: src/core_messages.rs:724
+msgid "Invalid MP4 movie timescale"
+msgstr "MP4 电影时间尺度无效"
+
+#: src/core_messages.rs:725
+msgid "The OPPO HEIF image structure lacks a unique required box"
+msgstr "OPPO HEIF 图结构缺少唯一必需 box"
+
+#: src/core_messages.rs:726
+msgid "HEIF pitm is truncated"
+msgstr "HEIF pitm 被截断"
+
+#: src/core_messages.rs:727
+msgid "Invalid HEIF pitm version"
+msgstr "HEIF pitm 版本无效"
+
+#: src/core_messages.rs:728
+msgid "Invalid HEIF pitm length"
+msgstr "HEIF pitm 长度无效"
+
+#: src/core_messages.rs:729
+msgid "Unsupported HEIF primary image encoding"
+msgstr "HEIF 主图编码不受支持"
+
+#: src/core_messages.rs:730
+msgid "Unsupported HEIF property association"
+msgstr "HEIF 属性关联不受支持"
+
+#: src/core_messages.rs:731
+msgid "Too many HEIF properties"
+msgstr "HEIF 属性过多"
+
+#: src/core_messages.rs:732
+msgid "Unsupported HEIF ipma version or flags"
+msgstr "HEIF ipma 版本或标志不受支持"
+
+#: src/core_messages.rs:733
+msgid "Too many HEIF ipma entries"
+msgstr "HEIF ipma 条目过多"
+
+#: src/core_messages.rs:734
+msgid "HEIF ipma is truncated"
+msgstr "HEIF ipma 被截断"
+
+#: src/core_messages.rs:735
+msgid "Invalid HEIF ipma item"
+msgstr "HEIF ipma 项目无效"
+
+#: src/core_messages.rs:736
+msgid "HEIF property index out of range"
+msgstr "HEIF 属性索引越界"
+
+#: src/core_messages.rs:737
+msgid "Invalid HEIF ipma trailer"
+msgstr "HEIF ipma 尾部无效"
+
+#: src/core_messages.rs:738
+msgid "HEIF iref is not unique"
+msgstr "HEIF iref 不唯一"
+
+#: src/core_messages.rs:739
+msgid "Invalid HEIF iref"
+msgstr "HEIF iref 无效"
+
+#: src/core_messages.rs:740
+msgid "HEIF reference is truncated"
+msgstr "HEIF 引用被截断"
+
+#: src/core_messages.rs:741
+msgid "Invalid HEIF reference length"
+msgstr "HEIF 引用长度无效"
+
+#: src/core_messages.rs:742
+msgid "A HEIF reference points to a missing item"
+msgstr "HEIF 引用指向不存在的项目"
+
+#: src/core_messages.rs:743
+msgid "The HEIF primary image lacks properties"
+msgstr "HEIF 主图缺少属性"
+
+#: src/core_messages.rs:744
+msgid "Invalid HEIF primary image size property"
+msgstr "HEIF 主图尺寸属性无效"
+
+#: src/core_messages.rs:745
+msgid "HEIF primary image size out of range"
+msgstr "HEIF 主图尺寸超出范围"
+
+#: src/core_messages.rs:746
+msgid "HEIF item ID missing"
+msgstr "HEIF 项目 ID 缺失"
+
+#: src/core_messages.rs:747
+msgid "This OPPO or gain map HEIF image structure is not supported yet"
+msgstr "OPPO 或增益图 HEIF 图结构尚不支持"
+
+#: src/core_messages.rs:748
+msgid "The OPPO original primary image must be HEVC/grid"
+msgstr "OPPO 原主图必须为 HEVC/grid"
+
+#: src/core_messages.rs:749
+msgid "OPPO primary image and gain map ratios or coded sizes do not match"
+msgstr "OPPO 主图与增益图比例或编码尺寸不匹配"
+
+#: src/core_messages.rs:750
+msgid "The first OPPO UHDR version does not handle rotated, mirrored, cropped or high bit depth primary images"
+msgstr "OPPO UHDR 首版不处理旋转、镜像、裁切或高位深主图"
+
+#: src/core_messages.rs:751
+msgid "OPPO UHDR needs one explicit primary image color declaration"
+msgstr "OPPO UHDR 需要唯一明确的主图色彩声明"
+
+#: src/core_messages.rs:752
+msgid "Incomplete OPPO primary image color property association"
+msgstr "OPPO 主图色彩属性关联不完整"
+
+#: src/core_messages.rs:753
+msgid "HEIF item ID over the limit"
+msgstr "HEIF 项目 ID 超限"
+
+#: src/core_messages.rs:754
+msgid "HEIF property index over the limit"
+msgstr "HEIF 属性索引超限"
+
+#: src/core_messages.rs:755
+msgid "Invalid HEIF ftyp brand declaration"
+msgstr "HEIF ftyp 品牌声明无效"
+
+#: src/core_messages.rs:756
+msgid "The OPPO primary image ID changed"
+msgstr "OPPO 主图 ID 发生变化"
+
+#: src/core_messages.rs:757
+msgid "OPPO original resources lost"
+msgstr "OPPO 原图资源丢失"
+
+#: src/core_messages.rs:758
+msgid "The OPPO original encoding or metadata changed"
+msgstr "OPPO 原图编码或元数据被改变"
+
+#: src/core_messages.rs:759
+msgid "The OPPO original color, orientation or decoding properties changed"
+msgstr "OPPO 原图色彩、方向或解码属性被改变"
+
+#: src/core_messages.rs:760
+msgid "OPPO original references lost"
+msgstr "OPPO 原图引用丢失"
+
+#: src/core_messages.rs:761
+msgid "The OPPO PCM gain map and primary image are expected to exceed the 240 MiB output limit"
+msgstr "OPPO PCM 增益图与主图预计超过 240 MiB 输出上限"
+
+#: src/core_messages.rs:762
+#, python-brace-format
+msgid "OPPO gain JPEG decoding failed: {e}"
+msgstr "OPPO 增益 JPEG 解码失败：{e}"
+
+#: src/core_messages.rs:763
+msgid "OPPO gain JPEG lacks a size"
+msgstr "OPPO 增益 JPEG 缺少尺寸"
+
+#: src/core_messages.rs:764
+msgid "Unsupported OPPO gain JPEG pixel format"
+msgstr "OPPO 增益 JPEG 像素格式不受支持"
+
+#: src/core_messages.rs:765
+msgid "OPPO gain JPEG decoded size mismatch"
+msgstr "OPPO 增益 JPEG 解码尺寸不一致"
+
+#: src/core_messages.rs:766
+#, python-brace-format
+msgid "OPPO gain HEVC software encoding failed: {e}"
+msgstr "OPPO 增益 HEVC 软件编码失败：{e}"
+
+#: src/core_messages.rs:767
+msgid "Inconsistent gain HEVC tile configuration"
+msgstr "增益 HEVC 分块配置不一致"
+
+#: src/core_messages.rs:768
+msgid "Unsupported HEVC PCM NAL layout"
+msgstr "HEVC PCM NAL 布局不受支持"
+
+#: src/core_messages.rs:769
+msgid "Unsupported HEVC PCM NAL type"
+msgstr "HEVC PCM NAL 类型不受支持"
+
+#: src/core_messages.rs:770
+msgid "Invalid HEVC PCM SPS temporal configuration"
+msgstr "HEVC PCM SPS 时域配置无效"
+
+#: src/core_messages.rs:771
+msgid "HEVC parameter sets over the limit"
+msgstr "HEVC 参数集超限"
+
+#: src/core_messages.rs:772
+msgid "OPPO UHDR exceeds the 256 MiB safety limit"
+msgstr "OPPO UHDR 超过 256 MiB 安全上限"
+
+#: src/core_messages.rs:773
+msgid "Invalid OPPO private trailer length"
+msgstr "OPPO 私有尾部长度无效"
+
+#: src/core_messages.rs:774
+msgid "Invalid OPPO private trailer directory or duplicate fields"
+msgstr "OPPO 私有尾部目录无效或字段重复"
+
+#: src/core_messages.rs:775
+msgid "Invalid OPPO private trailer entry count"
+msgstr "OPPO 私有尾部条目数量无效"
+
+#: src/core_messages.rs:776
+msgid "Invalid OPPO private entry version, name or range"
+msgstr "OPPO 私有条目版本、名称或范围无效"
+
+#: src/core_messages.rs:777
+msgid "OPPO private entries overlap"
+msgstr "OPPO 私有条目重叠"
+
+#: src/core_messages.rs:778
+msgid "The OPPO private directory contains unverified resources; the first version does not handle Live Photo, portrait or unknown auxiliary data"
+msgstr "OPPO 私有目录含未验证资源；首版不处理实况、人像或未知附属数据"
+
+#: src/core_messages.rs:779
+msgid "OPPO UHDR gain map or parameters missing"
+msgstr "OPPO UHDR 增益图或参数缺失"
+
+#: src/core_messages.rs:780
+msgid "OPPO HEIF extension length is truncated"
+msgstr "OPPO HEIF 扩展长度被截断"
+
+#: src/core_messages.rs:781
+msgid "OPPO HEIF length overflow"
+msgstr "OPPO HEIF 长度溢出"
+
+#: src/core_messages.rs:782
+msgid "Invalid OPPO HEIF prefix length"
+msgstr "OPPO HEIF 前缀长度无效"
+
+#: src/core_messages.rs:783
+msgid "OPPO private payload overlaps the HEIF"
+msgstr "OPPO 私有载荷与 HEIF 重叠"
+
+#: src/core_messages.rs:784
+msgid "The OPPO original already contains standard HDR; a second gain map is not added"
+msgstr "OPPO 原片已含标准 HDR，不叠加第二组增益图"
+
+#: src/core_messages.rs:785
+msgid "The first OPPO UHDR version accepts only complete still HEICs without a Live Photo declaration"
+msgstr "OPPO UHDR 首版仅接受无实况声明的完整静态 HEIC"
+
+#: src/core_messages.rs:786
+msgid "This OPPO UHDR parameter block length is not supported yet"
+msgstr "OPPO UHDR 参数块长度尚不支持"
+
+#: src/core_messages.rs:787
+msgid "The OPPO UHDR parameters are not a verified shared gain configuration; RGB, gamma or offsets were not guessed"
+msgstr "OPPO UHDR 参数不属于已验证的共享增益配置，未猜测 RGB、Gamma 或偏移"
+
+#: src/core_messages.rs:788
+msgid "The OPPO UHDR gain map is not one complete JPEG"
+msgstr "OPPO UHDR 增益图不是唯一完整 JPEG"
+
+#: src/core_messages.rs:789
+msgid "Invalid OPPO UHDR gain map JPEG frame"
+msgstr "OPPO UHDR 增益图 JPEG 帧无效"
+
+#: src/core_messages.rs:790
+msgid "The OPPO UHDR gain map supports only 8-bit single-channel or RGB JPEGs"
+msgstr "OPPO UHDR 增益图仅支持 8 位单通道或 RGB JPEG"
+
+#: src/core_messages.rs:791
+msgid "OPPO UHDR gain map size outside the supported range"
+msgstr "OPPO UHDR 增益图尺寸超出支持范围"
+
+#: src/core_messages.rs:792
+msgid "Invalid OPPO UHDR source parameters or size"
+msgstr "OPPO UHDR 来源参数或尺寸无效"
+
+#: src/core_messages.rs:793
+msgid "The OPPO UHDR primary image or gain map could not complete native decoding verification"
+msgstr "OPPO UHDR 主图或增益图无法完成原生解码验证"
+
+#: src/core_messages.rs:794
+msgid "The OPPO HEVC 4:4:4 gain map could not complete native decoding verification"
+msgstr "OPPO HEVC 4:4:4 增益图无法完成原生解码验证"
+
+#: src/core_messages.rs:795
+msgid "The OPPO standard HDR HEIC output cannot be decoded"
+msgstr "OPPO 标准 HDR HEIC 输出无法解码"
+
+#: src/core_messages.rs:796
+msgid "OPPO UHDR converted experimentally to ISO HDR HEIC; the primary HEVC is kept and the gain map is software-encoded as HEVC 4:4:4 PCM, keeping the decoded RGB pixels but making the file noticeably larger; Apple HDR display compatibility is still to be tested, the original private trailer stays only in the source file"
+msgstr "OPPO UHDR 已实验性转换为 ISO HDR HEIC；主图 HEVC 保留，增益图由软件编码为 HEVC 4:4:4 PCM，保留解码后的 RGB 像素但文件明显增大；Apple HDR 显示兼容性仍待实测，原私有尾部仅保留在来源文件中"
+
+#: src/core_messages.rs:797
+#, python-brace-format
+msgid "Invalid output path: {p1}"
+msgstr "输出路径无效: {p1}"
+
+#: src/core_messages.rs:798
+#, python-brace-format
+msgid "The output path must differ from the input: {p1}"
+msgstr "输出路径不能与输入相同: {p1}"
+
+#: src/core_messages.rs:799
+msgid "Writing failed"
+msgstr "写出失败"
+
+#: src/core_messages.rs:800
+msgid "Reading back failed"
+msgstr "读回失败"
+
+#: src/core_messages.rs:801
+msgid "Write verification failed: different file length"
+msgstr "写出校验失败：文件长度不同"
+
+#: src/core_messages.rs:802
+msgid "Write verification failed: different file content"
+msgstr "写出校验失败：文件内容不同"
+
+#: src/core_messages.rs:803
+msgid "Image data too large"
+msgstr "图像数据过大"
+
+#: src/core_messages.rs:804
+msgid "Invalid image length"
+msgstr "图像长度无效"
+
+#: src/core_messages.rs:805
+msgid "Image exceeds the 256 MiB limit"
+msgstr "图像超过 256MiB 限制"
+
+#: src/core_messages.rs:806
+msgid "Image data missing"
+msgstr "图像数据缺失"
+
+#: src/core_messages.rs:807
+msgid "Cannot read the image"
+msgstr "无法读取图像"
+
+#: src/core_messages.rs:808
+msgid "Invalid image size or row stride"
+msgstr "图像尺寸或行跨度无效"
+
+#: src/core_messages.rs:809
+msgid "Image decoding failed"
+msgstr "图像解码失败"
+
+#: src/core_messages.rs:810
+msgid "Image decoding incomplete"
+msgstr "图像解码不完整"
+
+#: src/core_messages.rs:811
+msgid "Invalid JPEG quality"
+msgstr "JPEG 质量无效"
+
+#: src/core_messages.rs:812
+msgid "Cannot create JPEG"
+msgstr "无法创建 JPEG"
+
+#: src/core_messages.rs:813
+msgid "JPEG encoding failed"
+msgstr "JPEG 编码失败"
+
+#: src/core_messages.rs:814
+msgid "The gain map lacks pixels"
+msgstr "增益图缺少像素"
+
+#: src/core_messages.rs:815
+msgid "gain map pixels"
+msgstr "增益图像素"
+
+#: src/core_messages.rs:816
+msgid "Gain map pixels are truncated"
+msgstr "增益图像素被截断"
+
+#: src/core_messages.rs:817
+msgid "Primary image row stride overflow"
+msgstr "主图行跨度溢出"
+
+#: src/core_messages.rs:818
+msgid "Cannot create the sRGB primary image decoding context"
+msgstr "无法创建 sRGB 主图解码上下文"
+
+#: src/core_messages.rs:819
+msgid "gain map provider"
+msgstr "增益图 provider"
+
+#: src/core_messages.rs:820
+msgid "grayscale color space"
+msgstr "灰度色彩空间"
+
+#: src/core_messages.rs:821
+msgid "grayscale image"
+msgstr "灰度图"
+
+#: src/core_messages.rs:822
+msgid "image properties"
+msgstr "图像属性"
+
+#: src/core_messages.rs:823
+msgid "audio check URL"
+msgstr "音频校验 URL"
+
+#: src/core_messages.rs:824
+msgid "The audio check cannot open the MOV"
+msgstr "音频校验无法打开 MOV"
+
+#: src/core_messages.rs:825
+msgid "The audio check's track count exceeds the limit"
+msgstr "音频校验轨道数量超过限制"
+
+#: src/core_messages.rs:826
+msgid "PCM format"
+msgstr "PCM 格式"
+
+#: src/core_messages.rs:827
+msgid "Cannot create the audio decoder"
+msgstr "无法创建音频解码器"
+
+#: src/core_messages.rs:828
+msgid "Cannot create the PCM decoding output"
+msgstr "无法创建 PCM 解码输出"
+
+#: src/core_messages.rs:829
+msgid "Native audio verification exceeded the resource limit; the result was not published"
+msgstr "原生音频校验超过资源限制，未发布结果"
+
+#: src/core_messages.rs:830
+msgid "Invalid video frame time"
+msgstr "视频帧时间无效"
+
+#: src/core_messages.rs:831
+msgid "video URL"
+msgstr "视频 URL"
+
+#: src/core_messages.rs:832
+msgid "Cannot open the video"
+msgstr "无法打开视频"
+
+#: src/core_messages.rs:833
+msgid "The video track does not exist"
+msgstr "视频轨不存在"
+
+#: src/core_messages.rs:834
+msgid "The video frame time cannot be located uniquely"
+msgstr "视频帧时间无法唯一定位"
+
+#: src/core_messages.rs:835
+msgid "Cannot create the video decoding track"
+msgstr "无法创建视频解码轨"
+
+#: src/core_messages.rs:836
+msgid "Reading the video track failed"
+msgstr "视频轨读取失败"
+
+#: src/core_messages.rs:837
+msgid "Cannot create the video frame decoder"
+msgstr "无法创建视频帧解码器"
+
+#: src/core_messages.rs:838
+msgid "Video frame decoding failed"
+msgstr "视频帧解码失败"
+
+#: src/core_messages.rs:839
+msgid "Cannot create the sRGB color profile"
+msgstr "无法创建 sRGB 色彩描述"
+
+#: src/core_messages.rs:840
+msgid "Cannot generate the sRGB ICC"
+msgstr "无法生成 sRGB ICC"
+
+#: src/core_messages.rs:841
+msgid "Invalid embedded ICC color profile"
+msgstr "嵌入的 ICC 色彩描述无效"
+
+#: src/core_messages.rs:842
+msgid "Pixel buffer is truncated"
+msgstr "像素缓冲区被截断"
+
+#: src/core_messages.rs:843
+msgid "Cannot build a color conversion to sRGB"
+msgstr "无法建立到 sRGB 的色彩转换"
+
+#: src/core_messages.rs:844
+#, python-brace-format
+msgid "GStreamer is unavailable: {e}"
+msgstr "GStreamer 不可用：{e}"
+
+#: src/core_messages.rs:845
+msgid "Video frame decoding timed out"
+msgstr "视频帧解码超时"
+
+#: src/core_messages.rs:846
+msgid "Frame buffer is truncated"
+msgstr "帧缓冲区被截断"
+
+#: src/core_messages.rs:847
+#, python-brace-format
+msgid "The system lacks a video decoder; the high-resolution auxiliary track frame cannot be decoded ({detail})"
+msgstr "系统缺少视频解码器，无法解码辅助轨高清画面（{detail}）"
+
+#: src/core_messages.rs:848
+#, python-brace-format
+msgid "Video frame decoding failed: {detail}"
+msgstr "视频帧解码失败：{detail}"
+
+#: src/core_messages.rs:849
+#, python-brace-format
+msgid "The system lacks a HEIF/HEVC decoder: {m}"
+msgstr "系统缺少 HEIF/HEVC 解码器：{m}"
+
+#: src/core_messages.rs:850
+#, python-brace-format
+msgid "HEIC decoding failed: {m}"
+msgstr "HEIC 解码失败：{m}"
+
+#: src/core_messages.rs:851
+msgid "Cannot allocate the HEIF context"
+msgstr "无法分配 HEIF 上下文"
+
+#: src/core_messages.rs:852
+msgid "Cannot allocate decoding options"
+msgstr "无法分配解码选项"
+
+#: src/core_messages.rs:853
+msgid "The decoding result is empty"
+msgstr "解码结果为空"
+
+#: src/core_messages.rs:854
+msgid "Not 8-bit pixels"
+msgstr "不是 8 位像素"
+
+#: src/core_messages.rs:855
+msgid "Re-encoding CMYK JPEGs is not supported yet"
+msgstr "CMYK JPEG 暂不支持重新编码"
+
+#: src/core_messages.rs:856
+msgid "Converting CMYK JPEGs to sRGB is not supported yet"
+msgstr "CMYK JPEG 暂不支持转换为 sRGB"
+
+#: src/core_messages.rs:857
+msgid "Re-encoding this image format is not supported yet"
+msgstr "此图像格式暂不支持重新编码"
+
+#: src/core_messages.rs:858
+msgid "Cannot initialize the JPEG decoder"
+msgstr "无法初始化 JPEG 解码器"
+
+#: src/core_messages.rs:859
+msgid "JPEG encoding or decoding failed"
+msgstr "JPEG 编解码失败"
+
+#: src/core_messages.rs:860
+#, python-brace-format
+msgid "Cannot read the image: {p1}"
+msgstr "无法读取图像：{p1}"
+
+#: src/core_messages.rs:861
+#, python-brace-format
+msgid "Image decoding failed: {message}"
+msgstr "图像解码失败：{message}"
+
+#: src/core_messages.rs:862
+msgid "Cannot initialize the JPEG encoder"
+msgstr "无法初始化 JPEG 编码器"
+
+#: src/core_messages.rs:863
+#, python-brace-format
+msgid "JPEG encoding failed: {p1}"
+msgstr "JPEG 编码失败：{p1}"
+
+#: src/core_messages.rs:864
+msgid "The video track transform is not a 90° multiple rotation or mirror; not decoded"
+msgstr "视频轨变换不是 90° 倍数旋转/镜像，未解码"
+
+#: src/core_messages.rs:865
+msgid "Invalid pixel row stride"
+msgstr "像素行跨度无效"
+
+#: src/core_messages.rs:866
+msgid "tkhd is truncated"
+msgstr "tkhd 被截断"
+
+#: src/core_messages.rs:867
+msgid "stsd is truncated"
+msgstr "stsd 被截断"
+
+#: src/core_messages.rs:868
+msgid "stsd has no sample description"
+msgstr "stsd 没有样本描述"
+
+#: src/core_messages.rs:869
+msgid "Video sample description is truncated"
+msgstr "视频样本描述被截断"
+
+#: src/core_messages.rs:870
+msgid "The video track has no decodable frames"
+msgstr "视频轨没有可解码的画面"
+
+#: src/core_messages.rs:871
+msgid "The video frame time is before the first frame"
+msgstr "视频帧时间早于首帧"
+
+#: src/core_messages.rs:872
+#, python-brace-format
+msgid "Video codec {p1} is not supported; not decoded"
+msgstr "视频编码 {p1} 不受支持，未解码"
+
+#: src/core_messages.rs:873
+msgid "The video sample description lacks a decoder configuration"
+msgstr "视频样本描述缺少解码配置"
+
+#: src/core_messages.rs:874
+msgid "Video decoder configuration is truncated"
+msgstr "视频解码配置被截断"
+
+#: src/core_messages.rs:875
+msgid "Video sample outside the file"
+msgstr "视频采样超出文件范围"
+
+#: src/core_messages.rs:876
+msgid "ICC color profile too large"
+msgstr "ICC 色彩描述过大"
+
+#: src/core_messages.rs:877
+msgid "Invalid JPEG encoding result"
+msgstr "JPEG 编码结果无效"
+
+#: src/core_messages.rs:878
+msgid "HEIC stills do not support Live→Motion cleaning yet; HEIC writing support is needed"
+msgstr "HEIC 静态图暂不支持 Live→Motion 清理，需 HEIC 写入支持"
+
+#: src/core_messages.rs:879
+msgid "The image range is not contiguous; cleaning refused"
+msgstr "图片范围不连续，拒绝清理"
+
+#: src/core_messages.rs:880
+msgid "Recovery conversion not confirmed; no output written"
+msgstr "未确认容错转换，未写入输出"
+
+#: src/core_messages.rs:881
+msgid "Unexpected container length or incomplete trailer; this is a recovery parse result and does not mean the media is complete or convertible"
+msgstr "容器长度异常或尾部不完整；当前为容错解析结果，不代表媒体完整或可以转换"
+
+#: src/core_messages.rs:882
+msgid "No recoverable MP4 box"
+msgstr "没有可恢复的 MP4 box"
+
+#: src/core_messages.rs:883
+msgid "Unrecognized trailing data; not discarded and no repair guessed"
+msgstr "尾部有无法识别的数据，未丢弃或猜测修复"
+
+#: src/core_messages.rs:884
+msgid "The damaged range cannot be recovered safely"
+msgstr "损坏范围无法安全恢复"
+
+#: src/core_messages.rs:885
+msgid "The last box declares a length beyond the file; only the length field was corrected, no media bytes were added or removed. The media encoding itself was not decoded for verification"
+msgstr "最后一个 box 声明长度超出文件；仅修正长度字段，未补齐或删除媒体字节。媒体编码本身未解码验证"
+
+#: src/core_messages.rs:886
+msgid "Still no valid MP4 container structure after recovery"
+msgstr "恢复后仍缺少有效 MP4 容器结构"
+
+#: src/core_messages.rs:887
+msgid "No verifiable video samples after recovery"
+msgstr "恢复后没有可验证的视频样本"
+
+#: src/core_messages.rs:888
+msgid "Recovery conversion accepts only one video track and audio tracks; other tracks were not risked being dropped"
+msgstr "容错转换仅接受单视频轨及音频轨，其他轨道未冒险丢弃"
+
+#: src/core_messages.rs:889
+msgid "Unknown top-level payload; recovery conversion not risked"
+msgstr "存在未知顶层载荷，未冒险容错转换"
+
+#: src/core_messages.rs:890
+msgid "Sample range overflow"
+msgstr "样本范围溢出"
+
+#: src/core_messages.rs:891
+msgid "Samples are not within a complete mdat payload; recovery conversion not attempted"
+msgstr "样本不在完整 mdat 载荷内，未尝试容错转换"
+
+#: src/core_messages.rs:892
+msgid "Media samples overlap; recovery conversion not attempted"
+msgstr "媒体样本重叠，未尝试容错转换"
+
+#: src/core_messages.rs:893
+#, python-brace-format
+msgid "Remuxing lacks a unique {what}"
+msgstr "重封装缺少唯一的{what}"
+
+#: src/core_messages.rs:894
+msgid "Remux tkhd is truncated"
+msgstr "重封装 tkhd 被截断"
+
+#: src/core_messages.rs:895
+msgid "Invalid remux timescale"
+msgstr "重封装时间尺度无效"
+
+#: src/core_messages.rs:896
+msgid "Remux duration exceeds the MOV version 0 range"
+msgstr "重封装时长超出 MOV 版本 0 范围"
+
+#: src/core_messages.rs:897
+msgid "Remux repeats edts"
+msgstr "重封装重复出现 edts"
+
+#: src/core_messages.rs:898
+msgid "Remux edit list lacks a unique elst"
+msgstr "重封装编辑列表缺少唯一的 elst"
+
+#: src/core_messages.rs:899
+msgid "Remux elst is truncated"
+msgstr "重封装 elst 被截断"
+
+#: src/core_messages.rs:900
+msgid "Unsupported remux elst version"
+msgstr "重封装 elst 版本不受支持"
+
+#: src/core_messages.rs:901
+msgid "Remux edit duration overflow"
+msgstr "重封装编辑时长溢出"
+
+#: src/core_messages.rs:902
+msgid "Remux edit duration out of range"
+msgstr "重封装编辑时长超出范围"
+
+#: src/core_messages.rs:903
+msgid "Remux tracks do not match the sample tables"
+msgstr "重封装轨道与采样表不一致"
+
+#: src/core_messages.rs:904
+msgid "The video has no samples and cannot be remuxed"
+msgstr "视频没有样本，无法重封装"
+
+#: src/core_messages.rs:905
+msgid "The video contains negative-time samples; lossless remuxing is not available yet"
+msgstr "视频含负时间样本，暂不无损重封装"
+
+#: src/core_messages.rs:906
+msgid "Remux mdhd is truncated"
+msgstr "重封装 mdhd 被截断"
+
+#: src/core_messages.rs:907
+msgid "Remuxing did not find the selected video track"
+msgstr "重封装未找到选定的视频轨"
+
+#: src/core_messages.rs:908
+msgid "Remux chunk offsets exceed the 32-bit range; use a 64-bit source file"
+msgstr "重封装块偏移超出 32 位范围，请用 64 位源文件"
+
+#: src/core_messages.rs:909
+msgid "The content identifier is not UTF-8"
+msgstr "内容标识不是 UTF-8"
+
+#: src/core_messages.rs:910
+msgid "QuickTime keys are truncated"
+msgstr "QuickTime keys 被截断"
+
+#: src/core_messages.rs:911
+msgid "The cover time is outside the still-image-time edit list"
+msgstr "封面时间超出 still-image-time 编辑列表范围"
+
+#: src/core_messages.rs:912
+msgid "The edit timeline cannot be normalized safely"
+msgstr "编辑时间线不能安全规范化"
+
+#: src/core_messages.rs:913
+msgid "Remux track number out of range"
+msgstr "重封装轨道编号超出范围"
+
+#: src/core_messages.rs:914
+msgid "This QuickTime PCM description cannot be converted losslessly"
+msgstr "不能无损转换此 QuickTime PCM 描述"
+
+#: src/core_messages.rs:915
+msgid "The PCM layout cannot be written safely to MP4 without transcoding"
+msgstr "PCM 排布无法在不转码时安全写入 MP4"
+
+#: src/core_messages.rs:916
+msgid "Unsupported Live Photo video track layout"
+msgstr "实况视频轨道布局不受支持"
+
+#: src/core_messages.rs:917
+msgid "Media data exceeds 4 GB and cannot be written as a 32-bit mdat"
+msgstr "媒体数据超过 4 GB，无法写入 32 位 mdat"
+
+#: src/core_messages.rs:918
+msgid "Remux verification failed: different track count"
+msgstr "重封装校验失败：轨道数不同"
+
+#: src/core_messages.rs:919
+msgid "Remux verification failed: different track type or timescale"
+msgstr "重封装校验失败：轨道类型或时间尺度不同"
+
+#: src/core_messages.rs:920
+msgid "Remux verification failed: different sample count"
+msgstr "重封装校验失败：样本数不同"
+
+#: src/core_messages.rs:921
+msgid "Remux verification failed: different sample size"
+msgstr "重封装校验失败：样本大小不同"
+
+#: src/core_messages.rs:922
+msgid "Remux verification failed: presentation time drift"
+msgstr "重封装校验失败：显示时间漂移"
+
+#: src/core_messages.rs:923
+msgid "Remux verification failed: different sample data"
+msgstr "重封装校验失败：样本数据不同"
+
+#: src/core_messages.rs:924
+msgid "Unsupported AAC audio description; the audio track was not dropped or re-encoded"
+msgstr "AAC 音频描述不受支持，未丢弃音轨或重新编码"
+
+#: src/core_messages.rs:925
+msgid "AAC lacks a decoder configuration"
+msgstr "AAC 缺少解码配置"
+
+#: src/core_messages.rs:926
+msgid "esds is truncated"
+msgstr "esds 被截断"
+
+#: src/core_messages.rs:927
+msgid "ES descriptor is truncated"
+msgstr "ES 描述被截断"
+
+#: src/core_messages.rs:928
+msgid "Huawei/HONOR LIVE_"
+msgstr "华为/荣耀 LIVE_"
+
+#: src/core_messages.rs:929
+msgid "Samsung SEF"
+msgstr "三星 SEF"
+
+#: src/core_messages.rs:930
+msgid "Google compatible"
+msgstr "Google 兼容"
+
+#: src/core_messages.rs:931
+msgid "HONOR"
+msgstr "荣耀"
+
+#: src/core_messages.rs:932 src/ui/direction.rs:28
+msgid "Xiaomi"
+msgstr "小米"
+
+#: src/core_messages.rs:933
+msgid "Redmi"
+msgstr "红米"
+
+#: src/core_messages.rs:934 src/ui/direction.rs:29
+msgid "Samsung"
+msgstr "三星"
+
+#: src/core_messages.rs:935
+msgid "OnePlus"
+msgstr "一加"
+
+#: src/core_messages.rs:936
+msgid "realme"
+msgstr "真我"
+
+#: src/core_messages.rs:937
+#, python-brace-format
+msgid "Vendor evidence: original EXIF Make; {camera}\nMotion format: {name}"
+msgstr "厂商依据：原片 EXIF Make；{camera}\n动态格式：{name}"
+
+#: src/core_messages.rs:938
+msgid "Huawei/HONOR"
+msgstr "华为/荣耀"
+
+#: src/core_messages.rs:939
+#, python-brace-format
+msgid "Vendor evidence: motion photo format (not a device identification)\nEXIF: {p1}\nMotion format: {name}"
+msgstr "厂商依据：动态照片格式（非机身识别）\nEXIF：{p1}\n动态格式：{name}"
+
+#: src/core_messages.rs:940
+#, python-brace-format
+msgid "No confirmable vendor field found\nEXIF: {p1}\nMotion format: {p2}. A Google-compatible format does not mean a Google device."
+msgstr "未找到可确认的厂商字段\nEXIF：{p1}\n动态格式：{p2}。Google 兼容格式不代表 Google 厂商。"
+
+#: src/core_messages.rs:941
+#, python-brace-format
+msgid "Original frame {n} (0-based)"
+msgstr "原始第 {n} 帧（从0计）"
+
+#: src/core_messages.rs:942
+msgid "HONOR private HDR: the still extension is kept and cannot be converted to Ultra HDR yet; Apple devices show SDR"
+msgstr "荣耀私有 HDR：保留静态扩展，暂不能转为 Ultra HDR；Apple 设备显示 SDR"
+
+#: src/core_messages.rs:943
+msgid "Cover time missing; not converted by default"
+msgstr "缺少封面时间；默认不转换"
+
+#: src/core_messages.rs:944
+#, python-brace-format
+msgid "{format}: waiting for conversion"
+msgstr "{format}：等待转换"
+
+#: src/core_messages.rs:945
+msgid "Still photo without motion content; not converted"
+msgstr "静态照片，不含动态内容，不参与转换"
+
+#: src/core_messages.rs:946
+msgid "TIFF header is truncated"
+msgstr "TIFF 头被截断"
+
+#: src/core_messages.rs:947
+msgid "Invalid TIFF byte order"
+msgstr "TIFF 字节序无效"
+
+#: src/core_messages.rs:948
+msgid "Invalid TIFF version"
+msgstr "TIFF 版本无效"
+
+#: src/core_messages.rs:949
+msgid "Invalid TIFF directory offset"
+msgstr "TIFF 目录偏移无效"
+
+#: src/core_messages.rs:950
+msgid "TIFF directory is truncated"
+msgstr "TIFF 目录被截断"
+
+#: src/core_messages.rs:951
+msgid "The Huawei/HONOR video range overlaps the still image"
+msgstr "华为/荣耀视频范围与静态图片重叠"
+
+#: src/core_messages.rs:952
+msgid "Invalid Huawei/HONOR private data length"
+msgstr "华为/荣耀私有数据长度无效"
+
+#: src/core_messages.rs:953
+msgid "Invalid Huawei/HONOR private data record"
+msgstr "华为/荣耀私有数据记录无效"
+
+#: src/core_messages.rs:954
+msgid "The Samsung motion video entry is not unique or has a wrong name"
+msgstr "三星动态视频条目不唯一或名称错误"
+
+#: src/core_messages.rs:955
+msgid "Samsung mpv2 video pointer out of range"
+msgstr "三星 mpv2 视频指针越界"
+
+#: src/core_messages.rs:956
+msgid "Invalid Samsung SEF directory length"
+msgstr "三星 SEF 目录长度无效"
+
+#: src/core_messages.rs:957
+msgid "Invalid Samsung SEFH directory header"
+msgstr "三星 SEFH 目录头无效"
+
+#: src/core_messages.rs:958
+msgid "Samsung SEF directory out of range"
+msgstr "三星 SEF 目录越界"
+
+#: src/core_messages.rs:959
+msgid "Invalid Samsung SEF data range"
+msgstr "三星 SEF 数据范围无效"
+
+#: src/core_messages.rs:960
+msgid "Samsung SEF records overlap or headers are inconsistent"
+msgstr "三星 SEF 记录重叠或头部不一致"
+
+#: src/core_messages.rs:961
+msgid "Samsung SEF name out of range"
+msgstr "三星 SEF 名称越界"
+
+#: src/core_messages.rs:962
+msgid "XMP is not valid UTF-8"
+msgstr "XMP 不是有效的 UTF-8"
+
+#: src/core_messages.rs:963
+#, python-brace-format
+msgid "XMP parsing failed: {e}"
+msgstr "XMP 解析失败：{e}"
+
+#: src/core_messages.rs:964
+msgid "Extended XMP data header is truncated"
+msgstr "Extended XMP 数据头被截断"
+
+#: src/core_messages.rs:965
+msgid "Invalid Extended XMP identifier"
+msgstr "Extended XMP 标识无效"
+
+#: src/core_messages.rs:966
+msgid "Invalid Extended XMP chunk offset"
+msgstr "Extended XMP 分片偏移无效"
+
+#: src/core_messages.rs:967
+msgid "Extended XMP chunks missing, overlapping or conflicting in length"
+msgstr "Extended XMP 分片缺失、重叠或长度冲突"
+
+#: src/core_messages.rs:968
+msgid "Extended XMP chunks incomplete"
+msgstr "Extended XMP 分片不完整"
+
+#: src/core_messages.rs:969
+msgid "Extended XMP verification failed"
+msgstr "Extended XMP 校验失败"
+
+#: src/core_messages.rs:970
+#, python-brace-format
+msgid "Extended data referenced by XMP is missing: {g}"
+msgstr "XMP 引用的扩展数据缺失：{g}"
+
+#: src/core_messages.rs:971
+#, python-brace-format
+msgid "Invalid XMP time or offset value: {name}"
+msgstr "XMP 时间或偏移数值无效：{name}"
+
+#: src/core_messages.rs:972
+#, python-brace-format
+msgid "Conflicting XMP field: {name}"
+msgstr "XMP 字段冲突：{name}"
+
+#: src/core_messages.rs:973
+#, python-brace-format
+msgid "Invalid vendor XMP value: {name}"
+msgstr "厂商 XMP 数值无效：{name}"
+
+#: src/core_messages.rs:974
+#, python-brace-format
+msgid "Conflicting vendor XMP field: {name}"
+msgstr "厂商 XMP 字段冲突：{name}"
+
+#: src/core_messages.rs:975
+#, python-brace-format
+msgid "{first}\n{rest}"
+msgstr "{first}\n{rest}"
+
+#: src/core_messages.rs:976
+#, python-brace-format
+msgid "{first}; {rest}"
+msgstr "{first}；{rest}"
+
+#: src/core_messages.rs:977
+#, python-brace-format
+msgid "{first} · {rest}"
+msgstr "{first} · {rest}"
+
+#: src/core_messages.rs:978
+#, python-brace-format
+msgid "{first}: {rest}"
+msgstr "{first}：{rest}"
+
+#: src/core_messages.rs:979
+#, python-brace-format
+msgid "{first}. {rest}"
+msgstr "{first}。{rest}"
+
+#: src/core_messages.rs:980
+#, python-brace-format
+msgid "{first}, {rest}"
+msgstr "{first}，{rest}"
+
+#: src/main.rs:21 src/ui/window.rs:75 src/ui/window.rs:829
 msgid "MomentStays"
 msgstr "留刻"
 
@@ -180,38 +4135,6 @@ msgstr "只选择了部分成员；请选择全组，或显式按独立照片导
 #: src/model/plan.rs:159
 msgid "Select a representative frame"
 msgstr "请选择代表帧"
-
-#: src/model/plan.rs:239
-msgid "The selected Live Photo auxiliary-output options cannot currently be combined with static HDR. Adjust those options or process separately"
-msgstr "本轮实况附加输出选项与静态 HDR 的组合尚未支持；请调整实况选项或分批处理"
-
-#: src/model/plan.rs:252
-msgid "Target JPEG requires HDR reconstruction. HDR cannot be safely preserved while its action is off; change the format or selected features"
-msgstr "目标 JPEG 需要 HDR 重建，未选择 HDR 时不能安全保留；请调整格式或特性"
-
-#: src/model/plan.rs:257
-msgid "HDR-only processing cannot safely preserve the original burst container yet. Enable burst conversion or export unchanged resources"
-msgstr "仅 HDR 尚不能安全保留原连拍封装；请启用连拍或原样输出"
-
-#: src/model/plan.rs:259
-msgid "Burst conversion is not selected; original burst resources are preserved"
-msgstr "未选择连拍转换；原连拍资源保持不变"
-
-#: src/model/plan.rs:265
-msgid "HDR-only processing cannot safely preserve this motion container yet. Enable Live Photo conversion or export unchanged resources"
-msgstr "仅 HDR 尚不能安全保留此原动态封装；请启用实况或原样输出"
-
-#: src/model/plan.rs:267
-msgid "Live Photo conversion is not selected; original motion resources are preserved"
-msgstr "未选择实况转换；原动态资源保持不变"
-
-#: src/model/plan.rs:272
-msgid "HDR conversion is not selected; original HDR resources are preserved"
-msgstr "未选择 HDR 转换；原 HDR 资源保持不变"
-
-#: src/model/plan.rs:280
-msgid "A custom cover cannot preserve unselected HDR. Restore the original cover or change the selected features"
-msgstr "自选封面不能保留未选择转换的 HDR；请恢复原封面或调整特性"
 
 #: src/model/plan.rs:343
 msgid "Will not convert: "
@@ -396,18 +4319,6 @@ msgstr "Google → 荣耀"
 #: src/ui/direction.rs:21
 msgid "HONOR → Google"
 msgstr "荣耀 → Google"
-
-#: src/ui/direction.rs:28
-msgid "Xiaomi"
-msgstr "小米"
-
-#: src/ui/direction.rs:29
-msgid "Samsung"
-msgstr "三星"
-
-#: src/ui/direction.rs:30
-msgid "Huawei"
-msgstr "华为"
 
 #: src/ui/direction.rs:31
 msgid "HONOR (Fallback)"
@@ -716,10 +4627,6 @@ msgstr "导出到不同位置"
 #: src/ui/flow.rs:1074
 msgid "Unchanged-export location"
 msgstr "原样导出位置"
-
-#: src/ui/flow.rs:1086
-msgid "Export Unchanged"
-msgstr "原样导出"
 
 #: src/ui/flow.rs:1088
 msgid "Choose a different folder for unchanged resources"

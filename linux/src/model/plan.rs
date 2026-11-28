@@ -30,11 +30,11 @@ impl BurstGroup {
     pub fn from_json(v: &Value) -> Option<BurstGroup> {
         Some(BurstGroup {
             id: v["id"].as_str()?.to_string(),
-            label: v["label"].as_str().unwrap_or("").to_string(),
+            label: crate::i18n::core_field(v, "label"),
             signature: v["signature"].as_str().unwrap_or("").to_string(),
             supported: v["supported"] == true,
             ordered: v["ordered"] != false,
-            reason: v["reason"].as_str().unwrap_or("").to_string(),
+            reason: crate::i18n::core_field(v, "reason"),
             members: v["members"]
                 .as_array()
                 .map(|m| {
@@ -133,7 +133,7 @@ impl<'a> Plan<'a> {
             return None;
         }
         if self.settings.direction != Direction::ToApple {
-            return Some("连拍目前仅支持 Apple 目标".into());
+            return Some(N_("Burst conversion currently supports Apple targets only").into());
         }
         if !group.supported {
             return Some(group.reason.clone());
@@ -225,7 +225,7 @@ impl<'a> Plan<'a> {
         let plain_hdr_still = !i.is_motion && i.burst.is_none();
         if i.hdr == HONOR_PRIVATE_HDR && plain_hdr_still && i.private_hdr_supported != Some(true) {
             return Some(if i.private_hdr_reason.is_empty() {
-                "荣耀私有 HDR 未通过配置检查，不能转换".into()
+                N_("HONOR private HDR failed the profile checks and cannot be converted").into()
             } else {
                 i.private_hdr_reason.clone()
             });
