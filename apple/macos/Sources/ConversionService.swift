@@ -348,23 +348,15 @@ enum PhotoTimeOutputProcessor {
         let base = Date(timeIntervalSince1970:reference)
         let originalNames = options.photoTimeOriginalNames
         let originalName: (URL) -> String = { originalNames[$0.standardizedFileURL.path] ?? $0.lastPathComponent }
-        let files = try CoreInputSelection.selection(sources).entries.sorted {
-            let order = originalName($0).compare(originalName($1),options:[.numeric,.caseInsensitive],locale:Locale(identifier:"en_US_POSIX"))
-            return order == .orderedSame ? $0.path < $1.path : order == .orderedAscending
-        }
-        var fallback: [String:Date] = [:]
+        let files = try CoreInputSelection.selection(sources).entries
         var sourceMissing: [String:Bool] = [:]
         for file in files {
-            let key = file.standardizedFileURL.path
-            if let missing = SourcePhotoTimeFacts.missing(at:file) {
-                sourceMissing[key] = missing
-                if missing && PhotoTimeRepair.inferredTime(filename:originalName(file),zone:zone) == nil {
-                    fallback[key] = base.addingTimeInterval(Double(fallback.count))
-                }
-            }
+            if let missing = SourcePhotoTimeFacts.missing(at:file) { sourceMissing[file.standardizedFileURL.path] = missing }
         }
-        let frozenFallback = fallback
         let frozenSourceMissing = sourceMissing
+        // Order and synthetic times are the shared Rust core's (photo-time-fallbacks).
+        let frozenFallback = try PhotoTimeRepair.fallbackTimes(files:files,originalName:originalName,
+            missing:{ frozenSourceMissing[$0.standardizedFileURL.path] },zone:zone,base:base)
         return { stage,source,manifest in
             guard !token.isCancelled else { throw Failure("已停止，时间补全未发布") }
             guard let names = manifest["output_files"] as? [String:String] else { throw Failure("时间补全缺少完整输出资源") }
@@ -378,21 +370,21 @@ enum PhotoTimeOutputProcessor {
                 let origin = members.first(where:{$0["file"] as? String == name}).flatMap { $0["source"] as? String }.map { URL(fileURLWithPath:$0) } ?? source
                 let input = PhotoTimeRepair.Input(photo:output,originalFilename:originalName(origin))
                 let planned = PhotoTimeRepair.planSecondStep(inputs:[input],now:frozenFallback[origin.standardizedFileURL.path] ?? base,zone:zone)
-                if let rejected = planned.rejected.first { throw Failure(rejected.reason) }
-                if !planned.preserved.isEmpty {
+                // Never over a date the source had (shared Rust core, photo-time-output).
+                switch try PhotoTimeRepair.outputAction(planned,sourceMissing:frozenSourceMissing[origin.standardizedFileURL.path],
+                                                         synthetic:synthetic,role:role) {
+                case .rejected: throw Failure(planned.rejected.first?.reason ?? "无法生成照片时间计划")
+                case .preserved:
                     records.append(["file":name,"status":"preserved","source":"existing-metadata"])
                     if let date = captureDate(output,zone:zone) { dates[name] = date }
                     continue
-                }
-                guard let plan = planned.plans.first else { throw Failure("无法生成照片时间计划") }
-                if frozenSourceMissing[origin.standardizedFileURL.path] == false {
-                    throw Failure("原片已有非空时间，但当前输出未完整传递；未使用文件名或合成时间覆盖，请检查此处理组合")
-                }
-                if plan.source == .filenameOrder && !synthetic {
+                case .unrecognized:
                     records.append(["file":name,"status":"unrecognized","detail":"没有可靠时间；未启用合成排序时间，未写元数据"])
                     continue
+                case .fail(let reason): throw Failure(reason)
+                case .write: break
                 }
-                guard role != "motionphoto" else { throw Failure("当前目标动态容器的时间重封装尚未支持；未拆成静态照片或发布不完整结果") }
+                guard let plan = planned.plans.first else { throw Failure("无法生成照片时间计划") }
                 let candidate = stage.appendingPathComponent(".time-" + UUID().uuidString + "." + output.pathExtension)
                 defer { try? FileManager.default.removeItem(at:candidate) }
                 let originalAttributes = try FileManager.default.attributesOfItem(atPath:output.path)

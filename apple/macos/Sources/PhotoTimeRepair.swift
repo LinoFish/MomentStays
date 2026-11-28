@@ -23,7 +23,7 @@ enum PhotoTimeRepair {
         let date: Date
         let source: TimeSource
         let zone: TimeZone
-        fileprivate let sourceDigest: Data
+        let sourceDigest: Data
     }
     struct Rejection {
         let input: Input
@@ -37,57 +37,130 @@ enum PhotoTimeRepair {
 
     /// Run after conversion, before hashing outputs, sealing manifests and Photos import.
     /// The caller publishes the new copy only after its format-specific verification succeeds.
+    /// The rules (order, existing dates never replaced, filename times in `zone`, synthetic
+    /// order times, EXIF year range) are the shared Rust core's (`photo-time-plan`,
+    /// core/src/engine/decisions/photo_time.rs); this reads the facts they rest on.
     static func planSecondStep(inputs: [Input], now: Date = Date(), zone: TimeZone = .current) -> PlanningResult {
         var result = PlanningResult()
-        var seen = Set<URL>()
-        var fallback = 0
-        let ordered = inputs.sorted {
-            let order = $0.originalFilename.compare($1.originalFilename,
-                options: [.numeric, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-            return order == .orderedSame ? $0.photo.path < $1.photo.path : order == .orderedAscending
-        }
-        for input in ordered {
+        guard !inputs.isEmpty else { return result }
+        var keys: [URL: Int] = [:]
+        var facts: [PhotoFacts] = []
+        var request: [[String: Any]] = []
+        for input in inputs {
+            // Each distinct photo (standardizedFileURL equality) is read once.
             let url = input.photo.standardizedFileURL
-            guard seen.insert(url).inserted else { continue }
-            do {
-                let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-                guard info.isRegularFile == true, info.isSymbolicLink != true else {
-                    throw TimeRepairError("仅支持普通照片文件。")
-                }
-                let data = try Data(contentsOf: url)
-                guard let image = CGImageSourceCreateWithData(data as CFData, nil),
-                      CGImageSourceGetCount(image) == 1,
-                      let properties = CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [String: Any],
-                      (properties[kCGImagePropertyPixelWidth as String] as? Int ?? 0) > 0,
-                      (properties[kCGImagePropertyPixelHeight as String] as? Int ?? 0) > 0,
-                      let type = CGImageSourceGetType(image),
-                      ["public.jpeg", "public.heic", "public.heif", "public.png", "public.tiff"].contains(type as String)
-                else { throw TimeRepairError("不支持的格式、损坏或多帧照片。") }
-                let exif = properties[kCGImagePropertyExifDictionary as String] as? [String: Any] ?? [:]
-                let tiff = properties[kCGImagePropertyTIFFDictionary as String] as? [String: Any] ?? [:]
-                // Be conservative: never replace existing nonempty capture/digitization/TIFF dates,
-                // even when the text is malformed or only XMP exposes the date.
-                let iptc = properties[kCGImagePropertyIPTCDictionary as String] as? [String:Any] ?? [:]
-                let times = [iptc["DateCreated"] as? String,iptc["DigitalCreationDate"] as? String,
-                             exif[kCGImagePropertyExifDateTimeOriginal as String] as? String,
-                             exif[kCGImagePropertyExifDateTimeDigitized as String] as? String,
-                             tiff[kCGImagePropertyTIFFDateTime as String] as? String, xmpDate(image)]
-                if times.compactMap({ $0 }).contains(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
-                    result.preserved.append(input); continue
-                }
-                let inferred = inferredTime(filename: input.originalFilename, zone: zone)
-                let date = inferred?.date ?? now.addingTimeInterval(Double(fallback))
-                guard date.timeIntervalSince1970.isFinite else { throw TimeRepairError("时间无效。") }
-                var calendar = Calendar(identifier: .gregorian); calendar.timeZone = zone
-                guard (1...9999).contains(calendar.component(.year, from: date)) else {
-                    throw TimeRepairError("时间超出 EXIF 日期范围。")
-                }
-                if inferred == nil { fallback += 1 }
-                result.plans.append(Plan(input: input, date: date, source: inferred?.source ?? .filenameOrder,
-                                         zone: zone, sourceDigest: Data(SHA256.hash(data: data))))
-            } catch { result.rejected.append(Rejection(input: input, reason: error.localizedDescription)) }
+            let key: Int
+            if let known = keys[url] { key = known } else { key = facts.count; keys[url] = key; facts.append(photoFacts(url)) }
+            request.append(["name": input.originalFilename, "stem": stem(input.originalFilename), "path": input.photo.path,
+                            "key": key, "facts": facts[key].json])
+        }
+        let outcomes: [[String: Any]]
+        do {
+            let reply = try RustCore.engine(["mode": "photo-time-plan", "zone": zone.identifier,
+                                             "now": now.timeIntervalSinceReferenceDate.description, "inputs": request])
+            guard let list = reply["outcomes"] as? [[String: Any]] else { throw TimeRepairError("Rust engine: invalid photo-time plan") }
+            outcomes = list
+        } catch {
+            var seen = Set<Int>()
+            for (input, item) in zip(inputs, request) where seen.insert(item["key"] as! Int).inserted {
+                result.rejected.append(Rejection(input: input, reason: error.localizedDescription))
+            }
+            return result
+        }
+        for outcome in outcomes {
+            guard let index = outcome["input"] as? Int, inputs.indices.contains(index) else { continue }
+            let input = inputs[index], fact = facts[request[index]["key"] as! Int]
+            switch outcome["kind"] as? String {
+            case "plan":
+                guard let text = outcome["date"] as? String, let interval = Double(text),
+                      let source = (outcome["source"] as? String).flatMap(TimeSource.init(rawValue:)), let digest = fact.digest else { continue }
+                result.plans.append(Plan(input: input, date: Date(timeIntervalSinceReferenceDate: interval), source: source,
+                                         zone: zone, sourceDigest: digest))
+            case "preserved": result.preserved.append(input)
+            default:
+                let reason = outcome["facts_error"] as? Bool == true ? fact.error ?? "" : outcome["reason"] as? String ?? ""
+                result.rejected.append(Rejection(input: input, reason: reason))
+            }
         }
         return result
+    }
+
+    /// What `planSecondStep` reads of one photo, in the order it reads it.
+    struct PhotoFacts {
+        var json: [String: Any]
+        var error: String? = nil
+        var digest: Data? = nil
+    }
+    static func photoFacts(_ url: URL) -> PhotoFacts {
+        do {
+            let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard info.isRegularFile == true, info.isSymbolicLink != true else { return PhotoFacts(json: ["plain": false]) }
+            let data = try Data(contentsOf: url)
+            guard let image = CGImageSourceCreateWithData(data as CFData, nil),
+                  CGImageSourceGetCount(image) == 1,
+                  let properties = CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [String: Any],
+                  (properties[kCGImagePropertyPixelWidth as String] as? Int ?? 0) > 0,
+                  (properties[kCGImagePropertyPixelHeight as String] as? Int ?? 0) > 0,
+                  let type = CGImageSourceGetType(image),
+                  ["public.jpeg", "public.heic", "public.heif", "public.png", "public.tiff"].contains(type as String)
+            else { return PhotoFacts(json: ["image": false]) }
+            let exif = properties[kCGImagePropertyExifDictionary as String] as? [String: Any] ?? [:]
+            let tiff = properties[kCGImagePropertyTIFFDictionary as String] as? [String: Any] ?? [:]
+            let iptc = properties[kCGImagePropertyIPTCDictionary as String] as? [String:Any] ?? [:]
+            let times = [iptc["DateCreated"] as? String,iptc["DigitalCreationDate"] as? String,
+                         exif[kCGImagePropertyExifDateTimeOriginal as String] as? String,
+                         exif[kCGImagePropertyExifDateTimeDigitized as String] as? String,
+                         tiff[kCGImagePropertyTIFFDateTime as String] as? String, xmpDate(image)]
+            return PhotoFacts(json: ["dates": times.compactMap { $0 }], digest: Data(SHA256.hash(data: data)))
+        } catch { return PhotoFacts(json: ["error": true], error: error.localizedDescription) }
+    }
+
+    /// Foundation's stem of an original filename (macOS keeps a dot whose "extension" has a space).
+    static func stem(_ filename: String) -> String {
+        ((filename as NSString).lastPathComponent as NSString).deletingPathExtension
+    }
+
+    /// `PhotoTimeOutputProcessor`'s synthetic order times, keyed by `standardizedFileURL.path`:
+    /// source photos known to lack every capture date (`missing`) and without a filename
+    /// time get `base`, `base + 1`, ... in planning order (core `photo-time-fallbacks`).
+    static func fallbackTimes(files: [URL], originalName: (URL) -> String, missing: (URL) -> Bool?,
+                              zone: TimeZone, base: Date) throws -> [String: Date] {
+        guard !files.isEmpty else { return [:] }
+        let request: [[String: Any]] = files.map { file in
+            ["name": originalName(file), "stem": stem(originalName(file)), "path": file.path,
+             "key": file.standardizedFileURL.path, "missing": missing(file).map { $0 as Any } ?? NSNull()]
+        }
+        let reply = try RustCore.engine(["mode": "photo-time-fallbacks", "zone": zone.identifier,
+                                         "base": base.timeIntervalSinceReferenceDate.description, "files": request])
+        guard let list = reply["fallbacks"] as? [Any], list.count == files.count else { throw TimeRepairError("Rust engine: invalid photo-time fallbacks") }
+        var result: [String: Date] = [:]
+        for (file, value) in zip(files, list) {
+            if let text = value as? String, let interval = Double(text) {
+                result[file.standardizedFileURL.path] = Date(timeIntervalSinceReferenceDate: interval)
+            }
+        }
+        return result
+    }
+
+    enum OutputAction: Equatable { case rejected, preserved, unrecognized, write, fail(String) }
+    /// What happens to one converted still (core `photo-time-output`): never written over a
+    /// date its source had; order times only when synthetic times are on.
+    static func outputAction(kind: String?, source: TimeSource?, sourceMissing: Bool?, synthetic: Bool, role: String) throws -> OutputAction {
+        let reply = try RustCore.engine(["mode": "photo-time-output", "kind": kind.map { $0 as Any } ?? NSNull(),
+            "source": source.map { $0.rawValue as Any } ?? NSNull(), "source_missing": sourceMissing.map { $0 as Any } ?? NSNull(),
+            "synthetic": synthetic, "role": role])
+        switch reply["action"] as? String {
+        case "rejected": return .rejected
+        case "preserved": return .preserved
+        case "unrecognized": return .unrecognized
+        case "write": return .write
+        case "fail": return .fail(reply["reason"] as? String ?? "")
+        default: throw TimeRepairError("Rust engine: invalid photo-time output action")
+        }
+    }
+    static func outputAction(_ planned: PlanningResult, sourceMissing: Bool?, synthetic: Bool, role: String) throws -> OutputAction {
+        let kind = !planned.rejected.isEmpty ? "rejected" : !planned.preserved.isEmpty ? "preserved" : planned.plans.isEmpty ? nil : "plan"
+        return try outputAction(kind: kind, source: planned.plans.first?.source, sourceMissing: sourceMissing, synthetic: synthetic, role: role)
     }
 
     static func formatter(zone: TimeZone, format: String = "yyyy:MM:dd HH:mm:ss") -> DateFormatter {
@@ -200,44 +273,26 @@ extension PhotoTimeRepair {
         let source: TimeSource
     }
 
-    /// Filename tokens are found and validated by the shared Rust core
-    /// (`filename-time`, core/src/engine/decisions/filename_time.rs); Foundation
-    /// resolves wall-clock tokens in `zone` and rejects times the zone skips.
+    /// Filename capture times found, validated and resolved in `zone` by the shared Rust core
+    /// (`filename-time` with a zone, core/src/engine/decisions/filename_time.rs and
+    /// photo_time.rs): wall-clock tokens in `zone` (a time the zone skips is rejected; a
+    /// repeated one is its first occurrence), explicit offsets and Unix tokens as given.
     static func inferredTimes(filenames: [String], zone: TimeZone) -> [InferredTime?] {
         guard !filenames.isEmpty else { return [] }
-        // Foundation's own stem rules (macOS keeps a dot whose "extension" has a space).
-        let stems = filenames.map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension }
-        guard let reply = try? RustCore.engine(["mode":"filename-time","filenames":stems,"stems":true]),
-              let list = reply["inferred"] as? [Any], list.count == filenames.count else {
+        guard let reply = try? RustCore.engine(["mode":"filename-time","filenames":filenames.map(stem),"stems":true,"zone":zone.identifier]),
+              let list = reply["resolved"] as? [Any], list.count == filenames.count else {
             return filenames.map { _ in nil }
         }
-        return list.map { resolve($0 as? [String:Any], zone: zone) }
+        return list.map { value in
+            guard let value = value as? [String:Any], let source = (value["source"] as? String).flatMap(TimeSource.init(rawValue:)),
+                  let text = value["date"] as? String, let interval = Double(text) else { return nil }
+            return InferredTime(date: Date(timeIntervalSinceReferenceDate: interval), source: source)
+        }
     }
     /// Complete date+time or Unix tokens only. Invalid or ambiguous names use the
     /// caller's filename-order fallback, never file modification/creation dates.
     static func inferredTime(filename: String, zone: TimeZone) -> InferredTime? {
         inferredTimes(filenames: [filename], zone: zone)[0]
-    }
-    private static func resolve(_ value: [String:Any]?, zone: TimeZone) -> InferredTime? {
-        guard let value = value, let source = (value["source"] as? String).flatMap(TimeSource.init(rawValue:)) else { return nil }
-        let digits = value["digits"] as? String
-        if source == .unixTimestamp {
-            guard let token = digits, let number = Double(token) else { return nil }
-            return InferredTime(date: Date(timeIntervalSince1970: number / pow(10, Double(token.count - 10))), source: .unixTimestamp)
-        }
-        guard source == .filenameDateTime, let local = value["local"] as? [Int], local.count == 6 else { return nil }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
-        if let offset = value["offset_seconds"] as? Int {
-            guard let explicitZone = TimeZone(secondsFromGMT: offset) else { return nil }
-            calendar.timeZone = explicitZone
-        }
-        let parts = DateComponents(year: local[0], month: local[1], day: local[2],
-                                   hour: local[3], minute: local[4], second: local[5])
-        guard let date = calendar.date(from: parts),
-              calendar.dateComponents([.year,.month,.day,.hour,.minute,.second], from: date) == parts else { return nil }
-        let fraction = digits.map { Double("0." + $0) ?? 0 } ?? 0
-        return InferredTime(date: date.addingTimeInterval(fraction), source: .filenameDateTime)
     }
 
 }

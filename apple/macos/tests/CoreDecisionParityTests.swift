@@ -1,11 +1,13 @@
 import Foundation
 import AVFoundation
 import CryptoKit
+import ImageIO
+import CoreGraphics
 
 // Parity of the Swift decisions with the shared Rust core (core/src/engine/decisions):
 // filename capture time, action blocking reason, queue state, Live Photo still
-// selection, input selection / output validation, the conversion settings model and
-// per-track sample facts. Every
+// selection, input selection / output validation, the conversion settings model,
+// photo-time planning and per-track sample facts. Every
 // corpus is deterministic, and each decision prints a SHA-256 digest of its results.
 // A decision whose Swift implementation was removed is checked against the digest the
 // removed Swift code produced on the same corpus (recorded by this test in CI before
@@ -19,6 +21,8 @@ import CryptoKit
 //   against Foundation.
 //   conversion-settings: legacy Swift digest from run 46154463538 (legacy == core on all
 //   123,897 cases there, 0 mismatches).
+//   photo-time: legacy Swift digest from run 46163895377 (legacy == core on all 1,325,044 cases there,
+//   0 mismatches); plan source digests are checked live against the photos' SHA-256.
 @main
 struct CoreDecisionParityTests {
     static let legacySwiftDigests = [
@@ -28,6 +32,7 @@ struct CoreDecisionParityTests {
         "queue-state": "d25639bae39519462904fcc61f63b0860333e96d891587d639518125e35b94aa",
         "input-selection": "36b159bdbfb1beb54a6f676af5c970d3d8d91be73d35e68b5b411891c8cd5685",
         "conversion-settings": "eea559277f112cef5fcca576282b369ed97b76a31521133ba20872a6cc1c0acd",
+        "photo-time": "c53179d6e53e58c28d3af94687c59059a41c51b35811d212de73155f1c9e492f",
     ]
     static func golden(_ area: String, _ digest: String) {
         guard let expected = legacySwiftDigests[area] else { return }
@@ -38,7 +43,7 @@ struct CoreDecisionParityTests {
     static var examples: [String] = []
     static func mismatch(_ area: String, _ text: String) {
         mismatches[area, default: 0] += 1
-        if mismatches[area]! <= (area == "filename-time" ? 300 : area == "input-selection" ? 1500 : 25) { examples.append(area + ": " + text) }
+        if mismatches[area]! <= (area == "filename-time" ? 300 : area == "input-selection" ? 1500 : area == "photo-time" ? 400 : 25) { examples.append(area + ": " + text) }
     }
 
     struct Rng {
@@ -789,6 +794,235 @@ struct CoreDecisionParityTests {
         return digest.value
     }
 
+    // MARK: photo-time
+
+    static let photoTimeZones: [TimeZone] = ["Asia/Shanghai", "America/Los_Angeles", "UTC", "Australia/Lord_Howe", "Europe/London",
+        "Europe/Dublin", "America/Sao_Paulo", "Pacific/Apia", "Asia/Kolkata", "America/St_Johns", "Pacific/Chatham", "Asia/Kathmandu",
+        "America/Havana", "Antarctica/Troll", "Pacific/Kiritimati", "America/New_York", "GMT"].map { TimeZone(identifier: $0)! }
+        + [TimeZone(secondsFromGMT: 5 * 3600 + 1800)!, TimeZone(secondsFromGMT: -36000)!]
+
+    static func wallName(_ local: Date) -> String {
+        PhotoTimeRepair.formatter(zone: TimeZone(secondsFromGMT: 0)!, format: "yyyy-MM-dd_HH-mm-ss").string(from: local) + ".jpg"
+    }
+
+    /// Wall-clock names around every DST transition 1850-2060 (both sides' clocks, 15-minute
+    /// steps, so gaps and overlaps), plus a calendar grid from year 1 to 9999 (Julian dates,
+    /// the 1582 cutover, LMT years, far-future rules, year ends).
+    static func zoneGrid(_ zone: TimeZone) -> [String] {
+        var names: [String] = []
+        var at = Date(timeIntervalSince1970: -3_786_825_600) // 1850
+        let end = Date(timeIntervalSince1970: 2_871_763_200) // 2061
+        var count = 0
+        while let next = zone.nextDaylightSavingTimeTransition(after: at), next < end, count < 400 {
+            count += 1
+            let before = zone.secondsFromGMT(for: next.addingTimeInterval(-1)), after = zone.secondsFromGMT(for: next)
+            for k in -8...8 {
+                let instant = next.addingTimeInterval(Double(k * 900))
+                names.append(wallName(instant.addingTimeInterval(Double(before))))
+                if after != before { names.append(wallName(instant.addingTimeInterval(Double(after)))) }
+            }
+            at = next
+        }
+        for year in [1, 4, 100, 1000, 1200, 1500, 1582, 1583, 1700, 1752, 1800, 1850, 1883, 1900, 1901, 1918, 1940, 1970, 1999,
+                     2000, 2011, 2024, 2037, 2038, 2050, 2100, 2500, 9999] {
+            let y = String(format: "%04d", year)
+            for month in 1...12 {
+                for day in [1, 15, 29] { for time in ["00-00-00", "12-00-00", "23-59-59", "02-30-00"] {
+                    names.append("\(y)-\(String(format: "%02d", month))-\(String(format: "%02d", day))_\(time).jpg")
+                } }
+            }
+            names.append("\(y)-12-31_23-59-59.jpg"); names.append("\(y)-01-01_00-00-00.jpg")
+        }
+        for day in 1...20 { names.append("1582-10-\(String(format: "%02d", day))_12-00-00.jpg") }
+        return names
+    }
+
+    static func bits(_ date: Date) -> String { String(date.timeIntervalSinceReferenceDate.bitPattern, radix: 16) }
+
+    static func photoTimeZoneCorpus(_ digest: Digest) -> Int {
+        let names = filenameCorpus()
+        var cases = 0
+        for zone in photoTimeZones {
+            let list = names + zoneGrid(zone)
+            let core = PhotoTimeRepair.inferredTimes(filenames: list, zone: zone)
+            if core.count != list.count { mismatch("photo-time", "\(core.count) answers for \(list.count) names") }
+            for (name, value) in zip(list, core) {
+                digest.add("A|" + zone.identifier + "|" + name + "|" + describe(value))
+                cases += 1
+            }
+        }
+        return cases
+    }
+
+    struct PhotoFixtures { let root: URL; let files: [URL] }
+    static func photoFixtures(root: URL) throws -> PhotoFixtures {
+        let fm = FileManager.default
+        let dir = root.appendingPathComponent("photo-time")
+        try fm.createDirectory(at: dir.appendingPathComponent("sub"), withIntermediateDirectories: true)
+        func image(_ name: String, type: String = "public.jpeg", count: Int = 1, exif: [String: Any]? = nil, tiff: [String: Any]? = nil,
+                   iptc: [String: Any]? = nil, xmpDate: String? = nil) throws -> URL {
+            let url = dir.appendingPathComponent(name)
+            let context = CGContext(data: nil, width: 8, height: 6, bitsPerComponent: 8, bytesPerRow: 32,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            context.setFillColor(CGColor(red: 0.2, green: 0.6, blue: 0.8, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: 8, height: 6))
+            guard let writer = CGImageDestinationCreateWithURL(url as CFURL, type as CFString, count, nil) else { throw Failure("fixture " + name) }
+            var props: [String: Any] = [:]
+            if let exif = exif { props[kCGImagePropertyExifDictionary as String] = exif }
+            if let tiff = tiff { props[kCGImagePropertyTIFFDictionary as String] = tiff }
+            if let iptc = iptc { props[kCGImagePropertyIPTCDictionary as String] = iptc }
+            for _ in 0..<count {
+                if let xmp = xmpDate {
+                    let metadata = CGImageMetadataCreateMutable()
+                    _ = CGImageMetadataSetValueMatchingImageProperty(metadata, kCGImagePropertyExifDictionary, kCGImagePropertyExifDateTimeOriginal, xmp as CFString)
+                    CGImageDestinationAddImageAndMetadata(writer, context.makeImage()!, metadata, nil)
+                } else { CGImageDestinationAddImage(writer, context.makeImage()!, props.isEmpty ? nil : props as CFDictionary) }
+            }
+            guard CGImageDestinationFinalize(writer) else { throw Failure("encode fixture " + name) }
+            return url
+        }
+        let dto = kCGImagePropertyExifDateTimeOriginal as String, dtd = kCGImagePropertyExifDateTimeDigitized as String
+        var files = [
+            try image("plain.jpg"), try image("make.jpg", tiff: [kCGImagePropertyTIFFMake as String: "Parity"]),
+            try image("dto.jpg", exif: [dto: "2001:01:01 01:01:01"]), try image("dtd.jpg", exif: [dtd: "2001:01:01 01:01:01"]),
+            try image("tiffdate.jpg", tiff: [kCGImagePropertyTIFFDateTime as String: "2001:01:01 01:01:01"]),
+            try image("blank.jpg", exif: [dto: "   "]), try image("tab.jpg", exif: [dto: "\t\n"]),
+            try image("garbage.jpg", exif: [dto: "not a date"]), try image("iptc.jpg", iptc: ["DateCreated": "20200101"]),
+            try image("xmp.jpg", xmpDate: "2020-01-01T10:00:00+08:00"), try image("plain.png", type: "public.png"),
+            try image("dto.png", type: "public.png", exif: [dto: "2001:01:01 01:01:01"]), try image("plain.tiff", type: "public.tiff"),
+            try image("multi.tiff", type: "public.tiff", count: 2), try image("anim.gif", type: "com.compuserve.gif"),
+            try image("é1.jpg"), try image("e\u{301}2.jpg"), try image("Plain2.jpg"),
+        ]
+        if let heic = try? image("plain.heic", type: "public.heic") { files.append(heic) } else { print("photo-time: HEIC encoder unavailable, no HEIC fixture") }
+        let broken = dir.appendingPathComponent("broken.jpg"); try Data("broken".utf8).write(to: broken)
+        let empty = dir.appendingPathComponent("empty.jpg"); try Data().write(to: empty)
+        let folder = dir.appendingPathComponent("folder.jpg"); try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let link = dir.appendingPathComponent("link.jpg"); try fm.createSymbolicLink(at: link, withDestinationURL: files[0])
+        files += [broken, empty, folder, link, dir.appendingPathComponent("missing.jpg"),
+                  URL(fileURLWithPath: dir.path + "/./plain.jpg"), URL(fileURLWithPath: dir.path + "/sub/../plain.jpg"),
+                  URL(fileURLWithPath: dir.path + "/sub/../dto.jpg")]
+        return PhotoFixtures(root: root, files: files)
+    }
+
+    static let photoTimeNames: [String] = {
+        var names = ["1.jpg", "2.jpg", "10.jpg", "IMG_2.jpg", "img_2.JPG", "IMG_10.jpg", "a.jpg", "A.jpg", "é.jpg", "e\u{301}.jpg", "", "x",
+            "IMG_20240229_123456.jpg", "2024-03-10_02-30-00.jpg", "2024-11-03_01-30-00.jpg", "1709181296123.jpg",
+            "2024-02-29T12:34:56+08:00.jpg", "9999-12-31_23-59-59.jpg", "0001-01-01_00-00-00.jpg", "1582-10-10_12-00-00.jpg",
+            "1582-10-04_12-00-00.jpg", "20240229_123456.123.jpg", "photo 1.jpg", "photo 01.jpg", "photo1.jpg", "ａ.jpg", "ß.jpg",
+            "SS.jpg", "İ.jpg", "照片10.jpg", "照片9.jpg", "2024-04-07_02-30-00.jpg", "dir/7.jpg", "007.jpg", "7.jpg", "-1.jpg"]
+        var rng = CoreDecisionParityTests.Rng(state: 0x5eed_0004)
+        let corpus = CoreDecisionParityTests.filenameCorpus()
+        for _ in 0..<40 { names.append(rng.pick(corpus)) }
+        return names
+    }()
+    static let photoTimeEnd = 252_423_993_600.0 // 10000-01-01T00:00:00Z as timeIntervalSinceReferenceDate
+    static let photoTimeNows: [Double] = {
+        let end = CoreDecisionParityTests.photoTimeEnd
+        return [0, 1, 7.3e8, 7.3e8 + 0.25, 7.5e8 + 0.1, -1e9, end - 2, end - 28800 - 2,
+        end + 28800 - 2, end - 50400 - 1, end + 36000 - 3, end - 19800 - 1, 1e12, -6.4e10,
+        .infinity, -.infinity, .nan]
+    }()
+
+    static func showInput(_ input: PhotoTimeRepair.Input, _ root: URL) -> String {
+        input.photo.path.replacingOccurrences(of: root.path, with: "<root>") + "|" + input.originalFilename
+    }
+    static func planText(_ r: PhotoTimeRepair.PlanningResult, _ root: URL) -> (text: String, digests: [String]) {
+        let lines = r.plans.map { "P " + showInput($0.input, root) + "@" + bits($0.date) + " " + $0.source.rawValue + " " + $0.zone.identifier }
+            + r.preserved.map { "K " + showInput($0, root) }
+            + r.rejected.map { "R " + showInput($0.input, root) + " " + $0.reason.replacingOccurrences(of: root.path, with: "<root>") }
+        return (lines.joined(separator: ";"), r.plans.map { $0.sourceDigest.base64EncodedString() })
+    }
+    static func photoTimePlanning(_ digest: Digest, root: URL) throws -> Int {
+        let fixtures = try photoFixtures(root: root)
+        let zones = ["Asia/Shanghai", "America/Los_Angeles", "UTC", "Australia/Lord_Howe", "Pacific/Kiritimati", "Pacific/Apia",
+                     "Europe/Dublin"].map { TimeZone(identifier: $0)! } + [TimeZone(secondsFromGMT: 19800)!]
+        var rng = Rng(state: 0x5eed_0005)
+        var cases = 0
+        for index in 0..<12_000 {
+            let zone = rng.pick(zones), now = Date(timeIntervalSinceReferenceDate: rng.pick(photoTimeNows))
+            var inputs: [PhotoTimeRepair.Input] = []
+            for _ in 0..<rng.int(9) {
+                if !inputs.isEmpty && rng.int(8) == 0 { inputs.append(rng.pick(inputs)); continue }
+                inputs.append(.init(photo: rng.pick(fixtures.files), originalFilename: rng.pick(photoTimeNames)))
+            }
+            let planned = PhotoTimeRepair.planSecondStep(inputs: inputs, now: now, zone: zone)
+            for plan in planned.plans where (try? Data(contentsOf: plan.input.photo)).map({ Data(SHA256.hash(data: $0)) }) != plan.sourceDigest {
+                mismatch("photo-time", "plan #\(index): digest is not the photo's SHA-256: " + showInput(plan.input, root))
+            }
+            digest.add("B|\(index)|\(zone.identifier)|\(now.timeIntervalSinceReferenceDate)|" + planText(planned, root).text)
+            cases += 1
+        }
+        // Known answers: natural filename order and the synthetic time sequence.
+        let names = ["10.jpg", "2.jpg", "1.jpg", "IMG_20240229_123456.jpg"]
+        let inputs = names.enumerated().map { PhotoTimeRepair.Input(photo: fixtures.files[[0, 15, 17, 10][$0.offset]], originalFilename: $0.element) }
+        let shanghai = TimeZone(identifier: "Asia/Shanghai")!, now = Date(timeIntervalSinceReferenceDate: 7.3e8)
+        let r = PhotoTimeRepair.planSecondStep(inputs: inputs, now: now, zone: shanghai)
+        let order = r.plans.filter { $0.source == .filenameOrder }
+        if r.plans.count != 4 || order.map(\.input.originalFilename) != ["1.jpg", "2.jpg", "10.jpg"]
+            || order.map(\.date) != [now, now.addingTimeInterval(1), now.addingTimeInterval(2)] {
+            mismatch("photo-time", "known answer: natural order and fallback sequence \(planText(r, root).text)")
+        }
+        for plan in r.plans where (try? Data(contentsOf: plan.input.photo)).map({ Data(SHA256.hash(data: $0)) }) != plan.sourceDigest {
+            mismatch("photo-time", "plan digest is not the photo's SHA-256: " + showInput(plan.input, root))
+        }
+        return cases
+    }
+
+    static func photoTimeFallbacks(_ digest: Digest) throws -> Int {
+        let paths = ["/v/a.jpg", "/v/./a.jpg", "/v/b/../a.jpg", "/v/B.jpg", "/v/é.jpg", "/v/e\u{301}.jpg", "/v/c.jpg", "/v/d.heic", "/w/a.jpg", "/v/z"]
+        let zones = ["Asia/Shanghai", "America/Los_Angeles", "UTC", "Australia/Lord_Howe"].map { TimeZone(identifier: $0)! }
+        var rng = Rng(state: 0x5eed_0006)
+        var cases = 0
+        func show(_ d: [String: Date]) -> String { d.keys.sorted().map { $0 + "=" + bits(d[$0]!) }.joined(separator: ",") }
+        for index in 0..<20_000 {
+            let zone = rng.pick(zones), base = Date(timeIntervalSinceReferenceDate: rng.pick(photoTimeNows.filter { $0.isFinite }))
+            var files: [URL] = [], names: [String: String] = [:], missing: [String: Bool] = [:]
+            for _ in 0..<rng.int(11) {
+                let url = URL(fileURLWithPath: rng.pick(paths)); files.append(url)
+                let key = url.standardizedFileURL.path
+                if names[key] == nil, rng.int(5) != 0 { names[key] = rng.pick(photoTimeNames) }
+                if missing[key] == nil { switch rng.int(3) { case 0: missing[key] = true; case 1: missing[key] = false; default: break } }
+            }
+            let name: (URL) -> String = { names[$0.standardizedFileURL.path] ?? $0.lastPathComponent }
+            let isMissing: (URL) -> Bool? = { missing[$0.standardizedFileURL.path] }
+            let core = show(try PhotoTimeRepair.fallbackTimes(files: files, originalName: name, missing: isMissing, zone: zone, base: base))
+            digest.add("C|\(index)|" + core); cases += 1
+        }
+        return cases
+    }
+
+    static func photoTimeOutputs(_ digest: Digest) throws -> Int {
+        var cases = 0
+        let sources: [PhotoTimeRepair.TimeSource?] = [.filenameDateTime, .unixTimestamp, .filenameOrder]
+        for kind in ["rejected", "preserved", "plan", "none"] {
+            for source in (kind == "plan" ? sources : [nil]) { for missing in [nil, true, false] as [Bool?] {
+                for synthetic in [false, true] { for role in ["still", "motionphoto", "cover"] {
+                    let label = "\(kind) \(source?.rawValue ?? "-") \(String(describing: missing)) \(synthetic) \(role)"
+                    let core: String
+                    switch try PhotoTimeRepair.outputAction(kind: kind == "none" ? nil : kind, source: source, sourceMissing: missing, synthetic: synthetic, role: role) {
+                    case .rejected: core = "throw:REJECTED"
+                    case .preserved: core = "preserved"
+                    case .unrecognized: core = "unrecognized"
+                    case .write: core = "write"
+                    case .fail(let reason): core = "throw:" + reason
+                    }
+                    digest.add("D|" + label + "|" + core); cases += 1
+                } }
+            } }
+        }
+        return cases
+    }
+
+    static func photoTime(root: URL) throws -> String {
+        let digest = Digest()
+        let a = photoTimeZoneCorpus(digest)
+        let b = try photoTimePlanning(digest, root: root)
+        let c = try photoTimeFallbacks(digest)
+        let d = try photoTimeOutputs(digest)
+        print("photo-time: \(a + b + c + d) cases (zone \(a), planning \(b), fallbacks \(c), output \(d)), digest \(digest.value)")
+        golden("photo-time", digest.value)
+        return digest.value
+    }
+
     // MARK: main
 
     static func main() {
@@ -804,6 +1038,7 @@ struct CoreDecisionParityTests {
             digests["input-selection"] = try inputSelection(root: root)
             digests["queue-state"] = try queueState()
             digests["conversion-settings"] = conversionSettings()
+            digests["photo-time"] = try photoTime(root: root)
             let tracks = try trackParity(root: root, repository: repository)
             for line in examples { print("MISMATCH " + line) }
             let data = try JSONSerialization.data(withJSONObject: ["digests": digests, "mismatches": mismatches,
@@ -811,7 +1046,7 @@ struct CoreDecisionParityTests {
             print("SUMMARY " + String(decoding: data, as: UTF8.self))
             let failed = mismatches.filter { $0.value > 0 }
             if !failed.isEmpty { fputs("FAIL: core decision parity mismatches \(failed)\n", stderr); exit(1) }
-            print("PASS core decision parity (filename-time, action-blocking-reason, live-selection, input-selection, queue-state, conversion-settings)")
+            print("PASS core decision parity (filename-time, action-blocking-reason, live-selection, input-selection, queue-state, conversion-settings, photo-time)")
         } catch {
             fputs("FAIL: \(error.localizedDescription)\n", stderr); exit(1)
         }
