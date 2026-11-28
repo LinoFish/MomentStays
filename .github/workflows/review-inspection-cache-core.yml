@@ -52,6 +52,42 @@ jobs:
         run: |
           bash apple/macos/scripts/run_checks_with_rust.sh check_cover_candidates.py check_existing_output.py \
             check_extended.py check_honor_orientation.py check_huawei.py check_video_metadata.py
+      - name: Input scan regressions and scan benchmark (branch vs main ConversionService.swift)
+        if: success() || failure()
+        run: |
+          set -euo pipefail
+          fx="$RUNNER_TEMP/scan-fixture"; mkdir -p "$fx"
+          echo "{\"mode\":\"fixture\",\"folder\":\"$fx\"}" | .build/gui/native-tests > "$fx/fixture.json"
+          python3 - "$fx" <<'PY'
+          import json, sys
+          from pathlib import Path
+          sys.path.insert(0, "apple/macos/scripts")
+          from testkit.fixtures import motion
+          root = Path(sys.argv[1]); stamp = json.loads((root / "fixture.json").read_text())["cover_us"]
+          (root / "sample.jpg").write_bytes(motion((root / "still.jpg").read_bytes(), str(stamp), movie=(root / "clip.mp4").read_bytes()))
+          PY
+          bash apple/macos/scripts/check_input_scan.sh "$fx/sample.jpg" --benchmark > "$RUNNER_TEMP/bench-branch.txt"
+          cp apple/macos/Sources/ConversionService.swift "$RUNNER_TEMP/branch.swift"
+          git fetch -q --depth=1 origin c3b117342d48dedf7cb6094e93fb5ad0c67312e0
+          git show FETCH_HEAD:apple/macos/Sources/ConversionService.swift > apple/macos/Sources/ConversionService.swift
+          bash apple/macos/scripts/check_input_scan.sh "$fx/sample.jpg" --benchmark > "$RUNNER_TEMP/bench-main.txt"
+          cp "$RUNNER_TEMP/branch.swift" apple/macos/Sources/ConversionService.swift
+          python3 - "$RUNNER_TEMP/bench-main.txt" "$RUNNER_TEMP/bench-branch.txt" <<'PY'
+          import json, statistics, sys
+          def docs(path):
+              text = open(path).read(); out = []; i = 0; dec = json.JSONDecoder()
+              for line in text.splitlines(): print(path.rsplit("/", 1)[-1] + ": " + line) if line.startswith("PASS") else None
+              while (i := text.find("{", i)) >= 0:
+                  try: obj, end = dec.raw_decode(text, i); out.append(obj); i = end
+                  except ValueError: i += 1
+              return out
+          for label, path in (("main", sys.argv[1]), ("branch", sys.argv[2])):
+              for n, doc in enumerate(docs(path)):
+                  for mode in ("incremental", "full-rescan"):
+                      rs = [r for r in doc["records"] if r["mode"] == mode]
+                      keys = [k for k in ("initial_ms", "append_ms", "return_ms") if k in rs[0]]
+                      print("BENCH", label, ["cache", "model"][n], mode, " ".join(f"{k}={statistics.median(r[k] for r in rs):.2f}" for k in keys))
+          PY
   ios:
     runs-on: macos-15
     timeout-minutes: 90
