@@ -30,11 +30,11 @@ struct BurstLibraryFacts {
     var identifiers: [String?]
     var representativeCount: Int
     var groupMembers: Set<String>
+    // Asked of the shared core (`burst-library-recognized`, decisions/file_export.rs).
     var recognized: Bool {
-        let expected = Set(expectedIDs)
-        let nonempty = identifiers.compactMap { $0 }.filter { !$0.isEmpty }
-        return expectedIDs.count > 1 && expected.count == expectedIDs.count && Set(actualIDs) == expected && actualIDs.count == expectedIDs.count &&
-            identifiers.count == expectedIDs.count && nonempty.count == expectedIDs.count && Set(nonempty).count == 1 && representativeCount == 1 && expected.isSubset(of:groupMembers)
+        FileExportDecisions.ask(["mode":"burst-library-recognized","expected":expectedIDs,"actual":actualIDs,
+            "identifiers":identifiers.map { id -> Any in id.map { $0 as Any } ?? NSNull() },"representatives":representativeCount,
+            "group":Array(groupMembers)])["recognized"] as! Bool
     }
 }
 
@@ -85,7 +85,9 @@ struct DeliveryTask: Codable, Identifiable {
 }
 
 // Plans and verification remain opaque. Swift stores them, Rust owns resource
-// discovery, source validation, stable names and atomic publication.
+// discovery, source validation, stable names and atomic publication, and the
+// record's rules (decisions/file_export.rs): which originals remain, one item
+// per result folder, counts, report and state transitions, summary and outputs.
 struct FileExportRecord: Codable {
     var kind: String
     var output: String
@@ -95,13 +97,19 @@ struct FileExportRecord: Codable {
     var counts: [String:Int] = [:]
     var state = "待处理"
     var detail: String?
-    var summary: String {
-        (kind == "originals" ? "原样导出" : "结果导出") + "：新增 \(counts["copied",default:0]) · 复用 \(counts["resumed",default:0]) · 跳过 \(counts["skipped",default:0]) · 失败 \(counts["failed",default:0]) · " + state
+    var summary: String { view["summary"] as! String }
+    var outputs: [String] { view["outputs"] as! [String] }
+    private var view: [String:Any] {
+        let parsed: Any = report.flatMap { try? JSONSerialization.jsonObject(with:$0) } ?? NSNull()
+        return FileExportDecisions.ask(["mode":"file-export-view","kind":kind,"counts":counts,"state":state,"report":parsed])
     }
-    var outputs: [String] {
-        guard let data = report, let report = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
-              let files = report["files"] as? [[String:Any]] else { return [] }
-        return files.filter { ["copied","resumed"].contains($0["status"] as? String ?? "") }.compactMap { $0["output"] as? String }
+}
+
+/// The shared core's answers on export records (decisions/file_export.rs).
+enum FileExportDecisions {
+    static func ask(_ request: [String:Any]) -> [String:Any] {
+        do { return try RustCore.engine(request) }
+        catch { fatalError("Rust core \(request["mode"] as? String ?? ""): \(error.localizedDescription)") }
     }
 }
 
@@ -109,16 +117,9 @@ enum FileExportRequest {
     static func remainingOriginals(_ record: FileExportRecord, outcome: BatchOutcome) throws -> FileExportRecord {
         var record = record
         var request = try JSONSerialization.jsonObject(with:record.request) as? [String:Any] ?? [:]
-        let entries = outcome.reportData["files"] as? [[String:Any]] ?? []
-        var completed: Set<String> = []
-        for entry in entries where ["converted","resumed"].contains(entry["status"] as? String ?? "") {
-            if let source = entry["source"] as? String { completed.insert(source) }
-            completed.formUnion(entry["sources"] as? [String] ?? [])
-            if let burst = entry["burst"] as? [String:Any], let members = burst["members"] as? [[String:Any]] {
-                completed.formUnion(members.compactMap { $0["source"] as? String })
-            }
-        }
-        request["items"] = (request["items"] as? [[String:Any]] ?? []).filter { !completed.contains($0["source"] as? String ?? "") }
+        let items = request["items"] as? [[String:Any]] ?? []
+        let keep = try RustCore.engine(["mode":"file-export-remaining","items":items,"files":outcome.reportData["files"] ?? NSNull()])["keep"] as? [Int] ?? []
+        request["items"] = keep.filter { items.indices.contains($0) }.map { items[$0] }
         record.request = try JSONSerialization.data(withJSONObject:request,options:.sortedKeys)
         return record
     }
@@ -128,13 +129,41 @@ enum FileExportRequest {
         }]
     }
     static func results(_ results: [DeliveredFile]) throws -> [String:Any] {
-        var seen: Set<String> = []
-        let items = try results.filter { seen.insert($0.folder).inserted }.map { result -> [String:Any] in
+        let keep = try RustCore.engine(["mode":"file-export-results","folders":results.map(\.folder)])["keep"] as? [Int] ?? []
+        let items = try keep.filter { results.indices.contains($0) }.map { index -> [String:Any] in
+            let result = results[index]
             var item: [String:Any] = ["source":result.folder]
             if let data = result.verification { item["verification"] = try JSONSerialization.jsonObject(with:data) }
             return item
         }
         return ["mode":"export-plan","kind":"results","items":items]
+    }
+    /// The record once its plan is known: the plan's rejected files are its report so far.
+    static func planned(_ record: inout FileExportRecord, rejected: [[String:Any]]) throws {
+        let next = try RustCore.engine(["mode":"file-export-record","stage":"planned","kind":record.kind,"files":rejected])
+        record.counts = next["counts"] as? [String:Int] ?? [:]
+        record.state = next["state"] as! String
+        record.report = try JSONSerialization.data(withJSONObject:next["report"] as! [String:Any],options:.sortedKeys)
+    }
+    /// Whether the planned export runs; when it does not, the record's final state is set.
+    static func gate(_ record: inout FileExportRecord, cancelled: Bool, plannedCancelled: Bool, planCount: Int,
+                     rejected: [[String:Any]]) throws -> [String:Any]? {
+        let gate = try RustCore.engine(["mode":"file-export-record","stage":"gate","token_cancelled":cancelled,
+            "planned_cancelled":plannedCancelled,"plan_count":planCount,"files":rejected])
+        guard gate["export"] as? Bool == true else { record.state = gate["state"] as! String; return nil }
+        return gate
+    }
+    /// The record after the export ran: its counts with the plan's failures, the full report and the state.
+    static func finished(_ record: inout FileExportRecord, rejected: [[String:Any]], result: [String:Any], cancelled: Bool) throws {
+        let next = try RustCore.engine(["mode":"file-export-record","stage":"finished","counts":record.counts,
+            "rejected":rejected,"result":result,"token_cancelled":cancelled])
+        record.counts = next["counts"] as? [String:Int] ?? [:]
+        record.report = try JSONSerialization.data(withJSONObject:next["report"] as! [String:Any],options:.sortedKeys)
+        record.state = next["state"] as! String
+    }
+    /// The state of a record whose export did not run to its end.
+    static func interruptedState(deferred: Bool, cancelled: Bool) -> String {
+        FileExportDecisions.ask(["mode":"file-export-record","stage":"interrupted","deferred":deferred,"cancelled":cancelled])["state"] as! String
     }
     static func run(_ record: inout FileExportRecord, token: StopToken,
                     progress: @escaping (BatchProgress) -> Void,
@@ -145,22 +174,14 @@ enum FileExportRequest {
         let plans = planned["plans"] as? [Any] ?? []
         record.plans = try JSONSerialization.data(withJSONObject:plans,options:.sortedKeys)
         let rejected = planned["files"] as? [[String:Any]] ?? []
-        record.counts = ["failed":rejected.filter { ($0["status"] as? String) == "failed" }.count]
-        record.state = "正在导出"
-        record.report = try JSONSerialization.data(withJSONObject:["export_kind":record.kind,"files":rejected,"counts":record.counts],options:.sortedKeys)
+        try FileExportRequest.planned(&record,rejected:rejected)
         try checkpoint(record)
-        guard !token.isCancelled, planned["cancelled"] as? Bool != true else { record.state = "已停止"; return }
-        guard !plans.isEmpty else { record.state = rejected.isEmpty ? "本轮无待导出项" : "没有可导出项"; return }
+        guard let next = try FileExportRequest.gate(&record,cancelled:token.isCancelled,plannedCancelled:planned["cancelled"] as? Bool == true,
+                                  planCount:plans.count,rejected:rejected) else { return }
         let result = try RustCore.engine(["mode":"export","kind":record.kind,"output":record.output,"plans":plans,
-            "existing_output":"resume","ask_existing_output":true],token:token,progress:progress,existing:existing)
-        let rejectedCount = record.counts["failed",default:0]
-        record.counts = result["counts"] as? [String:Int] ?? [:]
-        record.counts["failed",default:0] += rejectedCount
-        var report = result["report_data"] as? [String:Any] ?? [:]
-        report["files"] = rejected + (report["files"] as? [[String:Any]] ?? [])
-        report["counts"] = record.counts
-        record.report = try JSONSerialization.data(withJSONObject:report,options:.sortedKeys)
-        record.state = result["cancelled"] as? Bool == true || token.isCancelled ? "已停止" : record.counts["failed",default:0] > 0 ? "部分失败" : "已结束"
+            "existing_output":next["existing_output"] as! String,"ask_existing_output":next["ask_existing_output"] as! Bool],
+            token:token,progress:progress,existing:existing)
+        try FileExportRequest.finished(&record,rejected:rejected,result:result,cancelled:token.isCancelled)
     }
 }
 
@@ -178,12 +199,10 @@ struct LibraryImportRecord: Codable {
 // Shared by the PhotoKit adapter and isolated tests. Never recreate a missing
 // committed/uncertain asset; only a definitely unsubmitted record may create.
 enum LibraryImportPolicy {
+    // Asked of the shared core (`library-import-decision`, decisions/file_export.rs).
     static func shouldCreate(_ record: LibraryImportRecord?, assetExists: Bool) throws -> Bool {
-        guard let record = record else { return true }
-        if assetExists { return false }
-        if record.assetID != nil { throw Failure("上次导入的照片已删除或不可读，未自动补回") }
-        if record.state == "pending" { return true }
-        throw Failure("上次入库状态待核对，未自动重复创建照片")
+        let value: Any = record.map { r -> Any in ["state":r.state,"assetID":r.assetID.map { $0 as Any } ?? NSNull()] as [String:Any] } ?? NSNull()
+        return try RustCore.engine(["mode":"library-import-decision","record":value,"asset_exists":assetExists])["create"] as! Bool
     }
 }
 

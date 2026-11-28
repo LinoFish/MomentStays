@@ -7,7 +7,7 @@ import CoreGraphics
 // Parity of the Swift decisions with the shared Rust core (core/src/engine/decisions):
 // filename capture time, action blocking reason, queue state, Live Photo still
 // selection, input selection / output validation, the conversion settings model,
-// photo-time planning and per-track sample facts. Every
+// photo-time planning, the file-export record and per-track sample facts. Every
 // corpus is deterministic, and each decision prints a SHA-256 digest of its results.
 // A decision whose Swift implementation was removed is checked against the digest the
 // removed Swift code produced on the same corpus (recorded by this test in CI before
@@ -43,7 +43,7 @@ struct CoreDecisionParityTests {
     static var examples: [String] = []
     static func mismatch(_ area: String, _ text: String) {
         mismatches[area, default: 0] += 1
-        if mismatches[area]! <= (area == "filename-time" ? 300 : area == "input-selection" ? 1500 : area == "photo-time" ? 400 : 25) { examples.append(area + ": " + text) }
+        if mismatches[area]! <= (area == "filename-time" ? 300 : area == "input-selection" ? 1500 : area == "photo-time" ? 400 : area == "file-export" ? 200 : 25) { examples.append(area + ": " + text) }
     }
 
     struct Rng {
@@ -54,6 +54,11 @@ struct CoreDecisionParityTests {
         }
         mutating func int(_ n: Int) -> Int { Int(next() % UInt64(n)) }
         mutating func pick<T>(_ values: [T]) -> T { values[int(values.count)] }
+        mutating func shuffled<T>(_ values: [T]) -> [T] {
+            var v = values
+            if v.count > 1 { for i in stride(from: v.count - 1, to: 0, by: -1) { v.swapAt(i, int(i + 1)) } }
+            return v
+        }
     }
 
     final class Digest {
@@ -1023,6 +1028,265 @@ struct CoreDecisionParityTests {
         return digest.value
     }
 
+    // MARK: file-export
+
+    /// Paths with canonically equivalent spellings (NFC é / NFD e + U+0301, Kelvin sign / K),
+    /// empty, slash-escaped and non-BMP ones: Swift `Set<String>` takes the equivalent ones as one.
+    static let exportPaths = ["/p/a.jpg", "/p/b.heic", "/p/\u{E9}.jpg", "/p/e\u{301}.jpg", "/p/\u{212A}.jpg", "/p/K.jpg",
+                              "", "/p/📷 1.jpg", "/p/c.jpg", "/q/a.jpg", "/p/a.jpg/", "relative.jpg", "/p/\u{1E9B}\u{323}.jpg",
+                              "/p/\u{1E69}.jpg", "/p/s\u{323}\u{307}.jpg", "/p/s\u{307}\u{323}.jpg", "/p/中文.jpg", "/p/a\u{0}b.jpg"]
+    static let exportStatuses: [Any?] = ["converted", "resumed", "copied", "failed", "skipped", "", "Converted", "resumed ",
+                                         nil, 3, NSNull(), ["converted"], "convert\u{301}ed", "co\u{301}pied"]
+
+    static func json(_ value: Any) -> String {
+        guard JSONSerialization.isValidJSONObject(value), let data = try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]) else { return "unserializable" }
+        return String(decoding: data, as: UTF8.self)
+    }
+    /// A value as it would arrive from the engine: through JSON text and back.
+    static func parsed(_ value: Any) -> Any {
+        let data = try! JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .fragmentsAllowed])
+        return try! JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+    }
+
+    static func randomEntry(_ rng: inout Rng, statuses: [Any?], withOutputs: Bool) -> Any {
+        if rng.int(40) == 0 { return rng.pick([3, "x", NSNull(), [1]] as [Any]) }
+        var entry: [String: Any] = [:]
+        if let status = rng.pick(statuses) { entry["status"] = status }
+        switch rng.int(6) {
+        case 0: break
+        case 1: entry["source"] = rng.int(2)
+        default: entry["source"] = rng.pick(exportPaths)
+        }
+        if rng.int(3) == 0 {
+            var sources: [Any] = (0..<rng.int(4)).map { _ -> Any in rng.pick(exportPaths) }
+            if rng.int(6) == 0 { sources.append(rng.pick([NSNull(), 1, ["x"]] as [Any])) }
+            entry["sources"] = rng.int(8) == 0 ? "/p/a.jpg" as Any : sources as Any
+        }
+        if rng.int(4) == 0 {
+            var members: [Any] = (0..<rng.int(4)).map { _ -> Any in
+                rng.int(5) == 0 ? ["file": "x"] as [String: Any] : ["source": rng.pick(exportPaths), "index": rng.int(9), "representative": rng.int(2) == 0] as [String: Any]
+            }
+            if rng.int(8) == 0 { members.append("member") }
+            entry["burst"] = rng.int(8) == 0 ? ["members": "none"] as [String: Any] : ["members": members, "group_id": "g", "uuid": NSNull()] as [String: Any]
+        }
+        if withOutputs, rng.int(5) != 0 { entry["output"] = rng.int(9) == 0 ? 7 as Any : ("/out" + rng.pick(exportPaths)) as Any }
+        if rng.int(2) == 0 { entry["detail"] = rng.pick(["完整资源已原样复制并校验；未计为转换成功", "", "x/y \"q\"", "0.5"]) }
+        if rng.int(6) == 0 { entry["photo_count"] = rng.pick([1, 3, 0.5] as [Any]) }
+        return entry
+    }
+
+    static func randomEntries(_ rng: inout Rng, statuses: [Any?], withOutputs: Bool) -> Any {
+        if rng.int(30) == 0 { return rng.pick(["files", 1, NSNull(), ["a": 1]] as [Any]) }
+        return (0..<rng.int(7)).map { _ -> Any in randomEntry(&rng, statuses: statuses, withOutputs: withOutputs) } as [Any]
+    }
+
+    static func randomItems(_ rng: inout Rng) -> Any {
+        if rng.int(30) == 0 { return rng.pick(["items", 2, NSNull()] as [Any]) }
+        var items: [Any] = (0..<rng.int(8)).map { _ -> Any in
+            var item: [String: Any] = ["source_kind": rng.pick(["local", "photos"]), "scan_row": ["source": rng.pick(exportPaths), "motion": rng.int(2) == 0,
+                                       "version": ["inode": 1 << 40, "size": rng.int(100000), "modified_ns": "1700000000123456789"] as [String: Any]] as [String: Any]]
+            switch rng.int(8) {
+            case 0: break
+            case 1: item["source"] = 5
+            default: item["source"] = rng.pick(exportPaths)
+            }
+            return item
+        }
+        if rng.int(25) == 0 { items.append("item") }
+        return items
+    }
+
+    static func fileExportRemaining(_ digest: Digest) throws -> Int {
+        var rng = Rng(state: 0xf11e_e4_0001), cases = 0
+        for index in 0..<40_000 {
+            var request: Any = ["mode": "export-plan", "kind": "originals", "direction": rng.pick(["to-apple", "to-android"])] as [String: Any]
+            if var r = request as? [String: Any] {
+                let items = randomItems(&rng)
+                if rng.int(40) != 0 { r["items"] = items }
+                request = r
+            }
+            if index % 500 == 7 { request = [["source": "/p/a.jpg"]] }
+            let data = try JSONSerialization.data(withJSONObject: request, options: [.sortedKeys])
+            var report: [String: Any] = ["counts": ["converted": 1]]
+            let files = randomEntries(&rng, statuses: exportStatuses, withOutputs: false)
+            if rng.int(40) != 0 { report["files"] = files }
+            let outcome = BatchOutcome(counts: [:], report: nil, reportData: parsed(report) as! [String: Any], cancelled: false)
+            let record = FileExportRecord(kind: "originals", output: "/o", request: data)
+            let legacy = String(decoding: try LegacyFileExportRules.remainingOriginals(record, outcome: outcome).request, as: UTF8.self)
+            let core = String(decoding: try FileExportRequest.remainingOriginals(record, outcome: outcome).request, as: UTF8.self)
+            cases += 1; digest.add("R|" + json(request) + "|" + json(report) + "|" + legacy)
+            if legacy != core { mismatch("file-export", "remaining \(json(request)) \(json(report)): swift \(legacy) core \(core)") }
+        }
+        return cases
+    }
+
+    static func fileExportResults(_ digest: Digest) throws -> Int {
+        var rng = Rng(state: 0xf11e_e4_0002), cases = 0
+        let verifications: [Data?] = [nil, Data(#"{"implementation":"gui-native-1.1.5","outputs":{"a":"00"}}"#.utf8), Data(#"[1,2]"#.utf8), Data(#"{"s":"/x\/y é"}"#.utf8)]
+        for _ in 0..<20_000 {
+            let results = (0..<rng.int(9)).map { _ -> DeliveredFile in
+                DeliveredFile(source: rng.pick(exportPaths), folder: "/out" + rng.pick(exportPaths), files: [], key: "k", origin: nil, verification: rng.pick(verifications))
+            }
+            let label = results.map { $0.folder + "#" + ($0.verification.map { String(decoding: $0, as: UTF8.self) } ?? "nil") }.joined(separator: ",")
+            let legacy = json(try LegacyFileExportRules.results(results)), core = json(try FileExportRequest.results(results))
+            cases += 1; digest.add("S|" + label + "|" + legacy)
+            if legacy != core { mismatch("file-export", "results \(label): swift \(legacy) core \(core)") }
+        }
+        return cases
+    }
+
+    static func recordLine(_ r: FileExportRecord) -> String {
+        "counts=\(json(r.counts))|state=\(r.state)|report=\(r.report.map { String(decoding: $0, as: UTF8.self) } ?? "nil")"
+    }
+
+    static func randomCounts(_ rng: inout Rng) -> Any {
+        switch rng.int(12) {
+        case 0: return NSNull()
+        case 1: return ["copied": "2"]
+        case 2: return ["copied": 1, "nested": ["x": 1]] as [String: Any]
+        case 3: return "counts"
+        default:
+            var counts: [String: Any] = [:]
+            for key in ["copied", "resumed", "skipped", "failed", "converted"] where rng.int(3) != 0 { counts[key] = rng.int(4) == 0 ? rng.int(100000) : rng.int(3) }
+            return counts
+        }
+    }
+
+    static func fileExportStages(_ digest: Digest) throws -> Int {
+        var rng = Rng(state: 0xf11e_e4_0003), cases = 0
+        let kinds = ["originals", "results", "", "Originals", "re\u{301}sults"]
+        let rejectedStatuses: [Any?] = ["failed", "skipped", "failed", "", nil, "Failed", 0, "fa\u{301}iled"]
+        for _ in 0..<30_000 {
+            let kind = rng.pick(kinds)
+            let rejected = (parsed((0..<rng.int(5)).map { _ -> Any in randomEntry(&rng, statuses: rejectedStatuses, withOutputs: false) } as [Any]) as! [Any]).compactMap { $0 as? [String: Any] }
+            var legacy = FileExportRecord(kind: kind, output: "/o", request: Data("{}".utf8)), core = legacy
+            try LegacyFileExportRules.planned(&legacy, rejected: rejected)
+            try FileExportRequest.planned(&core, rejected: rejected)
+            let label = kind + "|" + json(rejected)
+            let lp = recordLine(legacy), cp = recordLine(core)
+            cases += 1; digest.add("P|" + label + "|" + lp)
+            if lp != cp { mismatch("file-export", "planned \(label): swift \(lp) core \(cp)") }
+            // The gate after the planned record is saved.
+            let cancelled = rng.int(5) == 0, plannedCancelled = rng.int(5) == 0, planCount = rng.pick([0, 0, 1, 3])
+            var lg = legacy, cg = core
+            let lgo = LegacyFileExportRules.gate(&lg, cancelled: cancelled, plannedCancelled: plannedCancelled, planCount: planCount, rejected: rejected)
+            let next = try FileExportRequest.gate(&cg, cancelled: cancelled, plannedCancelled: plannedCancelled, planCount: planCount, rejected: rejected)
+            let lgl = "\(lgo)|" + recordLine(lg) + (lgo ? "|resume,true" : "")
+            let cgl = "\(next != nil)|" + recordLine(cg) + (next.map { "|\($0["existing_output"] as? String ?? "nil"),\($0["ask_existing_output"] as? Bool ?? false)" } ?? "")
+            cases += 1; digest.add("G|\(cancelled),\(plannedCancelled),\(planCount)|" + label + "|" + lgl)
+            if lgl != cgl { mismatch("file-export", "gate \(cancelled),\(plannedCancelled),\(planCount) \(label): swift \(lgl) core \(cgl)") }
+            // The export's result.
+            var result: [String: Any] = [:]
+            if rng.int(15) != 0 { result["counts"] = randomCounts(&rng) }
+            if rng.int(4) != 0 { result["cancelled"] = rng.int(6) == 0 }
+            switch rng.int(15) {
+            case 0: break
+            case 1: result["report_data"] = "report"
+            default:
+                var data: [String: Any] = ["export_kind": kind, "cancelled": false]
+                if rng.int(10) != 0 { data["files"] = randomEntries(&rng, statuses: exportStatuses, withOutputs: true) }
+                if rng.int(3) == 0 { data["counts"] = ["copied": 9] }
+                result["report_data"] = data
+            }
+            if rng.int(5) == 0 { result["extra"] = 1 }
+            let engineResult = parsed(result) as! [String: Any]
+            if rng.int(6) == 0 { legacy.counts = ["failed": rng.int(4), "copied": 1]; core.counts = legacy.counts }
+            let token = rng.int(6) == 0
+            var lf = legacy, cf = core
+            try LegacyFileExportRules.finished(&lf, rejected: rejected, result: engineResult, cancelled: token)
+            try FileExportRequest.finished(&cf, rejected: rejected, result: engineResult, cancelled: token)
+            let lfl = recordLine(lf), cfl = recordLine(cf)
+            let flabel = label + "|" + json(legacy.counts) + "|" + json(result) + "|\(token)"
+            cases += 1; digest.add("F|" + flabel + "|" + lfl)
+            if lfl != cfl { mismatch("file-export", "finished \(flabel): swift \(lfl) core \(cfl)") }
+        }
+        for deferred in [false, true] { for cancelled in [false, true] {
+            let legacy = LegacyFileExportRules.interruptedState(deferred: deferred, cancelled: cancelled)
+            let core = FileExportRequest.interruptedState(deferred: deferred, cancelled: cancelled)
+            cases += 1; digest.add("I|\(deferred),\(cancelled)|" + legacy)
+            if legacy != core { mismatch("file-export", "interrupted \(deferred),\(cancelled): swift \(legacy) core \(core)") }
+        } }
+        return cases
+    }
+
+    static func fileExportViews(_ digest: Digest) throws -> Int {
+        var rng = Rng(state: 0xf11e_e4_0004), cases = 0
+        let kinds = ["originals", "results", "", "Originals", "originals "]
+        let states = ["待处理", "正在导出", "已结束", "部分失败", "", "x"]
+        for _ in 0..<30_000 {
+            var record = FileExportRecord(kind: rng.pick(kinds), output: "/o", request: Data())
+            record.state = rng.pick(states)
+            for key in ["copied", "resumed", "skipped", "failed", "other"] where rng.int(2) == 0 { record.counts[key] = rng.int(5) == 0 ? -rng.int(9) : rng.int(1000) }
+            switch rng.int(12) {
+            case 0: record.report = nil
+            case 1: record.report = Data("not json".utf8)
+            case 2: record.report = Data("[1,2]".utf8)
+            case 3: record.report = Data(#"{"files":"x"}"#.utf8)
+            default:
+                var report: [String: Any] = ["export_kind": record.kind]
+                if rng.int(10) != 0 { report["files"] = randomEntries(&rng, statuses: exportStatuses, withOutputs: true) }
+                record.report = try JSONSerialization.data(withJSONObject: report, options: [.sortedKeys])
+            }
+            let label = record.kind + "|" + record.state + "|" + json(record.counts) + "|" + (record.report.map { String(decoding: $0, as: UTF8.self) } ?? "nil")
+            let legacy = LegacyFileExportRules.summary(record) + "|" + json(LegacyFileExportRules.outputs(record))
+            let core = record.summary + "|" + json(record.outputs)
+            cases += 1; digest.add("V|" + label + "|" + legacy)
+            if legacy != core { mismatch("file-export", "view \(label): swift \(legacy) core \(core)") }
+        }
+        return cases
+    }
+
+    static func fileExportLibrary(_ digest: Digest) -> Int {
+        var cases = 0
+        func answer(_ body: () throws -> Bool) -> String { do { return "\(try body())" } catch { return "throw:" + error.localizedDescription } }
+        let states = ["pending", "created", "done", "submitting", "", "Pending", "pending ", "pe\u{301}nding", "完成"]
+        let assets: [String?] = [nil, "A1/L0/001", "", "e\u{301}"]
+        var records: [LibraryImportRecord?] = [nil]
+        for state in states { for asset in assets { records.append(LibraryImportRecord(key: "k", assetID: asset, state: state)) } }
+        for record in records { for exists in [false, true] {
+            let label = record.map { "\($0.state)|\($0.assetID ?? "nil")" } ?? "none"
+            let legacy = answer { try LegacyFileExportRules.shouldCreate(record, assetExists: exists) }
+            let core = answer { try LibraryImportPolicy.shouldCreate(record, assetExists: exists) }
+            cases += 1; digest.add("L|\(label)|\(exists)|" + legacy)
+            if legacy != core { mismatch("file-export", "library \(label) \(exists): swift \(legacy) core \(core)") }
+        } }
+        // Burst recognition facts.
+        var rng = Rng(state: 0xf11e_e4_0005)
+        let ids = ["A/L0/001", "B/L0/001", "C/L0/001", "\u{E9}", "e\u{301}", "", "\u{212A}", "K"]
+        let groups = ["g", "g", "g", "", "h", "g\u{E9}", "ge\u{301}"]
+        for _ in 0..<40_000 {
+            let expected = (0..<rng.int(5)).map { _ -> String in rng.pick(ids) }
+            var actual = rng.shuffled(expected)
+            if rng.int(4) == 0 { actual = (0..<rng.int(5)).map { _ -> String in rng.pick(ids) } }
+            let shared = rng.pick(groups)
+            var identifiers: [String?] = actual.map { _ in shared }
+            if rng.int(3) == 0 { identifiers = identifiers.map { (v: String?) -> String? in rng.int(4) == 0 ? (rng.int(2) == 0 ? nil : rng.pick(groups)) : v } }
+            if rng.int(8) == 0 { identifiers.append(shared) }
+            var members = Set(expected)
+            if rng.int(4) == 0, !expected.isEmpty { members.remove(expected[rng.int(expected.count)]) }
+            if rng.int(4) == 0 { members.insert(rng.pick(ids)) }
+            let facts = BurstLibraryFacts(expectedIDs: expected, actualIDs: actual, identifiers: identifiers,
+                                          representativeCount: rng.pick([1, 1, 1, 0, 2]), groupMembers: members)
+            let label = "\(expected)|\(actual)|\(identifiers.map { $0 ?? "nil" })|\(facts.representativeCount)|\(members.sorted())"
+            let legacy = LegacyFileExportRules.recognized(facts), core = facts.recognized
+            cases += 1; digest.add("B|" + label + "|\(legacy)")
+            if legacy != core { mismatch("file-export", "burst \(label): swift \(legacy) core \(core)") }
+        }
+        return cases
+    }
+
+    static func fileExport() throws -> String {
+        let digest = Digest()
+        let a = try fileExportRemaining(digest)
+        let b = try fileExportResults(digest)
+        let c = try fileExportStages(digest)
+        let d = try fileExportViews(digest)
+        let e = fileExportLibrary(digest)
+        print("file-export: \(a + b + c + d + e) cases (remaining \(a), results \(b), record stages \(c), views \(d), library \(e)), digest \(digest.value), mismatches \(mismatches["file-export", default: 0])")
+        golden("file-export", digest.value)
+        return digest.value
+    }
+
     // MARK: main
 
     static func main() {
@@ -1039,6 +1303,7 @@ struct CoreDecisionParityTests {
             digests["queue-state"] = try queueState()
             digests["conversion-settings"] = conversionSettings()
             digests["photo-time"] = try photoTime(root: root)
+            digests["file-export"] = try fileExport()
             let tracks = try trackParity(root: root, repository: repository)
             for line in examples { print("MISMATCH " + line) }
             let data = try JSONSerialization.data(withJSONObject: ["digests": digests, "mismatches": mismatches,
@@ -1046,7 +1311,7 @@ struct CoreDecisionParityTests {
             print("SUMMARY " + String(decoding: data, as: UTF8.self))
             let failed = mismatches.filter { $0.value > 0 }
             if !failed.isEmpty { fputs("FAIL: core decision parity mismatches \(failed)\n", stderr); exit(1) }
-            print("PASS core decision parity (filename-time, action-blocking-reason, live-selection, input-selection, queue-state, conversion-settings, photo-time)")
+            print("PASS core decision parity (filename-time, action-blocking-reason, live-selection, input-selection, queue-state, conversion-settings, photo-time, file-export)")
         } catch {
             fputs("FAIL: \(error.localizedDescription)\n", stderr); exit(1)
         }
@@ -1080,3 +1345,80 @@ func coreTrackInfo(_ url: URL) throws -> [CoreTrackInfo] {
             sizes:sizes.map(\.intValue),hash:hash)
     }
 }
+
+// LEGACY-FILE-EXPORT-BEGIN: the removed Swift rules of DeliveryModels.swift (FileExportRecord.summary /
+// outputs, FileExportRequest.remainingOriginals / results and the record changes of run,
+// LibraryImportPolicy.shouldCreate, BurstLibraryFacts.recognized) and the record states
+// MacPlatformServices set, verbatim apart from being free functions, kept only until their digest is recorded.
+enum LegacyFileExportRules {
+    static func summary(_ r: FileExportRecord) -> String {
+        (r.kind == "originals" ? "原样导出" : "结果导出") + "：新增 \(r.counts["copied",default:0]) · 复用 \(r.counts["resumed",default:0]) · 跳过 \(r.counts["skipped",default:0]) · 失败 \(r.counts["failed",default:0]) · " + r.state
+    }
+    static func outputs(_ r: FileExportRecord) -> [String] {
+        guard let data = r.report, let report = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+              let files = report["files"] as? [[String:Any]] else { return [] }
+        return files.filter { ["copied","resumed"].contains($0["status"] as? String ?? "") }.compactMap { $0["output"] as? String }
+    }
+    static func remainingOriginals(_ record: FileExportRecord, outcome: BatchOutcome) throws -> FileExportRecord {
+        var record = record
+        var request = try JSONSerialization.jsonObject(with:record.request) as? [String:Any] ?? [:]
+        let entries = outcome.reportData["files"] as? [[String:Any]] ?? []
+        var completed: Set<String> = []
+        for entry in entries where ["converted","resumed"].contains(entry["status"] as? String ?? "") {
+            if let source = entry["source"] as? String { completed.insert(source) }
+            completed.formUnion(entry["sources"] as? [String] ?? [])
+            if let burst = entry["burst"] as? [String:Any], let members = burst["members"] as? [[String:Any]] {
+                completed.formUnion(members.compactMap { $0["source"] as? String })
+            }
+        }
+        request["items"] = (request["items"] as? [[String:Any]] ?? []).filter { !completed.contains($0["source"] as? String ?? "") }
+        record.request = try JSONSerialization.data(withJSONObject:request,options:.sortedKeys)
+        return record
+    }
+    static func results(_ results: [DeliveredFile]) throws -> [String:Any] {
+        var seen: Set<String> = []
+        let items = try results.filter { seen.insert($0.folder).inserted }.map { result -> [String:Any] in
+            var item: [String:Any] = ["source":result.folder]
+            if let data = result.verification { item["verification"] = try JSONSerialization.jsonObject(with:data) }
+            return item
+        }
+        return ["mode":"export-plan","kind":"results","items":items]
+    }
+    static func planned(_ record: inout FileExportRecord, rejected: [[String:Any]]) throws {
+        record.counts = ["failed":rejected.filter { ($0["status"] as? String) == "failed" }.count]
+        record.state = "正在导出"
+        record.report = try JSONSerialization.data(withJSONObject:["export_kind":record.kind,"files":rejected,"counts":record.counts],options:.sortedKeys)
+    }
+    static func gate(_ record: inout FileExportRecord, cancelled: Bool, plannedCancelled: Bool, planCount: Int, rejected: [[String:Any]]) -> Bool {
+        guard !cancelled, !plannedCancelled else { record.state = "已停止"; return false }
+        guard planCount > 0 else { record.state = rejected.isEmpty ? "本轮无待导出项" : "没有可导出项"; return false }
+        return true
+    }
+    static func finished(_ record: inout FileExportRecord, rejected: [[String:Any]], result: [String:Any], cancelled: Bool) throws {
+        let rejectedCount = record.counts["failed",default:0]
+        record.counts = result["counts"] as? [String:Int] ?? [:]
+        record.counts["failed",default:0] += rejectedCount
+        var report = result["report_data"] as? [String:Any] ?? [:]
+        report["files"] = rejected + (report["files"] as? [[String:Any]] ?? [])
+        report["counts"] = record.counts
+        record.report = try JSONSerialization.data(withJSONObject:report,options:.sortedKeys)
+        record.state = result["cancelled"] as? Bool == true || cancelled ? "已停止" : record.counts["failed",default:0] > 0 ? "部分失败" : "已结束"
+    }
+    static func interruptedState(deferred: Bool, cancelled: Bool) -> String {
+        deferred ? "待继续（本轮已停止）" : cancelled ? "已停止" : "未完成"
+    }
+    static func shouldCreate(_ record: LibraryImportRecord?, assetExists: Bool) throws -> Bool {
+        guard let record = record else { return true }
+        if assetExists { return false }
+        if record.assetID != nil { throw Failure("上次导入的照片已删除或不可读，未自动补回") }
+        if record.state == "pending" { return true }
+        throw Failure("上次入库状态待核对，未自动重复创建照片")
+    }
+    static func recognized(_ f: BurstLibraryFacts) -> Bool {
+        let expected = Set(f.expectedIDs)
+        let nonempty = f.identifiers.compactMap { $0 }.filter { !$0.isEmpty }
+        return f.expectedIDs.count > 1 && expected.count == f.expectedIDs.count && Set(f.actualIDs) == expected && f.actualIDs.count == f.expectedIDs.count &&
+            f.identifiers.count == f.expectedIDs.count && nonempty.count == f.expectedIDs.count && Set(nonempty).count == 1 && f.representativeCount == 1 && expected.isSubset(of:f.groupMembers)
+    }
+}
+// LEGACY-FILE-EXPORT-END
