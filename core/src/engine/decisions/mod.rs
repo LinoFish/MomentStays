@@ -11,8 +11,11 @@
 //!   and whether an output folder may be used for it.
 //! * [`settings`]: the conversion settings model (defaults, constraints
 //!   between options, engine options, offered destinations).
+//! * [`photo_time`]: second-stage capture-time planning (order, existing
+//!   dates never overwritten, filename times in a zone, synthetic times).
 pub mod filename_time;
 pub mod hdr_kind;
+pub mod photo_time;
 pub mod queue;
 pub mod selection;
 pub mod settings;

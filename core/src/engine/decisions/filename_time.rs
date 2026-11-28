@@ -5,12 +5,13 @@
 //! invalid or ambiguous yields None so the caller falls back to its own
 //! ordering, never to file system dates.
 //!
-//! Difference by design: a token without an explicit offset is returned as
-//! local wall-clock components. Resolving them in an IANA zone — and
-//! rejecting a wall time the zone skips (DST gap), as Swift's `Calendar`
-//! round trip does — stays with the host, which owns the time zone
-//! database (Foundation on Apple, GLib `GTimeZone` on GNOME). Digits are
-//! ASCII only (ICU's `\d` also accepts other Unicode digits).
+//! A token without an explicit offset is returned as local wall-clock
+//! components. Resolving them in an IANA zone — and rejecting a wall time
+//! the zone skips (DST gap), as Swift's `Calendar` round trip does — is
+//! `photo_time::resolve`, with the zone offsets from the host's time zone
+//! database (Foundation on Apple; GLib `GTimeZone` on GNOME resolves its
+//! own). Digits are ASCII only (ICU's `\d` also accepts other Unicode
+//! digits).
 use serde_json::{json, Value};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
