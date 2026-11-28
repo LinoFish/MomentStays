@@ -265,6 +265,8 @@ pub fn handle(
             use crate::engine::decisions::file_export;
             file_export::burst_request(file_export::system(), req)
         }
+        "inspection-cache-tables" => Ok(crate::engine::decisions::inspection_cache::tables_json()),
+        "inspection-cache-plan" => crate::engine::decisions::inspection_cache::plan_request(req),
         "conversion-settings-tables" => Ok(crate::engine::decisions::settings::tables_json()),
         "conversion-settings" => Ok(crate::engine::decisions::settings::decide_json(req)),
         "input-files" => {

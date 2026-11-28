@@ -113,7 +113,29 @@ identifier, one representative, all in that group). Values Swift read with
 and strings compare as Swift `String`s (canonical equivalence, the photo-time
 host's `key`). The record's storage (`DeliveryStore`, Codable), the export
 request it freezes and the engine calls stay in Swift.
-The Apple app calls eight of them: `WorkspaceModel.actionBlockingReason`
+The scan-inspection cache (`decisions::inspection_cache`) answers
+`inspection-cache-tables` (every decision over every combination of facts, so
+the app asks once per process and looks decisions up locally; a scan never
+calls the bridge per file) and `inspection-cache-plan` (one decision, with a
+`stage`: `entry`, `projection`, `finish`, `evict`, `stamps`). A cancelled
+selection evicts nothing; a completed one evicts every entry outside it. Per
+file: no version (`lstat` regular file) drops the entry; a different version
+replaces it (its snapshot removed); an image over 256 MiB with a burst
+filename gets the limited row and is never parsed; `to-android` lists the
+sibling movies and drops its stored row when their versions changed. A stored
+row of the direction is a hit; otherwise `to-android` runs the pair
+validation and every other direction reads the source and shares one neutral
+parse (its stored error, or its snapshot, parsing again when the snapshot is
+gone): `to-apple` answers the neutral row, the transfer directions validate
+the parsed photo. Capture-time facts are read once per entry, the Honor
+private HDR preflight once per entry and only for an Honor private HDR row.
+Stored folder inventories and listings are reused only while every stamp had
+a version and is unchanged; movie selections and pair versions compare whole
+stamp lists (two missing versions are equal). Extension lists come from the
+tables. `lstat`, listing, parsing, the private snapshots, cancellation and the
+changed-during-inspection checks stay in Swift (`SourceInspectionCache`), as
+does `SourceVersion` equality (device, inode, size, mtime and ctime in ns).
+The Apple app calls nine of them: `WorkspaceModel.actionBlockingReason`
 (one `action-blocking-reason` call per plan revision for the whole queue),
 `PhotoQueueItem` (`queue-state`: one call per scan batch for `initialState`,
 `isConvertible` and `isStaticHDR`, and one per plan revision for
@@ -132,7 +154,8 @@ titles, `summary`, `coverIndex(for:)` and the Codable form stay in Swift)) and t
 / `results` / `run` (`planned`, `gate`, `finished`), the interrupted states
 `MacPlatformServices` sets, `LibraryImportPolicy.shouldCreate` and
 `BurstLibraryFacts.recognized`; `DeliveryStore.key`, `collect`, `stageShare`
-and the `DeliveryTask` summaries stay in Swift).
+and the `DeliveryTask` summaries stay in Swift) and `SourceInspectionCache`
+(`CoreInspectionCache`: `inspection-cache-tables` once per process).
 Parity with the removed Swift code is checked by
 `apple/macos/scripts/check_core_decisions.py`. `track-info` is not used by
 the Apple app: on that corpus video tracks match AVAssetReader plus
