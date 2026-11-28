@@ -1746,7 +1746,13 @@ struct CoreDecisionParityTests {
         }
         let digest = Digest()
         for (i, key) in keys.enumerated() { digest.add("\(i)|\(key)") }
-        if Set(keys).count != keys.count { mismatch(area, "distinct items share a key") }
+        // Within a direction every item differs; across directions only the revision is part of the
+        // key (as before), so to-android / android-to-android / honor-to-google items with equal
+        // options and origin share one.
+        let perDirection = keys.count / directions.count
+        for d in directions.indices where Set(keys[(d * perDirection)..<((d + 1) * perDirection)]).count != perDirection {
+            mismatch(area, "distinct items of \(directions[d]) share a key")
+        }
         if digest.value != deliveryKeyDigest { mismatch(area, "digest \(digest.value) differs from the canonical \(deliveryKeyDigest)") }
         print("\(area): \(keys.count) items in one call, digest \(digest.value)")
         return digest.value
