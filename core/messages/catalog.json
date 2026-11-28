@@ -1,0 +1,4856 @@
+{
+ "messages": [
+  {
+   "code": "apple_hdr.legacy_gain_map_version_not_supported",
+   "zh": "旧版增益图版本尚不支持，已保留原始数据",
+   "en": "The legacy gain map version is not supported yet; the original data was kept"
+  },
+  {
+   "code": "apple_hdr.auxiliary_image_exists_but_verifiable_hdr",
+   "zh": "已有辅助图，但缺少可验证的 HDR 亮度参数；原样保留，不推测增益",
+   "en": "An auxiliary image exists, but verifiable HDR luminance parameters are missing; kept unchanged without guessing a gain"
+  },
+  {
+   "code": "apple_hdr.no_recoverable_hdr_gain_data_sdr",
+   "zh": "没有可恢复的 HDR 增益数据；SDR 保持原样",
+   "en": "No recoverable HDR gain data; SDR kept unchanged"
+  },
+  {
+   "code": "apple_hdr.several_legacy_gain_maps_exist_their",
+   "zh": "存在多个旧增益图，未推测其含义",
+   "en": "Several legacy gain maps exist; their meaning was not guessed"
+  },
+  {
+   "code": "apple_hdr.recoverable_legacy_apple_hdr_detected",
+   "zh": "检测到可恢复的旧 Apple HDR",
+   "en": "Recoverable legacy Apple HDR detected"
+  },
+  {
+   "code": "apple_hdr.legacy_gain_map_luminance_parameters_incomplete",
+   "zh": "旧增益图亮度参数不完整，已保留原始数据",
+   "en": "Legacy gain map luminance parameters are incomplete; the original data was kept"
+  },
+  {
+   "code": "apple_hdr.heic_hdr_cannot_extracted_safely_macos",
+   "zh": "此 HEIC HDR 不能在 macOS 12 安全提取；请保留 HEIC 原编码，或提供支持的 Apple HDR 增益图",
+   "en": "This HEIC HDR cannot be extracted safely on macOS 12; keep the original HEIC encoding or provide a supported Apple HDR gain map"
+  },
+  {
+   "code": "apple_hdr.no_recoverable_hdr_detected_no_gain",
+   "zh": "未检测到可恢复 HDR；不生成增益图",
+   "en": "No recoverable HDR detected; no gain map is generated"
+  },
+  {
+   "code": "apple_hdr.apple_heic_hdr_gain_map_detected",
+   "zh": "检测到 Apple HEIC HDR 增益图（像素由系统解码）",
+   "en": "Apple HEIC HDR gain map detected (pixels decoded by the system)"
+  },
+  {
+   "code": "apple_hdr.invalid_apple_makernote_byte_order",
+   "zh": "Apple MakerNote 字节序无效",
+   "en": "Invalid Apple MakerNote byte order"
+  },
+  {
+   "code": "apple_hdr.invalid_legacy_hdr_luminance_parameter_offset",
+   "zh": "旧 HDR 亮度参数偏移无效",
+   "en": "Invalid legacy HDR luminance parameter offset"
+  },
+  {
+   "code": "apple_hdr.legacy_hdr_luminance_parameter_denominator_zero",
+   "zh": "旧 HDR 亮度参数分母为零",
+   "en": "Legacy HDR luminance parameter denominator is zero"
+  },
+  {
+   "code": "apple_hdr.invalid_legacy_makernote",
+   "zh": "旧 MakerNote 无效",
+   "en": "Invalid legacy MakerNote"
+  },
+  {
+   "code": "apple_hdr.heic_exif_truncated",
+   "zh": "HEIC EXIF 被截断",
+   "en": "HEIC EXIF is truncated"
+  },
+  {
+   "code": "apple_hdr.heic_exif_tiff_offset_out_range",
+   "zh": "HEIC EXIF TIFF 偏移越界",
+   "en": "HEIC EXIF TIFF offset out of range"
+  },
+  {
+   "code": "apple_hdr.heic_ipma_truncated",
+   "zh": "HEIC ipma 被截断",
+   "en": "HEIC ipma is truncated"
+  },
+  {
+   "code": "apple_hdr.heic_iref_truncated",
+   "zh": "HEIC iref 被截断",
+   "en": "HEIC iref is truncated"
+  },
+  {
+   "code": "binary.file_metadata_truncated",
+   "zh": "文件元数据被截断",
+   "en": "File metadata is truncated"
+  },
+  {
+   "code": "binary.file_offset_out_range",
+   "zh": "文件偏移超出范围",
+   "en": "File offset out of range"
+  },
+  {
+   "code": "binary.cannot_safely_fix_file_offsets",
+   "zh": "无法安全修正文件偏移",
+   "en": "Cannot safely fix file offsets"
+  },
+  {
+   "code": "cover.video_no_video_track_cover_cannot",
+   "zh": "视频没有视频轨，无法换算封面",
+   "en": "The video has no video track; the cover cannot be mapped"
+  },
+  {
+   "code": "cover.video_several_video_tracks_cover_track",
+   "zh": "视频含多个视频轨，无法确定封面所在轨",
+   "en": "The video has several video tracks; the cover track cannot be determined"
+  },
+  {
+   "code": "cover.cover_frame_number_outside_video_samples",
+   "zh": "封面帧号超出视频样本范围",
+   "en": "Cover frame number is outside the video samples"
+  },
+  {
+   "code": "cover.cover_frame_s_display_time_negative",
+   "zh": "封面帧的显示时间为负，无法换算",
+   "en": "The cover frame's display time is negative and cannot be mapped"
+  },
+  {
+   "code": "cover.invalid_video_timescale",
+   "zh": "视频时间尺度无效",
+   "en": "Invalid video timescale"
+  },
+  {
+   "code": "cover.cover_time_out_range",
+   "zh": "封面时间超出范围",
+   "en": "Cover time out of range"
+  },
+  {
+   "code": "cover.cover_time_negative_cannot_mapped",
+   "zh": "封面时间为负，无法换算",
+   "en": "The cover time is negative and cannot be mapped"
+  },
+  {
+   "code": "cover.video_no_samples_cover_cannot_mapped",
+   "zh": "视频没有样本，无法换算封面",
+   "en": "The video has no samples; the cover cannot be mapped"
+  },
+  {
+   "code": "cover.cover_time_matches_several_samples_ambiguous",
+   "zh": "封面时间对应多个样本，存在歧义",
+   "en": "The cover time matches several samples and is ambiguous"
+  },
+  {
+   "code": "cover.invalid_cover_sample_duration_cannot_mapped",
+   "zh": "封面样本时长无效，无法换算",
+   "en": "Invalid cover sample duration; cannot be mapped"
+  },
+  {
+   "code": "cover.cover_time_out_range_more_than",
+   "zh": "封面时间越界或超出半个样本时长",
+   "en": "The cover time is out of range or more than half a sample duration away"
+  },
+  {
+   "code": "batch.source_list_changed_scan_again_before",
+   "zh": "来源清单已变化，请重新扫描后转换",
+   "en": "The source list has changed; scan again before converting"
+  },
+  {
+   "code": "batch.still_photo_skipped",
+   "zh": "静态照片，已跳过",
+   "en": "Still photo, skipped"
+  },
+  {
+   "code": "batch.several_sources_map_same_output_path",
+   "zh": "多个来源映射到同一输出路径，请分批转换",
+   "en": "Several sources map to the same output path; convert them in separate batches"
+  },
+  {
+   "code": "batch.output_exists_skipped_chosen_existing_file",
+   "zh": "输出已存在，已按选择跳过；已有文件未改动",
+   "en": "Output exists and was skipped as chosen; the existing file is unchanged"
+  },
+  {
+   "code": "batch.burst_conversion_currently_supports_apple_targets",
+   "zh": "连拍目前仅支持 Apple 目标",
+   "en": "Burst conversion currently supports Apple targets only"
+  },
+  {
+   "code": "batch.bursts_do_not_support_live_photo",
+   "zh": "连拍不支持实况封面或视频轨选项",
+   "en": "Bursts do not support Live Photo cover or video track options"
+  },
+  {
+   "code": "batch.burst_member_versions_changed_representative_frame",
+   "zh": "连拍成员版本变化，代表帧或独立导出确认已失效",
+   "en": "Burst member versions changed; the representative frame or independent export confirmation is no longer valid"
+  },
+  {
+   "code": "batch.phototime_filled_photo_resources_rest_kept",
+   "zh": "{detail}；PhotoTime 补缺 {count} 个照片资源，其余按记录保留或未识别",
+   "en": "{detail}; PhotoTime filled in {count} photo resources, the rest were kept as recorded or not recognized"
+  },
+  {
+   "code": "batch.frame",
+   "zh": "{p1}；本帧 {p2}",
+   "en": "{p1}; this frame {p2}"
+  },
+  {
+   "code": "burst.invalid_conflicting_google_burst_xmp_field",
+   "zh": "Google 连拍 XMP 字段无效或冲突：{name}",
+   "en": "Invalid or conflicting Google burst XMP field: {name}"
+  },
+  {
+   "code": "burst.google_portrait_depth_combinations_not_verified",
+   "zh": "Google 人像或景深组合尚未验证，未作为普通连拍转换",
+   "en": "Google portrait or depth combinations are not verified yet and were not converted as ordinary bursts"
+  },
+  {
+   "code": "burst.google_burstid_cameraburstid_differ_missing",
+   "zh": "Google BurstID 与 CameraBurstID 不一致或缺失",
+   "en": "Google BurstID and CameraBurstID differ or are missing"
+  },
+  {
+   "code": "burst.google_burstprimary_value_not_supported",
+   "zh": "Google BurstPrimary 取值尚未支持",
+   "en": "This Google BurstPrimary value is not supported yet"
+  },
+  {
+   "code": "burst.google_filename_cover_conflicts_burstprimary",
+   "zh": "Google 文件名 COVER 与 BurstPrimary 冲突",
+   "en": "Google filename COVER conflicts with BurstPrimary"
+  },
+  {
+   "code": "burst.samsung_jpeg_image_missing",
+   "zh": "三星 JPEG 图像缺失",
+   "en": "Samsung JPEG image is missing"
+  },
+  {
+   "code": "burst.samsung_burst_live_photo_non_still",
+   "zh": "三星连拍实况或非静态组合尚未支持",
+   "en": "Samsung burst Live Photo or non-still combinations are not supported yet"
+  },
+  {
+   "code": "burst.samsung_numbered_files_lack_sef_burst",
+   "zh": "三星序号文件缺少 SEF 连拍证据，未自动分组转换",
+   "en": "Samsung numbered files lack SEF burst evidence and were not grouped automatically"
+  },
+  {
+   "code": "burst.samsung_sef_version_not_supported_newer",
+   "zh": "三星 SEF 版本尚未支持，未猜测新版本",
+   "en": "This Samsung SEF version is not supported yet; a newer version was not guessed"
+  },
+  {
+   "code": "burst.samsung_sef_contains_unrecognized_gaps_extra",
+   "zh": "三星 SEF 含未识别的间隙或额外资源",
+   "en": "Samsung SEF contains unrecognized gaps or extra resources"
+  },
+  {
+   "code": "burst.samsung_burst_contains_sef_entries_not",
+   "zh": "三星连拍包含尚未支持的 SEF 条目，原片未改写",
+   "en": "The Samsung burst contains SEF entries that are not supported yet; the original was not rewritten"
+  },
+  {
+   "code": "burst.samsung_sef_burst_names_duplicate_entries",
+   "zh": "三星 SEF 连拍名称、重复条目或数据编码尚未支持",
+   "en": "Samsung SEF burst names, duplicate entries or data encodings are not supported yet"
+  },
+  {
+   "code": "burst.samsung_sef_lacks_unique_burst_entry",
+   "zh": "三星 SEF 缺少唯一连拍条目或包含额外资源",
+   "en": "Samsung SEF lacks a unique burst entry or contains extra resources"
+  },
+  {
+   "code": "burst.unknown_burst_source_format",
+   "zh": "未知连拍来源格式",
+   "en": "Unknown burst source format"
+  },
+  {
+   "code": "burst.burst_resources_exceed_safety_limit",
+   "zh": "连拍资源超过安全上限",
+   "en": "Burst resources exceed the safety limit"
+  },
+  {
+   "code": "burst.bursts_support_only_complete_still_jpegs",
+   "zh": "连拍仅支持完整静态 JPEG；实况组合尚未验证",
+   "en": "Bursts support only complete still JPEGs; Live Photo combinations are not verified yet"
+  },
+  {
+   "code": "burst.burst_carries_apple_live_photo_pairing",
+   "zh": "连拍含 Apple 实况配对标识；此组合尚未验证，未丢弃配对资源",
+   "en": "The burst carries an Apple Live Photo pairing identifier; this combination is not verified yet and the paired resources were not discarded"
+  },
+  {
+   "code": "burst.unsupported_source",
+   "zh": "来源不支持",
+   "en": "Unsupported source"
+  },
+  {
+   "code": "burst.xmp_group_identifier_google_burst_member",
+   "zh": "Google 连拍成员的 XMP 组标识缺失或冲突，请检查完整原片",
+   "en": "The XMP group identifier of a Google burst member is missing or conflicting; check the complete originals"
+  },
+  {
+   "code": "burst.sef_burst_data_samsung_burst_members",
+   "zh": "三星连拍成员的 SEF 连拍数据不一致，请检查完整原片",
+   "en": "The SEF burst data of Samsung burst members is inconsistent; check the complete originals"
+  },
+  {
+   "code": "burst.duplicate_frame_numbers_original_order_cannot",
+   "zh": "帧序号重复，无法确定原始顺序；可显式按独立照片导出",
+   "en": "Duplicate frame numbers, the original order cannot be determined; you can explicitly export them as independent photos"
+  },
+  {
+   "code": "burst.several_original_cover_frames_found_choose",
+   "zh": "发现多个原始 COVER；请选择代表帧",
+   "en": "Several original COVER frames found; choose a representative frame"
+  },
+  {
+   "code": "burst.invalid_burst_member_list",
+   "zh": "连拍成员清单无效",
+   "en": "Invalid burst member list"
+  },
+  {
+   "code": "burst.invalid_burst_member_path",
+   "zh": "连拍成员路径无效",
+   "en": "Invalid burst member path"
+  },
+  {
+   "code": "burst.burst_source_folder_cannot_read",
+   "zh": "连拍来源目录不可读取",
+   "en": "The burst source folder cannot be read"
+  },
+  {
+   "code": "burst.source_folder_exceeds_safe_enumeration_limit",
+   "zh": "来源目录超过安全枚举上限",
+   "en": "The source folder exceeds the safe enumeration limit"
+  },
+  {
+   "code": "burst.burst_source_folder_changed_while_read",
+   "zh": "读取期间连拍来源目录发生变化，请重新检查",
+   "en": "The burst source folder changed while it was read; check again"
+  },
+  {
+   "code": "burst.invalid_burst_source_folder",
+   "zh": "连拍来源目录无效",
+   "en": "Invalid burst source folder"
+  },
+  {
+   "code": "burst.duplicate_burst_sources_sources_across_folders",
+   "zh": "连拍来源重复或跨目录",
+   "en": "Duplicate burst sources or sources across folders"
+  },
+  {
+   "code": "burst.invalid_burst_source_group",
+   "zh": "连拍来源组无效",
+   "en": "Invalid burst source group"
+  },
+  {
+   "code": "burst.burst_member_scope_changed_only_part",
+   "zh": "连拍成员范围发生变化或仅扫描了部分组，请添加完整来源目录后重新检查",
+   "en": "The burst member scope changed or only part of the group was scanned; add the complete source folder and check again"
+  },
+  {
+   "code": "burst.burst_member_missing_not_regular_file",
+   "zh": "连拍成员缺失或不是普通文件",
+   "en": "A burst member is missing or not a regular file"
+  },
+  {
+   "code": "burst.burst_source_version_changed_scan_again",
+   "zh": "连拍来源版本发生变化，请重新扫描",
+   "en": "The burst source version changed; scan again"
+  },
+  {
+   "code": "burst.burst_image_over_256_mib_safety",
+   "zh": "连拍单图超过 256 MiB 安全上限",
+   "en": "Burst image over the 256 MiB safety limit"
+  },
+  {
+   "code": "burst.invalid_makernote_length",
+   "zh": "MakerNote 长度无效",
+   "en": "Invalid MakerNote length"
+  },
+  {
+   "code": "burst.makernote_truncated",
+   "zh": "MakerNote 被截断",
+   "en": "MakerNote is truncated"
+  },
+  {
+   "code": "burst.apple_makernote_directory_truncated",
+   "zh": "Apple MakerNote 目录被截断",
+   "en": "Apple MakerNote directory is truncated"
+  },
+  {
+   "code": "burst.invalid_burst_identifier_type_length",
+   "zh": "连拍标识类型或长度无效",
+   "en": "Invalid burst identifier type or length"
+  },
+  {
+   "code": "burst.invalid_burst_identifier_offset",
+   "zh": "连拍标识偏移无效",
+   "en": "Invalid burst identifier offset"
+  },
+  {
+   "code": "burst.invalid_burst_identifier_encoding",
+   "zh": "连拍标识编码无效",
+   "en": "Invalid burst identifier encoding"
+  },
+  {
+   "code": "burst.jpeg_contains_several_exif_blocks_active",
+   "zh": "JPEG 包含多个 EXIF，未猜测活动目录",
+   "en": "The JPEG contains several EXIF blocks; the active one was not guessed"
+  },
+  {
+   "code": "burst.reading_back_burst_markers_failed",
+   "zh": "连拍标记读回失败",
+   "en": "Reading back the burst markers failed"
+  },
+  {
+   "code": "burst.jpeg_trailing_resources_changed",
+   "zh": "JPEG 尾部资源发生变化",
+   "en": "JPEG trailing resources changed"
+  },
+  {
+   "code": "burst.burst_contains_unverified_combination_features_not",
+   "zh": "此连拍含尚未验证的组合，未剥离特性",
+   "en": "This burst contains an unverified combination; features were not stripped"
+  },
+  {
+   "code": "burst.invalid_burst_selection",
+   "zh": "连拍选取范围无效",
+   "en": "Invalid burst selection"
+  },
+  {
+   "code": "burst.burst_source_evidence_no_longer_valid",
+   "zh": "连拍来源证据已失效",
+   "en": "Burst source evidence is no longer valid"
+  },
+  {
+   "code": "burst.burst_source_evidence_does_not_match",
+   "zh": "连拍来源证据与扫描计划不符，请重新检查",
+   "en": "Burst source evidence does not match the scan plan; check again"
+  },
+  {
+   "code": "burst.vendor_grouping_evidence_burst_members_missing",
+   "zh": "连拍成员的厂商分组证据缺失或冲突",
+   "en": "The vendor grouping evidence of burst members is missing or conflicting"
+  },
+  {
+   "code": "burst.duplicate_burst_frame_numbers_only_some",
+   "zh": "连拍帧序号重复或仅选了部分已扫描成员；请检查选取范围，或显式按独立照片导出",
+   "en": "Duplicate burst frame numbers or only some scanned members selected; check the selection, or explicitly export them as independent photos"
+  },
+  {
+   "code": "burst.choose_one_valid_burst_representative_frame",
+   "zh": "请选择一张有效的连拍代表帧",
+   "en": "Choose one valid burst representative frame"
+  },
+  {
+   "code": "burst.stopped_group_not_published",
+   "zh": "已停止，整组未发布",
+   "en": "Stopped; the group was not published"
+  },
+  {
+   "code": "burst.burst_originals_sha_256_does_not",
+   "zh": "连拍原片 SHA-256 与扫描计划不符，请重新检查",
+   "en": "The burst originals' SHA-256 does not match the scan plan; check again"
+  },
+  {
+   "code": "burst.existing_burst_result_differs_source_scope",
+   "zh": "已有连拍结果与来源、范围或代表帧不同，请显式覆盖",
+   "en": "The existing burst result differs in source, scope or representative frame; overwrite explicitly"
+  },
+  {
+   "code": "burst.stopped",
+   "zh": "已停止",
+   "en": "Stopped"
+  },
+  {
+   "code": "burst.verified_reused",
+   "zh": "已校验复用；{p1}",
+   "en": "Verified and reused; {p1}"
+  },
+  {
+   "code": "burst.independent_unchanged_photos_verified_reused_burst",
+   "zh": "独立照片原样输出已校验复用；未转换连拍标记",
+   "en": "Independent unchanged photos verified and reused; burst markers not converted"
+  },
+  {
+   "code": "burst.group_files_verified_photos_grouping_must",
+   "zh": "整组文件已校验；图库成组状态需单独回查",
+   "en": "Group files verified; the Photos grouping must be checked separately"
+  },
+  {
+   "code": "burst.burst_originals_changed",
+   "zh": "连拍原片发生变化",
+   "en": "The burst originals changed"
+  },
+  {
+   "code": "burst.burst_evidence_no_longer_valid",
+   "zh": "连拍证据已失效",
+   "en": "Burst evidence is no longer valid"
+  },
+  {
+   "code": "burst.actual_burst_content_not_supported",
+   "zh": "连拍实际内容不受支持",
+   "en": "The actual burst content is not supported"
+  },
+  {
+   "code": "burst.burst_original_cannot_decoded",
+   "zh": "连拍原图无法解码",
+   "en": "The burst original cannot be decoded"
+  },
+  {
+   "code": "burst.independent_photo_exported_unchanged_hdr_conversion",
+   "zh": "独立照片原样输出，未执行 HDR 转换",
+   "en": "Independent photo exported unchanged; HDR conversion not performed"
+  },
+  {
+   "code": "burst.writing_burst_markers_changes_hdr_private",
+   "zh": "连拍标记写入改变 HDR 或私有资源",
+   "en": "Writing the burst markers changes HDR or private resources"
+  },
+  {
+   "code": "burst.burst_output_image_integrity_check_failed",
+   "zh": "连拍输出图像完整性校验失败",
+   "en": "Burst output image integrity check failed"
+  },
+  {
+   "code": "burst.burst_filename_conflict",
+   "zh": "连拍文件名冲突",
+   "en": "Burst filename conflict"
+  },
+  {
+   "code": "burst.hdr_converted_kept_ignored_per_member",
+   "zh": "HDR 转换 {p1} / 保留 {p2} / 忽略 {p3}；逐成员详情可查看",
+   "en": "HDR converted {p1} / kept {p2} / ignored {p3}; per-member details are available"
+  },
+  {
+   "code": "burst.burst_originals_changed_during_conversion_group",
+   "zh": "转换期间连拍原片变化，整组未发布",
+   "en": "The burst originals changed during conversion; the group was not published"
+  },
+  {
+   "code": "burst.independent_photo_exported_unchanged_burst_markers",
+   "zh": "独立照片原样输出；未转换连拍标记",
+   "en": "Independent photo exported unchanged; burst markers not converted"
+  },
+  {
+   "code": "burst.whole_burst_group_generated_verified_photos",
+   "zh": "连拍整组已生成并校验；图库成组需单独回查",
+   "en": "The whole burst group was generated and verified; the Photos grouping must be checked separately"
+  },
+  {
+   "code": "burst.whole_burst_group_s_files_generated",
+   "zh": "连拍整组文件已生成并校验；图库成组状态需单独回查",
+   "en": "The whole burst group's files were generated and verified; the Photos grouping must be checked separately"
+  },
+  {
+   "code": "burst.invalid_burst_output_member",
+   "zh": "连拍输出成员无效",
+   "en": "Invalid burst output member"
+  },
+  {
+   "code": "burst.invalid_burst_output_role",
+   "zh": "连拍输出角色无效",
+   "en": "Invalid burst output role"
+  },
+  {
+   "code": "burst.burst_output_lacks_members_originals_archive",
+   "zh": "连拍输出缺少成员或原片归档",
+   "en": "The burst output lacks members or the originals archive"
+  },
+  {
+   "code": "burst.invalid_burst_filename",
+   "zh": "连拍文件名无效",
+   "en": "Invalid burst filename"
+  },
+  {
+   "code": "burst.burst_member_role_mismatch",
+   "zh": "连拍成员角色不匹配",
+   "en": "Burst member role mismatch"
+  },
+  {
+   "code": "burst.invalid_burst_original_identity",
+   "zh": "连拍原片身份无效",
+   "en": "Invalid burst original identity"
+  },
+  {
+   "code": "burst.burst_archive_lacks_source_evidence",
+   "zh": "连拍归档缺少来源证据",
+   "en": "The burst archive lacks source evidence"
+  },
+  {
+   "code": "burst.burst_archive_evidence_does_not_match",
+   "zh": "连拍归档证据与清单不符",
+   "en": "The burst archive evidence does not match the list"
+  },
+  {
+   "code": "burst.sef_burst_evidence_samsung_burst_output",
+   "zh": "三星连拍输出的 SEF 连拍证据变化",
+   "en": "The SEF burst evidence of the Samsung burst output changed"
+  },
+  {
+   "code": "burst.samsung_burst_sef_trailing_resources_not",
+   "zh": "三星连拍 SEF 尾部资源未原样保留",
+   "en": "Samsung burst SEF trailing resources were not kept unchanged"
+  },
+  {
+   "code": "burst.burst_originals_archive_image_encoding_check",
+   "zh": "连拍原片归档或图像编码校验失败",
+   "en": "Burst originals archive or image encoding check failed"
+  },
+  {
+   "code": "burst.burst_hdr_output_resources_do_not",
+   "zh": "连拍 HDR 输出资源与处理记录不一致",
+   "en": "Burst HDR output resources do not match the processing record"
+  },
+  {
+   "code": "burst.burst_resources_without_hdr_conversion_changed",
+   "zh": "未转换 HDR 的连拍资源发生变化",
+   "en": "Burst resources without HDR conversion changed"
+  },
+  {
+   "code": "burst.burst_group_identifier_per_frame_identifiers",
+   "zh": "连拍组标识或逐帧标识不一致",
+   "en": "Burst group identifier or per-frame identifiers are inconsistent"
+  },
+  {
+   "code": "burst.independent_photos_single_frame_output_must",
+   "zh": "独立照片或单帧输出不应改写连拍标记",
+   "en": "Independent photos or single-frame output must not rewrite burst markers"
+  },
+  {
+   "code": "burst.burst_archive_contains_conflicting_vendor_group",
+   "zh": "连拍归档包含冲突的厂商组证据",
+   "en": "The burst archive contains conflicting vendor group evidence"
+  },
+  {
+   "code": "burst.burst_must_exactly_one_representative_frame",
+   "zh": "连拍必须恰有一张代表帧",
+   "en": "A burst must have exactly one representative frame"
+  },
+  {
+   "code": "native.path_contains_nul_character",
+   "zh": "路径包含 NUL 字符",
+   "en": "The path contains a NUL character"
+  },
+  {
+   "code": "native.failed",
+   "zh": "{what}失败",
+   "en": "{what} failed"
+  },
+  {
+   "code": "native.fill_photo_capture_dates",
+   "zh": "补全照片拍摄时间",
+   "en": "Fill in photo capture dates"
+  },
+  {
+   "code": "native.photo_time_processing_returned_invalid_record",
+   "zh": "照片时间处理返回无效记录",
+   "en": "Photo time processing returned an invalid record"
+  },
+  {
+   "code": "native.srgb_icc_color_profile",
+   "zh": "sRGB ICC 色彩描述",
+   "en": "sRGB ICC color profile"
+  },
+  {
+   "code": "native.read_srgb_icc",
+   "zh": "读取 sRGB ICC",
+   "en": "Read sRGB ICC"
+  },
+  {
+   "code": "native.decode_legacy_apple_gain_map",
+   "zh": "解码旧 Apple 增益图",
+   "en": "Decode legacy Apple gain map"
+  },
+  {
+   "code": "native.decode_gain_map",
+   "zh": "解码增益图",
+   "en": "Decode gain map"
+  },
+  {
+   "code": "native.encode_gain_map_jpeg",
+   "zh": "编码增益图 JPEG",
+   "en": "Encode gain map JPEG"
+  },
+  {
+   "code": "native.encode_gain_map",
+   "zh": "编码增益图",
+   "en": "Encode gain map"
+  },
+  {
+   "code": "native.re_encode_still_image",
+   "zh": "重新编码静态图",
+   "en": "Re-encode still image"
+  },
+  {
+   "code": "native.read_heic_hdr_gain_map",
+   "zh": "读取 HEIC HDR 增益图",
+   "en": "Read HEIC HDR gain map"
+  },
+  {
+   "code": "native.read_heic_gain_map",
+   "zh": "读取 HEIC 增益图",
+   "en": "Read HEIC gain map"
+  },
+  {
+   "code": "native.invalid_heic_gain_map_information",
+   "zh": "HEIC 增益图信息无效",
+   "en": "Invalid HEIC gain map information"
+  },
+  {
+   "code": "native.decode_high_resolution_auxiliary_track_frame",
+   "zh": "解码辅助轨高清画面",
+   "en": "Decode high-resolution auxiliary track frame"
+  },
+  {
+   "code": "native.decode_high_resolution_frame",
+   "zh": "解码高清画面",
+   "en": "Decode high-resolution frame"
+  },
+  {
+   "code": "native.invalid_high_resolution_frame_size",
+   "zh": "高清画面尺寸无效",
+   "en": "Invalid high-resolution frame size"
+  },
+  {
+   "code": "native.invalid_gain_map_size",
+   "zh": "增益图尺寸无效",
+   "en": "Invalid gain map size"
+  },
+  {
+   "code": "native.gain_map_data_truncated",
+   "zh": "增益图数据被截断",
+   "en": "Gain map data is truncated"
+  },
+  {
+   "code": "candidates.auxiliary_track_s_edit_timeline_cannot",
+   "zh": "辅助轨编辑时间线无法唯一定位候选画面",
+   "en": "The auxiliary track's edit timeline cannot locate the candidate frame uniquely"
+  },
+  {
+   "code": "candidates.high_resolution_candidates_need_exactly_one",
+   "zh": "高清候选需要唯一的辅助视频轨",
+   "en": "High-resolution candidates need exactly one auxiliary video track"
+  },
+  {
+   "code": "candidates.auxiliary_track_no_uniquely_locatable_high",
+   "zh": "辅助轨没有可唯一定位的高清候选帧",
+   "en": "The auxiliary track has no uniquely locatable high-resolution candidate frame"
+  },
+  {
+   "code": "candidates.high_resolution_candidate_time_descriptors_do",
+   "zh": "高清候选时间描述符与辅助轨帧数不一致",
+   "en": "High-resolution candidate time descriptors do not match the auxiliary track's frame count"
+  },
+  {
+   "code": "candidates.auxiliary_track_time_outside_supported_range",
+   "zh": "辅助轨时间超出支持范围",
+   "en": "Auxiliary track time is outside the supported range"
+  },
+  {
+   "code": "candidates.invalid_high_resolution_candidate_time",
+   "zh": "高清候选时间无效",
+   "en": "Invalid high-resolution candidate time"
+  },
+  {
+   "code": "candidates.selected_high_resolution_candidate_no_longer",
+   "zh": "所选高清候选不存在；请重新选择封面",
+   "en": "The selected high-resolution candidate no longer exists; choose the cover again"
+  },
+  {
+   "code": "candidates.encoding_candidate_photo_failed",
+   "zh": "候选照片编码失败",
+   "en": "Encoding the candidate photo failed"
+  },
+  {
+   "code": "file_export.exporting",
+   "zh": "正在导出",
+   "en": "Exporting"
+  },
+  {
+   "code": "file_export.nothing_export_run",
+   "zh": "本轮无待导出项",
+   "en": "Nothing to export in this run"
+  },
+  {
+   "code": "file_export.nothing_export",
+   "zh": "没有可导出项",
+   "en": "Nothing to export"
+  },
+  {
+   "code": "file_export.partly_failed",
+   "zh": "部分失败",
+   "en": "Partly Failed"
+  },
+  {
+   "code": "file_export.finished",
+   "zh": "已结束",
+   "en": "Finished"
+  },
+  {
+   "code": "file_export.incomplete",
+   "zh": "未完成",
+   "en": "Incomplete"
+  },
+  {
+   "code": "file_export.pending_continuation_stopped_run",
+   "zh": "待继续（本轮已停止）",
+   "en": "Pending continuation (stopped in this run)"
+  },
+  {
+   "code": "file_export.export_unchanged",
+   "zh": "原样导出",
+   "en": "Export Unchanged"
+  },
+  {
+   "code": "file_export.result_export",
+   "zh": "结果导出",
+   "en": "Result Export"
+  },
+  {
+   "code": "file_export.new_reused_skipped_failed",
+   "zh": "{title}：新增 {p1} · 复用 {p2} · 跳过 {p3} · 失败 {p4} · {state}",
+   "en": "{title}: new {p1} · reused {p2} · skipped {p3} · failed {p4} · {state}"
+  },
+  {
+   "code": "file_export.previously_imported_photos_deleted_unreadable_they",
+   "zh": "上次导入的照片已删除或不可读，未自动补回",
+   "en": "Previously imported photos are deleted or unreadable; they were not restored automatically"
+  },
+  {
+   "code": "file_export.last_import_status_needs_verification_no",
+   "zh": "上次入库状态待核对，未自动重复创建照片",
+   "en": "The last import status needs verification; no duplicate photo was created automatically"
+  },
+  {
+   "code": "file_export.unknown_export_record_stage",
+   "zh": "未知导出记录阶段",
+   "en": "Unknown export record stage"
+  },
+  {
+   "code": "hdr_kind.heic_kept_unchanged",
+   "zh": "HEIC（原样保留）",
+   "en": "HEIC (kept unchanged)"
+  },
+  {
+   "code": "hdr_kind.ultra_hdr_kept",
+   "zh": "Ultra HDR · 保留",
+   "en": "Ultra HDR · kept"
+  },
+  {
+   "code": "hdr_kind.honor_private_hdr",
+   "zh": "荣耀私有 HDR",
+   "en": "HONOR Private HDR"
+  },
+  {
+   "code": "hdr_kind.legacy_apple_hdr",
+   "zh": "旧 Apple HDR",
+   "en": "Legacy Apple HDR"
+  },
+  {
+   "code": "hdr_kind.oppo_uhdr_experimental",
+   "zh": "OPPO UHDR（实验）",
+   "en": "OPPO UHDR (experimental)"
+  },
+  {
+   "code": "hdr_kind.sdr_other",
+   "zh": "SDR / 其他",
+   "en": "SDR / Other"
+  },
+  {
+   "code": "hdr_kind.original_image",
+   "zh": "原始图像",
+   "en": "Original image"
+  },
+  {
+   "code": "hdr_kind.original_jpeg",
+   "zh": "原始 JPEG",
+   "en": "Original JPEG"
+  },
+  {
+   "code": "inspection_cache.missing",
+   "zh": "缺少 {key}",
+   "en": "Missing {key}"
+  },
+  {
+   "code": "inspection_cache.unknown_conversion_direction",
+   "zh": "未知转换方向",
+   "en": "Unknown conversion direction"
+  },
+  {
+   "code": "inspection_cache.unknown_neutral_parse_state",
+   "zh": "未知中性解析状态",
+   "en": "Unknown neutral parse state"
+  },
+  {
+   "code": "inspection_cache.unreachable_inspection_state",
+   "zh": "不可达的检查状态",
+   "en": "Unreachable inspection state"
+  },
+  {
+   "code": "inspection_cache.missing_version_list",
+   "zh": "缺少版本列表",
+   "en": "Missing version list"
+  },
+  {
+   "code": "inspection_cache.unknown_inspection_stage",
+   "zh": "未知检查阶段",
+   "en": "Unknown inspection stage"
+  },
+  {
+   "code": "engine.selected_video_no_unique_matching_still",
+   "zh": "所选视频缺少唯一匹配的静态照片",
+   "en": "The selected video has no unique matching still photo"
+  },
+  {
+   "code": "photo_time.only_ordinary_photo_files_supported",
+   "zh": "仅支持普通照片文件。",
+   "en": "Only ordinary photo files are supported."
+  },
+  {
+   "code": "photo_time.unsupported_damaged_multi_frame_photo",
+   "zh": "不支持的格式、损坏或多帧照片。",
+   "en": "Unsupported, damaged, or multi-frame photo."
+  },
+  {
+   "code": "photo_time.invalid_date",
+   "zh": "时间无效。",
+   "en": "Invalid date."
+  },
+  {
+   "code": "photo_time.date_outside_exif_range",
+   "zh": "时间超出 EXIF 日期范围。",
+   "en": "The date is outside the EXIF range."
+  },
+  {
+   "code": "photo_time.cannot_create_photo_date_plan",
+   "zh": "无法生成照片时间计划",
+   "en": "Cannot create a photo-date plan"
+  },
+  {
+   "code": "photo_time.source_nonempty_date_not_fully_carried",
+   "zh": "原片已有非空时间，但当前输出未完整传递；未使用文件名或合成时间覆盖，请检查此处理组合",
+   "en": "The source has a nonempty date that was not fully carried into the output. No filename or synthetic date was substituted. Check this action combination"
+  },
+  {
+   "code": "photo_time.date_rewriting_target_motion_container_not",
+   "zh": "当前目标动态容器的时间重封装尚未支持；未拆成静态照片或发布不完整结果",
+   "en": "Date rewriting for this target motion container is not supported yet. No flattened or incomplete output was published"
+  },
+  {
+   "code": "queue.unknown_select_frame",
+   "zh": "未确定（需选帧）",
+   "en": "Unknown (select a frame)"
+  },
+  {
+   "code": "queue.not_recorded",
+   "zh": "未记录",
+   "en": "Not recorded"
+  },
+  {
+   "code": "selection.choose_android_motion_photo_jpeg_heic",
+   "zh": "请选择 Android 动态照片 JPEG/HEIC 或照片文件夹",
+   "en": "Choose an Android Motion Photo JPEG/HEIC or a photo folder"
+  },
+  {
+   "code": "selection.input_isn_t_readable_file_folder",
+   "zh": "输入不是可读取的文件或文件夹",
+   "en": "The input isn't a readable file or folder"
+  },
+  {
+   "code": "selection.cannot_read_photo_folder",
+   "zh": "无法读取照片文件夹",
+   "en": "Cannot read the photo folder"
+  },
+  {
+   "code": "selection.some_folders_can_t_read",
+   "zh": "部分目录不可读取：{e}",
+   "en": "Some folders can't be read: {e}"
+  },
+  {
+   "code": "selection.choose_photos_folder",
+   "zh": "请选择照片或文件夹",
+   "en": "Choose photos or a folder"
+  },
+  {
+   "code": "selection.no_complete_live_photo_found",
+   "zh": "未找到完整实况照片",
+   "en": "No complete Live Photo was found"
+  },
+  {
+   "code": "selection.choose_output_location_outside_source_folder",
+   "zh": "请选择原片文件夹之外的输出位置",
+   "en": "Choose an output location outside the source folder"
+  },
+  {
+   "code": "track_info.mp4_sample_outside_file",
+   "zh": "MP4 采样超出文件范围",
+   "en": "MP4 sample outside the file"
+  },
+  {
+   "code": "workspace.honor_private_hdr_failed_profile_checks",
+   "zh": "荣耀私有 HDR 未通过配置检查，不能转换",
+   "en": "HONOR private HDR failed the profile checks and cannot be converted"
+  },
+  {
+   "code": "workspace.selected_live_photo_auxiliary_output_options",
+   "zh": "本轮实况附加输出选项与静态 HDR 的组合尚未支持；请调整实况选项或分批处理",
+   "en": "The selected Live Photo auxiliary-output options cannot currently be combined with static HDR. Adjust those options or process separately"
+  },
+  {
+   "code": "workspace.target_jpeg_requires_hdr_reconstruction_hdr",
+   "zh": "目标 JPEG 需要 HDR 重建，未选择 HDR 时不能安全保留；请调整格式或特性",
+   "en": "Target JPEG requires HDR reconstruction. HDR cannot be safely preserved while its action is off; change the format or selected features"
+  },
+  {
+   "code": "workspace.hdr_only_processing_cannot_safely_preserve",
+   "zh": "仅 HDR 尚不能安全保留原连拍封装；请启用连拍或原样输出",
+   "en": "HDR-only processing cannot safely preserve the original burst container yet. Enable burst conversion or export unchanged resources"
+  },
+  {
+   "code": "workspace.burst_conversion_not_selected_original_burst",
+   "zh": "未选择连拍转换；原连拍资源保持不变",
+   "en": "Burst conversion is not selected; original burst resources are preserved"
+  },
+  {
+   "code": "workspace.hdr_only_processing_cannot_safely_preserve_2",
+   "zh": "仅 HDR 尚不能安全保留此原动态封装；请启用实况或原样输出",
+   "en": "HDR-only processing cannot safely preserve this motion container yet. Enable Live Photo conversion or export unchanged resources"
+  },
+  {
+   "code": "workspace.live_photo_conversion_not_selected_original",
+   "zh": "未选择实况转换；原动态资源保持不变",
+   "en": "Live Photo conversion is not selected; original motion resources are preserved"
+  },
+  {
+   "code": "workspace.hdr_conversion_not_selected_original_hdr",
+   "zh": "未选择 HDR 转换；原 HDR 资源保持不变",
+   "en": "HDR conversion is not selected; original HDR resources are preserved"
+  },
+  {
+   "code": "workspace.honor_private_hdr_source_outside_verified",
+   "zh": "当前荣耀私有 HDR 不在已验证配置内，不能转换 HDR",
+   "en": "This HONOR private HDR source is outside the verified profiles and cannot be converted as HDR"
+  },
+  {
+   "code": "workspace.custom_cover_cannot_preserve_unselected_hdr",
+   "zh": "自选封面不能保留未选择转换的 HDR；请恢复原封面或调整特性",
+   "en": "A custom cover cannot preserve unselected HDR. Restore the original cover or change the selected features"
+  },
+  {
+   "code": "export.stopped_current_export_not_published",
+   "zh": "已停止；未发布当前导出",
+   "en": "Stopped; the current export was not published"
+  },
+  {
+   "code": "export.export_missing",
+   "zh": "导出缺少 {key}",
+   "en": "Export is missing {key}"
+  },
+  {
+   "code": "export.export_resource_not_regular_file_cannot",
+   "zh": "导出资源不是普通文件或不可读取",
+   "en": "An export resource is not a regular file or cannot be read"
+  },
+  {
+   "code": "export.original_result_changed_during_check_check",
+   "zh": "原片或结果在检查期间变化，请重新检查",
+   "en": "The original or result changed during the check; check again"
+  },
+  {
+   "code": "export.invalid_export_resource_name_conflict_reserved",
+   "zh": "导出资源名称无效或保留名称冲突",
+   "en": "Invalid export resource name or conflict with a reserved name"
+  },
+  {
+   "code": "export.invalid_export_resource_list",
+   "zh": "导出资源清单无效",
+   "en": "Invalid export resource list"
+  },
+  {
+   "code": "export.conversion_result_not_readable_regular_folder",
+   "zh": "转换结果不是可读取的普通目录",
+   "en": "The conversion result is not a readable regular folder"
+  },
+  {
+   "code": "export.number_result_resources_exceeds_safety_limit",
+   "zh": "结果资源数量超过安全上限",
+   "en": "The number of result resources exceeds the safety limit"
+  },
+  {
+   "code": "export.result_contains_folders_symbolic_links_untrusted",
+   "zh": "结果包含目录或符号链接，未导出不可信资源",
+   "en": "The result contains folders or symbolic links; untrusted resources were not exported"
+  },
+  {
+   "code": "export.missing_record_original_resource_scope",
+   "zh": "缺少原片资源范围记录",
+   "en": "Missing record of the original resource scope"
+  },
+  {
+   "code": "export.source_member_scope_changed_check_again",
+   "zh": "来源成员范围发生变化，请重新检查",
+   "en": "The source member scope changed; check again"
+  },
+  {
+   "code": "export.duplicate_unsafe_export_filename",
+   "zh": "导出文件名重复或不安全",
+   "en": "Duplicate or unsafe export filename"
+  },
+  {
+   "code": "export.source_changed_resources_missing_export_confirmation",
+   "zh": "来源已变化或资源缺失，导出确认已失效",
+   "en": "The source changed or resources are missing; the export confirmation is no longer valid"
+  },
+  {
+   "code": "export.result_resource_scope_changed_check_again",
+   "zh": "结果资源范围已变化，请重新检查",
+   "en": "The result resource scope changed; check again"
+  },
+  {
+   "code": "export.original_not_readable_regular_file",
+   "zh": "原片不是可读普通文件",
+   "en": "The original is not a readable regular file"
+  },
+  {
+   "code": "export.checking_original_exceeds_256_mib_safety",
+   "zh": "原片检查超过 256 MiB 安全上限",
+   "en": "Checking the original exceeds the 256 MiB safety limit"
+  },
+  {
+   "code": "export.unchanged_export_lacks_frozen_scan_record",
+   "zh": "原样导出缺少冻结扫描记录",
+   "en": "Unchanged export lacks the frozen scan record"
+  },
+  {
+   "code": "export.original_s_scan_version_no_longer",
+   "zh": "原片扫描版本已失效，请重新扫描",
+   "en": "The original's scan version is no longer valid; scan again"
+  },
+  {
+   "code": "export.unchanged_export_accepts_only_selected_photo",
+   "zh": "原样导出仅接受已选照片资源",
+   "en": "Unchanged export accepts only selected photo resources"
+  },
+  {
+   "code": "export.unchanged_export_lacks_source_type",
+   "zh": "原样导出缺少来源类型",
+   "en": "Unchanged export lacks the source type"
+  },
+  {
+   "code": "export.still_photos_system_photos_library_not",
+   "zh": "系统图库静态照片不在本轮原样导出范围",
+   "en": "Still photos from the system Photos library are not in this unchanged export"
+  },
+  {
+   "code": "export.invalid_original_path",
+   "zh": "原片路径无效",
+   "en": "Invalid original path"
+  },
+  {
+   "code": "export.source_folder_cannot_read",
+   "zh": "来源目录不可读取",
+   "en": "The source folder cannot be read"
+  },
+  {
+   "code": "export.original_changed_during_image_check",
+   "zh": "图像检查期间原片已变化",
+   "en": "The original changed during the image check"
+  },
+  {
+   "code": "export.original_image_cannot_fully_decoded_not",
+   "zh": "原片图像无法完整解码，未原样导出",
+   "en": "The original image cannot be fully decoded and was not exported unchanged"
+  },
+  {
+   "code": "export.pairing_folder_too_large_narrow_source",
+   "zh": "配对目录过大，请缩小来源范围",
+   "en": "The pairing folder is too large; narrow the source scope"
+  },
+  {
+   "code": "export.pairing_candidate_cannot_read_symbolic_link",
+   "zh": "配对候选不可读取或为符号链接",
+   "en": "A pairing candidate cannot be read or is a symbolic link"
+  },
+  {
+   "code": "export.checking_paired_video_exceeds_safety_limit",
+   "zh": "配对视频检查超过安全上限，请隔离完整配对后重试",
+   "en": "Checking the paired video exceeds the safety limit; isolate the complete pair and try again"
+  },
+  {
+   "code": "export.pairing_scope_changed",
+   "zh": "配对范围发生变化",
+   "en": "The pairing scope changed"
+  },
+  {
+   "code": "export.original_resources_cannot_proven_complete_unknown",
+   "zh": "无法证明原片资源完整，未将未知或损坏照片算作原样导出",
+   "en": "The original resources cannot be proven complete; unknown or damaged photos were not counted as exported unchanged"
+  },
+  {
+   "code": "export.original_changed_during_check",
+   "zh": "原片在检查期间变化",
+   "en": "The original changed during the check"
+  },
+  {
+   "code": "export.source_member_scope_changed_during_check",
+   "zh": "来源成员范围在检查期间变化",
+   "en": "The source member scope changed during the check"
+  },
+  {
+   "code": "export.unknown_export_type",
+   "zh": "未知导出类型",
+   "en": "Unknown export type"
+  },
+  {
+   "code": "export.invalid_export_scope",
+   "zh": "导出范围无效",
+   "en": "Invalid export scope"
+  },
+  {
+   "code": "export.unchanged_export_group_exceeds_resource_limit",
+   "zh": "原样导出组超过资源上限",
+   "en": "The unchanged export group exceeds the resource limit"
+  },
+  {
+   "code": "export.frozen_original_resources_missing",
+   "zh": "原片冻结资源缺失",
+   "en": "Frozen original resources are missing"
+  },
+  {
+   "code": "export.original_filenames_same_group_conflict_resources",
+   "zh": "同组原片文件名冲突，未覆盖或拆散资源",
+   "en": "Original filenames in the same group conflict; resources were not overwritten or split"
+  },
+  {
+   "code": "export.export_copy_s_resource_scope_changed",
+   "zh": "导出副本资源范围改变或附件缺失",
+   "en": "The export copy's resource scope changed or attachments are missing"
+  },
+  {
+   "code": "export.export_copy_failed_verification_attachments_missing",
+   "zh": "导出副本校验失败或附件缺失",
+   "en": "The export copy failed verification or attachments are missing"
+  },
+  {
+   "code": "export.export_plan_changed_check_again",
+   "zh": "导出计划已变化，请重新检查",
+   "en": "The export plan changed; check again"
+  },
+  {
+   "code": "export.invalid_export_target_name",
+   "zh": "导出目标名称无效",
+   "en": "Invalid export target name"
+  },
+  {
+   "code": "export.export_stopped",
+   "zh": "已停止导出",
+   "en": "Export stopped"
+  },
+  {
+   "code": "export.output_same_name_exists_skipped_chosen",
+   "zh": "已有同名输出，按本次选择跳过",
+   "en": "An output with the same name exists; skipped as chosen for this run"
+  },
+  {
+   "code": "export.target_same_name_not_regular_folder",
+   "zh": "同名目标不是普通目录，未覆盖",
+   "en": "The target with the same name is not a regular folder; not overwritten"
+  },
+  {
+   "code": "export.existing_export_not_regular_folder_not",
+   "zh": "已有导出不是普通目录，未复用",
+   "en": "The existing export is not a regular folder; not reused"
+  },
+  {
+   "code": "export.existing_export_s_verification_record_cannot",
+   "zh": "已有导出校验记录不可读或超过安全上限",
+   "en": "The existing export's verification record cannot be read or exceeds the safety limit"
+  },
+  {
+   "code": "export.existing_export_lacks_valid_verification_record",
+   "zh": "已有导出缺少有效校验记录",
+   "en": "The existing export lacks a valid verification record"
+  },
+  {
+   "code": "export.existing_export_differs_run_s_sources",
+   "zh": "已有导出与本次来源或范围不同，未复用",
+   "en": "The existing export differs from this run's sources or scope; not reused"
+  },
+  {
+   "code": "export.verified_reused_complete_export_without_copying",
+   "zh": "已校验并复用完整导出，未重新复制",
+   "en": "Verified and reused the complete export without copying again"
+  },
+  {
+   "code": "export.source_changed_during_copying_export_not",
+   "zh": "复制期间来源变化，未发布导出",
+   "en": "The source changed during copying; the export was not published"
+  },
+  {
+   "code": "export.complete_resources_copied_unchanged_verified_not",
+   "zh": "完整资源已原样复制并校验；未计为转换成功",
+   "en": "Complete resources were copied unchanged and verified; not counted as converted"
+  },
+  {
+   "code": "export.export_location_must_absolute_folder_path",
+   "zh": "导出位置必须是绝对目录路径",
+   "en": "The export location must be an absolute folder path"
+  },
+  {
+   "code": "export.invalid_export_plan_scope",
+   "zh": "导出计划范围无效",
+   "en": "Invalid export plan scope"
+  },
+  {
+   "code": "hdr.jpeg_quality_must_between_1_100",
+   "zh": "JPEG 质量需在 1–100% 之间",
+   "en": "JPEG quality must be between 1 and 100%"
+  },
+  {
+   "code": "hdr.heic_output_keeps_original_encoding_needs",
+   "zh": "保留原编码的 HEIC 输出需要 HEIC 原图；未将 JPEG 再编码成 HEIC",
+   "en": "HEIC output that keeps the original encoding needs a HEIC original; the JPEG was not re-encoded as HEIC"
+  },
+  {
+   "code": "hdr.all_original_heic_image_gain_map",
+   "zh": "HEIC 全部原始图像/增益图编码及属性保留；Apple 私有 HDR 的安卓渲染兼容性未保证",
+   "en": "All original HEIC image and gain map encodings and properties kept; Android rendering of Apple private HDR is not guaranteed"
+  },
+  {
+   "code": "hdr.existing_ultra_hdr_original_jpeg_gain",
+   "zh": "已有 Ultra HDR 原始 JPEG 和增益图保留；质量设置仅在重新编码时生效",
+   "en": "Existing Ultra HDR original JPEG and gain map kept; the quality setting applies only when re-encoding"
+  },
+  {
+   "code": "hdr.unsupported_ultra_hdr_gain_map_layout",
+   "zh": "Ultra HDR 增益图布局不受支持",
+   "en": "Unsupported Ultra HDR gain map layout"
+  },
+  {
+   "code": "hdr.primary_image_re_encoded_chosen_quality",
+   "zh": "主图按指定质量重编码，已有 Ultra HDR 增益图与参数保留",
+   "en": "Primary image re-encoded at the chosen quality; the existing Ultra HDR gain map and parameters kept"
+  },
+  {
+   "code": "hdr.apple_hdr_needs_8_bit_single",
+   "zh": "Apple HDR 需要 8 位单通道增益图",
+   "en": "Apple HDR needs an 8-bit single-channel gain map"
+  },
+  {
+   "code": "hdr.existing_apple_gain_map_converted_ultra",
+   "zh": "已有 Apple 增益图按 Rec.709 模型转为 Ultra HDR",
+   "en": "Existing Apple gain map converted to Ultra HDR with the Rec.709 model"
+  },
+  {
+   "code": "hdr.original_jpeg_contains_unknown_auxiliary_images",
+   "zh": "原始 JPEG 含未知辅助图/HDR 参数，未丢弃或推测",
+   "en": "The original JPEG contains unknown auxiliary images or HDR parameters; nothing was discarded or guessed"
+  },
+  {
+   "code": "hdr.sdr_no_gain_map_generated",
+   "zh": "SDR 不生成增益图",
+   "en": "SDR: no gain map generated"
+  },
+  {
+   "code": "hdr.heic_gain_map_lacks_verifiable_apple",
+   "zh": "HEIC 增益图缺少可验证的 Apple HDR 版本；请保留原编码",
+   "en": "The HEIC gain map lacks a verifiable Apple HDR version; keep the original encoding"
+  },
+  {
+   "code": "hdr.heic_gain_map_not_supported_apple",
+   "zh": "此 HEIC 增益图不是支持的 Apple HDR；请保留 HEIC 原编码",
+   "en": "This HEIC gain map is not a supported Apple HDR; keep the original HEIC encoding"
+  },
+  {
+   "code": "hdr.newer_apple_hdr_parameters_cannot_verified",
+   "zh": "新版 Apple HDR 参数不能验证为已支持模型；请保留 HEIC 原编码",
+   "en": "Newer Apple HDR parameters cannot be verified as a supported model; keep the original HEIC encoding"
+  },
+  {
+   "code": "hdr.apple_heic_hdr_gain_map_luminance",
+   "zh": "Apple HEIC HDR 增益图/亮度参数不完整，未降为 SDR 或猜测 HDR",
+   "en": "Apple HEIC HDR gain map or luminance parameters are incomplete; not reduced to SDR and HDR not guessed"
+  },
+  {
+   "code": "hdr.original_apple_heic_gain_map_converted",
+   "zh": "Apple HEIC 原始增益图转 Ultra HDR；主 JPEG 和增益 JPEG 使用独立质量",
+   "en": "Original Apple HEIC gain map converted to Ultra HDR; the primary JPEG and gain JPEG use separate qualities"
+  },
+  {
+   "code": "honor_hdr.experimental_honor_ehdr_conversion_not_applied",
+   "zh": "荣耀 EHDR 实验转换未执行：{reason}",
+   "en": "Experimental HONOR EHDR conversion was not applied: {reason}"
+  },
+  {
+   "code": "honor_hdr.unsupported_jpeg_frame_structure",
+   "zh": "JPEG 帧结构不受支持",
+   "en": "Unsupported JPEG frame structure"
+  },
+  {
+   "code": "honor_hdr.unsupported_jpeg_bit_depth_component_structure",
+   "zh": "JPEG 位深或分量结构不受支持",
+   "en": "Unsupported JPEG bit depth or component structure"
+  },
+  {
+   "code": "honor_hdr.honor_device_information_missing",
+   "zh": "缺少荣耀设备信息",
+   "en": "HONOR device information is missing"
+  },
+  {
+   "code": "honor_hdr.invalid_honor_device_information_type",
+   "zh": "荣耀设备信息类型无效",
+   "en": "Invalid HONOR device information type"
+  },
+  {
+   "code": "honor_hdr.honor_device_information_out_range",
+   "zh": "荣耀设备信息越界",
+   "en": "HONOR device information out of range"
+  },
+  {
+   "code": "honor_hdr.invalid_honor_device_information_encoding",
+   "zh": "荣耀设备信息编码无效",
+   "en": "Invalid HONOR device information encoding"
+  },
+  {
+   "code": "honor_hdr.no_ehdr_extension_found",
+   "zh": "未找到 EHDR 扩展",
+   "en": "No EHDR extension was found"
+  },
+  {
+   "code": "honor_hdr.source_no_luminance_jpeg",
+   "zh": "原片不含亮度 JPEG",
+   "en": "The source has no luminance JPEG"
+  },
+  {
+   "code": "honor_hdr.auxiliary_images_already_exist_private_hdr",
+   "zh": "已存在辅助图，不对其叠加私有 HDR 重建",
+   "en": "Auxiliary images already exist; private HDR reconstruction will not be added"
+  },
+  {
+   "code": "honor_hdr.camera_model_firmware_color_declaration_outside",
+   "zh": "机型、固件或色彩声明不属于当前标定配置",
+   "en": "The camera model, firmware, or color declaration is outside the calibrated profiles"
+  },
+  {
+   "code": "honor_hdr.ehdr_parameter_header_including_iso_exposure",
+   "zh": "EHDR 参数头未命中四组标定配置（含 ISO/曝光字段）；无法确认私有亮度图对应的标准增益参数，未直接封装为 Ultra HDR",
+   "en": "The EHDR parameter header, including ISO/exposure fields, does not match the four calibrated profiles. Standard gain parameters cannot be established, so it was not wrapped as Ultra HDR"
+  },
+  {
+   "code": "honor_hdr.main_image_luminance_image_dimensions_outside",
+   "zh": "主图与亮度图尺寸不属于当前标定配置",
+   "en": "The main-image and luminance-image dimensions are outside the calibrated profiles"
+  },
+  {
+   "code": "honor_hdr.cannot_decode_single_channel_luminance_image",
+   "zh": "无法读取单通道亮度图",
+   "en": "Cannot decode the single-channel luminance image"
+  },
+  {
+   "code": "honor_hdr.cannot_decode_srgb_main_image_pixels",
+   "zh": "无法读取 sRGB 主图像素",
+   "en": "Cannot decode the sRGB main-image pixels"
+  },
+  {
+   "code": "honor_hdr.decoded_main_image_luminance_image_dimensions",
+   "zh": "主图或亮度图解码尺寸不一致",
+   "en": "Decoded main-image or luminance-image dimensions do not match"
+  },
+  {
+   "code": "honor_hdr.honor_ehdr_gain_map_encoding_check",
+   "zh": "荣耀 EHDR 增益图编码校验失败",
+   "en": "HONOR EHDR gain map encoding check failed"
+  },
+  {
+   "code": "honor_hdr.primary_image_private_extension_failed_verification",
+   "zh": "荣耀 EHDR 转换后主图或私有扩展校验失败",
+   "en": "The primary image or private extension failed verification after the HONOR EHDR conversion"
+  },
+  {
+   "code": "honor_hdr.honor_ehdr_experimental_conversion_not_performed",
+   "zh": "荣耀 EHDR 实验转换未执行：亮度图或 sRGB 主图像素范围无效",
+   "en": "HONOR EHDR experimental conversion not performed: invalid luminance map or sRGB primary pixel range"
+  },
+  {
+   "code": "honor_hdr.honor_ehdr_experimental_conversion_not_performed_2",
+   "zh": "荣耀 EHDR 实验转换未执行：亮度码值超出已验证的 0–141 范围",
+   "en": "HONOR EHDR experimental conversion not performed: luminance code values outside the verified 0–141 range"
+  },
+  {
+   "code": "honor_hdr.honor_ehdr_experimental_conversion_not_performed_3",
+   "zh": "荣耀 EHDR 实验转换未执行：主图必须是不透明 sRGB JPEG",
+   "en": "HONOR EHDR experimental conversion not performed: the primary image must be an opaque sRGB JPEG"
+  },
+  {
+   "code": "hdr.ultra_hdr_metadata_added_existing_iso",
+   "zh": "已有 ISO 增益图已补充 Ultra HDR 元数据；主图及增益图均未重新编码",
+   "en": "Ultra HDR metadata added to the existing ISO gain map; neither the primary image nor the gain map was re-encoded"
+  },
+  {
+   "code": "hdr.iso_hdr_data_kept_no_verifiable",
+   "zh": "ISO HDR 数据已保留；缺少可验证的单增益图布局，未推测转换",
+   "en": "ISO HDR data kept; no verifiable single gain map layout, conversion not guessed"
+  },
+  {
+   "code": "hdr.existing_legacy_apple_gain_map_converted",
+   "zh": "已有旧 Apple 增益图已转换，主图未重新编码",
+   "en": "Existing legacy Apple gain map converted; the primary image was not re-encoded"
+  },
+  {
+   "code": "hdr.legacy_hdr_lacks_icc_explicit_srgb",
+   "zh": "旧 HDR 缺少 ICC 或明确的 sRGB 色彩声明，保留原始格式",
+   "en": "Legacy HDR lacks an ICC or explicit sRGB color declaration; original format kept"
+  },
+  {
+   "code": "hdr.invalid_xmp_rdf_structure",
+   "zh": "XMP RDF 结构无效",
+   "en": "Invalid XMP RDF structure"
+  },
+  {
+   "code": "hdr.image_check_failed_after_legacy_hdr",
+   "zh": "旧 HDR 转换后的图像校验失败",
+   "en": "Image check failed after the legacy HDR conversion"
+  },
+  {
+   "code": "hdr.invalid_ultra_hdr_gain_parameters",
+   "zh": "Ultra HDR 增益参数无效",
+   "en": "Invalid Ultra HDR gain parameters"
+  },
+  {
+   "code": "hdr.iso_hdr_gain_map_version_not",
+   "zh": "ISO HDR 增益图版本尚不支持，原数据已保留",
+   "en": "This ISO HDR gain map version is not supported yet; the original data was kept"
+  },
+  {
+   "code": "hdr.iso_hdr_color_space_inverse_gain",
+   "zh": "ISO HDR 色彩空间或反向增益不适合无损补充 Ultra HDR 元数据，原格式已保留",
+   "en": "The ISO HDR color space or inverse gain is not suitable for adding Ultra HDR metadata losslessly; original format kept"
+  },
+  {
+   "code": "hdr.iso_hdr_parameter_denominator_zero",
+   "zh": "ISO HDR 参数分母为零",
+   "en": "ISO HDR parameter denominator is zero"
+  },
+  {
+   "code": "hdr.iso_hdr_gain_parameters_invalid_outside",
+   "zh": "ISO HDR 增益参数无效或超出支持范围，原数据已保留",
+   "en": "ISO HDR gain parameters are invalid or outside the supported range; the original data was kept"
+  },
+  {
+   "code": "hdr.iso_hdr_gain_map_compressed_data",
+   "zh": "ISO HDR 增益图压缩数据发生变化",
+   "en": "ISO HDR gain map compressed data changed"
+  },
+  {
+   "code": "hdr.heic_image_encoding_color_orientation_properties",
+   "zh": "HEIC 图像编码、色彩与方向属性原样保留；未新增或转换 HDR，未知 HDR 未重建",
+   "en": "HEIC image encoding, color and orientation properties kept unchanged; no HDR added or converted, unknown HDR not rebuilt"
+  },
+  {
+   "code": "hdr.ultra_hdr_primary_image_gain_map",
+   "zh": "Ultra HDR 主图及增益图原样保留",
+   "en": "Ultra HDR primary image and gain map kept unchanged"
+  },
+  {
+   "code": "hdr.honor_ehdr_converted_ultra_hdr_experimental",
+   "zh": "荣耀 EHDR 已按实验配置转为 Ultra HDR，无需参考图；主图编码及原私有扩展均已保留。已比较四组官方编辑成片，但未证明完整原 HDR 还原，局部差异仍可能存在",
+   "en": "HONOR EHDR converted to Ultra HDR with the experimental profile, no reference image needed; the primary image encoding and the original private extension are kept. Compared with four official edited images, but full recovery of the original HDR is not proven and local differences may remain"
+  },
+  {
+   "code": "hdr.original_private_hdr_still_extension_kept",
+   "zh": "{p1}；原私有 HDR 静态扩展已保留，Apple 设备可能仅显示 SDR",
+   "en": "{p1}; the original private HDR still extension is kept, Apple devices may show only SDR"
+  },
+  {
+   "code": "hdr.private_hdr_conversion_off_honor_still",
+   "zh": "私有 HDR 尝试转换已关闭，荣耀静态扩展原样保留；Apple 设备可能仅显示 SDR",
+   "en": "Private HDR conversion is off; the HONOR still extension is kept unchanged, Apple devices may show only SDR"
+  },
+  {
+   "code": "hdr.legacy_hdr_conversion_off",
+   "zh": "旧版 HDR 转换已关闭",
+   "en": "Legacy HDR conversion is off"
+  },
+  {
+   "code": "hdr.legacy_hdr_conversion_attempt_did_not",
+   "zh": "旧 HDR 尝试转换未完成，原格式已保留",
+   "en": "The legacy HDR conversion attempt did not complete; original format kept"
+  },
+  {
+   "code": "hdr.independent_photo_exported_unchanged",
+   "zh": "独立照片原样输出",
+   "en": "Independent photo exported unchanged"
+  },
+  {
+   "code": "hdr.hdr_not_processed_independent_photo_written",
+   "zh": "HDR 未处理：独立照片按原字节输出",
+   "en": "HDR not processed: independent photo written with its original bytes"
+  },
+  {
+   "code": "hdr.hdr_processed_per_member",
+   "zh": "HDR 逐成员处理",
+   "en": "HDR processed per member"
+  },
+  {
+   "code": "hdr.hdr_converted",
+   "zh": "HDR 已转换",
+   "en": "HDR converted"
+  },
+  {
+   "code": "hdr.hdr_kept",
+   "zh": "HDR 已保留",
+   "en": "HDR kept"
+  },
+  {
+   "code": "hdr.sdr_no_hdr_generated",
+   "zh": "SDR，不生成 HDR",
+   "en": "SDR, no HDR generated"
+  },
+  {
+   "code": "hdr.hdr_ignored",
+   "zh": "HDR 已忽略",
+   "en": "HDR ignored"
+  },
+  {
+   "code": "hdr.processed_actually_supported",
+   "zh": "按实际支持处理",
+   "en": "Processed as actually supported"
+  },
+  {
+   "code": "hdr.primary_image_cannot_decoded_ignoring_hdr",
+   "zh": "主图无法解码；HDR 忽略策略不能绕过主资源校验",
+   "en": "The primary image cannot be decoded; ignoring HDR cannot bypass the primary resource check"
+  },
+  {
+   "code": "hdr.hdr_gain_map_decoding_unavailable_original",
+   "zh": "HDR 增益图解码不可用；原资源保留，继续其他已支持步骤",
+   "en": "HDR gain map decoding is unavailable; original resources kept, continuing with the other supported steps"
+  },
+  {
+   "code": "hdr.hdr_gain_map_decoding_unavailable",
+   "zh": "HDR 增益图解码不可用",
+   "en": "HDR gain map decoding is unavailable"
+  },
+  {
+   "code": "hdr.unknown_conflicting_hdr_version_hdr_conversion",
+   "zh": "HDR 版本未知或冲突，已忽略 HDR 转换并保留原图和辅助资源；不重写为 Ultra HDR 1.0",
+   "en": "Unknown or conflicting HDR version; HDR conversion ignored, original image and auxiliary resources kept, not rewritten as Ultra HDR 1.0"
+  },
+  {
+   "code": "hdr.existing_iso_hdr_image_gain_map",
+   "zh": "已有 ISO HDR 图像、增益图及参数原样保留；未执行私有 HDR 重建",
+   "en": "Existing ISO HDR image, gain map and parameters kept unchanged; no private HDR reconstruction"
+  },
+  {
+   "code": "hdr.no_hdr_detected_no_gain_map",
+   "zh": "未检测到 HDR，不生成增益图",
+   "en": "No HDR detected; no gain map generated"
+  },
+  {
+   "code": "hdr.keeping_heic_output_needs_heic_original",
+   "zh": "保留 HEIC 输出需要 HEIC 原图，不将 JPEG 伪装成 HEIC",
+   "en": "Keeping HEIC output needs a HEIC original; a JPEG is not disguised as HEIC"
+  },
+  {
+   "code": "hdr.primary_image_cannot_decoded",
+   "zh": "主图无法解码",
+   "en": "The primary image cannot be decoded"
+  },
+  {
+   "code": "hdr.hdr_preserving_path_keeps_primary_image",
+   "zh": "{p1}；HDR 资源保真路径保留主图原编码，未应用 JPEG 重编码质量",
+   "en": "{p1}; the HDR-preserving path keeps the primary image encoding, the JPEG re-encoding quality was not applied"
+  },
+  {
+   "code": "hdr.sdr_primary_image_written_chosen_container",
+   "zh": "SDR 主图按所选容器输出，不生成增益图",
+   "en": "SDR primary image written in the chosen container; no gain map generated"
+  },
+  {
+   "code": "hdr.private_hdr_conversion_off_target_jpeg",
+   "zh": "私有 HDR 尝试转换已关闭；目标 JPEG 仅输出主图，来源原资源未改动",
+   "en": "Private HDR conversion is off; the target JPEG contains only the primary image, the source resources are unchanged"
+  },
+  {
+   "code": "live.honor_google_supports_only_recognized_honor",
+   "zh": "荣耀 → Google 仅支持已识别的荣耀实况 JPEG，不支持 HEIC",
+   "en": "HONOR → Google supports only recognized HONOR Live Photo JPEGs, not HEIC"
+  },
+  {
+   "code": "live.honor_google_needs_explicit_honor_source",
+   "zh": "荣耀 → Google 需要明确的 HONOR 来源，不接受其他厂商或未知来源",
+   "en": "HONOR → Google needs an explicit HONOR source; other vendors or unknown sources are not accepted"
+  },
+  {
+   "code": "live.source_carries_apple_live_photo_pairing",
+   "zh": "来源含 Apple 实况配对标识；请使用苹果实况 → Google，并提供完整配对资源",
+   "en": "The source carries an Apple Live Photo pairing identifier; use Apple Live Photo → Google and provide the complete paired resources"
+  },
+  {
+   "code": "live.honor_primary_image_cannot_decoded",
+   "zh": "荣耀主图无法解码",
+   "en": "The HONOR primary image cannot be decoded"
+  },
+  {
+   "code": "live.honor_live_photo_lacks_trusted_cover",
+   "zh": "荣耀实况缺少可信封面时间或帧号",
+   "en": "The HONOR Live Photo lacks a trusted cover time or frame number"
+  },
+  {
+   "code": "live.existing_honor_google_result_differs_source",
+   "zh": "已有荣耀 → Google 结果与来源或HDR策略不同，请显式覆盖",
+   "en": "The existing HONOR → Google result differs in source or HDR policy; overwrite explicitly"
+  },
+  {
+   "code": "live.live_photo_reused",
+   "zh": "实况已复用；{p1}",
+   "en": "Live Photo reused; {p1}"
+  },
+  {
+   "code": "live.honor_google_read_back_failed_primary",
+   "zh": "荣耀 → Google 读回失败：主图/HDR/视频或封面不一致",
+   "en": "HONOR → Google read-back failed: primary image, HDR, video or cover differ"
+  },
+  {
+   "code": "live.honor_google_live_photo_converted",
+   "zh": "荣耀 → Google 实况已转换；{p1}",
+   "en": "HONOR → Google Live Photo converted; {p1}"
+  },
+  {
+   "code": "pairing.photo_no_apple_live_photo_content",
+   "zh": "照片缺少 Apple 实况内容标识；请从「照片」导出完整原片与配对视频",
+   "en": "The photo has no Apple Live Photo content identifier; export the unmodified original with its paired video from Photos"
+  },
+  {
+   "code": "pairing.video_no_unique_live_photo_content",
+   "zh": "视频缺少唯一实况内容标识",
+   "en": "The video has no unique Live Photo content identifier"
+  },
+  {
+   "code": "pairing.no_video_matching_content_identifier_found",
+   "zh": "未找到内容标识匹配的视频；仅分享静态图不能恢复实况",
+   "en": "No video with a matching content identifier found; a shared still alone cannot restore a Live Photo"
+  },
+  {
+   "code": "pairing.several_videos_use_same_content_identifier",
+   "zh": "多个视频使用同一内容标识，请将正确配对单独放入文件夹",
+   "en": "Several videos use the same content identifier; put the correct pair in a folder of its own"
+  },
+  {
+   "code": "pairing.live_photo_video_lacks_unique_valid",
+   "zh": "实况视频缺少唯一有效 still-image-time 封面标记",
+   "en": "The Live Photo video lacks a unique valid still-image-time cover marker"
+  },
+  {
+   "code": "pairing.live_photo_lacks_video_track",
+   "zh": "实况缺少视频轨",
+   "en": "The Live Photo lacks a video track"
+  },
+  {
+   "code": "pairing.video_no_valid_frames",
+   "zh": "视频没有有效画面",
+   "en": "The video has no valid frames"
+  },
+  {
+   "code": "pairing.cover_time_out_range_edit_timeline",
+   "zh": "封面时间越界或编辑时间线存在歧义；未使用中点猜测，请检查高级时间域选项",
+   "en": "The cover time is out of range or the edit timeline is ambiguous; the midpoint was not guessed, check the advanced time domain option"
+  },
+  {
+   "code": "pairing.s",
+   "zh": "{p1} 秒",
+   "en": "{p1} s"
+  },
+  {
+   "code": "pairing.live_photo_content_identifiers_match_cover",
+   "zh": "实况内容标识匹配；封面来自视频 timed metadata",
+   "en": "Live Photo content identifiers match; cover from the video's timed metadata"
+  },
+  {
+   "code": "pairing.apple",
+   "zh": "苹果",
+   "en": "Apple"
+  },
+  {
+   "code": "pairing.paired_apple_contentidentifier",
+   "zh": "配对依据：Apple ContentIdentifier",
+   "en": "Paired by: Apple ContentIdentifier"
+  },
+  {
+   "code": "pairing.apple_checked",
+   "zh": "苹果 / 待检查",
+   "en": "Apple / to be checked"
+  },
+  {
+   "code": "live.invalid_android_target_vendor_container",
+   "zh": "安卓目标厂商或容器无效",
+   "en": "Invalid Android target vendor or container"
+  },
+  {
+   "code": "live.there_no_verifiable_heic_motion_layout",
+   "zh": "此厂商的 HEIC 动态封装尚无可验证方案；请选择 JPEG",
+   "en": "There is no verifiable HEIC motion layout for this vendor yet; choose JPEG"
+  },
+  {
+   "code": "live.existing_output_uses_old_hdr_layout",
+   "zh": "已有输出使用旧版 HDR 封装，请选择覆盖以修复",
+   "en": "The existing output uses the old HDR layout; choose Overwrite to fix it"
+  },
+  {
+   "code": "live.existing_honor_output_uses_old_private",
+   "zh": "已有荣耀输出使用旧版私有尾标，可能导致视频方向错误；请选择覆盖以修复",
+   "en": "The existing HONOR output uses the old private trailer, which may rotate the video wrongly; choose Overwrite to fix it"
+  },
+  {
+   "code": "live.existing_output_uses_old_video_layout",
+   "zh": "已有输出使用旧版视频封装，请选择覆盖后重新转换",
+   "en": "The existing output uses the old video layout; choose Overwrite and convert again"
+  },
+  {
+   "code": "live.existing_output_uses_old_xmp_form",
+   "zh": "已有输出使用旧版XMP写法，请选择覆盖后重新转换",
+   "en": "The existing output uses the old XMP form; choose Overwrite and convert again"
+  },
+  {
+   "code": "live.existing_output_different_inputs_settings_choose",
+   "zh": "已有输出的输入或设置不同，请选择覆盖或跳过",
+   "en": "The existing output has different inputs or settings; choose Overwrite or Skip"
+  },
+  {
+   "code": "live.verified_android_motion_photo",
+   "zh": "已验证安卓动态照片；{p1}",
+   "en": "Verified Android motion photo; {p1}"
+  },
+  {
+   "code": "live.android_container_read_back_failed_image",
+   "zh": "安卓封装读回校验失败：图像或视频数据不同",
+   "en": "Android container read-back failed: image or video data differ"
+  },
+  {
+   "code": "live.vendor_cover_frame_number_check_failed",
+   "zh": "厂商封面帧号校验失败",
+   "en": "Vendor cover frame number check failed"
+  },
+  {
+   "code": "live.android_cover_time_check_failed",
+   "zh": "安卓封面时间校验失败",
+   "en": "Android cover time check failed"
+  },
+  {
+   "code": "live.original_heic_hdr_encoding_kept_display",
+   "zh": "HEIC 原始 HDR 编码已保留；目标安卓厂商对 Apple 私有 HDR 的显示兼容性需真机验证",
+   "en": "Original HEIC HDR encoding kept; display compatibility of Apple private HDR on the target Android vendor needs testing on a device"
+  },
+  {
+   "code": "live.vendor_container_passed_local_parsing_checks",
+   "zh": "厂商封装已通过本地解析校验；不同手机固件识别与 HDR 显示仍需真机验证",
+   "en": "The vendor container passed local parsing checks; recognition by different phone firmware and HDR display still need testing on a device"
+  },
+  {
+   "code": "live.source_video_s_audio_pcm_which",
+   "zh": "源视频音频为 PCM，部分安卓相册可能无法识别或播放；已保留音频，未自动转码或静音",
+   "en": "The source video's audio is PCM, which some Android galleries may not recognize or play; the audio was kept, not transcoded or muted"
+  },
+  {
+   "code": "live.honor_format_only_fallback_newer_honor",
+   "zh": "荣耀格式仅作备用，新款荣耀推荐选择 Google / 通用。此兼容性针对留刻导出的文件，不代表能识别 Google 相机原片",
+   "en": "The HONOR format is only a fallback; for newer HONOR phones choose Google / Generic. This compatibility applies to files exported by MomentStays, not to Google Camera originals"
+  },
+  {
+   "code": "live.paired_video_changed_during_conversion_not",
+   "zh": "配对视频在转换期间发生变化，未发布",
+   "en": "The paired video changed during conversion; not published"
+  },
+  {
+   "code": "live.exported_motion_photo_cover_s",
+   "zh": "已导出 {p1} {p2} 动态照片；封面 {p3} 秒；{p4}",
+   "en": "Exported {p1} {p2} motion photo; cover {p3} s; {p4}"
+  },
+  {
+   "code": "live.invalid_track_export_mode",
+   "zh": "轨道或导出模式无效",
+   "en": "Invalid track or export mode"
+  },
+  {
+   "code": "live.photo_cover_cannot_changed_when_exporting",
+   "zh": "仅导出辅助轨时不能更换照片封面",
+   "en": "The photo cover cannot be changed when exporting only the auxiliary track"
+  },
+  {
+   "code": "live.high_resolution_candidate_cover_needs_primary",
+   "zh": "高清候选封面需搭配主运动轨",
+   "en": "A high-resolution candidate cover needs the primary motion track"
+  },
+  {
+   "code": "live.invalid_delivery_format_candidate_photo",
+   "zh": "候选照片的交付格式无效",
+   "en": "Invalid delivery format for the candidate photo"
+  },
+  {
+   "code": "live.old_huawei_still_damaged_manual_selection",
+   "zh": "旧华为静态照片损坏，人工选择不能修复输入",
+   "en": "The old Huawei still is damaged; manual selection cannot repair the input"
+  },
+  {
+   "code": "live.old_style_huawei_cover_undetermined_choose",
+   "zh": "旧式华为封面未确定；请人工选择主视频帧，不使用原双数字或中点猜测",
+   "en": "The old-style Huawei cover is undetermined; choose a primary video frame manually, the original two numbers or the midpoint are not guessed"
+  },
+  {
+   "code": "live.manual_frame_selection_old_style_huawei",
+   "zh": "旧式华为人工选帧仅支持主视频与原静态照片 Live Photo；不使用辅助轨候选",
+   "en": "Manual frame selection for old-style Huawei supports only a Live Photo with the primary video and the original still; auxiliary track candidates are not used"
+  },
+  {
+   "code": "live.original_no_valid_cover_timestamp_cover",
+   "zh": "原片没有有效封面时间戳或封面帧号，未使用推测位置",
+   "en": "The original has no valid cover timestamp or cover frame number; no guessed position was used"
+  },
+  {
+   "code": "live.original_no_high_resolution_auxiliary_candidates",
+   "zh": "原片没有辅助高清候选，请使用原始封面",
+   "en": "The original has no high-resolution auxiliary candidates; use the original cover"
+  },
+  {
+   "code": "live.repaired_auxiliary_track_s_compressed_data",
+   "zh": "修复后的辅助轨压缩数据与原片不一致",
+   "en": "The repaired auxiliary track's compressed data differs from the original"
+  },
+  {
+   "code": "live.zero_durations_repaired_set_frame_data",
+   "zh": "；已按设置修复零时长，画面数据未改变",
+   "en": "; zero durations repaired as set, frame data unchanged"
+  },
+  {
+   "code": "live.auxiliary_track_exported_separately_frames_s",
+   "zh": "辅助轨已单独导出：{p1} × {p2}，{p3} 帧，{p4} 秒；无音频，未重新编码{repaired}",
+   "en": "Auxiliary track exported separately: {p1} × {p2}, {p3} frames, {p4} s; no audio, not re-encoded{repaired}"
+  },
+  {
+   "code": "live.zero_durations_separate_auxiliary_video_repaired",
+   "zh": "已按高级设置修复独立辅助视频的零时长，压缩画面与主封面时间未改变",
+   "en": "Zero durations of the separate auxiliary video repaired per the advanced setting; compressed frames and the primary cover time unchanged"
+  },
+  {
+   "code": "live.high_resolution_auxiliary_frame_decoded_jpeg",
+   "zh": "辅助高清帧已解码为 JPEG 封面；主运动轨保持原编码，未复制原封面的 HDR 增益图",
+   "en": "High-resolution auxiliary frame decoded as a JPEG cover; the primary motion track keeps its encoding, the original cover's HDR gain map was not copied"
+  },
+  {
+   "code": "live.honor_private_hdr_still_extension_byte",
+   "zh": "荣耀私有 HDR 静态扩展字节校验失败",
+   "en": "HONOR private HDR still extension byte check failed"
+  },
+  {
+   "code": "live.exported_still_still_contains_data_outside",
+   "zh": "导出静态图片仍包含图片范围之外的数据",
+   "en": "The exported still still contains data outside the image"
+  },
+  {
+   "code": "live.still_primary_image_s_compressed_data",
+   "zh": "静态主图压缩数据发生变化",
+   "en": "The still primary image's compressed data changed"
+  },
+  {
+   "code": "live.primary_xmp_missing_original_cover_time",
+   "zh": "主 XMP 缺失；已从内嵌视频元数据恢复原始封面时间",
+   "en": "Primary XMP missing; the original cover time was recovered from the embedded video metadata"
+  },
+  {
+   "code": "live.apple_native_audio_decoding_check_failed",
+   "zh": "Apple 原生音频解码校验失败；未发布可能无声的实况结果",
+   "en": "Apple native audio decoding check failed; a Live Photo result that might be silent was not published"
+  },
+  {
+   "code": "live.apple_native_audio_decoding_check_failed_2",
+   "zh": "Apple 原生音频解码校验失败；未发布候选实况结果",
+   "en": "Apple native audio decoding check failed; the candidate Live Photo result was not published"
+  },
+  {
+   "code": "live.motion_cover_located_manually_original_camera",
+   "zh": "人工定位动态封面，原相机静态照片保留；原EXIF、私有块和尾标在输出目录附属数据中，相册仅接收JPEG/MOV",
+   "en": "Motion cover located manually, original camera still kept; the original EXIF, private blocks and trailer are in the output folder's auxiliary data, Photos receives only the JPEG/MOV"
+  },
+  {
+   "code": "live.converted_verified",
+   "zh": "已转换并校验",
+   "en": "Converted and verified"
+  },
+  {
+   "code": "live.live_photo_converted",
+   "zh": "实况已转换；{p1}；{p2}",
+   "en": "Live Photo converted; {p1}; {p2}"
+  },
+  {
+   "code": "live.more_saved",
+   "zh": "；另存 {p1} 张{p2}",
+   "en": "; {p1} more saved as {p2}"
+  },
+  {
+   "code": "live.independent_live_photos",
+   "zh": "独立实况照片",
+   "en": "independent Live Photos"
+  },
+  {
+   "code": "live.independent_high_resolution_stills",
+   "zh": "独立高清静态照片",
+   "en": "independent high-resolution stills"
+  },
+  {
+   "code": "transfer.damaged_file",
+   "zh": "文件损坏",
+   "en": "Damaged file"
+  },
+  {
+   "code": "transfer.cover_time_unclear",
+   "zh": "封面时间不明确",
+   "en": "Cover time unclear"
+  },
+  {
+   "code": "transfer.structure_cannot_kept_losslessly",
+   "zh": "结构无法无损保留",
+   "en": "The structure cannot be kept losslessly"
+  },
+  {
+   "code": "transfer.damaged_file_2",
+   "zh": "文件损坏：{p1}",
+   "en": "Damaged file: {p1}"
+  },
+  {
+   "code": "transfer.unsupported_source_only_google_honor_motion",
+   "zh": "来源不支持：暂仅支持 Google → 荣耀的 Motion Photo JPEG，不支持 HEIC",
+   "en": "Unsupported source: only Google → HONOR Motion Photo JPEGs are supported for now, not HEIC"
+  },
+  {
+   "code": "transfer.damaged_file_jpeg_image_cannot_read",
+   "zh": "文件损坏：JPEG 图像无法完整读取",
+   "en": "Damaged file: the JPEG image cannot be read completely"
+  },
+  {
+   "code": "transfer.unsupported_source_google_motion_photo_declaration",
+   "zh": "来源不支持：缺少 Google Motion Photo 声明",
+   "en": "Unsupported source: Google Motion Photo declaration missing"
+  },
+  {
+   "code": "transfer.damaged_file_conflicting_google_motion_declarations",
+   "zh": "文件损坏：Google 动态声明冲突",
+   "en": "Damaged file: conflicting Google motion declarations"
+  },
+  {
+   "code": "transfer.unsupported_source_unknown_google_motion_version",
+   "zh": "来源不支持：未知 Google 动态版本",
+   "en": "Unsupported source: unknown Google motion version"
+  },
+  {
+   "code": "transfer.unsupported_source_another_vendor_s_motion",
+   "zh": "来源不支持：检测到其他厂商动态结构",
+   "en": "Unsupported source: another vendor's motion structure detected"
+  },
+  {
+   "code": "transfer.structure_cannot_kept_losslessly_unknown_gain",
+   "zh": "结构无法无损保留：未知增益图版本",
+   "en": "The structure cannot be kept losslessly: unknown gain map version"
+  },
+  {
+   "code": "transfer.unsupported_source_not_standard_google_motion",
+   "zh": "来源不支持：不是 Google 标准动态封装",
+   "en": "Unsupported source: not a standard Google motion layout"
+  },
+  {
+   "code": "transfer.structure_cannot_kept_losslessly_additional_image",
+   "zh": "结构无法无损保留：附加图片无法确认是增益图",
+   "en": "The structure cannot be kept losslessly: an additional image cannot be confirmed as a gain map"
+  },
+  {
+   "code": "transfer.structure_cannot_kept_losslessly_unexplained_payload",
+   "zh": "结构无法无损保留：图片之间存在未解释载荷",
+   "en": "The structure cannot be kept losslessly: unexplained payload between images"
+  },
+  {
+   "code": "transfer.structure_cannot_kept_losslessly_extra_trailers",
+   "zh": "结构无法无损保留：存在额外尾标、间隙或未解释载荷",
+   "en": "The structure cannot be kept losslessly: extra trailers, gaps or unexplained payload"
+  },
+  {
+   "code": "transfer.damaged_file_legacy_offset_conflicts_video",
+   "zh": "文件损坏：旧版偏移与视频长度冲突",
+   "en": "Damaged file: the legacy offset conflicts with the video length"
+  },
+  {
+   "code": "transfer.structure_cannot_kept_losslessly_google_directory",
+   "zh": "结构无法无损保留：Google 目录缺失或重复",
+   "en": "The structure cannot be kept losslessly: Google directory missing or duplicated"
+  },
+  {
+   "code": "transfer.structure_cannot_kept_losslessly_directory_contains",
+   "zh": "结构无法无损保留：目录包含未知字段",
+   "en": "The structure cannot be kept losslessly: the directory contains unknown fields"
+  },
+  {
+   "code": "transfer.structure_cannot_kept_losslessly_directory_contains_2",
+   "zh": "结构无法无损保留：目录包含未知属性",
+   "en": "The structure cannot be kept losslessly: the directory contains unknown attributes"
+  },
+  {
+   "code": "transfer.structure_cannot_kept_losslessly_directory_contains_3",
+   "zh": "结构无法无损保留：目录含未知或重复载荷",
+   "en": "The structure cannot be kept losslessly: the directory contains unknown or duplicate payloads"
+  },
+  {
+   "code": "transfer.damaged_file_duplicate_conflicting_directory_attributes",
+   "zh": "文件损坏：目录属性重复或冲突",
+   "en": "Damaged file: duplicate or conflicting directory attributes"
+  },
+  {
+   "code": "transfer.damaged_file_directory_length_type_padding",
+   "zh": "文件损坏：目录长度、类型或填充与实际载荷不符",
+   "en": "Damaged file: directory length, type or padding does not match the actual payload"
+  },
+  {
+   "code": "transfer.cover_time_unclear_time_missing_invalid",
+   "zh": "封面时间不明确：时间缺失、无效或声明冲突",
+   "en": "Cover time unclear: time missing, invalid or conflicting declarations"
+  },
+  {
+   "code": "transfer.structure_cannot_kept_losslessly_image_exif",
+   "zh": "结构无法无损保留：图像、EXIF、增益图或必要元数据校验失败",
+   "en": "The structure cannot be kept losslessly: image, EXIF, gain map or required metadata check failed"
+  },
+  {
+   "code": "transfer.damaged_file_video_lacks_picture_track",
+   "zh": "文件损坏：视频缺少画面轨",
+   "en": "Damaged file: the video lacks a picture track"
+  },
+  {
+   "code": "transfer.cover_time_unclear_2",
+   "zh": "封面时间不明确：{p1}",
+   "en": "Cover time unclear: {p1}"
+  },
+  {
+   "code": "transfer.google_honor_original_video_source_cover",
+   "zh": "Google → 荣耀；原视频与源封面保持不变",
+   "en": "Google → HONOR; original video and source cover unchanged"
+  },
+  {
+   "code": "transfer.google_standard",
+   "zh": "Google 标准",
+   "en": "Google standard"
+  },
+  {
+   "code": "transfer.based_xmp_directory_actual_media_structure",
+   "zh": "依据 XMP、目录及实际媒体结构",
+   "en": "Based on XMP, the directory and the actual media structure"
+  },
+  {
+   "code": "transfer.existing_output_different_source_settings_choose",
+   "zh": "已有输出的来源或设置不同，请选择覆盖或跳过",
+   "en": "The existing output has a different source or settings; choose Overwrite or Skip"
+  },
+  {
+   "code": "transfer.google_honor_result_verified_repeated_conversion",
+   "zh": "已校验 Google → 荣耀结果，跳过重复转换",
+   "en": "Google → HONOR result verified; repeated conversion skipped"
+  },
+  {
+   "code": "transfer.jpeg_exif_original_video_source_cover",
+   "zh": "JPEG、EXIF、原视频、源封面及增益图保持不变",
+   "en": "JPEG, EXIF, original video, source cover and gain map unchanged"
+  },
+  {
+   "code": "transfer.google_honor_original_video_source_cover_2",
+   "zh": "Google → 荣耀：已无损保留原视频和源封面并校验",
+   "en": "Google → HONOR: original video and source cover kept losslessly and verified"
+  },
+  {
+   "code": "manual.old_style_huawei_trailer_not_ascii",
+   "zh": "旧式华为尾标不是 ASCII",
+   "en": "The old-style Huawei trailer is not ASCII"
+  },
+  {
+   "code": "manual.invalid_old_style_huawei_trailer_field",
+   "zh": "旧式华为尾标字段无效",
+   "en": "Invalid old-style Huawei trailer field"
+  },
+  {
+   "code": "manual.invalid_old_style_huawei_trailer_number",
+   "zh": "旧式华为尾标数字无效",
+   "en": "Invalid old-style Huawei trailer number"
+  },
+  {
+   "code": "manual.old_style_huawei_trailer_number_overflow",
+   "zh": "旧式华为尾标数字溢出",
+   "en": "Old-style Huawei trailer number overflow"
+  },
+  {
+   "code": "manual.invalid_huawei_honor_live_trailer",
+   "zh": "华为/荣耀 LIVE_ 尾标无效",
+   "en": "Invalid Huawei/HONOR LIVE_ trailer"
+  },
+  {
+   "code": "manual.old_style_huawei_trailer_lacks_two",
+   "zh": "旧式华为尾标缺少双数字字段",
+   "en": "The old-style Huawei trailer lacks the two-number field"
+  },
+  {
+   "code": "manual.old_style_huawei_live_trailer_missing",
+   "zh": "旧式华为 LIVE_ 尾标缺失",
+   "en": "Old-style Huawei LIVE_ trailer missing"
+  },
+  {
+   "code": "manual.old_style_huawei_video_length_out",
+   "zh": "旧式华为视频长度越界",
+   "en": "Old-style Huawei video length out of range"
+  },
+  {
+   "code": "manual.old_style_huawei_video_overlaps_still",
+   "zh": "旧式华为视频与静态图片重叠",
+   "en": "The old-style Huawei video overlaps the still image"
+  },
+  {
+   "code": "manual.old_style_huawei_xmp_additional_image",
+   "zh": "旧式华为 XMP/附加图片结构尚未验证",
+   "en": "Old-style Huawei XMP or additional image structure not verified yet"
+  },
+  {
+   "code": "manual.old_style_huawei_ctrace_trailer_box",
+   "zh": "旧式华为 ctrace 尾框或长度未经验证",
+   "en": "Old-style Huawei ctrace trailer box or length not verified"
+  },
+  {
+   "code": "manual.old_style_huawei_video_lacks_unique",
+   "zh": "旧式华为视频缺少唯一 ftyp/moov 或 mdat",
+   "en": "The old-style Huawei video lacks a unique ftyp/moov or mdat"
+  },
+  {
+   "code": "manual.invalid_old_style_huawei_video_sample",
+   "zh": "旧式华为视频采样范围无效",
+   "en": "Invalid old-style Huawei video sample range"
+  },
+  {
+   "code": "manual.source_does_not_exist_cannot_read",
+   "zh": "来源不存在或不可读",
+   "en": "The source does not exist or cannot be read"
+  },
+  {
+   "code": "manual.manual_cover_does_not_match_source",
+   "zh": "人工封面与来源版本、SHA 或主视频轨不匹配，请重新选帧",
+   "en": "The manual cover does not match the source version, SHA or primary video track; choose the frame again"
+  },
+  {
+   "code": "manual.input_does_not_use_old_huawei",
+   "zh": "此输入不使用旧华为人工选帧策略",
+   "en": "This input does not use the old Huawei manual frame selection"
+  },
+  {
+   "code": "manual.input_needs_no_old_huawei_manual",
+   "zh": "此输入无需旧华为人工主轨选帧",
+   "en": "This input needs no old Huawei manual primary track frame selection"
+  },
+  {
+   "code": "manual.source_changed_no_selectable_frames",
+   "zh": "来源已变化或没有可选画面",
+   "en": "The source changed or has no selectable frames"
+  },
+  {
+   "code": "manual.source_changed_read_candidates_again",
+   "zh": "来源已变化，请重新读取候选",
+   "en": "The source changed; read the candidates again"
+  },
+  {
+   "code": "manual.source_field_out_range_when_tried",
+   "zh": "源字段按毫秒尝试时超出范围",
+   "en": "The source field is out of range when tried as milliseconds"
+  },
+  {
+   "code": "manual.possible_times_source_field_outside_visible",
+   "zh": "源字段的可能时间超出可见采样范围",
+   "en": "The possible times of the source field are outside the visible samples"
+  },
+  {
+   "code": "engine.json_encoding_failed",
+   "zh": "JSON 编码失败：{e}",
+   "en": "JSON encoding failed: {e}"
+  },
+  {
+   "code": "engine.exif_capture_time_before_unix_epoch",
+   "zh": "EXIF 拍摄时间早于 Unix 纪元",
+   "en": "EXIF capture time is before the Unix epoch"
+  },
+  {
+   "code": "engine.output_path_contains_nul",
+   "zh": "输出路径包含 NUL",
+   "en": "The output path contains NUL"
+  },
+  {
+   "code": "movie.cover_time_maps_different_frames_media",
+   "zh": "封面时间在媒体时间线与显示时间线上对应不同帧",
+   "en": "The cover time maps to different frames on the media and presentation timelines"
+  },
+  {
+   "code": "movie.cover_time_not_video_media_timeline",
+   "zh": "封面时间不在视频媒体时间线",
+   "en": "The cover time is not on the video media timeline"
+  },
+  {
+   "code": "movie.auxiliary_track_cannot_match_original_cover",
+   "zh": "辅助轨无法对应原始封面时间；未修改封面或替换为主轨。可单独导出辅助轨",
+   "en": "The auxiliary track cannot match the original cover time; the cover was not changed or replaced by the primary track. The auxiliary track can be exported separately"
+  },
+  {
+   "code": "movie.unknown_video_track_choice",
+   "zh": "未知的视频轨选择",
+   "en": "Unknown video track choice"
+  },
+  {
+   "code": "movie.original_no_auxiliary_video_track_choose",
+   "zh": "原片没有辅助视频轨，请选择主轨",
+   "en": "The original has no auxiliary video track; choose the primary track"
+  },
+  {
+   "code": "movie.auxiliary_track_only_frames_cannot_used",
+   "zh": "辅助轨只有 {p1} 帧，不能作为动态视频；请使用主轨或单独导出辅助轨",
+   "en": "The auxiliary track has only {p1} frames and cannot be used as motion video; use the primary track or export the auxiliary track separately"
+  },
+  {
+   "code": "movie.original_huawei_honor_cover_frame_number",
+   "zh": "华为/荣耀原始封面帧号超出视频范围，未推测封面位置",
+   "en": "The original Huawei/HONOR cover frame number is outside the video; the cover position was not guessed"
+  },
+  {
+   "code": "movie.original_no_unique_auxiliary_video_track",
+   "zh": "原片没有唯一的辅助视频轨，无法单独导出",
+   "en": "The original has no unique auxiliary video track and cannot be exported separately"
+  },
+  {
+   "code": "movie.system_cannot_read_valid_samples_auxiliary",
+   "zh": "系统无法读取辅助轨有效样本；若为零时长样本，可在高级设置中允许修复后单独导出",
+   "en": "The system cannot read valid samples of the auxiliary track; if they are zero-duration samples, allow the repair in Advanced settings and export separately"
+  },
+  {
+   "code": "movie.auxiliary_video_track_count_check_failed",
+   "zh": "辅助视频轨数校验失败",
+   "en": "Auxiliary video track count check failed"
+  },
+  {
+   "code": "movie.auxiliary_video_compressed_data_check_failed",
+   "zh": "辅助视频压缩数据校验失败",
+   "en": "Auxiliary video compressed data check failed"
+  },
+  {
+   "code": "movie.google_video_metadata_lacks_unique",
+   "zh": "Google 视频元数据缺少唯一的 {p1}",
+   "en": "Google video metadata lacks a unique {p1}"
+  },
+  {
+   "code": "movie.google_video_metadata_table_truncated",
+   "zh": "Google 视频元数据表被截断",
+   "en": "Google video metadata table is truncated"
+  },
+  {
+   "code": "movie.layout_zero_duration_auxiliary_track_cannot",
+   "zh": "零时长辅助轨的布局不能安全修复",
+   "en": "The layout of the zero-duration auxiliary track cannot be repaired safely"
+  },
+  {
+   "code": "movie.invalid_zero_duration_auxiliary_track_offset",
+   "zh": "零时长辅助轨偏移无效",
+   "en": "Invalid zero-duration auxiliary track offset"
+  },
+  {
+   "code": "movie.invalid_compressed_sample_range_zero_duration",
+   "zh": "零时长辅助轨的压缩样本范围无效",
+   "en": "Invalid compressed sample range of the zero-duration auxiliary track"
+  },
+  {
+   "code": "movie.invalid_primary_track_frame_duration_table",
+   "zh": "主轨帧长表无效",
+   "en": "Invalid primary track frame duration table"
+  },
+  {
+   "code": "movie.cannot_determine_valid_frame_duration_primary",
+   "zh": "无法从主轨确定有效帧长",
+   "en": "Cannot determine a valid frame duration from the primary track"
+  },
+  {
+   "code": "movie.repaired_auxiliary_track_duration_exceeds_container",
+   "zh": "修复辅助轨时长超出容器范围",
+   "en": "The repaired auxiliary track duration exceeds the container's range"
+  },
+  {
+   "code": "native.needs_native_processing",
+   "zh": "需要原生处理：{what}",
+   "en": "Needs native processing: {what}"
+  },
+  {
+   "code": "native.decode_hdr_grayscale_resource",
+   "zh": "解码 HDR 灰度资源",
+   "en": "Decode HDR grayscale resource"
+  },
+  {
+   "code": "native.decode_srgb_primary_pixels",
+   "zh": "解码 sRGB 主图像素",
+   "en": "Decode sRGB primary pixels"
+  },
+  {
+   "code": "output.current_host_does_not_provide_phototime",
+   "zh": "当前宿主未接入 PhotoTime 时间写入，未发布结果",
+   "en": "The current host does not provide PhotoTime date writing; the result was not published"
+  },
+  {
+   "code": "output.time_processing_lacks_resource_role",
+   "zh": "时间处理缺少资源角色",
+   "en": "Time processing lacks the resource role"
+  },
+  {
+   "code": "output.burst_sources_changed_during_time_processing",
+   "zh": "时间处理期间连拍来源变化，整组未发布",
+   "en": "The burst sources changed during time processing; the group was not published"
+  },
+  {
+   "code": "output.original_paired_video_changed_during_time",
+   "zh": "时间处理期间原配对视频变化，未发布",
+   "en": "The original paired video changed during time processing; not published"
+  },
+  {
+   "code": "output.original_changed_during_conversion_result_not",
+   "zh": "转换期间原片发生变化，未发布结果",
+   "en": "The original changed during conversion; the result was not published"
+  },
+  {
+   "code": "output.stopped_current_staged_result_not_published",
+   "zh": "已停止；当前暂存结果未发布",
+   "en": "Stopped; the current staged result was not published"
+  },
+  {
+   "code": "output.cannot_publish_result_file_same_name",
+   "zh": "无法发布结果（可能有同名文件或权限不足）：{e}",
+   "en": "Cannot publish the result (a file with the same name may exist or permissions are insufficient): {e}"
+  },
+  {
+   "code": "output.invalid_verification_list_existing_output",
+   "zh": "已有输出的校验清单无效",
+   "en": "Invalid verification list of the existing output"
+  },
+  {
+   "code": "output.old_huawei_original_auxiliary_data_list",
+   "zh": "旧华为原始附属数据清单缺失",
+   "en": "The old Huawei original auxiliary data list is missing"
+  },
+  {
+   "code": "output.verification_old_huawei_original_backup_manual",
+   "zh": "旧华为原片备份或人工策略校验失败",
+   "en": "Verification of the old Huawei original backup or manual policy failed"
+  },
+  {
+   "code": "output.static_hdr_output_must_not_contain",
+   "zh": "静态 HDR 输出不能包含视频或配对角色",
+   "en": "Static HDR output must not contain video or pairing roles"
+  },
+  {
+   "code": "output.invalid_static_hdr_output_list",
+   "zh": "静态 HDR 输出清单无效",
+   "en": "Invalid static HDR output list"
+  },
+  {
+   "code": "output.invalid_paired_filename_existing_output",
+   "zh": "已有输出的配对文件名无效",
+   "en": "Invalid paired filename of the existing output"
+  },
+  {
+   "code": "output.invalid_output_file_extension",
+   "zh": "输出文件扩展名无效",
+   "en": "Invalid output file extension"
+  },
+  {
+   "code": "output.existing_output_failed_verification",
+   "zh": "已有输出校验失败：{name}",
+   "en": "Existing output failed verification: {name}"
+  },
+  {
+   "code": "output.stopped_original_filenames_not_changed",
+   "zh": "已停止；原有文件名未改动",
+   "en": "Stopped; the original filenames were not changed"
+  },
+  {
+   "code": "output.cannot_restore_output_filenames_original_result",
+   "zh": "无法恢复输出文件名；原结果已保留：{e}",
+   "en": "Cannot restore the output filenames; the original result was kept: {e}"
+  },
+  {
+   "code": "output.existing_live_photo_result_did_not",
+   "zh": "已有实况结果未执行当前 HDR 策略，请显式覆盖",
+   "en": "The existing Live Photo result did not apply the current HDR policy; overwrite explicitly"
+  },
+  {
+   "code": "output.output_same_name_exists_different_content",
+   "zh": "同名输出已存在且内容或设置不同；未覆盖，请选择新的输出目录",
+   "en": "An output with the same name exists with different content or settings; not overwritten, choose a new output folder"
+  },
+  {
+   "code": "output.existing_output_uses_another_honor_ehdr",
+   "zh": "已有输出使用其他荣耀 EHDR 实验配置，请选择覆盖以应用当前配置",
+   "en": "The existing output uses another HONOR EHDR experimental profile; choose Overwrite to apply the current profile"
+  },
+  {
+   "code": "output.older_live_photo_did_not_pass",
+   "zh": "旧版实况未通过当前 Apple 音频兼容校验，请显式覆盖重新处理；未复用旧音频封装",
+   "en": "The older Live Photo did not pass the current Apple audio compatibility check; overwrite explicitly to process again, the old audio layout was not reused"
+  },
+  {
+   "code": "output.older_output_did_not_keep_honor",
+   "zh": "旧版本输出未保留荣耀私有 HDR 静态扩展，请在界面选择覆盖后重新转换",
+   "en": "The older output did not keep the HONOR private HDR still extension; choose Overwrite and convert again"
+  },
+  {
+   "code": "output.existing_output_made_older_hdr_process",
+   "zh": "已有输出由旧版 HDR 流程生成，请选择覆盖以尝试荣耀 EHDR 实验转换",
+   "en": "The existing output was made by the older HDR process; choose Overwrite to try the HONOR EHDR experimental conversion"
+  },
+  {
+   "code": "output.existing_output_filenames_differ_chosen_mode",
+   "zh": "已有输出文件名与所选模式不同，请使用新的输出位置",
+   "en": "The existing output filenames differ from the chosen mode; use a new output location"
+  },
+  {
+   "code": "output.original_filenames_restored_images_videos_not",
+   "zh": "已恢复原始文件名，图片和视频未重新编码",
+   "en": "Original filenames restored; images and videos were not re-encoded"
+  },
+  {
+   "code": "output.verified",
+   "zh": "已验证；{p1}",
+   "en": "Verified; {p1}"
+  },
+  {
+   "code": "paths.input_file_outside_selected_folder",
+   "zh": "输入文件位于所选目录之外：{s} / {p1}",
+   "en": "The input file is outside the selected folder: {s} / {p1}"
+  },
+  {
+   "code": "request.unknown",
+   "zh": "未知",
+   "en": "Unknown"
+  },
+  {
+   "code": "request.apple_native_audio_decoding_failed_convert",
+   "zh": "Apple 原生音频解码失败，请重新转换后交付；未导入可能无声的旧结果",
+   "en": "Apple native audio decoding failed; convert again before delivering, the old result that might be silent was not imported"
+  },
+  {
+   "code": "request.platform_lacks_native_audio_verification",
+   "zh": "当前平台缺少原生音频校验能力",
+   "en": "This platform lacks native audio verification"
+  },
+  {
+   "code": "request.missing_source",
+   "zh": "缺少来源",
+   "en": "Missing source"
+  },
+  {
+   "code": "request.bursts_must_run_through_batch_group",
+   "zh": "连拍必须通过批次组计划执行，以检查完整成员和组事务",
+   "en": "Bursts must run through a batch group plan so the complete members and the group transaction are checked"
+  },
+  {
+   "code": "request.still_image_still_contains_embedded_video",
+   "zh": "静态图片仍含嵌入视频或额外载荷",
+   "en": "The still image still contains embedded video or extra payload"
+  },
+  {
+   "code": "request.generate_test_media_h_264_encoding",
+   "zh": "生成测试素材（H.264 编码）",
+   "en": "Generate test media (H.264 encoding)"
+  },
+  {
+   "code": "request.no_video_track_available_preview",
+   "zh": "没有可预览的视频轨",
+   "en": "No video track available for preview"
+  },
+  {
+   "code": "request.video_no_previewable_frames",
+   "zh": "视频没有可预览的画面",
+   "en": "The video has no previewable frames"
+  },
+  {
+   "code": "scan.source_changed_during_scan_scan_again",
+   "zh": "扫描期间来源发生变化，请重新扫描",
+   "en": "The source changed during the scan; scan again"
+  },
+  {
+   "code": "scan.burst_image_over_safety_limit_not",
+   "zh": "连拍单图超过安全上限，未读取或转换",
+   "en": "Burst image over the safety limit; not read or converted"
+  },
+  {
+   "code": "scan.huawei",
+   "zh": "华为",
+   "en": "Huawei"
+  },
+  {
+   "code": "scan.old_style_huawei_motion_photo_original",
+   "zh": "旧式华为动态照片；原封面时间未确定，请人工选择主视频帧；保留原静态照片及原始附属数据",
+   "en": "Old-style Huawei motion photo; the original cover time is undetermined, choose a primary video frame manually; the original still and original auxiliary data are kept"
+  },
+  {
+   "code": "scan.n",
+   "zh": "不适用",
+   "en": "N/A"
+  },
+  {
+   "code": "scan.experimental_oppo_uhdr_exported_only_toward",
+   "zh": "实验性 OPPO UHDR，仅向苹果方向输出 ISO HDR HEIC；保留主图与增益图编码，Apple HDR 显示兼容性待验证",
+   "en": "Experimental OPPO UHDR, exported only toward Apple as ISO HDR HEIC; primary image and gain map encodings kept, Apple HDR display compatibility to be verified"
+  },
+  {
+   "code": "scan.static_hdr_can_processed_exported_still",
+   "zh": "静态 HDR，可处理并导出静态图片",
+   "en": "Static HDR; can be processed and exported as a still image"
+  },
+  {
+   "code": "scan.google_jpeg_burst_member_experimental_kept",
+   "zh": "Google JPEG 连拍成员（实验支持）；按原帧序保留，需检查整组与代表帧",
+   "en": "Google JPEG burst member (experimental); kept in the original frame order, check the whole group and the representative frame"
+  },
+  {
+   "code": "scan.huawei_jpeg_burst_member_same_format",
+   "zh": "华为 JPEG 连拍成员（已知荣耀同格式）；未承诺新版本兼容",
+   "en": "Huawei JPEG burst member (same format as known HONOR); compatibility with newer versions not promised"
+  },
+  {
+   "code": "scan.samsung_jpeg_burst_member_experimental_choose",
+   "zh": "三星 JPEG 连拍成员（实验支持）；请明确选择代表帧",
+   "en": "Samsung JPEG burst member (experimental); choose a representative frame explicitly"
+  },
+  {
+   "code": "scan.honor_jpeg_burst_member_kept_original",
+   "zh": "荣耀 JPEG 连拍成员；按原帧序保留，需检查整组与代表帧",
+   "en": "HONOR JPEG burst member; kept in the original frame order, check the whole group and the representative frame"
+  },
+  {
+   "code": "scan.unsupported_burst_combination",
+   "zh": "不支持的连拍组合",
+   "en": "Unsupported burst combination"
+  },
+  {
+   "code": "scan.original_jpeg_cannot_decoded",
+   "zh": "JPEG 原图无法解码",
+   "en": "The original JPEG cannot be decoded"
+  },
+  {
+   "code": "static_hdr.oppo_uhdr_primary_image_damaged",
+   "zh": "OPPO UHDR 主图损坏",
+   "en": "OPPO UHDR primary image is damaged"
+  },
+  {
+   "code": "static_hdr.image_carries_apple_live_photo_pairing",
+   "zh": "图片带 Apple 实况配对标识，必须检查完整配对；不能作为独立静态 HDR 处理",
+   "en": "The image carries an Apple Live Photo pairing identifier; the complete pair must be checked, it cannot be processed as an independent static HDR"
+  },
+  {
+   "code": "static_hdr.unknown_incomplete_static_heic_hdr_processing",
+   "zh": "未知或不完整的静态 HEIC HDR，未推测处理",
+   "en": "Unknown or incomplete static HEIC HDR; processing not guessed"
+  },
+  {
+   "code": "static_hdr.static_ultra_hdr_lacks_unique_valid",
+   "zh": "静态 Ultra HDR 缺少唯一有效增益图",
+   "en": "Static Ultra HDR lacks a unique valid gain map"
+  },
+  {
+   "code": "static_hdr.static_iso_hdr_lacks_unique_valid",
+   "zh": "静态 ISO HDR 缺少唯一有效增益图",
+   "en": "Static ISO HDR lacks a unique valid gain map"
+  },
+  {
+   "code": "static_hdr.still_contains_unknown_hdr_auxiliary_resources",
+   "zh": "静态图片包含未知 HDR/辅助资源，未推测或丢弃",
+   "en": "The still contains unknown HDR or auxiliary resources; nothing was guessed or discarded"
+  },
+  {
+   "code": "static_hdr.static_hdr_image_damaged",
+   "zh": "静态 HDR 图像损坏",
+   "en": "The static HDR image is damaged"
+  },
+  {
+   "code": "static_hdr.static_hdr_does_not_support_video",
+   "zh": "静态 HDR 不支持视频轨、辅助轨或封面选择，请使用原静态图片模式",
+   "en": "Static HDR does not support video track, auxiliary track or cover choices; use the original still mode"
+  },
+  {
+   "code": "static_hdr.first_oppo_uhdr_standardization_available_only",
+   "zh": "OPPO UHDR 标准化首版仅向苹果方向开放",
+   "en": "The first OPPO UHDR standardization is available only toward Apple"
+  },
+  {
+   "code": "static_hdr.source_not_processable_static_hdr",
+   "zh": "来源不是可处理的静态 HDR",
+   "en": "The source is not a processable static HDR"
+  },
+  {
+   "code": "static_hdr.static_heic_output_needs_heic_original",
+   "zh": "静态 HEIC 输出需要 HEIC 原图，未将 JPEG 再编码为 HEIC",
+   "en": "Static HEIC output needs a HEIC original; the JPEG was not re-encoded as HEIC"
+  },
+  {
+   "code": "static_hdr.existing_still_output_differs_source_settings",
+   "zh": "已有静态输出与来源或设置不同，请显式选择覆盖",
+   "en": "The existing still output differs in source or settings; choose Overwrite explicitly"
+  },
+  {
+   "code": "static_hdr.private_hdr_conversion_off_oppo_uhdr",
+   "zh": "私有 HDR 尝试转换已关闭，OPPO UHDR 原文件保留",
+   "en": "Private HDR conversion is off; the OPPO UHDR original file is kept"
+  },
+  {
+   "code": "static_hdr.no_still_conversion_can_performed_can",
+   "zh": "{p1}；没有可执行的静态转换，可按已选策略原样导出",
+   "en": "{p1}; no still conversion can be performed, it can be exported unchanged with the chosen policy"
+  },
+  {
+   "code": "static_hdr.static_private_hdr_extension_not_kept",
+   "zh": "静态私有 HDR 扩展未完整保留",
+   "en": "The static private HDR extension was not kept completely"
+  },
+  {
+   "code": "static_hdr.static_hdr_output_cannot_decoded",
+   "zh": "静态 HDR 输出无法解码",
+   "en": "The static HDR output cannot be decoded"
+  },
+  {
+   "code": "static_hdr.still_primary_image_encoding_changed_unexpectedly",
+   "zh": "静态主图编码发生意外变化",
+   "en": "The still primary image encoding changed unexpectedly"
+  },
+  {
+   "code": "static_hdr.static_hdr_exported_unchanged_existing_gain",
+   "zh": "静态 HDR 原样输出，直接保留已有 gainmap，未重建 HDR",
+   "en": "Static HDR exported unchanged, the existing gain map kept directly, HDR not rebuilt"
+  },
+  {
+   "code": "static_hdr.still_image_processed",
+   "zh": "静态图片已处理",
+   "en": "Still image processed"
+  },
+  {
+   "code": "static_time.existing_time_processing_result_differs_run",
+   "zh": "已有时间处理结果与本轮设置不同，请显式重新转换",
+   "en": "The existing time processing result differs from this run's settings; convert again explicitly"
+  },
+  {
+   "code": "static_time.time_processed_copy_verified",
+   "zh": "已校验时间处理副本",
+   "en": "Time-processed copy verified"
+  },
+  {
+   "code": "static_time.date_filling_accepts_only_confirmed_stills",
+   "zh": "时间补全只接收已确认的静态照片，不拆动态容器",
+   "en": "Date filling accepts only confirmed stills and does not split motion containers"
+  },
+  {
+   "code": "static_time.phototime_processed_missing_dates_output_copy",
+   "zh": "PhotoTime 已处理输出副本的缺失时间；未转换动态或重建 HDR",
+   "en": "PhotoTime processed missing dates in the output copy; motion was not converted and HDR was not reconstructed"
+  },
+  {
+   "code": "still.jpeg_contains_several_exif_segments",
+   "zh": "JPEG 包含多个 EXIF 数据段",
+   "en": "The JPEG contains several EXIF segments"
+  },
+  {
+   "code": "still.gain_map_byte_check_failed",
+   "zh": "增益图字节校验失败",
+   "en": "Gain map byte check failed"
+  },
+  {
+   "code": "format.not_supported_motion_photo",
+   "zh": "不是受支持的动态照片",
+   "en": "Not a supported motion photo"
+  },
+  {
+   "code": "format.motion_video_length_missing",
+   "zh": "动态视频长度缺失",
+   "en": "Motion video length missing"
+  },
+  {
+   "code": "format.conflicting_motion_video_lengths",
+   "zh": "动态视频长度冲突",
+   "en": "Conflicting motion video lengths"
+  },
+  {
+   "code": "format.cannot_locate_motion_video_xmp",
+   "zh": "无法从 XMP 定位动态视频",
+   "en": "Cannot locate the motion video from XMP"
+  },
+  {
+   "code": "format.invalid_oppo_video_length",
+   "zh": "OPPO 视频长度无效",
+   "en": "Invalid OPPO video length"
+  },
+  {
+   "code": "format.video_overlaps_jpeg_image",
+   "zh": "视频与 JPEG 图像范围重叠",
+   "en": "The video overlaps the JPEG image"
+  },
+  {
+   "code": "format.xmp_offset_does_not_point_mp4",
+   "zh": "XMP 偏移没有指向 MP4 视频",
+   "en": "The XMP offset does not point to an MP4 video"
+  },
+  {
+   "code": "format.video_lacks_moov_mdat",
+   "zh": "视频缺少 moov/mdat",
+   "en": "The video lacks moov/mdat"
+  },
+  {
+   "code": "format.original_lacks_primary_xmp_embedded_video",
+   "zh": "原片缺少主 XMP，内嵌视频也未记录有效封面时间，无法无损恢复封面位置",
+   "en": "The original lacks the primary XMP and the embedded video records no valid cover time; the cover position cannot be restored losslessly"
+  },
+  {
+   "code": "format.declared_ultra_hdr_but_mpf_gain",
+   "zh": "声明为 Ultra HDR，但缺少 MPF 增益图",
+   "en": "Declared as Ultra HDR, but the MPF gain map is missing"
+  },
+  {
+   "code": "format.heic_top_level_box_truncated",
+   "zh": "HEIC 顶层 box 被截断",
+   "en": "HEIC top-level box is truncated"
+  },
+  {
+   "code": "format.invalid_heic_top_level_box_length",
+   "zh": "HEIC 顶层 box 长度无效",
+   "en": "Invalid HEIC top-level box length"
+  },
+  {
+   "code": "format.inconsistent_mpvd_sef_video_bounds_samsung",
+   "zh": "三星 HEIC 的 mpvd/SEF 视频边界不一致",
+   "en": "Inconsistent mpvd/SEF video bounds in the Samsung HEIC"
+  },
+  {
+   "code": "format.heic_lacks_unique_motion_photo_xmp",
+   "zh": "HEIC 缺少唯一动态照片 XMP 项目",
+   "en": "The HEIC lacks a unique motion photo XMP item"
+  },
+  {
+   "code": "format.samsung_heic_s_sefd_does_not",
+   "zh": "三星 HEIC 的 sefd 未延伸至文件末尾",
+   "en": "The Samsung HEIC's sefd does not extend to the end of the file"
+  },
+  {
+   "code": "format.inconsistent_sefd_sef_video_bounds_samsung",
+   "zh": "三星 HEIC 的 sefd/SEF 视频边界不一致",
+   "en": "Inconsistent sefd/SEF video bounds in the Samsung HEIC"
+  },
+  {
+   "code": "format.conflicting_heic_cover_times",
+   "zh": "HEIC 封面时间冲突",
+   "en": "Conflicting HEIC cover times"
+  },
+  {
+   "code": "format.invalid_heic_motion_video",
+   "zh": "HEIC 动态视频无效",
+   "en": "Invalid HEIC motion video"
+  },
+  {
+   "code": "hdr.invalid_honor_private_hdr_still_extension",
+   "zh": "荣耀私有 HDR 静态扩展范围无效，未丢弃原数据",
+   "en": "Invalid HONOR private HDR still extension range; the original data was not discarded"
+  },
+  {
+   "code": "hdr.honor_private_hdr_extension_version_not",
+   "zh": "荣耀私有 HDR 扩展版本尚不支持，未丢弃原数据",
+   "en": "This HONOR private HDR extension version is not supported yet; the original data was not discarded"
+  },
+  {
+   "code": "hdr.invalid_honor_private_hdr_extension_length",
+   "zh": "荣耀私有 HDR 扩展长度无效，未丢弃原数据",
+   "en": "Invalid HONOR private HDR extension length; the original data was not discarded"
+  },
+  {
+   "code": "hdr.invalid_honor_private_hdr_luminance_jpeg",
+   "zh": "荣耀私有 HDR 亮度 JPEG 范围无效，未丢弃原数据",
+   "en": "Invalid HONOR private HDR luminance JPEG range; the original data was not discarded"
+  },
+  {
+   "code": "heif.unsupported_heic_still_container_structure_still",
+   "zh": "HEIC 静态容器结构不受支持或仍包含视频",
+   "en": "Unsupported HEIC still container structure, or it still contains video"
+  },
+  {
+   "code": "heif.unsupported_heic_meta_version",
+   "zh": "HEIC meta 版本不受支持",
+   "en": "Unsupported HEIC meta version"
+  },
+  {
+   "code": "heif.heic_lacks_unique",
+   "zh": "HEIC 缺少唯一的 {p1}",
+   "en": "HEIC lacks a unique {p1}"
+  },
+  {
+   "code": "heif.heic_not_still_image_container",
+   "zh": "HEIC 不是静态图像容器",
+   "en": "The HEIC is not a still image container"
+  },
+  {
+   "code": "heif.heic_iinf_truncated",
+   "zh": "HEIC iinf 被截断",
+   "en": "HEIC iinf is truncated"
+  },
+  {
+   "code": "heif.unsupported_heic_iinf_version",
+   "zh": "HEIC iinf 版本不受支持",
+   "en": "Unsupported HEIC iinf version"
+  },
+  {
+   "code": "heif.invalid_heic_item_count",
+   "zh": "HEIC 项目数量无效",
+   "en": "Invalid HEIC item count"
+  },
+  {
+   "code": "heif.invalid_heic_infe",
+   "zh": "HEIC infe 无效",
+   "en": "Invalid HEIC infe"
+  },
+  {
+   "code": "heif.unsupported_heic_infe_version",
+   "zh": "HEIC infe 版本不受支持",
+   "en": "Unsupported HEIC infe version"
+  },
+  {
+   "code": "heif.encrypted_heic_items_not_supported",
+   "zh": "HEIC 加密项目不受支持",
+   "en": "Encrypted HEIC items are not supported"
+  },
+  {
+   "code": "heif.heic_contains_unknown_duplicate_items_processing",
+   "zh": "HEIC 含未知或重复项目，未推测处理",
+   "en": "The HEIC contains unknown or duplicate items; processing not guessed"
+  },
+  {
+   "code": "heif.heic_mime_item_truncated",
+   "zh": "HEIC MIME 项目被截断",
+   "en": "HEIC MIME item is truncated"
+  },
+  {
+   "code": "heif.unknown_heic_mime_items_not_supported",
+   "zh": "HEIC 未知 MIME 项目不受支持",
+   "en": "Unknown HEIC MIME items are not supported"
+  },
+  {
+   "code": "heif.heic_iloc_field_truncated",
+   "zh": "HEIC iloc 字段被截断",
+   "en": "HEIC iloc field is truncated"
+  },
+  {
+   "code": "heif.unsupported_heic_iloc_version",
+   "zh": "HEIC iloc 版本不受支持",
+   "en": "Unsupported HEIC iloc version"
+  },
+  {
+   "code": "heif.unsupported_heic_iloc_field_width",
+   "zh": "HEIC iloc 字段宽度不受支持",
+   "en": "Unsupported HEIC iloc field width"
+  },
+  {
+   "code": "heif.heic_item_descriptions_location_table_differ",
+   "zh": "HEIC 项目描述与位置表数量不同",
+   "en": "HEIC item descriptions and the location table differ in count"
+  },
+  {
+   "code": "heif.unsupported_heic_item_reference_storage_method",
+   "zh": "HEIC 项目引用或存储方式不受支持",
+   "en": "Unsupported HEIC item reference or storage method"
+  },
+  {
+   "code": "heif.invalid_heic_extent_count",
+   "zh": "HEIC extent 数量无效",
+   "en": "Invalid HEIC extent count"
+  },
+  {
+   "code": "heif.unsupported_heic_extent_index",
+   "zh": "HEIC extent 索引不受支持",
+   "en": "Unsupported HEIC extent index"
+  },
+  {
+   "code": "heif.heic_idat_not_unique",
+   "zh": "HEIC idat 不唯一",
+   "en": "HEIC idat is not unique"
+  },
+  {
+   "code": "heif.heic_extent_offset_out_range",
+   "zh": "HEIC extent 偏移越界",
+   "en": "HEIC extent offset out of range"
+  },
+  {
+   "code": "heif.heic_extent_outside_image_data",
+   "zh": "HEIC extent 不在图像数据范围",
+   "en": "HEIC extent is outside the image data"
+  },
+  {
+   "code": "heif.heic_item_data_overlaps",
+   "zh": "HEIC 项目数据重叠",
+   "en": "HEIC item data overlaps"
+  },
+  {
+   "code": "heif.invalid_heic_iloc_trailing_data",
+   "zh": "HEIC iloc 尾部数据无效",
+   "en": "Invalid HEIC iloc trailing data"
+  },
+  {
+   "code": "heif.heic_lacks_unique_exif_item_new",
+   "zh": "HEIC 缺少唯一 EXIF 项目，暂不新建项目",
+   "en": "The HEIC lacks a unique EXIF item; a new item is not created for now"
+  },
+  {
+   "code": "heif.unsupported_heic_iref_version",
+   "zh": "HEIC iref 版本不受支持",
+   "en": "Unsupported HEIC iref version"
+  },
+  {
+   "code": "heif.heic_lacks_unique_2",
+   "zh": "HEIC 缺少唯一的{what}",
+   "en": "HEIC lacks a unique {what}"
+  },
+  {
+   "code": "heif.invalid_heic_primary_image_reference",
+   "zh": "HEIC 主图引用无效",
+   "en": "Invalid HEIC primary image reference"
+  },
+  {
+   "code": "heif.heic_lacks_ftyp",
+   "zh": "HEIC 缺少 ftyp",
+   "en": "HEIC lacks ftyp"
+  },
+  {
+   "code": "heif.heic_metadata_reference_id_over_limit",
+   "zh": "HEIC 元数据引用 ID 超限",
+   "en": "HEIC metadata reference ID over the limit"
+  },
+  {
+   "code": "heif.heic_image_gain_map_orientation_color",
+   "zh": "HEIC 图像、增益图或方向/色彩属性发生变化",
+   "en": "HEIC image, gain map or orientation/color properties changed"
+  },
+  {
+   "code": "heif.heic_contains_unknown_top_level_structures",
+   "zh": "HEIC 含未知顶层结构，未冒险修改编码或私有引用",
+   "en": "The HEIC contains unknown top-level structures; encodings and private references were not risked"
+  },
+  {
+   "code": "heif.heic_metadata_reference_truncated",
+   "zh": "HEIC 元数据引用被截断",
+   "en": "HEIC metadata reference is truncated"
+  },
+  {
+   "code": "heif.invalid_heic_metadata_reference_length",
+   "zh": "HEIC 元数据引用长度无效",
+   "en": "Invalid HEIC metadata reference length"
+  },
+  {
+   "code": "heif.heic_primary_image_several_xmp_items",
+   "zh": "HEIC 主图有多份 XMP，未推测替换",
+   "en": "The HEIC primary image has several XMP items; replacement not guessed"
+  },
+  {
+   "code": "heif.heic_item_count_over_limit",
+   "zh": "HEIC 项目数量超限",
+   "en": "HEIC item count over the limit"
+  },
+  {
+   "code": "heif.exif_identification_result_lacks_exif_header",
+   "zh": "EXIF 标识结果缺少 Exif 头",
+   "en": "The EXIF identification result lacks the Exif header"
+  },
+  {
+   "code": "heif.not_heic_file",
+   "zh": "不是 HEIC 文件",
+   "en": "Not a HEIC file"
+  },
+  {
+   "code": "heif.heic_several_exif_items_replacement_not",
+   "zh": "HEIC 有多份 EXIF 项目，未推测替换",
+   "en": "The HEIC has several EXIF items; replacement not guessed"
+  },
+  {
+   "code": "heif.there_no_verifiable_heic_motion_layout",
+   "zh": "此厂商的 HEIC 动态封装尚无可验证方案；请选择 Google 或三星",
+   "en": "There is no verifiable HEIC motion layout for this vendor yet; choose Google or Samsung"
+  },
+  {
+   "code": "heif.invalid_heic_cover_time",
+   "zh": "HEIC 封面时间无效",
+   "en": "Invalid HEIC cover time"
+  },
+  {
+   "code": "heif.heic_motion_video_exceeds_4_gb",
+   "zh": "HEIC 动态视频超过 4 GB，无法写入 32 位 mpvd",
+   "en": "The HEIC motion video exceeds 4 GB and cannot be written as a 32-bit mpvd"
+  },
+  {
+   "code": "jpeg.not_jpeg_file",
+   "zh": "不是 JPEG 文件",
+   "en": "Not a JPEG file"
+  },
+  {
+   "code": "jpeg.invalid_jpeg_marker",
+   "zh": "JPEG 标记无效",
+   "en": "Invalid JPEG marker"
+  },
+  {
+   "code": "jpeg.unexpected_standalone_marker_jpeg",
+   "zh": "JPEG 中出现意外独立标记",
+   "en": "Unexpected standalone marker in the JPEG"
+  },
+  {
+   "code": "jpeg.jpeg_segment_truncated",
+   "zh": "JPEG 数据段被截断",
+   "en": "JPEG segment is truncated"
+  },
+  {
+   "code": "jpeg.jpeg_scan_data_does_not_end",
+   "zh": "JPEG 扫描数据未结束",
+   "en": "JPEG scan data does not end"
+  },
+  {
+   "code": "jpeg.jpeg_scan_marker_truncated",
+   "zh": "JPEG 扫描标记被截断",
+   "en": "JPEG scan marker is truncated"
+  },
+  {
+   "code": "jpeg.missing_jpeg_end_marker",
+   "zh": "缺少 JPEG 结束标记",
+   "en": "Missing JPEG end marker"
+  },
+  {
+   "code": "jpeg.jpeg_metadata_segment_exceeds_64_kib",
+   "zh": "JPEG 元数据段超过 64 KiB，无法安全写入",
+   "en": "A JPEG metadata segment exceeds 64 KiB and cannot be written safely"
+  },
+  {
+   "code": "jpeg.mpf_image_truncated",
+   "zh": "MPF 图片被截断",
+   "en": "MPF image is truncated"
+  },
+  {
+   "code": "jpeg.invalid_mpf_image_index",
+   "zh": "MPF 图片索引无效",
+   "en": "Invalid MPF image index"
+  },
+  {
+   "code": "jpeg.mpf_image_index_truncated",
+   "zh": "MPF 图片索引被截断",
+   "en": "MPF image index is truncated"
+  },
+  {
+   "code": "jpeg.jpeg_contains_several_mpf_indexes",
+   "zh": "JPEG 包含多个 MPF 索引",
+   "en": "The JPEG contains several MPF indexes"
+  },
+  {
+   "code": "jpeg.invalid_mpf_primary_image_offset",
+   "zh": "MPF 主图偏移无效",
+   "en": "Invalid MPF primary image offset"
+  },
+  {
+   "code": "jpeg.mpf_additional_image_out_range",
+   "zh": "MPF 附加图超出范围",
+   "en": "MPF additional image out of range"
+  },
+  {
+   "code": "jpeg.mpf_additional_image_contains_non_image",
+   "zh": "MPF 附加图包含非图片数据或范围重叠",
+   "en": "An MPF additional image contains non-image data or overlapping ranges"
+  },
+  {
+   "code": "live.content_identifier_must_not_empty",
+   "zh": "内容标识不能为空",
+   "en": "The content identifier must not be empty"
+  },
+  {
+   "code": "live.live_photo_video_read_back_failed",
+   "zh": "实况视频读回校验失败：内容标识不同",
+   "en": "Live Photo video read-back failed: different content identifier"
+  },
+  {
+   "code": "live.live_photo_video_read_back_failed_2",
+   "zh": "实况视频读回校验失败：封面标记时间不同",
+   "en": "Live Photo video read-back failed: different cover marker time"
+  },
+  {
+   "code": "live.live_photo_video_read_back_failed_3",
+   "zh": "实况视频读回校验失败：封面标记不在原封面帧上",
+   "en": "Live Photo video read-back failed: the cover marker is not on the original cover frame"
+  },
+  {
+   "code": "live.live_photo_still_read_back_failed",
+   "zh": "实况静态图读回校验失败：图像编码数据不同",
+   "en": "Live Photo still read-back failed: different image encoding data"
+  },
+  {
+   "code": "live.live_photo_still_read_back_failed_2",
+   "zh": "实况静态图读回校验失败：内容标识不同",
+   "en": "Live Photo still read-back failed: different content identifier"
+  },
+  {
+   "code": "live.live_photo_still_read_back_failed_3",
+   "zh": "实况静态图读回校验失败：仍含动态照片数据",
+   "en": "Live Photo still read-back failed: still contains motion photo data"
+  },
+  {
+   "code": "live.video_no_samples_cover_cannot_determined",
+   "zh": "视频没有样本，无法确定封面",
+   "en": "The video has no samples; the cover cannot be determined"
+  },
+  {
+   "code": "live.video_contains_negative_time_samples_lossless",
+   "zh": "视频含负时间样本，暂不无损转换",
+   "en": "The video contains negative-time samples; lossless conversion is not available yet"
+  },
+  {
+   "code": "live.video_edit_list_duration_out_range",
+   "zh": "视频编辑列表时长超出范围",
+   "en": "Video edit list duration out of range"
+  },
+  {
+   "code": "live.cover_time_not_within_video_media",
+   "zh": "封面时间不在视频媒体时间线或编辑列表范围内；不自动改用其他帧",
+   "en": "The cover time is not within the video media timeline or edit list; another frame is not used automatically"
+  },
+  {
+   "code": "live.cover_time_maps_different_frames_media",
+   "zh": "封面时间在媒体时间线与显示时间线上对应不同帧，存在歧义；请用 --time-domain media 或 presentation 指定",
+   "en": "The cover time maps to different frames on the media and presentation timelines and is ambiguous; specify --time-domain media or presentation"
+  },
+  {
+   "code": "live.cover_frame_outside_video_s_edit",
+   "zh": "封面帧不在视频编辑列表内，实况照片中不可见",
+   "en": "The cover frame is outside the video's edit list and not visible in the Live Photo"
+  },
+  {
+   "code": "live.makernote_out_range",
+   "zh": "MakerNote 越界",
+   "en": "MakerNote out of range"
+  },
+  {
+   "code": "live.apple_makernote_truncated",
+   "zh": "Apple MakerNote 被截断",
+   "en": "Apple MakerNote is truncated"
+  },
+  {
+   "code": "live.apple_makernote_content_identifier_out_range",
+   "zh": "Apple MakerNote 内容标识越界",
+   "en": "Apple MakerNote content identifier out of range"
+  },
+  {
+   "code": "live2motion.still_image_time_lacks_unique",
+   "zh": "still-image-time 缺少唯一的{what}",
+   "en": "still-image-time lacks a unique {what}"
+  },
+  {
+   "code": "live2motion.several_still_image_time_tracks",
+   "zh": "多个 still-image-time 轨道",
+   "en": "Several still-image-time tracks"
+  },
+  {
+   "code": "live2motion.unexpected_number_still_image_time_markers",
+   "zh": "still-image-time 标记数量异常",
+   "en": "Unexpected number of still-image-time markers"
+  },
+  {
+   "code": "live2motion.invalid_still_image_time_track_timescale",
+   "zh": "still-image-time 轨道时间尺度无效",
+   "en": "Invalid still-image-time track timescale"
+  },
+  {
+   "code": "live2motion.still_image_time_marker_outside_edit",
+   "zh": "still-image-time 标记不在编辑列表内",
+   "en": "The still-image-time marker is outside the edit list"
+  },
+  {
+   "code": "live2motion.still_image_time_marker_time_negative",
+   "zh": "still-image-time 标记时间为负",
+   "en": "The still-image-time marker time is negative"
+  },
+  {
+   "code": "live2motion.still_image_time_marker_time_out",
+   "zh": "still-image-time 标记时间超出范围",
+   "en": "The still-image-time marker time is out of range"
+  },
+  {
+   "code": "model.cover_time_frame_number_missing_cannot",
+   "zh": "缺少封面时间或帧号，无法无损转换",
+   "en": "Cover time or frame number missing; cannot convert losslessly"
+  },
+  {
+   "code": "model.extended_xmp_lacks_main_packet_cannot",
+   "zh": "Extended XMP 缺少主包，无法安全重写",
+   "en": "Extended XMP lacks the main packet and cannot be rewritten safely"
+  },
+  {
+   "code": "model.auxiliary_image_data_changed",
+   "zh": "辅助图数据变化",
+   "en": "Auxiliary image data changed"
+  },
+  {
+   "code": "model.samsung_sef_exceeds_4_gib_range",
+   "zh": "三星 SEF 4 GiB 范围超限",
+   "en": "Samsung SEF exceeds the 4 GiB range"
+  },
+  {
+   "code": "model.vendor_trailer_value_over_limit",
+   "zh": "厂商尾标数值超限",
+   "en": "Vendor trailer value over the limit"
+  },
+  {
+   "code": "model.container_read_back_failed_different_video",
+   "zh": "{label}封装读回校验失败：视频数据不同",
+   "en": "{label} container read-back failed: different video data"
+  },
+  {
+   "code": "model.container_read_back_failed_different_image",
+   "zh": "{label}封装读回校验失败：图像编码数据不同",
+   "en": "{label} container read-back failed: different image encoding data"
+  },
+  {
+   "code": "model.container_read_back_failed_different_cover",
+   "zh": "{label}封装读回校验失败：封面时间不同",
+   "en": "{label} container read-back failed: different cover time"
+  },
+  {
+   "code": "model.container_read_back_failed_different_cover_2",
+   "zh": "{label}封装读回校验失败：封面帧号不同",
+   "en": "{label} container read-back failed: different cover frame number"
+  },
+  {
+   "code": "model.motion_photo_contains_several_auxiliary_jpegs",
+   "zh": "动态照片含多个辅助 JPEG，无法安全建立目录",
+   "en": "The motion photo contains several auxiliary JPEGs; a directory cannot be built safely"
+  },
+  {
+   "code": "model.android",
+   "zh": "安卓",
+   "en": "Android"
+  },
+  {
+   "code": "model.huawei_honor_targets_need_cover_frame",
+   "zh": "华为/荣耀目标需要封面帧号；时间→帧号转换尚未实现",
+   "en": "Huawei/HONOR targets need a cover frame number; time → frame number conversion is not implemented yet"
+  },
+  {
+   "code": "model.target_vendor_needs_cover_time_frame",
+   "zh": "目标厂商需要封面时间；帧号→时间转换尚未实现",
+   "en": "The target vendor needs a cover time; frame number → time conversion is not implemented yet"
+  },
+  {
+   "code": "mp4.invalid_mp4_metadata_range",
+   "zh": "MP4 元数据范围无效",
+   "en": "Invalid MP4 metadata range"
+  },
+  {
+   "code": "mp4.mp4_metadata_header_truncated",
+   "zh": "MP4 元数据头被截断",
+   "en": "MP4 metadata header is truncated"
+  },
+  {
+   "code": "mp4.mp4_extended_data_header_truncated",
+   "zh": "MP4 扩展数据头被截断",
+   "en": "MP4 extended data header is truncated"
+  },
+  {
+   "code": "mp4.invalid_mp4_metadata_length",
+   "zh": "MP4 元数据长度无效",
+   "en": "Invalid MP4 metadata length"
+  },
+  {
+   "code": "mp4.google_cover_descriptor_truncated",
+   "zh": "Google 封面描述符被截断",
+   "en": "Google cover descriptor is truncated"
+  },
+  {
+   "code": "mp4.invalid_google_cover_descriptor_length",
+   "zh": "Google 封面描述符长度无效",
+   "en": "Invalid Google cover descriptor length"
+  },
+  {
+   "code": "mp4.google_cover_metadata_not_single_sample",
+   "zh": "Google 封面元数据不是单样本布局",
+   "en": "Google cover metadata is not a single-sample layout"
+  },
+  {
+   "code": "mp4.invalid_google_cover_chunk_offset",
+   "zh": "Google 封面块偏移无效",
+   "en": "Invalid Google cover chunk offset"
+  },
+  {
+   "code": "mp4.google_cover_sample_outside_media_data",
+   "zh": "Google 封面样本超出媒体数据范围",
+   "en": "Google cover sample is outside the media data"
+  },
+  {
+   "code": "mp4.invalid_google_cover_root_descriptor",
+   "zh": "Google 封面根描述符无效",
+   "en": "Invalid Google cover root descriptor"
+  },
+  {
+   "code": "mp4.invalid_google_cover_score_descriptor",
+   "zh": "Google 封面评分描述符无效",
+   "en": "Invalid Google cover score descriptor"
+  },
+  {
+   "code": "mp4.invalid_google_original_cover_time_descriptor",
+   "zh": "Google 原始封面时间描述符无效",
+   "en": "Invalid Google original cover time descriptor"
+  },
+  {
+   "code": "mp4.duplicate_google_high_resolution_candidate_time",
+   "zh": "Google 高清候选时间描述符重复",
+   "en": "Duplicate Google high-resolution candidate time descriptor"
+  },
+  {
+   "code": "mp4.google_high_resolution_candidate_time_descriptor",
+   "zh": "Google 高清候选时间描述符被截断",
+   "en": "Google high-resolution candidate time descriptor is truncated"
+  },
+  {
+   "code": "mp4.google_high_resolution_candidate_frame_count",
+   "zh": "Google 高清候选帧数与时间描述符不一致",
+   "en": "Google high-resolution candidate frame count does not match the time descriptor"
+  },
+  {
+   "code": "mp4.google_high_resolution_candidate_times_not",
+   "zh": "Google 高清候选时间未按顺序排列",
+   "en": "Google high-resolution candidate times are not in order"
+  },
+  {
+   "code": "mp4.conflicting_cover_time_descriptors_video",
+   "zh": "视频中的封面时间描述符冲突",
+   "en": "Conflicting cover time descriptors in the video"
+  },
+  {
+   "code": "mp4.mp4_sample_table_lacks_unique",
+   "zh": "MP4 采样表缺少唯一的 {p1}",
+   "en": "MP4 sample table lacks a unique {p1}"
+  },
+  {
+   "code": "mp4.mp4_sample_table_repeats",
+   "zh": "MP4 采样表重复出现 {p1}",
+   "en": "MP4 sample table repeats {p1}"
+  },
+  {
+   "code": "mp4.mp4_sample_table_truncated",
+   "zh": "MP4 采样表被截断",
+   "en": "MP4 sample table is truncated"
+  },
+  {
+   "code": "mp4.mp4_lacks_moov",
+   "zh": "MP4 缺少 moov",
+   "en": "MP4 lacks moov"
+  },
+  {
+   "code": "mp4.video_lacks_selected_video_track",
+   "zh": "视频没有所选的视频轨",
+   "en": "The video lacks the selected video track"
+  },
+  {
+   "code": "mp4.mp4_sample_table_both_stco_co64",
+   "zh": "MP4 采样表同时出现 stco 与 co64",
+   "en": "MP4 sample table has both stco and co64"
+  },
+  {
+   "code": "mp4.mp4_sample_table_lacks_chunk_offsets",
+   "zh": "MP4 采样表缺少块偏移",
+   "en": "MP4 sample table lacks chunk offsets"
+  },
+  {
+   "code": "mp4.mp4_sample_count_exceeds_safe_resource",
+   "zh": "MP4 样本数量超出安全资源限制",
+   "en": "MP4 sample count exceeds the safe resource limit"
+  },
+  {
+   "code": "mp4.inconsistent_mp4_sample_table_sample_counts",
+   "zh": "MP4 采样表样本数不一致",
+   "en": "Inconsistent MP4 sample table sample counts"
+  },
+  {
+   "code": "mp4.mp4_timestamp_out_range",
+   "zh": "MP4 时间戳超出范围",
+   "en": "MP4 timestamp out of range"
+  },
+  {
+   "code": "mp4.mp4_sample_table_lacks_sample_chunk",
+   "zh": "MP4 采样表缺少块样本映射",
+   "en": "MP4 sample table lacks the sample-to-chunk map"
+  },
+  {
+   "code": "mp4.invalid_mp4_sample_table_chunk_map",
+   "zh": "MP4 采样表块映射无效",
+   "en": "Invalid MP4 sample table chunk map"
+  },
+  {
+   "code": "mp4.mp4_sample_table_chunk_map_out",
+   "zh": "MP4 采样表块映射越界",
+   "en": "MP4 sample table chunk map out of range"
+  },
+  {
+   "code": "mp4.mp4_sample_table_chunk_count_does",
+   "zh": "MP4 采样表块数与块偏移数不一致",
+   "en": "MP4 sample table chunk count does not match the chunk offset count"
+  },
+  {
+   "code": "mp4.mp4_sample_table_chunk_sample_counts",
+   "zh": "MP4 采样表块样本数与样本总数不一致",
+   "en": "MP4 sample table chunk sample counts do not match the total sample count"
+  },
+  {
+   "code": "mp4.mp4_sample_table_sync_sample_out",
+   "zh": "MP4 采样表同步样本越界",
+   "en": "MP4 sample table sync sample out of range"
+  },
+  {
+   "code": "mp4.mp4_sample_outside_file",
+   "zh": "MP4 样本超出文件范围",
+   "en": "MP4 sample lies outside the file"
+  },
+  {
+   "code": "mp4.data_header_truncated",
+   "zh": "{prefix} 数据头被截断",
+   "en": "{prefix} data header is truncated"
+  },
+  {
+   "code": "mp4.invalid_box_length",
+   "zh": "{prefix} box 长度无效",
+   "en": "Invalid {prefix} box length"
+  },
+  {
+   "code": "mp4.mp4_track_repeats_edts",
+   "zh": "MP4 轨道重复出现 edts",
+   "en": "MP4 track repeats edts"
+  },
+  {
+   "code": "mp4.mp4_edit_list_lacks_unique_elst",
+   "zh": "MP4 编辑列表缺少唯一的 elst",
+   "en": "MP4 edit list lacks a unique elst"
+  },
+  {
+   "code": "mp4.mp4_elst_truncated",
+   "zh": "MP4 elst 被截断",
+   "en": "MP4 elst is truncated"
+  },
+  {
+   "code": "mp4.unsupported_mp4_elst_version",
+   "zh": "MP4 elst 版本不受支持",
+   "en": "Unsupported MP4 elst version"
+  },
+  {
+   "code": "mp4.mp4_edit_duration_out_range",
+   "zh": "MP4 编辑时长超出范围",
+   "en": "MP4 edit duration out of range"
+  },
+  {
+   "code": "mp4.mp4_lacks_unique_mvhd",
+   "zh": "MP4 缺少唯一的 mvhd",
+   "en": "MP4 lacks a unique mvhd"
+  },
+  {
+   "code": "mp4.mp4_mvhd_truncated",
+   "zh": "MP4 mvhd 被截断",
+   "en": "MP4 mvhd is truncated"
+  },
+  {
+   "code": "mp4.invalid_mp4_movie_timescale",
+   "zh": "MP4 电影时间尺度无效",
+   "en": "Invalid MP4 movie timescale"
+  },
+  {
+   "code": "oppo.oppo_heif_image_structure_lacks_unique",
+   "zh": "OPPO HEIF 图结构缺少唯一必需 box",
+   "en": "The OPPO HEIF image structure lacks a unique required box"
+  },
+  {
+   "code": "oppo.heif_pitm_truncated",
+   "zh": "HEIF pitm 被截断",
+   "en": "HEIF pitm is truncated"
+  },
+  {
+   "code": "oppo.invalid_heif_pitm_version",
+   "zh": "HEIF pitm 版本无效",
+   "en": "Invalid HEIF pitm version"
+  },
+  {
+   "code": "oppo.invalid_heif_pitm_length",
+   "zh": "HEIF pitm 长度无效",
+   "en": "Invalid HEIF pitm length"
+  },
+  {
+   "code": "oppo.unsupported_heif_primary_image_encoding",
+   "zh": "HEIF 主图编码不受支持",
+   "en": "Unsupported HEIF primary image encoding"
+  },
+  {
+   "code": "oppo.unsupported_heif_property_association",
+   "zh": "HEIF 属性关联不受支持",
+   "en": "Unsupported HEIF property association"
+  },
+  {
+   "code": "oppo.too_many_heif_properties",
+   "zh": "HEIF 属性过多",
+   "en": "Too many HEIF properties"
+  },
+  {
+   "code": "oppo.unsupported_heif_ipma_version_flags",
+   "zh": "HEIF ipma 版本或标志不受支持",
+   "en": "Unsupported HEIF ipma version or flags"
+  },
+  {
+   "code": "oppo.too_many_heif_ipma_entries",
+   "zh": "HEIF ipma 条目过多",
+   "en": "Too many HEIF ipma entries"
+  },
+  {
+   "code": "oppo.heif_ipma_truncated",
+   "zh": "HEIF ipma 被截断",
+   "en": "HEIF ipma is truncated"
+  },
+  {
+   "code": "oppo.invalid_heif_ipma_item",
+   "zh": "HEIF ipma 项目无效",
+   "en": "Invalid HEIF ipma item"
+  },
+  {
+   "code": "oppo.heif_property_index_out_range",
+   "zh": "HEIF 属性索引越界",
+   "en": "HEIF property index out of range"
+  },
+  {
+   "code": "oppo.invalid_heif_ipma_trailer",
+   "zh": "HEIF ipma 尾部无效",
+   "en": "Invalid HEIF ipma trailer"
+  },
+  {
+   "code": "oppo.heif_iref_not_unique",
+   "zh": "HEIF iref 不唯一",
+   "en": "HEIF iref is not unique"
+  },
+  {
+   "code": "oppo.invalid_heif_iref",
+   "zh": "HEIF iref 无效",
+   "en": "Invalid HEIF iref"
+  },
+  {
+   "code": "oppo.heif_reference_truncated",
+   "zh": "HEIF 引用被截断",
+   "en": "HEIF reference is truncated"
+  },
+  {
+   "code": "oppo.invalid_heif_reference_length",
+   "zh": "HEIF 引用长度无效",
+   "en": "Invalid HEIF reference length"
+  },
+  {
+   "code": "oppo.heif_reference_points_missing_item",
+   "zh": "HEIF 引用指向不存在的项目",
+   "en": "A HEIF reference points to a missing item"
+  },
+  {
+   "code": "oppo.heif_primary_image_lacks_properties",
+   "zh": "HEIF 主图缺少属性",
+   "en": "The HEIF primary image lacks properties"
+  },
+  {
+   "code": "oppo.invalid_heif_primary_image_size_property",
+   "zh": "HEIF 主图尺寸属性无效",
+   "en": "Invalid HEIF primary image size property"
+  },
+  {
+   "code": "oppo.heif_primary_image_size_out_range",
+   "zh": "HEIF 主图尺寸超出范围",
+   "en": "HEIF primary image size out of range"
+  },
+  {
+   "code": "oppo.heif_item_id_missing",
+   "zh": "HEIF 项目 ID 缺失",
+   "en": "HEIF item ID missing"
+  },
+  {
+   "code": "oppo.oppo_gain_map_heif_image_structure",
+   "zh": "OPPO 或增益图 HEIF 图结构尚不支持",
+   "en": "This OPPO or gain map HEIF image structure is not supported yet"
+  },
+  {
+   "code": "oppo.oppo_original_primary_image_must_hevc",
+   "zh": "OPPO 原主图必须为 HEVC/grid",
+   "en": "The OPPO original primary image must be HEVC/grid"
+  },
+  {
+   "code": "oppo.oppo_primary_image_gain_map_ratios",
+   "zh": "OPPO 主图与增益图比例或编码尺寸不匹配",
+   "en": "OPPO primary image and gain map ratios or coded sizes do not match"
+  },
+  {
+   "code": "oppo.first_oppo_uhdr_version_does_not",
+   "zh": "OPPO UHDR 首版不处理旋转、镜像、裁切或高位深主图",
+   "en": "The first OPPO UHDR version does not handle rotated, mirrored, cropped or high bit depth primary images"
+  },
+  {
+   "code": "oppo.oppo_uhdr_needs_one_explicit_primary",
+   "zh": "OPPO UHDR 需要唯一明确的主图色彩声明",
+   "en": "OPPO UHDR needs one explicit primary image color declaration"
+  },
+  {
+   "code": "oppo.incomplete_oppo_primary_image_color_property",
+   "zh": "OPPO 主图色彩属性关联不完整",
+   "en": "Incomplete OPPO primary image color property association"
+  },
+  {
+   "code": "oppo.heif_item_id_over_limit",
+   "zh": "HEIF 项目 ID 超限",
+   "en": "HEIF item ID over the limit"
+  },
+  {
+   "code": "oppo.heif_property_index_over_limit",
+   "zh": "HEIF 属性索引超限",
+   "en": "HEIF property index over the limit"
+  },
+  {
+   "code": "oppo.invalid_heif_ftyp_brand_declaration",
+   "zh": "HEIF ftyp 品牌声明无效",
+   "en": "Invalid HEIF ftyp brand declaration"
+  },
+  {
+   "code": "oppo.oppo_primary_image_id_changed",
+   "zh": "OPPO 主图 ID 发生变化",
+   "en": "The OPPO primary image ID changed"
+  },
+  {
+   "code": "oppo.oppo_original_resources_lost",
+   "zh": "OPPO 原图资源丢失",
+   "en": "OPPO original resources lost"
+  },
+  {
+   "code": "oppo.oppo_original_encoding_metadata_changed",
+   "zh": "OPPO 原图编码或元数据被改变",
+   "en": "The OPPO original encoding or metadata changed"
+  },
+  {
+   "code": "oppo.oppo_original_color_orientation_decoding_properties",
+   "zh": "OPPO 原图色彩、方向或解码属性被改变",
+   "en": "The OPPO original color, orientation or decoding properties changed"
+  },
+  {
+   "code": "oppo.oppo_original_references_lost",
+   "zh": "OPPO 原图引用丢失",
+   "en": "OPPO original references lost"
+  },
+  {
+   "code": "oppo.oppo_pcm_gain_map_primary_image",
+   "zh": "OPPO PCM 增益图与主图预计超过 240 MiB 输出上限",
+   "en": "The OPPO PCM gain map and primary image are expected to exceed the 240 MiB output limit"
+  },
+  {
+   "code": "oppo.oppo_gain_jpeg_decoding_failed",
+   "zh": "OPPO 增益 JPEG 解码失败：{e}",
+   "en": "OPPO gain JPEG decoding failed: {e}"
+  },
+  {
+   "code": "oppo.oppo_gain_jpeg_lacks_size",
+   "zh": "OPPO 增益 JPEG 缺少尺寸",
+   "en": "OPPO gain JPEG lacks a size"
+  },
+  {
+   "code": "oppo.unsupported_oppo_gain_jpeg_pixel_format",
+   "zh": "OPPO 增益 JPEG 像素格式不受支持",
+   "en": "Unsupported OPPO gain JPEG pixel format"
+  },
+  {
+   "code": "oppo.oppo_gain_jpeg_decoded_size_mismatch",
+   "zh": "OPPO 增益 JPEG 解码尺寸不一致",
+   "en": "OPPO gain JPEG decoded size mismatch"
+  },
+  {
+   "code": "oppo.oppo_gain_hevc_software_encoding_failed",
+   "zh": "OPPO 增益 HEVC 软件编码失败：{e}",
+   "en": "OPPO gain HEVC software encoding failed: {e}"
+  },
+  {
+   "code": "oppo.inconsistent_gain_hevc_tile_configuration",
+   "zh": "增益 HEVC 分块配置不一致",
+   "en": "Inconsistent gain HEVC tile configuration"
+  },
+  {
+   "code": "oppo.unsupported_hevc_pcm_nal_layout",
+   "zh": "HEVC PCM NAL 布局不受支持",
+   "en": "Unsupported HEVC PCM NAL layout"
+  },
+  {
+   "code": "oppo.unsupported_hevc_pcm_nal_type",
+   "zh": "HEVC PCM NAL 类型不受支持",
+   "en": "Unsupported HEVC PCM NAL type"
+  },
+  {
+   "code": "oppo.invalid_hevc_pcm_sps_temporal_configuration",
+   "zh": "HEVC PCM SPS 时域配置无效",
+   "en": "Invalid HEVC PCM SPS temporal configuration"
+  },
+  {
+   "code": "oppo.hevc_parameter_sets_over_limit",
+   "zh": "HEVC 参数集超限",
+   "en": "HEVC parameter sets over the limit"
+  },
+  {
+   "code": "oppo.oppo_uhdr_exceeds_256_mib_safety",
+   "zh": "OPPO UHDR 超过 256 MiB 安全上限",
+   "en": "OPPO UHDR exceeds the 256 MiB safety limit"
+  },
+  {
+   "code": "oppo.invalid_oppo_private_trailer_length",
+   "zh": "OPPO 私有尾部长度无效",
+   "en": "Invalid OPPO private trailer length"
+  },
+  {
+   "code": "oppo.invalid_oppo_private_trailer_directory_duplicate",
+   "zh": "OPPO 私有尾部目录无效或字段重复",
+   "en": "Invalid OPPO private trailer directory or duplicate fields"
+  },
+  {
+   "code": "oppo.invalid_oppo_private_trailer_entry_count",
+   "zh": "OPPO 私有尾部条目数量无效",
+   "en": "Invalid OPPO private trailer entry count"
+  },
+  {
+   "code": "oppo.invalid_oppo_private_entry_version_name",
+   "zh": "OPPO 私有条目版本、名称或范围无效",
+   "en": "Invalid OPPO private entry version, name or range"
+  },
+  {
+   "code": "oppo.oppo_private_entries_overlap",
+   "zh": "OPPO 私有条目重叠",
+   "en": "OPPO private entries overlap"
+  },
+  {
+   "code": "oppo.oppo_private_directory_contains_unverified_resources",
+   "zh": "OPPO 私有目录含未验证资源；首版不处理实况、人像或未知附属数据",
+   "en": "The OPPO private directory contains unverified resources; the first version does not handle Live Photo, portrait or unknown auxiliary data"
+  },
+  {
+   "code": "oppo.oppo_uhdr_gain_map_parameters_missing",
+   "zh": "OPPO UHDR 增益图或参数缺失",
+   "en": "OPPO UHDR gain map or parameters missing"
+  },
+  {
+   "code": "oppo.oppo_heif_extension_length_truncated",
+   "zh": "OPPO HEIF 扩展长度被截断",
+   "en": "OPPO HEIF extension length is truncated"
+  },
+  {
+   "code": "oppo.oppo_heif_length_overflow",
+   "zh": "OPPO HEIF 长度溢出",
+   "en": "OPPO HEIF length overflow"
+  },
+  {
+   "code": "oppo.invalid_oppo_heif_prefix_length",
+   "zh": "OPPO HEIF 前缀长度无效",
+   "en": "Invalid OPPO HEIF prefix length"
+  },
+  {
+   "code": "oppo.oppo_private_payload_overlaps_heif",
+   "zh": "OPPO 私有载荷与 HEIF 重叠",
+   "en": "OPPO private payload overlaps the HEIF"
+  },
+  {
+   "code": "oppo.oppo_original_already_contains_standard_hdr",
+   "zh": "OPPO 原片已含标准 HDR，不叠加第二组增益图",
+   "en": "The OPPO original already contains standard HDR; a second gain map is not added"
+  },
+  {
+   "code": "oppo.first_oppo_uhdr_version_accepts_only",
+   "zh": "OPPO UHDR 首版仅接受无实况声明的完整静态 HEIC",
+   "en": "The first OPPO UHDR version accepts only complete still HEICs without a Live Photo declaration"
+  },
+  {
+   "code": "oppo.oppo_uhdr_parameter_block_length_not",
+   "zh": "OPPO UHDR 参数块长度尚不支持",
+   "en": "This OPPO UHDR parameter block length is not supported yet"
+  },
+  {
+   "code": "oppo.oppo_uhdr_parameters_not_verified_shared",
+   "zh": "OPPO UHDR 参数不属于已验证的共享增益配置，未猜测 RGB、Gamma 或偏移",
+   "en": "The OPPO UHDR parameters are not a verified shared gain configuration; RGB, gamma or offsets were not guessed"
+  },
+  {
+   "code": "oppo.oppo_uhdr_gain_map_not_one",
+   "zh": "OPPO UHDR 增益图不是唯一完整 JPEG",
+   "en": "The OPPO UHDR gain map is not one complete JPEG"
+  },
+  {
+   "code": "oppo.invalid_oppo_uhdr_gain_map_jpeg",
+   "zh": "OPPO UHDR 增益图 JPEG 帧无效",
+   "en": "Invalid OPPO UHDR gain map JPEG frame"
+  },
+  {
+   "code": "oppo.oppo_uhdr_gain_map_supports_only",
+   "zh": "OPPO UHDR 增益图仅支持 8 位单通道或 RGB JPEG",
+   "en": "The OPPO UHDR gain map supports only 8-bit single-channel or RGB JPEGs"
+  },
+  {
+   "code": "oppo.oppo_uhdr_gain_map_size_outside",
+   "zh": "OPPO UHDR 增益图尺寸超出支持范围",
+   "en": "OPPO UHDR gain map size outside the supported range"
+  },
+  {
+   "code": "oppo.invalid_oppo_uhdr_source_parameters_size",
+   "zh": "OPPO UHDR 来源参数或尺寸无效",
+   "en": "Invalid OPPO UHDR source parameters or size"
+  },
+  {
+   "code": "oppo.oppo_uhdr_primary_image_gain_map",
+   "zh": "OPPO UHDR 主图或增益图无法完成原生解码验证",
+   "en": "The OPPO UHDR primary image or gain map could not complete native decoding verification"
+  },
+  {
+   "code": "oppo.oppo_hevc_4_4_4_gain",
+   "zh": "OPPO HEVC 4:4:4 增益图无法完成原生解码验证",
+   "en": "The OPPO HEVC 4:4:4 gain map could not complete native decoding verification"
+  },
+  {
+   "code": "oppo.oppo_standard_hdr_heic_output_cannot",
+   "zh": "OPPO 标准 HDR HEIC 输出无法解码",
+   "en": "The OPPO standard HDR HEIC output cannot be decoded"
+  },
+  {
+   "code": "oppo.oppo_uhdr_converted_experimentally_iso_hdr",
+   "zh": "OPPO UHDR 已实验性转换为 ISO HDR HEIC；主图 HEVC 保留，增益图由软件编码为 HEVC 4:4:4 PCM，保留解码后的 RGB 像素但文件明显增大；Apple HDR 显示兼容性仍待实测，原私有尾部仅保留在来源文件中",
+   "en": "OPPO UHDR converted experimentally to ISO HDR HEIC; the primary HEVC is kept and the gain map is software-encoded as HEVC 4:4:4 PCM, keeping the decoded RGB pixels but making the file noticeably larger; Apple HDR display compatibility is still to be tested, the original private trailer stays only in the source file"
+  },
+  {
+   "code": "output.invalid_output_path",
+   "zh": "输出路径无效: {p1}",
+   "en": "Invalid output path: {p1}"
+  },
+  {
+   "code": "output.output_path_must_differ_input",
+   "zh": "输出路径不能与输入相同: {p1}",
+   "en": "The output path must differ from the input: {p1}"
+  },
+  {
+   "code": "output.writing_failed",
+   "zh": "写出失败",
+   "en": "Writing failed"
+  },
+  {
+   "code": "output.reading_back_failed",
+   "zh": "读回失败",
+   "en": "Reading back failed"
+  },
+  {
+   "code": "output.write_verification_failed_different_file_length",
+   "zh": "写出校验失败：文件长度不同",
+   "en": "Write verification failed: different file length"
+  },
+  {
+   "code": "output.write_verification_failed_different_file_content",
+   "zh": "写出校验失败：文件内容不同",
+   "en": "Write verification failed: different file content"
+  },
+  {
+   "code": "platform.image_data_too_large",
+   "zh": "图像数据过大",
+   "en": "Image data too large"
+  },
+  {
+   "code": "platform.invalid_image_length",
+   "zh": "图像长度无效",
+   "en": "Invalid image length"
+  },
+  {
+   "code": "platform.image_exceeds_256_mib_limit",
+   "zh": "图像超过 256MiB 限制",
+   "en": "Image exceeds the 256 MiB limit"
+  },
+  {
+   "code": "platform.image_data_missing",
+   "zh": "图像数据缺失",
+   "en": "Image data missing"
+  },
+  {
+   "code": "platform.cannot_read_image",
+   "zh": "无法读取图像",
+   "en": "Cannot read the image"
+  },
+  {
+   "code": "platform.invalid_image_size_row_stride",
+   "zh": "图像尺寸或行跨度无效",
+   "en": "Invalid image size or row stride"
+  },
+  {
+   "code": "platform.image_decoding_failed",
+   "zh": "图像解码失败",
+   "en": "Image decoding failed"
+  },
+  {
+   "code": "platform.image_decoding_incomplete",
+   "zh": "图像解码不完整",
+   "en": "Image decoding incomplete"
+  },
+  {
+   "code": "platform.invalid_jpeg_quality",
+   "zh": "JPEG 质量无效",
+   "en": "Invalid JPEG quality"
+  },
+  {
+   "code": "platform.cannot_create_jpeg",
+   "zh": "无法创建 JPEG",
+   "en": "Cannot create JPEG"
+  },
+  {
+   "code": "platform.jpeg_encoding_failed",
+   "zh": "JPEG 编码失败",
+   "en": "JPEG encoding failed"
+  },
+  {
+   "code": "platform.gain_map_lacks_pixels",
+   "zh": "增益图缺少像素",
+   "en": "The gain map lacks pixels"
+  },
+  {
+   "code": "platform.gain_map_pixels",
+   "zh": "增益图像素",
+   "en": "gain map pixels"
+  },
+  {
+   "code": "platform.gain_map_pixels_truncated",
+   "zh": "增益图像素被截断",
+   "en": "Gain map pixels are truncated"
+  },
+  {
+   "code": "platform.primary_image_row_stride_overflow",
+   "zh": "主图行跨度溢出",
+   "en": "Primary image row stride overflow"
+  },
+  {
+   "code": "platform.cannot_create_srgb_primary_image_decoding",
+   "zh": "无法创建 sRGB 主图解码上下文",
+   "en": "Cannot create the sRGB primary image decoding context"
+  },
+  {
+   "code": "platform.gain_map_provider",
+   "zh": "增益图 provider",
+   "en": "gain map provider"
+  },
+  {
+   "code": "platform.grayscale_color_space",
+   "zh": "灰度色彩空间",
+   "en": "grayscale color space"
+  },
+  {
+   "code": "platform.grayscale_image",
+   "zh": "灰度图",
+   "en": "grayscale image"
+  },
+  {
+   "code": "platform.image_properties",
+   "zh": "图像属性",
+   "en": "image properties"
+  },
+  {
+   "code": "platform.audio_check_url",
+   "zh": "音频校验 URL",
+   "en": "audio check URL"
+  },
+  {
+   "code": "platform.audio_check_cannot_open_mov",
+   "zh": "音频校验无法打开 MOV",
+   "en": "The audio check cannot open the MOV"
+  },
+  {
+   "code": "platform.audio_check_s_track_count_exceeds",
+   "zh": "音频校验轨道数量超过限制",
+   "en": "The audio check's track count exceeds the limit"
+  },
+  {
+   "code": "platform.pcm_format",
+   "zh": "PCM 格式",
+   "en": "PCM format"
+  },
+  {
+   "code": "platform.cannot_create_audio_decoder",
+   "zh": "无法创建音频解码器",
+   "en": "Cannot create the audio decoder"
+  },
+  {
+   "code": "platform.cannot_create_pcm_decoding_output",
+   "zh": "无法创建 PCM 解码输出",
+   "en": "Cannot create the PCM decoding output"
+  },
+  {
+   "code": "platform.native_audio_verification_exceeded_resource_limit",
+   "zh": "原生音频校验超过资源限制，未发布结果",
+   "en": "Native audio verification exceeded the resource limit; the result was not published"
+  },
+  {
+   "code": "platform.invalid_video_frame_time",
+   "zh": "视频帧时间无效",
+   "en": "Invalid video frame time"
+  },
+  {
+   "code": "platform.video_url",
+   "zh": "视频 URL",
+   "en": "video URL"
+  },
+  {
+   "code": "platform.cannot_open_video",
+   "zh": "无法打开视频",
+   "en": "Cannot open the video"
+  },
+  {
+   "code": "platform.video_track_does_not_exist",
+   "zh": "视频轨不存在",
+   "en": "The video track does not exist"
+  },
+  {
+   "code": "platform.video_frame_time_cannot_located_uniquely",
+   "zh": "视频帧时间无法唯一定位",
+   "en": "The video frame time cannot be located uniquely"
+  },
+  {
+   "code": "platform.cannot_create_video_decoding_track",
+   "zh": "无法创建视频解码轨",
+   "en": "Cannot create the video decoding track"
+  },
+  {
+   "code": "platform.reading_video_track_failed",
+   "zh": "视频轨读取失败",
+   "en": "Reading the video track failed"
+  },
+  {
+   "code": "platform.cannot_create_video_frame_decoder",
+   "zh": "无法创建视频帧解码器",
+   "en": "Cannot create the video frame decoder"
+  },
+  {
+   "code": "platform.video_frame_decoding_failed",
+   "zh": "视频帧解码失败",
+   "en": "Video frame decoding failed"
+  },
+  {
+   "code": "platform.cannot_create_srgb_color_profile",
+   "zh": "无法创建 sRGB 色彩描述",
+   "en": "Cannot create the sRGB color profile"
+  },
+  {
+   "code": "platform.cannot_generate_srgb_icc",
+   "zh": "无法生成 sRGB ICC",
+   "en": "Cannot generate the sRGB ICC"
+  },
+  {
+   "code": "platform.invalid_embedded_icc_color_profile",
+   "zh": "嵌入的 ICC 色彩描述无效",
+   "en": "Invalid embedded ICC color profile"
+  },
+  {
+   "code": "platform.pixel_buffer_truncated",
+   "zh": "像素缓冲区被截断",
+   "en": "Pixel buffer is truncated"
+  },
+  {
+   "code": "platform.cannot_build_color_conversion_srgb",
+   "zh": "无法建立到 sRGB 的色彩转换",
+   "en": "Cannot build a color conversion to sRGB"
+  },
+  {
+   "code": "platform.gstreamer_unavailable",
+   "zh": "GStreamer 不可用：{e}",
+   "en": "GStreamer is unavailable: {e}"
+  },
+  {
+   "code": "platform.video_frame_decoding_timed_out",
+   "zh": "视频帧解码超时",
+   "en": "Video frame decoding timed out"
+  },
+  {
+   "code": "platform.frame_buffer_truncated",
+   "zh": "帧缓冲区被截断",
+   "en": "Frame buffer is truncated"
+  },
+  {
+   "code": "platform.system_lacks_video_decoder_high_resolution",
+   "zh": "系统缺少视频解码器，无法解码辅助轨高清画面（{detail}）",
+   "en": "The system lacks a video decoder; the high-resolution auxiliary track frame cannot be decoded ({detail})"
+  },
+  {
+   "code": "platform.video_frame_decoding_failed_2",
+   "zh": "视频帧解码失败：{detail}",
+   "en": "Video frame decoding failed: {detail}"
+  },
+  {
+   "code": "platform.system_lacks_heif_hevc_decoder",
+   "zh": "系统缺少 HEIF/HEVC 解码器：{m}",
+   "en": "The system lacks a HEIF/HEVC decoder: {m}"
+  },
+  {
+   "code": "platform.heic_decoding_failed",
+   "zh": "HEIC 解码失败：{m}",
+   "en": "HEIC decoding failed: {m}"
+  },
+  {
+   "code": "platform.cannot_allocate_heif_context",
+   "zh": "无法分配 HEIF 上下文",
+   "en": "Cannot allocate the HEIF context"
+  },
+  {
+   "code": "platform.cannot_allocate_decoding_options",
+   "zh": "无法分配解码选项",
+   "en": "Cannot allocate decoding options"
+  },
+  {
+   "code": "platform.decoding_result_empty",
+   "zh": "解码结果为空",
+   "en": "The decoding result is empty"
+  },
+  {
+   "code": "platform.not_8_bit_pixels",
+   "zh": "不是 8 位像素",
+   "en": "Not 8-bit pixels"
+  },
+  {
+   "code": "platform.re_encoding_cmyk_jpegs_not_supported",
+   "zh": "CMYK JPEG 暂不支持重新编码",
+   "en": "Re-encoding CMYK JPEGs is not supported yet"
+  },
+  {
+   "code": "platform.converting_cmyk_jpegs_srgb_not_supported",
+   "zh": "CMYK JPEG 暂不支持转换为 sRGB",
+   "en": "Converting CMYK JPEGs to sRGB is not supported yet"
+  },
+  {
+   "code": "platform.re_encoding_image_format_not_supported",
+   "zh": "此图像格式暂不支持重新编码",
+   "en": "Re-encoding this image format is not supported yet"
+  },
+  {
+   "code": "platform.cannot_initialize_jpeg_decoder",
+   "zh": "无法初始化 JPEG 解码器",
+   "en": "Cannot initialize the JPEG decoder"
+  },
+  {
+   "code": "platform.jpeg_encoding_decoding_failed",
+   "zh": "JPEG 编解码失败",
+   "en": "JPEG encoding or decoding failed"
+  },
+  {
+   "code": "platform.cannot_read_image_2",
+   "zh": "无法读取图像：{p1}",
+   "en": "Cannot read the image: {p1}"
+  },
+  {
+   "code": "platform.image_decoding_failed_2",
+   "zh": "图像解码失败：{message}",
+   "en": "Image decoding failed: {message}"
+  },
+  {
+   "code": "platform.cannot_initialize_jpeg_encoder",
+   "zh": "无法初始化 JPEG 编码器",
+   "en": "Cannot initialize the JPEG encoder"
+  },
+  {
+   "code": "platform.jpeg_encoding_failed_2",
+   "zh": "JPEG 编码失败：{p1}",
+   "en": "JPEG encoding failed: {p1}"
+  },
+  {
+   "code": "platform.video_track_transform_not_90_multiple",
+   "zh": "视频轨变换不是 90° 倍数旋转/镜像，未解码",
+   "en": "The video track transform is not a 90° multiple rotation or mirror; not decoded"
+  },
+  {
+   "code": "platform.invalid_pixel_row_stride",
+   "zh": "像素行跨度无效",
+   "en": "Invalid pixel row stride"
+  },
+  {
+   "code": "platform.tkhd_truncated",
+   "zh": "tkhd 被截断",
+   "en": "tkhd is truncated"
+  },
+  {
+   "code": "platform.stsd_truncated",
+   "zh": "stsd 被截断",
+   "en": "stsd is truncated"
+  },
+  {
+   "code": "platform.stsd_no_sample_description",
+   "zh": "stsd 没有样本描述",
+   "en": "stsd has no sample description"
+  },
+  {
+   "code": "platform.video_sample_description_truncated",
+   "zh": "视频样本描述被截断",
+   "en": "Video sample description is truncated"
+  },
+  {
+   "code": "platform.video_track_no_decodable_frames",
+   "zh": "视频轨没有可解码的画面",
+   "en": "The video track has no decodable frames"
+  },
+  {
+   "code": "platform.video_frame_time_before_first_frame",
+   "zh": "视频帧时间早于首帧",
+   "en": "The video frame time is before the first frame"
+  },
+  {
+   "code": "platform.video_codec_not_supported_not_decoded",
+   "zh": "视频编码 {p1} 不受支持，未解码",
+   "en": "Video codec {p1} is not supported; not decoded"
+  },
+  {
+   "code": "platform.video_sample_description_lacks_decoder_configuration",
+   "zh": "视频样本描述缺少解码配置",
+   "en": "The video sample description lacks a decoder configuration"
+  },
+  {
+   "code": "platform.video_decoder_configuration_truncated",
+   "zh": "视频解码配置被截断",
+   "en": "Video decoder configuration is truncated"
+  },
+  {
+   "code": "platform.video_sample_outside_file",
+   "zh": "视频采样超出文件范围",
+   "en": "Video sample outside the file"
+  },
+  {
+   "code": "platform.icc_color_profile_too_large",
+   "zh": "ICC 色彩描述过大",
+   "en": "ICC color profile too large"
+  },
+  {
+   "code": "platform.invalid_jpeg_encoding_result",
+   "zh": "JPEG 编码结果无效",
+   "en": "Invalid JPEG encoding result"
+  },
+  {
+   "code": "live2motion.heic_stills_do_not_support_live",
+   "zh": "HEIC 静态图暂不支持 Live→Motion 清理，需 HEIC 写入支持",
+   "en": "HEIC stills do not support Live→Motion cleaning yet; HEIC writing support is needed"
+  },
+  {
+   "code": "live2motion.image_range_not_contiguous_cleaning_refused",
+   "zh": "图片范围不连续，拒绝清理",
+   "en": "The image range is not contiguous; cleaning refused"
+  },
+  {
+   "code": "recovery.recovery_conversion_not_confirmed_no_output",
+   "zh": "未确认容错转换，未写入输出",
+   "en": "Recovery conversion not confirmed; no output written"
+  },
+  {
+   "code": "recovery.unexpected_container_length_incomplete_trailer_recovery",
+   "zh": "容器长度异常或尾部不完整；当前为容错解析结果，不代表媒体完整或可以转换",
+   "en": "Unexpected container length or incomplete trailer; this is a recovery parse result and does not mean the media is complete or convertible"
+  },
+  {
+   "code": "recovery.no_recoverable_mp4_box",
+   "zh": "没有可恢复的 MP4 box",
+   "en": "No recoverable MP4 box"
+  },
+  {
+   "code": "recovery.unrecognized_trailing_data_not_discarded_no",
+   "zh": "尾部有无法识别的数据，未丢弃或猜测修复",
+   "en": "Unrecognized trailing data; not discarded and no repair guessed"
+  },
+  {
+   "code": "recovery.damaged_range_cannot_recovered_safely",
+   "zh": "损坏范围无法安全恢复",
+   "en": "The damaged range cannot be recovered safely"
+  },
+  {
+   "code": "recovery.last_box_declares_length_beyond_file",
+   "zh": "最后一个 box 声明长度超出文件；仅修正长度字段，未补齐或删除媒体字节。媒体编码本身未解码验证",
+   "en": "The last box declares a length beyond the file; only the length field was corrected, no media bytes were added or removed. The media encoding itself was not decoded for verification"
+  },
+  {
+   "code": "recovery.still_no_valid_mp4_container_structure",
+   "zh": "恢复后仍缺少有效 MP4 容器结构",
+   "en": "Still no valid MP4 container structure after recovery"
+  },
+  {
+   "code": "recovery.no_verifiable_video_samples_after_recovery",
+   "zh": "恢复后没有可验证的视频样本",
+   "en": "No verifiable video samples after recovery"
+  },
+  {
+   "code": "recovery.recovery_conversion_accepts_only_one_video",
+   "zh": "容错转换仅接受单视频轨及音频轨，其他轨道未冒险丢弃",
+   "en": "Recovery conversion accepts only one video track and audio tracks; other tracks were not risked being dropped"
+  },
+  {
+   "code": "recovery.unknown_top_level_payload_recovery_conversion",
+   "zh": "存在未知顶层载荷，未冒险容错转换",
+   "en": "Unknown top-level payload; recovery conversion not risked"
+  },
+  {
+   "code": "recovery.sample_range_overflow",
+   "zh": "样本范围溢出",
+   "en": "Sample range overflow"
+  },
+  {
+   "code": "recovery.samples_not_within_complete_mdat_payload",
+   "zh": "样本不在完整 mdat 载荷内，未尝试容错转换",
+   "en": "Samples are not within a complete mdat payload; recovery conversion not attempted"
+  },
+  {
+   "code": "recovery.media_samples_overlap_recovery_conversion_not",
+   "zh": "媒体样本重叠，未尝试容错转换",
+   "en": "Media samples overlap; recovery conversion not attempted"
+  },
+  {
+   "code": "remux.remuxing_lacks_unique",
+   "zh": "重封装缺少唯一的{what}",
+   "en": "Remuxing lacks a unique {what}"
+  },
+  {
+   "code": "remux.remux_tkhd_truncated",
+   "zh": "重封装 tkhd 被截断",
+   "en": "Remux tkhd is truncated"
+  },
+  {
+   "code": "remux.invalid_remux_timescale",
+   "zh": "重封装时间尺度无效",
+   "en": "Invalid remux timescale"
+  },
+  {
+   "code": "remux.remux_duration_exceeds_mov_version_0",
+   "zh": "重封装时长超出 MOV 版本 0 范围",
+   "en": "Remux duration exceeds the MOV version 0 range"
+  },
+  {
+   "code": "remux.remux_repeats_edts",
+   "zh": "重封装重复出现 edts",
+   "en": "Remux repeats edts"
+  },
+  {
+   "code": "remux.remux_edit_list_lacks_unique_elst",
+   "zh": "重封装编辑列表缺少唯一的 elst",
+   "en": "Remux edit list lacks a unique elst"
+  },
+  {
+   "code": "remux.remux_elst_truncated",
+   "zh": "重封装 elst 被截断",
+   "en": "Remux elst is truncated"
+  },
+  {
+   "code": "remux.unsupported_remux_elst_version",
+   "zh": "重封装 elst 版本不受支持",
+   "en": "Unsupported remux elst version"
+  },
+  {
+   "code": "remux.remux_edit_duration_overflow",
+   "zh": "重封装编辑时长溢出",
+   "en": "Remux edit duration overflow"
+  },
+  {
+   "code": "remux.remux_edit_duration_out_range",
+   "zh": "重封装编辑时长超出范围",
+   "en": "Remux edit duration out of range"
+  },
+  {
+   "code": "remux.remux_tracks_do_not_match_sample",
+   "zh": "重封装轨道与采样表不一致",
+   "en": "Remux tracks do not match the sample tables"
+  },
+  {
+   "code": "remux.video_no_samples_cannot_remuxed",
+   "zh": "视频没有样本，无法重封装",
+   "en": "The video has no samples and cannot be remuxed"
+  },
+  {
+   "code": "remux.video_contains_negative_time_samples_lossless",
+   "zh": "视频含负时间样本，暂不无损重封装",
+   "en": "The video contains negative-time samples; lossless remuxing is not available yet"
+  },
+  {
+   "code": "remux.remux_mdhd_truncated",
+   "zh": "重封装 mdhd 被截断",
+   "en": "Remux mdhd is truncated"
+  },
+  {
+   "code": "remux.remuxing_did_not_find_selected_video",
+   "zh": "重封装未找到选定的视频轨",
+   "en": "Remuxing did not find the selected video track"
+  },
+  {
+   "code": "remux.remux_chunk_offsets_exceed_32_bit",
+   "zh": "重封装块偏移超出 32 位范围，请用 64 位源文件",
+   "en": "Remux chunk offsets exceed the 32-bit range; use a 64-bit source file"
+  },
+  {
+   "code": "remux.content_identifier_not_utf_8",
+   "zh": "内容标识不是 UTF-8",
+   "en": "The content identifier is not UTF-8"
+  },
+  {
+   "code": "remux.quicktime_keys_truncated",
+   "zh": "QuickTime keys 被截断",
+   "en": "QuickTime keys are truncated"
+  },
+  {
+   "code": "remux.cover_time_outside_still_image_time",
+   "zh": "封面时间超出 still-image-time 编辑列表范围",
+   "en": "The cover time is outside the still-image-time edit list"
+  },
+  {
+   "code": "remux.edit_timeline_cannot_normalized_safely",
+   "zh": "编辑时间线不能安全规范化",
+   "en": "The edit timeline cannot be normalized safely"
+  },
+  {
+   "code": "remux.remux_track_number_out_range",
+   "zh": "重封装轨道编号超出范围",
+   "en": "Remux track number out of range"
+  },
+  {
+   "code": "remux.quicktime_pcm_description_cannot_converted_losslessly",
+   "zh": "不能无损转换此 QuickTime PCM 描述",
+   "en": "This QuickTime PCM description cannot be converted losslessly"
+  },
+  {
+   "code": "remux.pcm_layout_cannot_written_safely_mp4",
+   "zh": "PCM 排布无法在不转码时安全写入 MP4",
+   "en": "The PCM layout cannot be written safely to MP4 without transcoding"
+  },
+  {
+   "code": "remux.unsupported_live_photo_video_track_layout",
+   "zh": "实况视频轨道布局不受支持",
+   "en": "Unsupported Live Photo video track layout"
+  },
+  {
+   "code": "remux.media_data_exceeds_4_gb_cannot",
+   "zh": "媒体数据超过 4 GB，无法写入 32 位 mdat",
+   "en": "Media data exceeds 4 GB and cannot be written as a 32-bit mdat"
+  },
+  {
+   "code": "remux.remux_verification_failed_different_track_count",
+   "zh": "重封装校验失败：轨道数不同",
+   "en": "Remux verification failed: different track count"
+  },
+  {
+   "code": "remux.remux_verification_failed_different_track_type",
+   "zh": "重封装校验失败：轨道类型或时间尺度不同",
+   "en": "Remux verification failed: different track type or timescale"
+  },
+  {
+   "code": "remux.remux_verification_failed_different_sample_count",
+   "zh": "重封装校验失败：样本数不同",
+   "en": "Remux verification failed: different sample count"
+  },
+  {
+   "code": "remux.remux_verification_failed_different_sample_size",
+   "zh": "重封装校验失败：样本大小不同",
+   "en": "Remux verification failed: different sample size"
+  },
+  {
+   "code": "remux.remux_verification_failed_presentation_time_drift",
+   "zh": "重封装校验失败：显示时间漂移",
+   "en": "Remux verification failed: presentation time drift"
+  },
+  {
+   "code": "remux.remux_verification_failed_different_sample_data",
+   "zh": "重封装校验失败：样本数据不同",
+   "en": "Remux verification failed: different sample data"
+  },
+  {
+   "code": "remux.unsupported_aac_audio_description_audio_track",
+   "zh": "AAC 音频描述不受支持，未丢弃音轨或重新编码",
+   "en": "Unsupported AAC audio description; the audio track was not dropped or re-encoded"
+  },
+  {
+   "code": "remux.aac_lacks_decoder_configuration",
+   "zh": "AAC 缺少解码配置",
+   "en": "AAC lacks a decoder configuration"
+  },
+  {
+   "code": "remux.esds_truncated",
+   "zh": "esds 被截断",
+   "en": "esds is truncated"
+  },
+  {
+   "code": "remux.es_descriptor_truncated",
+   "zh": "ES 描述被截断",
+   "en": "ES descriptor is truncated"
+  },
+  {
+   "code": "scan.huawei_honor_live",
+   "zh": "华为/荣耀 LIVE_",
+   "en": "Huawei/HONOR LIVE_"
+  },
+  {
+   "code": "scan.samsung_sef",
+   "zh": "三星 SEF",
+   "en": "Samsung SEF"
+  },
+  {
+   "code": "scan.google_compatible",
+   "zh": "Google 兼容",
+   "en": "Google compatible"
+  },
+  {
+   "code": "scan.honor",
+   "zh": "荣耀",
+   "en": "HONOR"
+  },
+  {
+   "code": "scan.xiaomi",
+   "zh": "小米",
+   "en": "Xiaomi"
+  },
+  {
+   "code": "scan.redmi",
+   "zh": "红米",
+   "en": "Redmi"
+  },
+  {
+   "code": "scan.samsung",
+   "zh": "三星",
+   "en": "Samsung"
+  },
+  {
+   "code": "scan.oneplus",
+   "zh": "一加",
+   "en": "OnePlus"
+  },
+  {
+   "code": "scan.realme",
+   "zh": "真我",
+   "en": "realme"
+  },
+  {
+   "code": "scan.vendor_evidence_original_exif_make_motion",
+   "zh": "厂商依据：原片 EXIF Make；{camera}\n动态格式：{name}",
+   "en": "Vendor evidence: original EXIF Make; {camera}\nMotion format: {name}"
+  },
+  {
+   "code": "scan.huawei_honor",
+   "zh": "华为/荣耀",
+   "en": "Huawei/HONOR"
+  },
+  {
+   "code": "scan.vendor_evidence_motion_photo_format_not",
+   "zh": "厂商依据：动态照片格式（非机身识别）\nEXIF：{p1}\n动态格式：{name}",
+   "en": "Vendor evidence: motion photo format (not a device identification)\nEXIF: {p1}\nMotion format: {name}"
+  },
+  {
+   "code": "scan.no_confirmable_vendor_field_found_exif",
+   "zh": "未找到可确认的厂商字段\nEXIF：{p1}\n动态格式：{p2}。Google 兼容格式不代表 Google 厂商。",
+   "en": "No confirmable vendor field found\nEXIF: {p1}\nMotion format: {p2}. A Google-compatible format does not mean a Google device."
+  },
+  {
+   "code": "scan.original_frame_0_based",
+   "zh": "原始第 {n} 帧（从0计）",
+   "en": "Original frame {n} (0-based)"
+  },
+  {
+   "code": "scan.honor_private_hdr_still_extension_kept",
+   "zh": "荣耀私有 HDR：保留静态扩展，暂不能转为 Ultra HDR；Apple 设备显示 SDR",
+   "en": "HONOR private HDR: the still extension is kept and cannot be converted to Ultra HDR yet; Apple devices show SDR"
+  },
+  {
+   "code": "scan.cover_time_missing_not_converted_default",
+   "zh": "缺少封面时间；默认不转换",
+   "en": "Cover time missing; not converted by default"
+  },
+  {
+   "code": "scan.waiting_conversion",
+   "zh": "{format}：等待转换",
+   "en": "{format}: waiting for conversion"
+  },
+  {
+   "code": "scan.still_photo_without_motion_content_not",
+   "zh": "静态照片，不含动态内容，不参与转换",
+   "en": "Still photo without motion content; not converted"
+  },
+  {
+   "code": "tiff.tiff_header_truncated",
+   "zh": "TIFF 头被截断",
+   "en": "TIFF header is truncated"
+  },
+  {
+   "code": "tiff.invalid_tiff_byte_order",
+   "zh": "TIFF 字节序无效",
+   "en": "Invalid TIFF byte order"
+  },
+  {
+   "code": "tiff.invalid_tiff_version",
+   "zh": "TIFF 版本无效",
+   "en": "Invalid TIFF version"
+  },
+  {
+   "code": "tiff.invalid_tiff_directory_offset",
+   "zh": "TIFF 目录偏移无效",
+   "en": "Invalid TIFF directory offset"
+  },
+  {
+   "code": "tiff.tiff_directory_truncated",
+   "zh": "TIFF 目录被截断",
+   "en": "TIFF directory is truncated"
+  },
+  {
+   "code": "vendor.huawei_honor_video_range_overlaps_still",
+   "zh": "华为/荣耀视频范围与静态图片重叠",
+   "en": "The Huawei/HONOR video range overlaps the still image"
+  },
+  {
+   "code": "vendor.invalid_huawei_honor_private_data_length",
+   "zh": "华为/荣耀私有数据长度无效",
+   "en": "Invalid Huawei/HONOR private data length"
+  },
+  {
+   "code": "vendor.invalid_huawei_honor_private_data_record",
+   "zh": "华为/荣耀私有数据记录无效",
+   "en": "Invalid Huawei/HONOR private data record"
+  },
+  {
+   "code": "vendor.samsung_motion_video_entry_not_unique",
+   "zh": "三星动态视频条目不唯一或名称错误",
+   "en": "The Samsung motion video entry is not unique or has a wrong name"
+  },
+  {
+   "code": "vendor.samsung_mpv2_video_pointer_out_range",
+   "zh": "三星 mpv2 视频指针越界",
+   "en": "Samsung mpv2 video pointer out of range"
+  },
+  {
+   "code": "vendor.invalid_samsung_sef_directory_length",
+   "zh": "三星 SEF 目录长度无效",
+   "en": "Invalid Samsung SEF directory length"
+  },
+  {
+   "code": "vendor.invalid_samsung_sefh_directory_header",
+   "zh": "三星 SEFH 目录头无效",
+   "en": "Invalid Samsung SEFH directory header"
+  },
+  {
+   "code": "vendor.samsung_sef_directory_out_range",
+   "zh": "三星 SEF 目录越界",
+   "en": "Samsung SEF directory out of range"
+  },
+  {
+   "code": "vendor.invalid_samsung_sef_data_range",
+   "zh": "三星 SEF 数据范围无效",
+   "en": "Invalid Samsung SEF data range"
+  },
+  {
+   "code": "vendor.samsung_sef_records_overlap_headers_inconsistent",
+   "zh": "三星 SEF 记录重叠或头部不一致",
+   "en": "Samsung SEF records overlap or headers are inconsistent"
+  },
+  {
+   "code": "vendor.samsung_sef_name_out_range",
+   "zh": "三星 SEF 名称越界",
+   "en": "Samsung SEF name out of range"
+  },
+  {
+   "code": "xmp.xmp_not_valid_utf_8",
+   "zh": "XMP 不是有效的 UTF-8",
+   "en": "XMP is not valid UTF-8"
+  },
+  {
+   "code": "xmp.xmp_parsing_failed",
+   "zh": "XMP 解析失败：{e}",
+   "en": "XMP parsing failed: {e}"
+  },
+  {
+   "code": "xmp.extended_xmp_data_header_truncated",
+   "zh": "Extended XMP 数据头被截断",
+   "en": "Extended XMP data header is truncated"
+  },
+  {
+   "code": "xmp.invalid_extended_xmp_identifier",
+   "zh": "Extended XMP 标识无效",
+   "en": "Invalid Extended XMP identifier"
+  },
+  {
+   "code": "xmp.invalid_extended_xmp_chunk_offset",
+   "zh": "Extended XMP 分片偏移无效",
+   "en": "Invalid Extended XMP chunk offset"
+  },
+  {
+   "code": "xmp.extended_xmp_chunks_missing_overlapping_conflicting",
+   "zh": "Extended XMP 分片缺失、重叠或长度冲突",
+   "en": "Extended XMP chunks missing, overlapping or conflicting in length"
+  },
+  {
+   "code": "xmp.extended_xmp_chunks_incomplete",
+   "zh": "Extended XMP 分片不完整",
+   "en": "Extended XMP chunks incomplete"
+  },
+  {
+   "code": "xmp.extended_xmp_verification_failed",
+   "zh": "Extended XMP 校验失败",
+   "en": "Extended XMP verification failed"
+  },
+  {
+   "code": "xmp.extended_data_referenced_xmp_missing",
+   "zh": "XMP 引用的扩展数据缺失：{g}",
+   "en": "Extended data referenced by XMP is missing: {g}"
+  },
+  {
+   "code": "xmp.invalid_xmp_time_offset_value",
+   "zh": "XMP 时间或偏移数值无效：{name}",
+   "en": "Invalid XMP time or offset value: {name}"
+  },
+  {
+   "code": "xmp.conflicting_xmp_field",
+   "zh": "XMP 字段冲突：{name}",
+   "en": "Conflicting XMP field: {name}"
+  },
+  {
+   "code": "xmp.invalid_vendor_xmp_value",
+   "zh": "厂商 XMP 数值无效：{name}",
+   "en": "Invalid vendor XMP value: {name}"
+  },
+  {
+   "code": "xmp.conflicting_vendor_xmp_field",
+   "zh": "厂商 XMP 字段冲突：{name}",
+   "en": "Conflicting vendor XMP field: {name}"
+  }
+ ],
+ "joins": [
+  {
+   "code": "join.newline",
+   "zh": "{first}\n{rest}",
+   "en": "{first}\n{rest}"
+  },
+  {
+   "code": "join.semicolon",
+   "zh": "{first}；{rest}",
+   "en": "{first}; {rest}"
+  },
+  {
+   "code": "join.middle_dot",
+   "zh": "{first} · {rest}",
+   "en": "{first} · {rest}"
+  },
+  {
+   "code": "join.colon",
+   "zh": "{first}：{rest}",
+   "en": "{first}: {rest}"
+  },
+  {
+   "code": "join.full_stop",
+   "zh": "{first}。{rest}",
+   "en": "{first}. {rest}"
+  },
+  {
+   "code": "join.comma",
+   "zh": "{first}，{rest}",
+   "en": "{first}, {rest}"
+  }
+ ]
+}

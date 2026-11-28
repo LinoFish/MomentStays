@@ -116,7 +116,27 @@ pub(crate) fn row_from_json(v: &Value) -> Option<ScanRow> {
 }
 
 /// Run one request. `token` cancels batch and scan work.
+///
+/// With `"messages": true` every Chinese text of the reply gets its message
+/// code and parameters beside it (`crate::messages::annotate`).
 pub fn handle(
+    native: &dyn Native,
+    events: &dyn Events,
+    token: &StopToken,
+    req: &Value,
+) -> Result<Value> {
+    let mut reply = respond(native, events, token, req)?;
+    // The `messages-*` replies carry messages already.
+    let own = req["mode"]
+        .as_str()
+        .is_some_and(|m| m.starts_with("messages-"));
+    if req["messages"] == true && !own {
+        crate::messages::annotate(&mut reply);
+    }
+    Ok(reply)
+}
+
+fn respond(
     native: &dyn Native,
     events: &dyn Events,
     token: &StopToken,
@@ -172,6 +192,16 @@ pub fn handle(
             }
         }
         "hdr-kinds" => Ok(crate::engine::decisions::hdr_kind::table_json()),
+        // The message codes of texts (`texts`, answered in order), the
+        // catalog and a generated corpus, for the platform parity checks.
+        "messages-encode" => Ok(json!({"messages": req["texts"].as_array().map(|a| a.iter()
+            .map(|t| crate::messages::encode(t.as_str().unwrap_or(""))).collect::<Vec<_>>()).unwrap_or_default()})),
+        "messages-catalog" => Ok(json!({"entries": crate::messages::entries().into_iter()
+            .map(|(code, zh, en)| json!({"code": code, "zh": zh, "en": en})).collect::<Vec<_>>()})),
+        "messages-corpus" => Ok(json!({"cases": crate::messages::corpus(
+            req["per_entry"].as_u64().unwrap_or(8) as usize,
+            req["chains"].as_u64().unwrap_or(10_000) as usize,
+            req["seed"].as_u64().unwrap_or(1))})),
         "filename-time" => {
             use crate::engine::decisions::filename_time::{infer, infer_stem};
             // `filenames` (a list, answered in order) or one `filename`;

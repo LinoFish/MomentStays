@@ -19,7 +19,9 @@ impl Response {
 
 fn error(message: &str) -> Response {
     Response {
-        json: json!({"error": message}).to_string().into_bytes(),
+        json: json!({"error": message, "error_message": crate::messages::encode(message)})
+            .to_string()
+            .into_bytes(),
         still: vec![],
     }
 }

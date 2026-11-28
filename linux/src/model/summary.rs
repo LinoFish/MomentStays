@@ -52,7 +52,7 @@ impl RunSummary {
                     .filter(|f| f["status"] == "failed")
                     .map(|f| Failure {
                         source: f["source"].as_str().unwrap_or("").to_string(),
-                        detail: f["detail"].as_str().unwrap_or("").to_string(),
+                        detail: crate::i18n::core_field(f, "detail"),
                     })
                     .collect()
             })

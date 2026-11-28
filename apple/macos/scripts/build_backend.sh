@@ -8,7 +8,7 @@ if [[ $# -gt 0 ]]; then
   exit 2
 fi
 source apple/macos/scripts/rust_bridge.sh
-sources=(apple/shared/RustCore.swift apple/shared/MotionLive.swift apple/shared/PhotoFormat.swift apple/shared/BatchEngine.swift
+sources=(apple/shared/RustCore.swift apple/shared/CoreMessages.swift apple/shared/MotionLive.swift apple/shared/PhotoFormat.swift apple/shared/BatchEngine.swift
   apple/shared/CoverCandidates.swift apple/shared/AndroidExport.swift apple/shared/AndroidTransfer.swift
   apple/macos/Sources/ConversionSettings.swift apple/macos/Sources/DeliveryModels.swift apple/macos/Sources/PhotoLibraryService.swift)
 python3 - "${sources[@]}" apple/shared/tests/TestFixtures.swift apple/shared/tests/NativeDriver.swift <<'PY'
