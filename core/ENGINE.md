@@ -70,14 +70,34 @@ the per-source maps that reach the engine; qualities pass through),
 `private_hdr_available` / `private_hdr_enabled` (the experiment is off by
 default and unavailable for Google → HONOR and auxiliary-only Apple output),
 `destinations`, `action` and `preset`).
-The Apple app calls six of them: `WorkspaceModel.actionBlockingReason`
+Second-stage photo-time planning (`decisions::photo_time`) answers
+`photo-time-plan` (the planning order: original filenames compared
+numerically and case-insensitively in `en_US_POSIX`, ties by photo path;
+each distinct photo once; a photo with any nonblank existing date
+(IPTC, EXIF original/digitized, TIFF, XMP) is preserved, never overwritten;
+otherwise its filename time in the chosen zone, or the synthetic
+filename-order time `now + n`; refused outside EXIF years 1...9999),
+`photo-time-fallbacks` (the synthetic order times of the sources of a
+conversion) and `photo-time-output` (what happens to one converted still:
+never written over a date its source had, order times only with synthetic
+times on, motion containers refused). `filename-time` with a `zone` also
+answers `resolved` instants: wall-clock tokens in the zone (a time the zone
+skips is rejected, a repeated one takes its first occurrence, Julian dates
+before 1582-10-15, as Foundation's Gregorian calendar does). Zone offsets,
+filename order and the per-photo facts come from the host: on Apple
+platforms `platform/apple_time.rs` (Foundation `NSTimeZone`,
+`CFStringCompareWithOptionsAndLocale`, CF NFC for Swift `String <`);
+elsewhere fixed `UTC`/`GMT±hh:mm` zones only. Writing EXIF stays on the
+platform.
+The Apple app calls seven of them: `WorkspaceModel.actionBlockingReason`
 (one `action-blocking-reason` call per plan revision for the whole queue),
 `PhotoQueueItem` (`queue-state`: one call per scan batch for `initialState`,
 `isConvertible` and `isStaticHDR`, and one per plan revision for
 `WorkspaceModel.category`),
-`PhotoTimeRepair.inferredTime` (`filename-time` with Foundation's own stems,
-`"stems": true`; wall-clock tokens are still resolved in the chosen time zone
-by Foundation) and `CoreInputSelection` (`input-files`, `input-selection`,
+`PhotoTimeRepair` (`inferredTime`: `filename-time` with Foundation's own
+stems, `"stems": true`, and a `zone`; `planSecondStep`: `photo-time-plan`;
+`PhotoTimeOutputProcessor`: `photo-time-fallbacks` and `photo-time-output`;
+the facts, `write` and its read-back checks stay in Swift) and `CoreInputSelection` (`input-files`, `input-selection`,
 `validate-output`; formerly `NativeBatch.files` / `selection` /
 `validateOutput` and `AndroidExport.selection`, whose movie branch is
 `live-selection`) and `ConversionSettings` (`conversion-settings-tables` once
