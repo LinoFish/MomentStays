@@ -5,10 +5,12 @@
 //!   `secondsFromGMTForDate:`), the object Swift `TimeZone(identifier:)`
 //!   bridges to, so the same zone database and rules answer;
 //! * filename order from `CFStringCompareWithOptionsAndLocale` with
-//!   case-insensitive numeric comparison in `en_US_POSIX`, which Swift
-//!   `String.compare(_:options:locale:)` calls;
+//!   case-insensitive, numeric, non-literal comparison in `en_US_POSIX`,
+//!   which Swift `String.compare(_:options:locale:)` calls (NSString adds
+//!   `kCFCompareNonliteral` unless `.literal` is given);
 //! * Swift `String <` as CoreFoundation NFC normalization followed by
-//!   Unicode scalar (UTF-8 byte) order.
+//!   Unicode scalar (UTF-8 byte) order, and Swift `String` equality
+//!   (dictionary keys) as equal NFC forms.
 use crate::engine::decisions::photo_time::{fixed_zone, Fixed, Host, Zone};
 use std::cmp::Ordering;
 use std::ffi::{c_char, c_void, CString};
@@ -26,6 +28,9 @@ struct CFRange {
 const UTF8: u32 = 0x0800_0100;
 const CASE_INSENSITIVE: usize = 1;
 const NUMERICALLY: usize = 64;
+// NSString comparisons are non-literal unless NSLiteralSearch is given:
+// canonically equivalent strings (NFC é, NFD e + U+0301) compare equal.
+const NONLITERAL: usize = 16;
 const NORMALIZATION_FORM_C: isize = 2;
 
 #[link(name = "CoreFoundation", kind = "framework")]
@@ -179,7 +184,7 @@ impl Host for AppleTime {
                 x.0,
                 y.0,
                 range,
-                CASE_INSENSITIVE | NUMERICALLY,
+                CASE_INSENSITIVE | NUMERICALLY | NONLITERAL,
                 locale.0,
             )
             .cmp(&0)
@@ -188,5 +193,9 @@ impl Host for AppleTime {
 
     fn path_less(&self, a: &str, b: &str) -> bool {
         nfc(a) < nfc(b)
+    }
+
+    fn key(&self, s: &str) -> String {
+        String::from_utf8(nfc(s)).unwrap_or_else(|_| s.to_string())
     }
 }
