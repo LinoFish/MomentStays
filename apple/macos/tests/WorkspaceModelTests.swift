@@ -186,17 +186,11 @@ struct WorkspaceModelTests {
         let staticOutput = root.appendingPathComponent("all-static-output")
         let allStatic = try NativeBatch.run(sources:[folder],output:staticOutput,options:options,token:StopToken(),scanRows:rows) { _ in }
         check(allStatic.counts["skipped"] == 1 && !FileManager.default.fileExists(atPath:staticOutput.path),"all-static batch creates no output staging or fake conversion")
-        let lock = NSLock(); var active = 0, peak = 0, finished = 0
-        let token = StopToken(), entered = DispatchGroup()
-        entered.enter(); entered.enter()
-        BatchScheduling.perform(files:Array(repeating:still,count:8),limit:2,token:token,work:{ index in
-            lock.lock(); active += 1; peak = max(peak,active); lock.unlock()
-            entered.leave()
-            _ = entered.wait(timeout:.now() + 2)
-            lock.lock(); active -= 1; lock.unlock()
-            return index
-        },receive:{ _,_ in finished += 1; if finished == 1 { token.cancel() } })
-        check(peak == 2 && finished <= 2,"bounded workers overlap and stop dispatching after cancellation")
+        // Bounded workers and cancellation are checked in core/tests/batch_perform.rs; here the
+        // worker count of a batch without `concurrency` is the core's decision for this host.
+        let decided = try RustCore.engine(["mode":"batch-scheduling","limits":[["scanning":false,"host":CoreScheduling.host()]]])
+        let workers = (allStatic.reportData["performance"] as? [String:Any])?["worker_limit"] as? Int
+        check(workers != nil && workers == (decided["limits"] as? [Int])?.first,"batch worker count is the core scheduling decision for the host facts")
     }
 
     static func appendAndClearChecks(source: URL, root: URL) throws {

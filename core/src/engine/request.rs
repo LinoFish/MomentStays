@@ -267,6 +267,7 @@ pub fn handle(
         }
         "inspection-cache-tables" => Ok(crate::engine::decisions::inspection_cache::tables_json()),
         "inspection-cache-plan" => crate::engine::decisions::inspection_cache::plan_request(req),
+        "batch-scheduling" => Ok(crate::engine::decisions::scheduling::request(req)),
         "conversion-settings-tables" => Ok(crate::engine::decisions::settings::tables_json()),
         "conversion-settings" => Ok(crate::engine::decisions::settings::decide_json(req)),
         "input-files" => {
@@ -325,7 +326,7 @@ pub fn handle(
                 &inputs,
                 direction,
                 token,
-                req["concurrency"].as_u64().map(|n| n as usize),
+                concurrency(req, true),
                 |rows| events.rows_ready(rows),
                 |index, total| {
                     events.progress(&Progress {
@@ -388,7 +389,7 @@ pub fn handle(
                     output: &output,
                     options: &options,
                     scan_rows: scan_rows.as_deref(),
-                    concurrency: req["concurrency"].as_u64().map(|n| n as usize),
+                    concurrency: concurrency(req, false),
                 },
                 token,
                 has_decider.then_some(&decide as &(dyn Fn(&Path, &Path) -> ExistingOutput + Sync)),
@@ -702,4 +703,16 @@ fn preview_cover(req: &Value, source: &Path) -> Result<Value> {
         }
     }
     Ok(result)
+}
+
+/// A request's worker count: its `concurrency`, else the scheduling decision
+/// for the `host` facts it carries (Apple: CPU count, physical memory,
+/// thermal state), else `None` (the engine decides for this process's host).
+fn concurrency(req: &Value, scanning: bool) -> Option<usize> {
+    use crate::engine::decisions::scheduling::{worker_limit, Host};
+    req["concurrency"].as_u64().map(|n| n as usize).or_else(|| {
+        req["host"]
+            .is_object()
+            .then(|| worker_limit(scanning, &Host::from_json(&req["host"])))
+    })
 }

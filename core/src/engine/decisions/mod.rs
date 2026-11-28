@@ -18,12 +18,15 @@
 //!   exported files) and the Photos import create-or-skip rule.
 //! * [`inspection_cache`]: the scan-inspection cache's invalidation,
 //!   eviction, reuse and hit rules.
+//! * [`scheduling`]: a batch's worker count, memory budget, per-item
+//!   reservation and admission (Swift `BatchScheduling`).
 pub mod file_export;
 pub mod filename_time;
 pub mod hdr_kind;
 pub mod inspection_cache;
 pub mod photo_time;
 pub mod queue;
+pub mod scheduling;
 pub mod selection;
 pub mod settings;
 pub mod track_info;

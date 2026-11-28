@@ -664,9 +664,9 @@ pub fn heif_item_orientation(d: &[u8], item: usize) -> Result<Option<Orientation
     Ok(found)
 }
 
-/// Linux `MemTotal` policy: the Apple backend's physical memory / 8, at
-/// least 256 MiB. `meminfo` is the text of `/proc/meminfo`.
-pub fn budget_from_meminfo(meminfo: &str) -> Option<u64> {
+/// Linux physical memory: `MemTotal` of a `/proc/meminfo` text, in bytes;
+/// `None` when absent, unparsable or 0.
+pub fn physical_from_meminfo(meminfo: &str) -> Option<u64> {
     let line = meminfo.lines().find(|l| l.starts_with("MemTotal:"))?;
     let mut parts = line["MemTotal:".len()..].split_whitespace();
     let value: u64 = parts.next()?.parse().ok()?;
@@ -675,7 +675,14 @@ pub fn budget_from_meminfo(meminfo: &str) -> Option<u64> {
         None => value,
         _ => return None,
     };
-    (bytes > 0).then(|| (bytes / 8).max(256 << 20))
+    (bytes > 0).then_some(bytes)
+}
+
+/// The admission budget for a `/proc/meminfo` text
+/// (`decisions::scheduling::memory_budget` of [`physical_from_meminfo`]).
+pub fn budget_from_meminfo(meminfo: &str) -> Option<u64> {
+    physical_from_meminfo(meminfo)
+        .map(|bytes| crate::engine::decisions::scheduling::memory_budget(Some(bytes)))
 }
 
 #[cfg(test)]

@@ -7,7 +7,8 @@ import CoreGraphics
 // Parity of the Swift decisions with the shared Rust core (core/src/engine/decisions):
 // filename capture time, action blocking reason, queue state, Live Photo still
 // selection, input selection / output validation, the conversion settings model,
-// photo-time planning, the file-export record, the scan-inspection cache rules and per-track sample facts. Every
+// photo-time planning, the file-export record, the scan-inspection cache rules, batch scheduling
+// (worker count, memory budget, reservations, admission) and per-track sample facts. Every
 // corpus is deterministic, and each decision prints a SHA-256 digest of its results.
 // A decision whose Swift implementation was removed is checked against the digest the
 // removed Swift code produced on the same corpus (recorded by this test in CI before
@@ -27,6 +28,9 @@ import CoreGraphics
 //   0 mismatches).
 //   inspection-cache: legacy Swift digest from run 46177654414 (legacy == core on all 167,587 cases there:
 //   every fact combination, generated stamp lists, 36,000 simulated scans; 0 mismatches).
+//   batch-scheduling: legacy Swift digest from run 46187565579 (legacy == core on all 373,239 cases there:
+//   worker limits over CPU count x physical memory x thermal state, budgets, reservations, admission,
+//   worker counts and 30,000 simulated batches; 0 mismatches).
 @main
 struct CoreDecisionParityTests {
     static let legacySwiftDigests = [
@@ -39,6 +43,7 @@ struct CoreDecisionParityTests {
         "photo-time": "c53179d6e53e58c28d3af94687c59059a41c51b35811d212de73155f1c9e492f",
         "file-export": "f5b5f06869272ffc4870a1539806a361da8b986f31fffef6278bb013dc293ddb",
         "inspection-cache": "1367286b82efb25a15dd6cb949bd8c7e10df6a130d7cb2ecd52f3c236428bafb",
+        "batch-scheduling": "87f4cadf385e7bff50a3e824197d76c4367278305998cbe3bcfa27a67c1b04b3",
     ]
     static func golden(_ area: String, _ digest: String) {
         guard let expected = legacySwiftDigests[area] else { return }
@@ -1468,6 +1473,174 @@ struct CoreDecisionParityTests {
         return digest.value
     }
 
+    // MARK: batch-scheduling
+
+    static let gib: UInt64 = 1 << 30
+    static let thermalStates: [ProcessInfo.ThermalState] = [.nominal, .fair, .serious, .critical]
+    static func memories() -> [UInt64] {
+        var m: Set<UInt64> = [0, 1, 255 << 20, 256 << 20, 1 << 31, 3 << 30, 6 << 30, 12 << 30, 18 << 30, 24 << 30, 36 << 30,
+                              48 << 30, 96 << 30, 128 << 30, 192 << 30, 1 << 40, 1 << 50, 1 << 56, UInt64.max, UInt64.max - 1]
+        for k in UInt64(0)...40 { for d: Int64 in [-1, 0, 1] { let v = Int64(k * 2 * gib) + d; if v >= 0 { m.insert(UInt64(v)) } } }
+        for k in UInt64(0)...24 { for d: Int64 in [-8, 8] { let v = Int64(k << 31) + d; if v >= 0 { m.insert(UInt64(v)) } } }
+        return m.sorted()
+    }
+    /// One `batch-scheduling` call answering the list `key`.
+    static func coreScheduling(_ key: String, _ items: [[String: Any]]) throws -> [Any] {
+        let answers = try RustCore.engine(["mode": "batch-scheduling", key: items])[key] as? [Any] ?? []
+        if answers.count != items.count { mismatch("batch-scheduling", "\(key): \(answers.count) answers for \(items.count) cases") }
+        return answers
+    }
+    static func answer(_ answers: [Any], _ i: Int) -> String {
+        guard i < answers.count else { return "missing" }
+        if let b = answers[i] as? Bool, CFGetTypeID(answers[i] as CFTypeRef) == CFBooleanGetTypeID() { return "\(b)" }
+        return (answers[i] as? NSNumber).map { "\($0.int64Value)" } ?? "invalid"
+    }
+    static func costRequest(_ size: Int64?, _ budget: Int64, _ heavy: Bool) -> [String: Any] {
+        var r: [String: Any] = ["budget": budget, "heavy": heavy]
+        if let size { r["size"] = size }
+        return r
+    }
+
+    static func schedulingLimits(_ digest: Digest) throws -> Int {
+        var cpus = Array(0...130) + [255, 256, 1023, 1024, Int(Int32.max)]
+        cpus.sort()
+        var labels: [String] = [], requests: [[String: Any]] = []
+        for scanning in [false, true] { for thermal in thermalStates { for c in cpus { for m in memories() {
+            labels.append("L|\(scanning)|\(CoreScheduling.thermal(thermal))|\(c)|\(m)")
+            requests.append(["scanning": scanning, "host": ["cpus": c, "physical_memory": m, "thermal": CoreScheduling.thermal(thermal)]])
+        } } } }
+        let core = try coreScheduling("limits", requests)
+        for (i, label) in labels.enumerated() { digest.add(label + "|" + answer(core, i)) }
+        return labels.count
+    }
+
+    static func schedulingBudgets(_ digest: Digest) throws -> Int {
+        let ms = memories()
+        let core = try coreScheduling("budgets", ms.map { ["physical_memory": $0] })
+        for (i, m) in ms.enumerated() { digest.add("B|\(m)|" + answer(core, i)) }
+        return ms.count
+    }
+
+    /// Budgets of hosts with up to 2^56 bytes of memory (the removed Swift arithmetic
+    /// trapped on larger ones).
+    static func schedulingBudgetsInRange() throws -> [Int64] {
+        let core = try coreScheduling("budgets", memories().filter { $0 <= 1 << 56 }.map { ["physical_memory": $0] })
+        return Array(Set(core.map { ($0 as? NSNumber)?.int64Value ?? 0 })).sorted()
+    }
+
+    static func randomSize(_ rng: inout Rng, budget: Int64) -> Int64? {
+        switch rng.int(8) {
+        case 0: return nil
+        case 1: return Int64(rng.int(8 << 20))
+        case 2: return Int64(rng.int(64 << 20))
+        case 3: return Int64(rng.next() % UInt64(max(1, budget / 6)))
+        case 4: return budget / Int64(rng.pick([12, 24])) + Int64(rng.int(3)) - 1
+        case 5: return budget + Int64(rng.int(1 << 20))
+        case 6: return Int64(rng.next() % UInt64(1 << 40))
+        default: return Int64(rng.int(400 << 20))
+        }
+    }
+
+    static func schedulingCosts(_ digest: Digest) throws -> Int {
+        var rng = Rng(state: 0xba7c_5c4e_0001)
+        var labels: [String] = [], requests: [[String: Any]] = []
+        func add(_ size: Int64?, _ budget: Int64, _ heavy: Bool) {
+            labels.append("C|\(size.map(String.init) ?? "nil")|\(budget)|\(heavy)")
+            requests.append(costRequest(size, budget, heavy))
+        }
+        let budgets = try schedulingBudgetsInRange()
+        for budget in budgets { for heavy in [false, true] {
+            let minimum: Int64 = 64 << 20, big: Int64 = 1 << 40
+            var edges: [Int64?] = [nil, 0, 1, big]
+            for base in [minimum / 24, minimum / 12, budget / 24, budget / 12, budget] { for d: Int64 in [-1, 0, 1] { edges.append(base + d) } }
+            for size in edges { add(size.map { max(0, $0) }, budget, heavy) }
+        } }
+        for _ in 0..<60_000 {
+            let budget = rng.pick(budgets)
+            add(randomSize(&rng, budget: budget), budget, rng.int(2) == 0)
+        }
+        let core = try coreScheduling("costs", requests)
+        for (i, label) in labels.enumerated() { digest.add(label + "|" + answer(core, i)) }
+        return labels.count
+    }
+
+    static func schedulingAdmission(_ digest: Digest) throws -> Int {
+        var rng = Rng(state: 0xba7c_5c4e_0002)
+        let budgets = try schedulingBudgetsInRange()
+        // Reservations are always costs the scheduler decided, so never above the budget.
+        var draws: [(budget: Int64, kind: Int, raw: UInt64)] = [], costRequests: [[String: Any]] = []
+        for _ in 0..<80_000 {
+            let budget = rng.pick(budgets)
+            costRequests.append(costRequest(randomSize(&rng, budget: budget), budget, rng.int(2) == 0))
+            let kind = rng.int(5)
+            draws.append((budget, kind, kind == 1 ? UInt64(rng.int(3)) : kind >= 3 ? rng.next() : 0))
+        }
+        let costs = try coreScheduling("costs", costRequests).map { ($0 as? NSNumber)?.int64Value ?? 0 }
+        var labels: [String] = [], admits: [[String: Any]] = []
+        for (i, d) in draws.enumerated() {
+            let cost = i < costs.count ? costs[i] : 0
+            let used: Int64
+            switch d.kind {
+            case 0: used = 0
+            case 1: used = d.budget - cost + Int64(d.raw) - 1
+            case 2: used = d.budget
+            default: used = Int64(d.raw % UInt64(d.budget + 1))
+            }
+            let u = max(0, min(d.budget, used))
+            labels.append("A|\(u)|\(cost)|\(d.budget)")
+            admits.append(["used": u, "cost": cost, "budget": d.budget])
+        }
+        let core = try coreScheduling("admits", admits)
+        for (i, label) in labels.enumerated() { digest.add(label + "|" + answer(core, i)) }
+        let pairs = (0...20).flatMap { l in (0...40).map { (l, $0) } }
+        let workers = try coreScheduling("workers", pairs.map { ["limit": $0.0, "items": $0.1] })
+        for (i, p) in pairs.enumerated() { digest.add("W|\(p.0)|\(p.1)|" + answer(workers, i)) }
+        return labels.count + pairs.count
+    }
+
+    static func schedulingSimulations(_ digest: Digest) throws -> Int {
+        var rng = Rng(state: 0xba7c_5c4e_0003)
+        let budgets = try schedulingBudgetsInRange().filter { $0 <= 64 << 30 }
+        var worlds: [(n: Int, budget: Int64, durations: [Int64], limit: Int, cancelAfter: Int?)] = [], costRequests: [[String: Any]] = []
+        for _ in 0..<30_000 {
+            let n = 1 + rng.int(rng.int(4) == 0 ? 60 : 12)
+            let budget = rng.pick(budgets), heavy = rng.int(3) == 0
+            for _ in 0..<n { costRequests.append(costRequest(randomSize(&rng, budget: budget), budget, heavy)) }
+            let durations = (0..<n).map { _ in Int64(1 + rng.int(rng.int(2) == 0 ? 3 : 20)) }
+            let limit = 1 + rng.int(6)
+            let cancelAfter: Int? = rng.int(5) == 0 ? rng.int(n + 1) : nil
+            worlds.append((n, budget, durations, limit, cancelAfter))
+        }
+        let allCosts = try coreScheduling("costs", costRequests).map { ($0 as? NSNumber)?.int64Value ?? 0 }
+        var offset = 0, labels: [String] = [], requests: [[String: Any]] = []
+        for (w, world) in worlds.enumerated() {
+            let costs = Array(allCosts[min(offset, allCosts.count)..<min(offset + world.n, allCosts.count)]); offset += world.n
+            labels.append("S|w\(w)|\(costs)|\(world.durations)|\(world.budget)|\(world.limit)|\(world.cancelAfter.map(String.init) ?? "nil")")
+            var r: [String: Any] = ["costs": costs, "durations": world.durations, "budget": world.budget, "limit": world.limit]
+            if let k = world.cancelAfter { r["cancel_after"] = k }
+            requests.append(r)
+        }
+        let core = try coreScheduling("simulations", requests)
+        for (i, label) in labels.enumerated() {
+            guard i < core.count, let s = core[i] as? [String: Any] else { digest.add(label + "|missing"); continue }
+            let starts = (s["starts"] as? [Any] ?? []).map { ($0 as? NSNumber).map { "\($0.int64Value)" } ?? "-" }.joined(separator: ",")
+            digest.add(label + "|\(starts)|\((s["peak"] as? NSNumber)?.intValue ?? -1)|\((s["peak_bytes"] as? NSNumber)?.int64Value ?? -1)")
+        }
+        return worlds.count
+    }
+
+    static func batchScheduling() throws -> String {
+        let digest = Digest()
+        let a = try schedulingLimits(digest)
+        let b = try schedulingBudgets(digest)
+        let c = try schedulingCosts(digest)
+        let d = try schedulingAdmission(digest)
+        let e = try schedulingSimulations(digest)
+        print("batch-scheduling: \(a + b + c + d + e) cases (worker limits \(a), budgets \(b), costs \(c), admission+workers \(d), simulated batches \(e)), digest \(digest.value), mismatches \(mismatches["batch-scheduling", default: 0])")
+        golden("batch-scheduling", digest.value)
+        return digest.value
+    }
+
     // MARK: main
 
     static func main() {
@@ -1486,6 +1659,7 @@ struct CoreDecisionParityTests {
             digests["photo-time"] = try photoTime(root: root)
             digests["file-export"] = try fileExport()
             digests["inspection-cache"] = inspectionCache()
+            digests["batch-scheduling"] = try batchScheduling()
             let tracks = try trackParity(root: root, repository: repository)
             for line in examples { print("MISMATCH " + line) }
             let data = try JSONSerialization.data(withJSONObject: ["digests": digests, "mismatches": mismatches,
@@ -1493,7 +1667,7 @@ struct CoreDecisionParityTests {
             print("SUMMARY " + String(decoding: data, as: UTF8.self))
             let failed = mismatches.filter { $0.value > 0 }
             if !failed.isEmpty { fputs("FAIL: core decision parity mismatches \(failed)\n", stderr); exit(1) }
-            print("PASS core decision parity (filename-time, action-blocking-reason, live-selection, input-selection, queue-state, conversion-settings, photo-time, file-export, inspection-cache)")
+            print("PASS core decision parity (filename-time, action-blocking-reason, live-selection, input-selection, queue-state, conversion-settings, photo-time, file-export, inspection-cache, batch-scheduling)")
         } catch {
             fputs("FAIL: \(error.localizedDescription)\n", stderr); exit(1)
         }

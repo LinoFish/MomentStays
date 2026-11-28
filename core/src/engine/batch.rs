@@ -1,5 +1,6 @@
 //! Batch queue, bounded scheduling, cancellation, scan delivery and output decisions.
 //! Single-item workflows and output integrity have independent owners.
+use crate::engine::decisions::scheduling;
 use crate::engine::live::{pairing as android, to_android, transfer};
 use crate::engine::options::ConversionOptions;
 use crate::engine::paths::{self, json as s};
@@ -19,17 +20,18 @@ pub use crate::engine::output::{
     rename_dir, restore_names, verify, Stage, WorkDir, REVISION,
 };
 
-/// Worker count: 4 for scanning, 2 for converting, at most half the CPUs.
+/// Worker count of this host (`decisions::scheduling::worker_limit` with
+/// `Host::current()`): 4 for scanning, 2 for converting, at most half the
+/// CPUs and one per 2 GiB of memory. Apple hosts pass their own facts,
+/// thermal state included (request `host`).
 pub fn worker_limit(scanning: bool) -> usize {
-    let cpus = std::thread::available_parallelism().map_or(2, |n| n.get());
-    (if scanning { 4 } else { 2 }).min(cpus / 2).max(1)
+    scheduling::worker_limit(scanning, &scheduling::Host::current())
 }
 
-/// Memory admitted at once across workers (Swift: physical memory / 8,
-/// at least 256 MiB). Hosts without that figure use 1 GiB.
-///
-/// Fixed workers with weighted admission: a large input waits until enough
-/// budget is free (and runs alone if needed). `receive` is serialized.
+/// Fixed workers with weighted admission under this host's memory budget
+/// (`decisions::scheduling`: physical memory / 8, at least 256 MiB; 1 GiB
+/// when unknown): a large input waits until enough budget is free (and runs
+/// alone if needed). `receive` is serialized.
 /// Returns (peak workers in flight, peak reserved bytes).
 pub fn perform<T: Send>(
     files: &[PathBuf],
@@ -43,14 +45,25 @@ pub fn perform<T: Send>(
         return (0, 0);
     }
     let budget = crate::platform::memory_budget();
-    let factor = if heavy { 24 } else { 12 };
     let costs: Vec<u64> = files
         .iter()
-        .map(|f| {
-            let size = std::fs::metadata(f).map_or(budget, |m| m.len());
-            (size.min(budget) * factor).clamp(64 << 20, budget)
-        })
+        .map(|f| scheduling::item_cost(std::fs::metadata(f).ok().map(|m| m.len()), budget, heavy))
         .collect();
+    perform_costs(&costs, budget, limit, token, work, receive)
+}
+
+/// [`perform`] over reservations already decided (`costs`, under `budget`).
+pub fn perform_costs<T: Send>(
+    costs: &[u64],
+    budget: u64,
+    limit: usize,
+    token: &StopToken,
+    work: impl Fn(usize) -> T + Sync,
+    receive: impl FnMut(usize, T) + Send,
+) -> (usize, u64) {
+    if costs.is_empty() {
+        return (0, 0);
+    }
     struct State {
         next: usize,
         used: u64,
@@ -84,23 +97,22 @@ pub fn perform<T: Send>(
         }
     }
     let receive = Mutex::new(receive);
-    let workers = limit.min(files.len()).max(1);
+    let workers = scheduling::workers(limit, costs.len());
     std::thread::scope(|scope| {
         for _ in 0..workers {
             scope.spawn(|| loop {
                 let (index, cost) = {
                     let mut st = state.lock().unwrap_or_else(|p| p.into_inner());
-                    while st.next < files.len()
+                    while st.next < costs.len()
                         && !token.is_cancelled()
-                        && st.used > 0
-                        && st.used + costs[st.next] > budget
+                        && !scheduling::admits(st.used, costs[st.next], budget)
                     {
                         st = changed
                             .wait_timeout(st, std::time::Duration::from_millis(100))
                             .unwrap_or_else(|p| p.into_inner())
                             .0;
                     }
-                    if st.next >= files.len() || token.is_cancelled() {
+                    if st.next >= costs.len() || token.is_cancelled() {
                         return;
                     }
                     let index = st.next;

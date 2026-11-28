@@ -35,10 +35,10 @@ impl crate::engine::Native for SystemNative {
     }
 }
 
-/// Weighted-work admission budget: physical memory / 8, at least 256 MiB
-/// (the reference engine's policy). Apple reads `hw.memsize`, Linux
-/// `/proc/meminfo` `MemTotal`; other hosts, or a failed read, use 1 GiB.
-pub(crate) fn memory_budget() -> u64 {
+/// Physical memory in bytes: Apple reads `hw.memsize` (Swift
+/// `ProcessInfo.physicalMemory`), Linux `/proc/meminfo` `MemTotal`; `None`
+/// on other hosts or when the read fails or says 0.
+pub(crate) fn physical_memory() -> Option<u64> {
     #[cfg(target_vendor = "apple")]
     unsafe {
         let mut bytes = 0u64;
@@ -52,15 +52,22 @@ pub(crate) fn memory_budget() -> u64 {
         ) == 0
             && bytes > 0
         {
-            return (bytes / 8).max(256 << 20);
+            return Some(bytes);
         }
     }
     #[cfg(target_os = "linux")]
-    if let Some(budget) = std::fs::read_to_string("/proc/meminfo")
+    if let Some(bytes) = std::fs::read_to_string("/proc/meminfo")
         .ok()
-        .and_then(|text| portable::budget_from_meminfo(&text))
+        .and_then(|text| portable::physical_from_meminfo(&text))
     {
-        return budget;
+        return Some(bytes);
     }
-    1 << 30
+    None
+}
+
+/// Weighted-work admission budget of this host
+/// (`decisions::scheduling::memory_budget`): physical memory / 8, at least
+/// 256 MiB; 1 GiB when [`physical_memory`] is unknown.
+pub(crate) fn memory_budget() -> u64 {
+    crate::engine::decisions::scheduling::memory_budget(physical_memory())
 }
