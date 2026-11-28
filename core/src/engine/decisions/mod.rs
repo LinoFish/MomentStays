@@ -16,9 +16,12 @@
 //! * [`file_export`]: the file-export record (resume of frozen originals,
 //!   one item per result folder, counts / report / state transitions,
 //!   exported files) and the Photos import create-or-skip rule.
+//! * [`inspection_cache`]: the scan-inspection cache's invalidation,
+//!   eviction, reuse and hit rules.
 pub mod file_export;
 pub mod filename_time;
 pub mod hdr_kind;
+pub mod inspection_cache;
 pub mod photo_time;
 pub mod queue;
 pub mod selection;

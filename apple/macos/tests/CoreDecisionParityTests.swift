@@ -7,7 +7,7 @@ import CoreGraphics
 // Parity of the Swift decisions with the shared Rust core (core/src/engine/decisions):
 // filename capture time, action blocking reason, queue state, Live Photo still
 // selection, input selection / output validation, the conversion settings model,
-// photo-time planning, the file-export record and per-track sample facts. Every
+// photo-time planning, the file-export record, the scan-inspection cache rules and per-track sample facts. Every
 // corpus is deterministic, and each decision prints a SHA-256 digest of its results.
 // A decision whose Swift implementation was removed is checked against the digest the
 // removed Swift code produced on the same corpus (recorded by this test in CI before
@@ -25,6 +25,8 @@ import CoreGraphics
 //   0 mismatches); plan source digests are checked live against the photos' SHA-256.
 //   file-export: legacy Swift digest from run 46170507475 (legacy == core on all 220,078 cases there,
 //   0 mismatches).
+//   inspection-cache: legacy Swift digest from run 46177654414 (legacy == core on all 167,587 cases there:
+//   every fact combination, generated stamp lists, 36,000 simulated scans; 0 mismatches).
 @main
 struct CoreDecisionParityTests {
     static let legacySwiftDigests = [
@@ -36,6 +38,7 @@ struct CoreDecisionParityTests {
         "conversion-settings": "eea559277f112cef5fcca576282b369ed97b76a31521133ba20872a6cc1c0acd",
         "photo-time": "c53179d6e53e58c28d3af94687c59059a41c51b35811d212de73155f1c9e492f",
         "file-export": "f5b5f06869272ffc4870a1539806a361da8b986f31fffef6278bb013dc293ddb",
+        "inspection-cache": "1367286b82efb25a15dd6cb949bd8c7e10df6a130d7cb2ecd52f3c236428bafb",
     ]
     static func golden(_ area: String, _ digest: String) {
         guard let expected = legacySwiftDigests[area] else { return }
@@ -1266,6 +1269,205 @@ struct CoreDecisionParityTests {
         return digest.value
     }
 
+    // MARK: inspection-cache
+
+    typealias ICache = CoreInspectionCache
+
+    /// The rules a simulated scan follows (the core's tables).
+    struct InspectionRules {
+        let entry: (ICache.EntryFacts) -> ICache.EntryPlan
+        let projection: (ICache.ProjectionFacts) -> ICache.ProjectionPlan?
+        let finish: (ICache.FinishFacts) -> ICache.FinishPlan
+        let evicts: (Bool) -> Bool
+        let siblingsValid: ([Int?]?, [Int?]) -> Bool
+        static let core = InspectionRules(entry: ICache.entry, projection: ICache.projection, finish: ICache.finish,
+            evicts: { ICache.evictsUnselected(cancelled: $0) },
+            siblingsValid: { recorded, current in ICache.stampsValid(.siblings, recorded: recorded, count: current.count, present: { $0 != nil }, current: { current[$0] }) })
+    }
+
+    /// `SourceInspectionCache.rows` over a model file system: file versions are integers, a parse
+    /// succeeds or fails, a snapshot can disappear and a file can change during its inspection.
+    final class InspectionModel {
+        struct File { var version: Int?; var big = false; var burstName = false; var honor = false; var parses = true; var siblings: [Int?] = [] }
+        final class Entry {
+            let version: Int
+            var payload = false, snapshotReadable = false, parseError = false, neutralReady = false
+            var timeChecked = false, hdrChecked = false
+            var projections: Set<ConversionDirection> = []
+            var pairVersions: [Int?]?
+            init(_ version: Int) { self.version = version }
+            var neutral: ICache.Neutral { !neutralReady ? .none : parseError ? .error : .snapshot }
+        }
+        let rules: InspectionRules
+        var files: [File]
+        var entries: [Int: Entry] = [:]
+        var parses = 0, pairs = 0, transfers = 0, reads = 0, hits = 0, times = 0, preflights = 0
+        init(rules: InspectionRules, files: [File]) { self.rules = rules; self.files = files }
+
+        func scan(_ selection: [Int], direction: ConversionDirection, cancelled: Bool, changing: Int?, stopAfter: Int?) -> [String] {
+            var trace: [String] = []
+            if rules.evicts(cancelled) { for key in entries.keys.sorted() where !selection.contains(key) { entries[key] = nil; trace.append("evict \(key)") } }
+            if cancelled { return trace + ["cancelled"] }
+            for (position, i) in selection.enumerated() {
+                if let stop = stopAfter, position >= stop { trace.append("stop"); break }
+                let file = files[i], current = file.version, previous = entries[i]
+                let over = current != nil && file.big
+                let plan = rules.entry(.init(direction: direction, versionPresent: current != nil, entryMatches: current != nil && previous?.version == current,
+                                             overLimit: over, burstCandidate: over && file.burstName))
+                var line = "\(i) \(plan.action.rawValue) r\(plan.replace) p\(plan.checkPair)"
+                guard plan.action != .missing, let version = current else { entries[i] = nil; trace.append(line); continue }
+                let entry: Entry
+                if plan.replace || previous == nil { entry = Entry(version); entries[i] = entry } else { entry = previous! }
+                if plan.action == .limited { entry.projections.insert(direction); trace.append(line); continue }
+                var pairChanged = false
+                if plan.checkPair { pairChanged = !rules.siblingsValid(entry.pairVersions, file.siblings) }
+                guard let source = rules.projection(.init(direction: direction, checkPair: plan.checkPair, pairChanged: pairChanged,
+                                                          cached: entry.projections.contains(direction), neutral: entry.neutral)) else {
+                    trace.append(line + " unreachable"); return trace
+                }
+                line += " \(source.resetPair) \(source.source.rawValue) \(source.neutral?.rawValue ?? "-") \(source.row.rawValue)"
+                if source.resetPair { entry.projections.remove(.toAndroid); entry.pairVersions = file.siblings }
+                switch source.source {
+                case .cached: hits += 1
+                case .pairValidation: pairs += 1
+                case .read:
+                    reads += 1
+                    var parse = source.neutral == .parse
+                    if source.neutral == .snapshotElseParse && !(entry.payload && entry.snapshotReadable) { entry.neutralReady = false; parse = true }
+                    if parse {
+                        parses += 1
+                        if changing == i { trace.append(line + " changed-in-parse"); return trace }
+                        entry.projections.insert(.toApple)
+                        if file.parses { entry.payload = true; entry.snapshotReadable = true } else { entry.parseError = true }
+                        entry.neutralReady = true
+                    }
+                    if source.row == .transferValidation { transfers += 1 }
+                    else if !entry.projections.contains(.toApple) { trace.append(line + " trap"); return trace }
+                }
+                let finish = rules.finish(.init(timeChecked: entry.timeChecked, honorPrivateHDR: file.honor, hdrChecked: entry.hdrChecked))
+                if finish.checkTime { times += 1; entry.timeChecked = true }
+                if finish.preflightHDR { preflights += 1; entry.hdrChecked = true }
+                line += " t\(finish.checkTime) h\(finish.preflightHDR)"
+                if changing == i { entries[i] = nil; trace.append(line + " changed"); return trace }
+                entry.projections.insert(direction)
+                trace.append(line)
+            }
+            return trace
+        }
+        var counters: String { "parses \(parses) pairs \(pairs) transfers \(transfers) reads \(reads) hits \(hits) times \(times) preflights \(preflights)" }
+        var state: String {
+            entries.keys.sorted().map { k in
+                let e = entries[k]!
+                return "\(k):\(e.version),\(e.neutral.rawValue),\(e.payload),\(e.snapshotReadable),\(e.timeChecked),\(e.hdrChecked),\(e.projections.map(\.rawValue).sorted()),\(e.pairVersions.map { "\($0)" } ?? "nil")"
+            }.joined(separator: ";")
+        }
+    }
+
+    static func inspectionTables(_ digest: Digest) -> Int {
+        var cases = 0
+        let bools = [false, true]
+        for d in ConversionDirection.allCases { for present in bools { for matches in bools { for over in bools { for burst in bools {
+            let f = ICache.EntryFacts(direction: d, versionPresent: present, entryMatches: matches, overLimit: over, burstCandidate: burst)
+            cases += 1; digest.add("E|\(f)|\(ICache.entry(f))")
+        } } } } }
+        for d in ConversionDirection.allCases { for pairChanged in bools { for cached in bools { for neutral in [ICache.Neutral.none, .error, .snapshot] {
+            let checkPair = d == .toAndroid
+            if !checkPair && pairChanged { continue }
+            let f = ICache.ProjectionFacts(direction: d, checkPair: checkPair, pairChanged: pairChanged, cached: cached, neutral: neutral)
+            cases += 1; digest.add("P|\(f)|\(ICache.projection(f).map { "\($0)" } ?? "unreachable")")
+        } } } }
+        for time in bools { for honor in bools { for hdr in bools {
+            let f = ICache.FinishFacts(timeChecked: time, honorPrivateHDR: honor, hdrChecked: hdr)
+            cases += 1; digest.add("F|\(f)|\(ICache.finish(f))")
+        } } }
+        for cancelled in bools {
+            cases += 1; digest.add("V|\(cancelled)|\(ICache.evictsUnselected(cancelled: cancelled))")
+        }
+        let names = ["a.jpg", "a.JPG", "a.jpeg", "a.Heic", "a.heif", "a.mov", "a.MP4", "a.png", "a", "a.jpg.mov", ".jpg", "a.mp4v", "a.hei", "a.HEIF", "a.Mov", "a.tif"]
+        for name in names {
+            let url = URL(fileURLWithPath: "/p/" + name)
+            for kind in [ICache.Extensions.inventory, .movieSource, .pairSiblings, .selectionSiblings] {
+                cases += 1; digest.add("X|\(kind.rawValue)|\(name)|\(ICache.matches(kind, url))")
+            }
+        }
+        cases += 1; digest.add("M|\(ICache.tables.maxImage)")
+        return cases
+    }
+
+    static func inspectionStamps(_ digest: Digest) -> Int {
+        var rng = Rng(state: 0x1d5c_ac4e_0001), cases = 0
+        func stamps(_ n: Int) -> [Int?] { (0..<n).map { _ in rng.int(6) == 0 ? nil : rng.int(4) } }
+        for _ in 0..<60_000 {
+            let n = rng.int(5)
+            let recorded: [Int?]? = rng.int(10) == 0 ? nil : stamps(n)
+            var current = recorded ?? stamps(n)
+            switch rng.int(5) {
+            case 0: current = stamps(rng.int(5))
+            case 1: if !current.isEmpty { current[rng.int(current.count)] = rng.int(3) == 0 ? nil : rng.int(4) }
+            case 2: if rng.int(2) == 0 { current.append(rng.int(4)) } else if !current.isEmpty { current.removeLast() }
+            default: break
+            }
+            for kind in [ICache.Stamps.inventory, .listing, .siblings] {
+                // Listings and inventories compare re-read stamps one for one; selections and pairs compare whole lists.
+                if kind != .siblings, recorded == nil || current.count != recorded!.count { continue }
+                let core = ICache.stampsValid(kind, recorded: recorded, count: current.count, present: { $0 != nil }, current: { current[$0] })
+                let label = "\(kind.rawValue)|\(recorded.map { "\($0)" } ?? "nil")|\(current)"
+                cases += 1; digest.add("S|" + label + "|\(core)")
+            }
+        }
+        return cases
+    }
+
+    static func inspectionScans(_ digest: Digest) -> Int {
+        var rng = Rng(state: 0x1d5c_ac4e_0002), cases = 0
+        for world in 0..<1_500 {
+            let count = 1 + rng.int(10)
+            var files: [InspectionModel.File] = (0..<count).map { _ in
+                InspectionModel.File(version: rng.int(12) == 0 ? nil : rng.int(3), big: rng.int(8) == 0, burstName: rng.int(2) == 0,
+                                     honor: rng.int(6) == 0, parses: rng.int(5) != 0, siblings: (0..<rng.int(3)).map { _ in rng.int(5) == 0 ? nil : rng.int(3) })
+            }
+            let core = InspectionModel(rules: .core, files: files)
+            for step in 0..<24 {
+                // Change the world between scans.
+                for _ in 0..<rng.int(3) {
+                    let i = rng.int(count)
+                    switch rng.int(7) {
+                    case 0: files[i].version = rng.int(8) == 0 ? nil : (files[i].version ?? 0) + 1 + rng.int(2)
+                    case 1: files[i].siblings = (0..<rng.int(3)).map { _ in rng.int(5) == 0 ? nil : rng.int(3) }
+                    case 2: if let e = core.entries[i] { e.snapshotReadable = false }
+                    case 3: files[i].big.toggle()
+                    case 4: files[i].honor.toggle()
+                    case 5: files[i].parses.toggle()
+                    default: break
+                    }
+                }
+                core.files = files
+                var selection = Array(0..<count).filter { _ in rng.int(4) != 0 }
+                if rng.int(3) == 0 { selection = rng.shuffled(selection) }
+                let direction = rng.pick(ConversionDirection.allCases)
+                let cancelled = rng.int(20) == 0
+                let changing: Int? = rng.int(15) == 0 ? rng.pick(Array(0..<count)) : nil
+                let stopAfter: Int? = rng.int(15) == 0 ? rng.int(count + 1) : nil
+                let b = core.scan(selection, direction: direction, cancelled: cancelled, changing: changing, stopAfter: stopAfter)
+                let label = "w\(world) s\(step) \(direction.rawValue) sel \(selection) c\(cancelled) ch\(changing.map(String.init) ?? "-") st\(stopAfter.map(String.init) ?? "-")"
+                let right = b.joined(separator: " | ") + " || " + core.counters + " || " + core.state
+                cases += 1; digest.add("W|" + label + "|" + right)
+                if b.contains(where: { $0.hasSuffix("unreachable") || $0.hasSuffix("trap") }) { mismatch("inspection-cache", "scan \(label) reached an impossible state: \(right)") }
+            }
+        }
+        return cases
+    }
+
+    static func inspectionCache() -> String {
+        let digest = Digest()
+        let a = inspectionTables(digest)
+        let b = inspectionStamps(digest)
+        let c = inspectionScans(digest)
+        print("inspection-cache: \(a + b + c) cases (facts \(a), stamps \(b), scans \(c)), digest \(digest.value), mismatches \(mismatches["inspection-cache", default: 0])")
+        golden("inspection-cache", digest.value)
+        return digest.value
+    }
+
     // MARK: main
 
     static func main() {
@@ -1283,6 +1485,7 @@ struct CoreDecisionParityTests {
             digests["conversion-settings"] = conversionSettings()
             digests["photo-time"] = try photoTime(root: root)
             digests["file-export"] = try fileExport()
+            digests["inspection-cache"] = inspectionCache()
             let tracks = try trackParity(root: root, repository: repository)
             for line in examples { print("MISMATCH " + line) }
             let data = try JSONSerialization.data(withJSONObject: ["digests": digests, "mismatches": mismatches,
@@ -1290,7 +1493,7 @@ struct CoreDecisionParityTests {
             print("SUMMARY " + String(decoding: data, as: UTF8.self))
             let failed = mismatches.filter { $0.value > 0 }
             if !failed.isEmpty { fputs("FAIL: core decision parity mismatches \(failed)\n", stderr); exit(1) }
-            print("PASS core decision parity (filename-time, action-blocking-reason, live-selection, input-selection, queue-state, conversion-settings, photo-time, file-export)")
+            print("PASS core decision parity (filename-time, action-blocking-reason, live-selection, input-selection, queue-state, conversion-settings, photo-time, file-export, inspection-cache)")
         } catch {
             fputs("FAIL: \(error.localizedDescription)\n", stderr); exit(1)
         }
