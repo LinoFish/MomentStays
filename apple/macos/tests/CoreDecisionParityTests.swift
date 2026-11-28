@@ -21,6 +21,8 @@ import CoreGraphics
 //   against Foundation.
 //   conversion-settings: legacy Swift digest from run 46154463538 (legacy == core on all
 //   123,897 cases there, 0 mismatches).
+//   photo-time: legacy Swift digest from run 46163895377 (legacy == core on all 1,325,044 cases there,
+//   0 mismatches); plan source digests are checked live against the photos' SHA-256.
 @main
 struct CoreDecisionParityTests {
     static let legacySwiftDigests = [
@@ -30,6 +32,7 @@ struct CoreDecisionParityTests {
         "queue-state": "d25639bae39519462904fcc61f63b0860333e96d891587d639518125e35b94aa",
         "input-selection": "36b159bdbfb1beb54a6f676af5c970d3d8d91be73d35e68b5b411891c8cd5685",
         "conversion-settings": "eea559277f112cef5fcca576282b369ed97b76a31521133ba20872a6cc1c0acd",
+        "photo-time": "c53179d6e53e58c28d3af94687c59059a41c51b35811d212de73155f1c9e492f",
     ]
     static func golden(_ area: String, _ digest: String) {
         guard let expected = legacySwiftDigests[area] else { return }
@@ -834,27 +837,17 @@ struct CoreDecisionParityTests {
         return names
     }
 
-    static func photoTimeDescribe(_ value: PhotoTimeRepair.InferredTime?) -> String { describe(value) }
-    static func photoTimeDescribe(_ value: LegacyPhotoTimeRules.InferredTime?) -> String {
-        guard let value = value else { return "nil" }
-        return value.source.rawValue + "@" + String(value.date.timeIntervalSinceReferenceDate.bitPattern, radix: 16)
-    }
     static func bits(_ date: Date) -> String { String(date.timeIntervalSinceReferenceDate.bitPattern, radix: 16) }
 
-    static func photoTimeZoneCorpus(_ digest: Digest, legacy: Bool) -> Int {
+    static func photoTimeZoneCorpus(_ digest: Digest) -> Int {
         let names = filenameCorpus()
         var cases = 0
         for zone in photoTimeZones {
             let list = names + zoneGrid(zone)
             let core = PhotoTimeRepair.inferredTimes(filenames: list, zone: zone)
-            let old = legacy ? LegacyPhotoTimeRules.inferredTimes(filenames: list, zone: zone) : []
-            for (index, name) in list.enumerated() {
-                let result = photoTimeDescribe(core[index])
-                if legacy {
-                    let expected = photoTimeDescribe(old[index])
-                    if expected != result { mismatch("photo-time", "zone \(zone.identifier) \(name.debugDescription): legacy \(expected) core \(result)") }
-                    digest.add("A|" + zone.identifier + "|" + name + "|" + expected)
-                } else { digest.add("A|" + zone.identifier + "|" + name + "|" + result) }
+            if core.count != list.count { mismatch("photo-time", "\(core.count) answers for \(list.count) names") }
+            for (name, value) in zip(list, core) {
+                digest.add("A|" + zone.identifier + "|" + name + "|" + describe(value))
                 cases += 1
             }
         }
@@ -938,14 +931,7 @@ struct CoreDecisionParityTests {
             + r.rejected.map { "R " + showInput($0.input, root) + " " + $0.reason.replacingOccurrences(of: root.path, with: "<root>") }
         return (lines.joined(separator: ";"), r.plans.map { $0.sourceDigest.base64EncodedString() })
     }
-    static func planText(_ r: LegacyPhotoTimeRules.PlanningResult, _ root: URL) -> (text: String, digests: [String]) {
-        let lines = r.plans.map { "P " + showInput($0.input, root) + "@" + bits($0.date) + " " + $0.source.rawValue + " " + $0.zone.identifier }
-            + r.preserved.map { "K " + showInput($0, root) }
-            + r.rejected.map { "R " + showInput($0.input, root) + " " + $0.reason.replacingOccurrences(of: root.path, with: "<root>") }
-        return (lines.joined(separator: ";"), r.plans.map { $0.sourceDigest.base64EncodedString() })
-    }
-
-    static func photoTimePlanning(_ digest: Digest, root: URL, legacy: Bool) throws -> Int {
+    static func photoTimePlanning(_ digest: Digest, root: URL) throws -> Int {
         let fixtures = try photoFixtures(root: root)
         let zones = ["Asia/Shanghai", "America/Los_Angeles", "UTC", "Australia/Lord_Howe", "Pacific/Kiritimati", "Pacific/Apia",
                      "Europe/Dublin"].map { TimeZone(identifier: $0)! } + [TimeZone(secondsFromGMT: 19800)!]
@@ -958,19 +944,14 @@ struct CoreDecisionParityTests {
                 if !inputs.isEmpty && rng.int(8) == 0 { inputs.append(rng.pick(inputs)); continue }
                 inputs.append(.init(photo: rng.pick(fixtures.files), originalFilename: rng.pick(photoTimeNames)))
             }
-            let core = planText(PhotoTimeRepair.planSecondStep(inputs: inputs, now: now, zone: zone), root)
-            var line = core.text
-            if legacy {
-                let old = planText(LegacyPhotoTimeRules.planSecondStep(inputs: inputs, now: now, zone: zone), root)
-                if old.text != core.text || old.digests != core.digests {
-                    mismatch("photo-time", "plan #\(index) \(zone.identifier) now=\(now.timeIntervalSinceReferenceDate)\n  legacy \(old.text)\n  core   \(core.text)")
-                }
-                line = old.text
+            let planned = PhotoTimeRepair.planSecondStep(inputs: inputs, now: now, zone: zone)
+            for plan in planned.plans where (try? Data(contentsOf: plan.input.photo)).map({ Data(SHA256.hash(data: $0)) }) != plan.sourceDigest {
+                mismatch("photo-time", "plan #\(index): digest is not the photo's SHA-256: " + showInput(plan.input, root))
             }
-            digest.add("B|\(index)|\(zone.identifier)|\(now.timeIntervalSinceReferenceDate)|" + line)
+            digest.add("B|\(index)|\(zone.identifier)|\(now.timeIntervalSinceReferenceDate)|" + planText(planned, root).text)
             cases += 1
         }
-        // Known answers of the decision itself (the same in legacy and core).
+        // Known answers: natural filename order and the synthetic time sequence.
         let names = ["10.jpg", "2.jpg", "1.jpg", "IMG_20240229_123456.jpg"]
         let inputs = names.enumerated().map { PhotoTimeRepair.Input(photo: fixtures.files[[0, 15, 17, 10][$0.offset]], originalFilename: $0.element) }
         let shanghai = TimeZone(identifier: "Asia/Shanghai")!, now = Date(timeIntervalSinceReferenceDate: 7.3e8)
@@ -986,7 +967,7 @@ struct CoreDecisionParityTests {
         return cases
     }
 
-    static func photoTimeFallbacks(_ digest: Digest, legacy: Bool) throws -> Int {
+    static func photoTimeFallbacks(_ digest: Digest) throws -> Int {
         let paths = ["/v/a.jpg", "/v/./a.jpg", "/v/b/../a.jpg", "/v/B.jpg", "/v/é.jpg", "/v/e\u{301}.jpg", "/v/c.jpg", "/v/d.heic", "/w/a.jpg", "/v/z"]
         let zones = ["Asia/Shanghai", "America/Los_Angeles", "UTC", "Australia/Lord_Howe"].map { TimeZone(identifier: $0)! }
         var rng = Rng(state: 0x5eed_0006)
@@ -1004,18 +985,12 @@ struct CoreDecisionParityTests {
             let name: (URL) -> String = { names[$0.standardizedFileURL.path] ?? $0.lastPathComponent }
             let isMissing: (URL) -> Bool? = { missing[$0.standardizedFileURL.path] }
             let core = show(try PhotoTimeRepair.fallbackTimes(files: files, originalName: name, missing: isMissing, zone: zone, base: base))
-            var line = core
-            if legacy {
-                let old = show(LegacyPhotoTimeRules.fallbacks(files: files, originalName: name, missing: isMissing, zone: zone, base: base))
-                if old != core { mismatch("photo-time", "fallbacks #\(index): legacy \(old) core \(core)") }
-                line = old
-            }
-            digest.add("C|\(index)|" + line); cases += 1
+            digest.add("C|\(index)|" + core); cases += 1
         }
         return cases
     }
 
-    static func photoTimeOutputs(_ digest: Digest, legacy: Bool) throws -> Int {
+    static func photoTimeOutputs(_ digest: Digest) throws -> Int {
         var cases = 0
         let sources: [PhotoTimeRepair.TimeSource?] = [.filenameDateTime, .unixTimestamp, .filenameOrder]
         for kind in ["rejected", "preserved", "plan", "none"] {
@@ -1030,14 +1005,7 @@ struct CoreDecisionParityTests {
                     case .write: core = "write"
                     case .fail(let reason): core = "throw:" + reason
                     }
-                    var line = core
-                    if legacy {
-                        let old = LegacyPhotoTimeRules.outputRule(rejected: kind == "rejected" ? "REJECTED" : nil, preserved: kind == "preserved",
-                            planSource: source, sourceMissing: missing, synthetic: synthetic, role: role)
-                        if old != core { mismatch("photo-time", "output \(label): legacy \(old) core \(core)") }
-                        line = old
-                    }
-                    digest.add("D|" + label + "|" + line); cases += 1
+                    digest.add("D|" + label + "|" + core); cases += 1
                 } }
             } }
         }
@@ -1046,11 +1014,10 @@ struct CoreDecisionParityTests {
 
     static func photoTime(root: URL) throws -> String {
         let digest = Digest()
-        let legacy = true
-        let a = photoTimeZoneCorpus(digest, legacy: legacy)
-        let b = try photoTimePlanning(digest, root: root, legacy: legacy)
-        let c = try photoTimeFallbacks(digest, legacy: legacy)
-        let d = try photoTimeOutputs(digest, legacy: legacy)
+        let a = photoTimeZoneCorpus(digest)
+        let b = try photoTimePlanning(digest, root: root)
+        let c = try photoTimeFallbacks(digest)
+        let d = try photoTimeOutputs(digest)
         print("photo-time: \(a + b + c + d) cases (zone \(a), planning \(b), fallbacks \(c), output \(d)), digest \(digest.value)")
         golden("photo-time", digest.value)
         return digest.value
@@ -1113,153 +1080,3 @@ func coreTrackInfo(_ url: URL) throws -> [CoreTrackInfo] {
             sizes:sizes.map(\.intValue),hash:hash)
     }
 }
-
-// LEGACY-PHOTO-TIME-BEGIN
-// The Swift photo-time rules the shared Rust core replaced, verbatim (PhotoTimeRepair.swift
-// planSecondStep / inferredTimes / resolve, ConversionService.swift PhotoTimeOutputProcessor
-// ordering, fallback and record rules), kept only until their digest is recorded.
-enum LegacyPhotoTimeRules {
-    typealias Input = PhotoTimeRepair.Input
-    typealias TimeSource = PhotoTimeRepair.TimeSource
-    struct Plan {
-        let input: Input
-        let date: Date
-        let source: TimeSource
-        let zone: TimeZone
-        let sourceDigest: Data
-    }
-    struct Rejection {
-        let input: Input
-        let reason: String
-    }
-    struct PlanningResult {
-        var plans: [Plan] = []
-        var preserved: [Input] = []
-        var rejected: [Rejection] = []
-    }
-
-    static func planSecondStep(inputs: [Input], now: Date = Date(), zone: TimeZone = .current) -> PlanningResult {
-        var result = PlanningResult()
-        var seen = Set<URL>()
-        var fallback = 0
-        let ordered = inputs.sorted {
-            let order = $0.originalFilename.compare($1.originalFilename,
-                options: [.numeric, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-            return order == .orderedSame ? $0.photo.path < $1.photo.path : order == .orderedAscending
-        }
-        for input in ordered {
-            let url = input.photo.standardizedFileURL
-            guard seen.insert(url).inserted else { continue }
-            do {
-                let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-                guard info.isRegularFile == true, info.isSymbolicLink != true else {
-                    throw TimeRepairError("仅支持普通照片文件。")
-                }
-                let data = try Data(contentsOf: url)
-                guard let image = CGImageSourceCreateWithData(data as CFData, nil),
-                      CGImageSourceGetCount(image) == 1,
-                      let properties = CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [String: Any],
-                      (properties[kCGImagePropertyPixelWidth as String] as? Int ?? 0) > 0,
-                      (properties[kCGImagePropertyPixelHeight as String] as? Int ?? 0) > 0,
-                      let type = CGImageSourceGetType(image),
-                      ["public.jpeg", "public.heic", "public.heif", "public.png", "public.tiff"].contains(type as String)
-                else { throw TimeRepairError("不支持的格式、损坏或多帧照片。") }
-                let exif = properties[kCGImagePropertyExifDictionary as String] as? [String: Any] ?? [:]
-                let tiff = properties[kCGImagePropertyTIFFDictionary as String] as? [String: Any] ?? [:]
-                let iptc = properties[kCGImagePropertyIPTCDictionary as String] as? [String:Any] ?? [:]
-                let times = [iptc["DateCreated"] as? String,iptc["DigitalCreationDate"] as? String,
-                             exif[kCGImagePropertyExifDateTimeOriginal as String] as? String,
-                             exif[kCGImagePropertyExifDateTimeDigitized as String] as? String,
-                             tiff[kCGImagePropertyTIFFDateTime as String] as? String, PhotoTimeRepair.xmpDate(image)]
-                if times.compactMap({ $0 }).contains(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
-                    result.preserved.append(input); continue
-                }
-                let inferred = inferredTime(filename: input.originalFilename, zone: zone)
-                let date = inferred?.date ?? now.addingTimeInterval(Double(fallback))
-                guard date.timeIntervalSince1970.isFinite else { throw TimeRepairError("时间无效。") }
-                var calendar = Calendar(identifier: .gregorian); calendar.timeZone = zone
-                guard (1...9999).contains(calendar.component(.year, from: date)) else {
-                    throw TimeRepairError("时间超出 EXIF 日期范围。")
-                }
-                if inferred == nil { fallback += 1 }
-                result.plans.append(Plan(input: input, date: date, source: inferred?.source ?? .filenameOrder,
-                                         zone: zone, sourceDigest: Data(SHA256.hash(data: data))))
-            } catch { result.rejected.append(Rejection(input: input, reason: error.localizedDescription)) }
-        }
-        return result
-    }
-
-    struct InferredTime {
-        let date: Date
-        let source: TimeSource
-    }
-    static func inferredTimes(filenames: [String], zone: TimeZone) -> [InferredTime?] {
-        guard !filenames.isEmpty else { return [] }
-        let stems = filenames.map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension }
-        guard let reply = try? RustCore.engine(["mode":"filename-time","filenames":stems,"stems":true]),
-              let list = reply["inferred"] as? [Any], list.count == filenames.count else {
-            return filenames.map { _ in nil }
-        }
-        return list.map { resolve($0 as? [String:Any], zone: zone) }
-    }
-    static func inferredTime(filename: String, zone: TimeZone) -> InferredTime? {
-        inferredTimes(filenames: [filename], zone: zone)[0]
-    }
-    private static func resolve(_ value: [String:Any]?, zone: TimeZone) -> InferredTime? {
-        guard let value = value, let source = (value["source"] as? String).flatMap(TimeSource.init(rawValue:)) else { return nil }
-        let digits = value["digits"] as? String
-        if source == .unixTimestamp {
-            guard let token = digits, let number = Double(token) else { return nil }
-            return InferredTime(date: Date(timeIntervalSince1970: number / pow(10, Double(token.count - 10))), source: .unixTimestamp)
-        }
-        guard source == .filenameDateTime, let local = value["local"] as? [Int], local.count == 6 else { return nil }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
-        if let offset = value["offset_seconds"] as? Int {
-            guard let explicitZone = TimeZone(secondsFromGMT: offset) else { return nil }
-            calendar.timeZone = explicitZone
-        }
-        let parts = DateComponents(year: local[0], month: local[1], day: local[2],
-                                   hour: local[3], minute: local[4], second: local[5])
-        guard let date = calendar.date(from: parts),
-              calendar.dateComponents([.year,.month,.day,.hour,.minute,.second], from: date) == parts else { return nil }
-        let fraction = digits.map { Double("0." + $0) ?? 0 } ?? 0
-        return InferredTime(date: date.addingTimeInterval(fraction), source: .filenameDateTime)
-    }
-
-    /// PhotoTimeOutputProcessor.make: order and synthetic times (missing(at:) injected).
-    static func fallbacks(files sources: [URL], originalName: (URL) -> String, missing: (URL) -> Bool?,
-                          zone: TimeZone, base: Date) -> [String: Date] {
-        let files = sources.sorted {
-            let order = originalName($0).compare(originalName($1),options:[.numeric,.caseInsensitive],locale:Locale(identifier:"en_US_POSIX"))
-            return order == .orderedSame ? $0.path < $1.path : order == .orderedAscending
-        }
-        var fallback: [String:Date] = [:]
-        var sourceMissing: [String:Bool] = [:]
-        for file in files {
-            let key = file.standardizedFileURL.path
-            if let missing = missing(file) {
-                sourceMissing[key] = missing
-                if missing && inferredTime(filename:originalName(file),zone:zone) == nil {
-                    fallback[key] = base.addingTimeInterval(Double(fallback.count))
-                }
-            }
-        }
-        return fallback
-    }
-
-    /// PhotoTimeOutputProcessor's per-output record rules ("throw:" + the failure text).
-    static func outputRule(rejected: String?, preserved: Bool, planSource: TimeSource?, sourceMissing: Bool?,
-                           synthetic: Bool, role: String) -> String {
-        if let rejected = rejected { return "throw:" + rejected }
-        if preserved { return "preserved" }
-        guard let source = planSource else { return "throw:无法生成照片时间计划" }
-        if sourceMissing == false {
-            return "throw:原片已有非空时间，但当前输出未完整传递；未使用文件名或合成时间覆盖，请检查此处理组合"
-        }
-        if source == .filenameOrder && !synthetic { return "unrecognized" }
-        guard role != "motionphoto" else { return "throw:当前目标动态容器的时间重封装尚未支持；未拆成静态照片或发布不完整结果" }
-        return "write"
-    }
-}
-// LEGACY-PHOTO-TIME-END
