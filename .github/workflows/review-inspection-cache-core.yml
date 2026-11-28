@@ -66,12 +66,25 @@ jobs:
           root = Path(sys.argv[1]); stamp = json.loads((root / "fixture.json").read_text())["cover_us"]
           (root / "sample.jpg").write_bytes(motion((root / "still.jpg").read_bytes(), str(stamp), movie=(root / "clip.mp4").read_bytes()))
           PY
-          bash apple/macos/scripts/check_input_scan.sh "$fx/sample.jpg" --benchmark > "$RUNNER_TEMP/bench-branch.txt"
+          # The synthetic fixture is not a transfer-valid Google Motion Photo, so the regressions are
+          # compared between the two implementations rather than required to pass.
+          run_one() {
+            local label=$1 bin=.build/input-scan-fix/model-tests-fixed
+            bash apple/macos/scripts/check_input_scan.sh "$fx/sample.jpg" > "$RUNNER_TEMP/reg-$label.txt" 2>&1 && echo "exit 0" >> "$RUNNER_TEMP/reg-$label.txt" || echo "exit $?" >> "$RUNNER_TEMP/reg-$label.txt"
+            grep -v "Compiling\|Finished\|warning" "$RUNNER_TEMP/reg-$label.txt" | sed "s/^/REG $label: /"
+            "$bin" "$(mktemp -d "$RUNNER_TEMP/b.XXXXXX")/bench" --benchmark "$fx/sample.jpg" > "$RUNNER_TEMP/bench-$label.txt"
+            "$bin" "$(mktemp -d "$RUNNER_TEMP/m.XXXXXX")/model" --model-benchmark "$fx/sample.jpg" >> "$RUNNER_TEMP/bench-$label.txt"
+          }
           cp apple/macos/Sources/ConversionService.swift "$RUNNER_TEMP/branch.swift"
           git fetch -q --depth=1 origin c3b117342d48dedf7cb6094e93fb5ad0c67312e0
           git show FETCH_HEAD:apple/macos/Sources/ConversionService.swift > apple/macos/Sources/ConversionService.swift
-          bash apple/macos/scripts/check_input_scan.sh "$fx/sample.jpg" --benchmark > "$RUNNER_TEMP/bench-main.txt"
+          run_one main
           cp "$RUNNER_TEMP/branch.swift" apple/macos/Sources/ConversionService.swift
+          run_one branch
+          if ! diff <(grep -v "Compiling\|Finished\|warning" "$RUNNER_TEMP/reg-main.txt") <(grep -v "Compiling\|Finished\|warning" "$RUNNER_TEMP/reg-branch.txt"); then
+            echo "input-scan regressions differ between main and branch"; exit 1
+          fi
+          echo "input-scan regressions: branch identical to main"
           python3 - "$RUNNER_TEMP/bench-main.txt" "$RUNNER_TEMP/bench-branch.txt" <<'PY'
           import json, statistics, sys
           def docs(path):
