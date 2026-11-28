@@ -25,6 +25,8 @@ import CoreGraphics
 //   0 mismatches); plan source digests are checked live against the photos' SHA-256.
 //   file-export: legacy Swift digest from run 46170507475 (legacy == core on all 220,078 cases there,
 //   0 mismatches).
+//   inspection-cache: legacy Swift digest from run 46177654414 (legacy == core on all 167,587 cases there:
+//   every fact combination, generated stamp lists, 36,000 simulated scans; 0 mismatches).
 @main
 struct CoreDecisionParityTests {
     static let legacySwiftDigests = [
@@ -36,6 +38,7 @@ struct CoreDecisionParityTests {
         "conversion-settings": "eea559277f112cef5fcca576282b369ed97b76a31521133ba20872a6cc1c0acd",
         "photo-time": "c53179d6e53e58c28d3af94687c59059a41c51b35811d212de73155f1c9e492f",
         "file-export": "f5b5f06869272ffc4870a1539806a361da8b986f31fffef6278bb013dc293ddb",
+        "inspection-cache": "1367286b82efb25a15dd6cb949bd8c7e10df6a130d7cb2ecd52f3c236428bafb",
     ]
     static func golden(_ area: String, _ digest: String) {
         guard let expected = legacySwiftDigests[area] else { return }
@@ -1270,7 +1273,7 @@ struct CoreDecisionParityTests {
 
     typealias ICache = CoreInspectionCache
 
-    /// The rules a simulated scan follows: the core's tables, or (until removed) the old Swift ones.
+    /// The rules a simulated scan follows (the core's tables).
     struct InspectionRules {
         let entry: (ICache.EntryFacts) -> ICache.EntryPlan
         let projection: (ICache.ProjectionFacts) -> ICache.ProjectionPlan?
@@ -1365,41 +1368,29 @@ struct CoreDecisionParityTests {
         let bools = [false, true]
         for d in ConversionDirection.allCases { for present in bools { for matches in bools { for over in bools { for burst in bools {
             let f = ICache.EntryFacts(direction: d, versionPresent: present, entryMatches: matches, overLimit: over, burstCandidate: burst)
-            let core = ICache.entry(f), legacy = LegacyInspectionRules.entry(f)
-            cases += 1; digest.add("E|\(f)|\(legacy)")
-            if core != legacy { mismatch("inspection-cache", "entry \(f): swift \(legacy) core \(core)") }
+            cases += 1; digest.add("E|\(f)|\(ICache.entry(f))")
         } } } } }
         for d in ConversionDirection.allCases { for pairChanged in bools { for cached in bools { for neutral in [ICache.Neutral.none, .error, .snapshot] {
             let checkPair = d == .toAndroid
             if !checkPair && pairChanged { continue }
             let f = ICache.ProjectionFacts(direction: d, checkPair: checkPair, pairChanged: pairChanged, cached: cached, neutral: neutral)
-            let core = ICache.projection(f), legacy = LegacyInspectionRules.projection(f)
-            cases += 1; digest.add("P|\(f)|\(legacy.map { "\($0)" } ?? "unreachable")")
-            if core != legacy { mismatch("inspection-cache", "projection \(f): swift \(String(describing: legacy)) core \(String(describing: core))") }
+            cases += 1; digest.add("P|\(f)|\(ICache.projection(f).map { "\($0)" } ?? "unreachable")")
         } } } }
         for time in bools { for honor in bools { for hdr in bools {
             let f = ICache.FinishFacts(timeChecked: time, honorPrivateHDR: honor, hdrChecked: hdr)
-            let core = ICache.finish(f), legacy = LegacyInspectionRules.finish(f)
-            cases += 1; digest.add("F|\(f)|\(legacy)")
-            if core != legacy { mismatch("inspection-cache", "finish \(f): swift \(legacy) core \(core)") }
+            cases += 1; digest.add("F|\(f)|\(ICache.finish(f))")
         } } }
         for cancelled in bools {
-            let core = ICache.evictsUnselected(cancelled: cancelled), legacy = LegacyInspectionRules.evicts(cancelled: cancelled)
-            cases += 1; digest.add("V|\(cancelled)|\(legacy)")
-            if core != legacy { mismatch("inspection-cache", "evict cancelled=\(cancelled): swift \(legacy) core \(core)") }
+            cases += 1; digest.add("V|\(cancelled)|\(ICache.evictsUnselected(cancelled: cancelled))")
         }
         let names = ["a.jpg", "a.JPG", "a.jpeg", "a.Heic", "a.heif", "a.mov", "a.MP4", "a.png", "a", "a.jpg.mov", ".jpg", "a.mp4v", "a.hei", "a.HEIF", "a.Mov", "a.tif"]
         for name in names {
             let url = URL(fileURLWithPath: "/p/" + name)
             for kind in [ICache.Extensions.inventory, .movieSource, .pairSiblings, .selectionSiblings] {
-                let core = ICache.matches(kind, url), legacy = LegacyInspectionRules.matches(kind, url)
-                cases += 1; digest.add("X|\(kind.rawValue)|\(name)|\(legacy)")
-                if core != legacy { mismatch("inspection-cache", "extension \(kind.rawValue) \(name): swift \(legacy) core \(core)") }
+                cases += 1; digest.add("X|\(kind.rawValue)|\(name)|\(ICache.matches(kind, url))")
             }
         }
-        let limit = ICache.tables.maxImage
-        cases += 1; digest.add("M|\(LegacyInspectionRules.maxImage)")
-        if limit != LegacyInspectionRules.maxImage { mismatch("inspection-cache", "max image swift \(LegacyInspectionRules.maxImage) core \(limit)") }
+        cases += 1; digest.add("M|\(ICache.tables.maxImage)")
         return cases
     }
 
@@ -1420,10 +1411,8 @@ struct CoreDecisionParityTests {
                 // Listings and inventories compare re-read stamps one for one; selections and pairs compare whole lists.
                 if kind != .siblings, recorded == nil || current.count != recorded!.count { continue }
                 let core = ICache.stampsValid(kind, recorded: recorded, count: current.count, present: { $0 != nil }, current: { current[$0] })
-                let legacy = LegacyInspectionRules.stampsValid(kind, recorded: recorded, current: current)
                 let label = "\(kind.rawValue)|\(recorded.map { "\($0)" } ?? "nil")|\(current)"
-                cases += 1; digest.add("S|" + label + "|\(legacy)")
-                if core != legacy { mismatch("inspection-cache", "stamps \(label): swift \(legacy) core \(core)") }
+                cases += 1; digest.add("S|" + label + "|\(core)")
             }
         }
         return cases
@@ -1437,7 +1426,7 @@ struct CoreDecisionParityTests {
                 InspectionModel.File(version: rng.int(12) == 0 ? nil : rng.int(3), big: rng.int(8) == 0, burstName: rng.int(2) == 0,
                                      honor: rng.int(6) == 0, parses: rng.int(5) != 0, siblings: (0..<rng.int(3)).map { _ in rng.int(5) == 0 ? nil : rng.int(3) })
             }
-            let legacy = InspectionModel(rules: LegacyInspectionRules.rules, files: files), core = InspectionModel(rules: .core, files: files)
+            let core = InspectionModel(rules: .core, files: files)
             for step in 0..<24 {
                 // Change the world between scans.
                 for _ in 0..<rng.int(3) {
@@ -1445,28 +1434,25 @@ struct CoreDecisionParityTests {
                     switch rng.int(7) {
                     case 0: files[i].version = rng.int(8) == 0 ? nil : (files[i].version ?? 0) + 1 + rng.int(2)
                     case 1: files[i].siblings = (0..<rng.int(3)).map { _ in rng.int(5) == 0 ? nil : rng.int(3) }
-                    case 2: if let e = legacy.entries[i], let f = core.entries[i] { e.snapshotReadable = false; f.snapshotReadable = false }
+                    case 2: if let e = core.entries[i] { e.snapshotReadable = false }
                     case 3: files[i].big.toggle()
                     case 4: files[i].honor.toggle()
                     case 5: files[i].parses.toggle()
                     default: break
                     }
                 }
-                legacy.files = files; core.files = files
+                core.files = files
                 var selection = Array(0..<count).filter { _ in rng.int(4) != 0 }
                 if rng.int(3) == 0 { selection = rng.shuffled(selection) }
                 let direction = rng.pick(ConversionDirection.allCases)
                 let cancelled = rng.int(20) == 0
                 let changing: Int? = rng.int(15) == 0 ? rng.pick(Array(0..<count)) : nil
                 let stopAfter: Int? = rng.int(15) == 0 ? rng.int(count + 1) : nil
-                let a = legacy.scan(selection, direction: direction, cancelled: cancelled, changing: changing, stopAfter: stopAfter)
                 let b = core.scan(selection, direction: direction, cancelled: cancelled, changing: changing, stopAfter: stopAfter)
                 let label = "w\(world) s\(step) \(direction.rawValue) sel \(selection) c\(cancelled) ch\(changing.map(String.init) ?? "-") st\(stopAfter.map(String.init) ?? "-")"
-                let left = a.joined(separator: " | ") + " || " + legacy.counters + " || " + legacy.state
                 let right = b.joined(separator: " | ") + " || " + core.counters + " || " + core.state
-                cases += 1; digest.add("W|" + label + "|" + left)
-                if left != right { mismatch("inspection-cache", "scan \(label): swift \(left) core \(right)") }
-                if a.contains(where: { $0.hasSuffix("unreachable") || $0.hasSuffix("trap") }) { mismatch("inspection-cache", "scan \(label) reached an impossible state: \(left)") }
+                cases += 1; digest.add("W|" + label + "|" + right)
+                if b.contains(where: { $0.hasSuffix("unreachable") || $0.hasSuffix("trap") }) { mismatch("inspection-cache", "scan \(label) reached an impossible state: \(right)") }
             }
         }
         return cases
@@ -1541,55 +1527,3 @@ func coreTrackInfo(_ url: URL) throws -> [CoreTrackInfo] {
             sizes:sizes.map(\.intValue),hash:hash)
     }
 }
-
-// LEGACY-INSPECTION-CACHE BEGIN
-// The rules SourceInspectionCache (apple/macos/Sources/ConversionService.swift) applied
-// before they moved to the core, as they were written there; removed once parity is shown.
-enum LegacyInspectionRules {
-    typealias C = CoreInspectionCache
-    static let maxImage: Int64 = 256 * 1024 * 1024
-    // rows(): guard let version … else drop; previous.version == version reuses; size > 256 MiB
-    // with a burst filename is limited; .toAndroid lists the sibling movies.
-    static func entry(_ f: C.EntryFacts) -> C.EntryPlan {
-        guard f.versionPresent else { return .init(action: .missing, replace: false, checkPair: false) }
-        let replace = !f.entryMatches
-        if f.overLimit && f.burstCandidate { return .init(action: .limited, replace: replace, checkPair: false) }
-        return .init(action: .inspect, replace: replace, checkPair: f.direction == .toAndroid)
-    }
-    // if entry.pairVersions != versions { projections[.toAndroid] = nil }; cached projection is a hit;
-    // .toAndroid validates the pair; otherwise read + neutral(): neutralReady → parseError or the
-    // snapshot (neutralReady = false when unreadable) → parse; .toApple answers projections[.toApple]!
-    // (nil = that force unwrap traps), others AndroidTransfer.
-    static func projection(_ f: C.ProjectionFacts) -> C.ProjectionPlan? {
-        let reset = f.direction == .toAndroid && f.pairChanged
-        let cached = f.cached && !(reset && f.direction == .toAndroid)
-        if cached { return .init(resetPair: reset, source: .cached, neutral: nil, row: .cached) }
-        if f.direction == .toAndroid { return .init(resetPair: reset, source: .pairValidation, neutral: nil, row: .pairValidation) }
-        let use: C.NeutralUse = !(f.neutral != .none) ? .parse : f.neutral == .error ? .storedError : .snapshotElseParse
-        if f.direction == .toApple && use != .parse { return nil }
-        return .init(resetPair: reset, source: .read, neutral: use, row: f.direction == .toApple ? .neutralRow : .transferValidation)
-    }
-    static func finish(_ f: C.FinishFacts) -> C.FinishPlan { .init(checkTime: !f.timeChecked, preflightHDR: f.honorPrivateHDR && !f.hdrChecked) }
-    // "A cancelled inventory is incomplete and must never evict valid entries."
-    static func evicts(cancelled: Bool) -> Bool { !cancelled }
-    static func matches(_ kind: C.Extensions, _ url: URL) -> Bool {
-        let e = url.pathExtension.lowercased()
-        switch kind {
-        case .inventory: return ["jpg","jpeg","heic","heif"].contains(e)
-        case .movieSource, .pairSiblings: return ["mov","mp4"].contains(e)
-        case .selectionSiblings: return ["jpg","jpeg","heic","heif","mov","mp4"].contains(e)
-        }
-    }
-    // Inventories: directories.allSatisfy { $0.version != nil && readDirectory($0.url) == $0.version };
-    // listings: previous.version == version; movie selections and pairs: [Stamp] ==, nil pairs differ.
-    static func stampsValid(_ kind: C.Stamps, recorded: [Int?]?, current: [Int?]) -> Bool {
-        switch kind {
-        case .inventory: return recorded.map { r in zip(r, current).allSatisfy { $0.0 != nil && $0.1 == $0.0 } } ?? false
-        case .listing: return recorded.map { r in zip(r, current).allSatisfy { $0.1 == $0.0 && $0.0 != nil } } ?? false
-        case .siblings: return recorded.map { $0 == current } ?? false
-        }
-    }
-    static let rules = CoreDecisionParityTests.InspectionRules(entry: entry, projection: projection, finish: finish, evicts: { evicts(cancelled: $0) },
-                                                              siblingsValid: { stampsValid(.siblings, recorded: $0, current: $1) })
-}
-// LEGACY-INSPECTION-CACHE END
