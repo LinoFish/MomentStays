@@ -13,6 +13,10 @@
 //!   between options, engine options, offered destinations).
 //! * [`photo_time`]: second-stage capture-time planning (order, existing
 //!   dates never overwritten, filename times in a zone, synthetic times).
+//! * [`file_export`]: the file-export record (resume of frozen originals,
+//!   one item per result folder, counts / report / state transitions,
+//!   exported files) and the Photos import create-or-skip rule.
+pub mod file_export;
 pub mod filename_time;
 pub mod hdr_kind;
 pub mod photo_time;

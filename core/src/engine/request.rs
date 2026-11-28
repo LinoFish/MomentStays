@@ -241,6 +241,30 @@ pub fn handle(
             photo_time::fallbacks_request(photo_time::system(), req)
         }
         "photo-time-output" => crate::engine::decisions::photo_time::output_request(req),
+        "file-export-remaining" => {
+            use crate::engine::decisions::file_export;
+            file_export::remaining_request(file_export::system(), req)
+        }
+        "file-export-results" => {
+            use crate::engine::decisions::file_export;
+            file_export::results_request(file_export::system(), req)
+        }
+        "file-export-record" => {
+            use crate::engine::decisions::file_export;
+            file_export::record_request(file_export::system(), req)
+        }
+        "file-export-view" => {
+            use crate::engine::decisions::file_export;
+            file_export::view_request(file_export::system(), req)
+        }
+        "library-import-decision" => {
+            use crate::engine::decisions::file_export;
+            file_export::library_import_request(file_export::system(), req)
+        }
+        "burst-library-recognized" => {
+            use crate::engine::decisions::file_export;
+            file_export::burst_request(file_export::system(), req)
+        }
         "conversion-settings-tables" => Ok(crate::engine::decisions::settings::tables_json()),
         "conversion-settings" => Ok(crate::engine::decisions::settings::decide_json(req)),
         "input-files" => {
