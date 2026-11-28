@@ -751,6 +751,7 @@
     "缺少完整实况配对": "A complete Live Photo pair is missing",
     "缺少完整编辑版配对；未混用原片": "The complete edited pair is missing; original resources were not mixed in",
     "缺少实况照片输出信息": "Live Photo output information is missing",
+    "交付记录标识无效": "The delivery record key is invalid",
     "自动检查（推荐）": "Automatic Checks (Recommended)",
     "自动识别 {0} · 静态跳过 {1} · 待读取 {2}": "Automatically recognized {0} · Still photos skipped {1} · Pending {2}",
     "自动转换新增或编辑照片（运行期间）": "Auto-convert new or edited photos",
