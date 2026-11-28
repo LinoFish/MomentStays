@@ -3,6 +3,7 @@
 //! the feature tabs, the source filter and search.
 
 use super::settings::Direction;
+use crate::i18n::core_field;
 use momentstays_core::engine::decisions::hdr_kind::HdrKind;
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -136,24 +137,24 @@ impl PhotoItem {
             BurstFacts {
                 index: b["index"].as_u64(),
                 supported: b["supported"] == true,
-                reason: b["reason"].as_str().unwrap_or("").to_string(),
+                reason: core_field(b, "reason"),
             }
         });
         let is_static_hdr = row["static"] == true && hdr_kind(&row).is_static_hdr();
         Some(PhotoItem {
             relative: text(&row, "relative"),
             hdr: text(&row, "hdr"),
-            cover: text(&row, "cover"),
+            cover: core_field(&row, "cover"),
             manufacturer: text(&row, "manufacturer"),
-            manufacturer_detail: text(&row, "manufacturer_detail"),
-            detail: text(&row, "detail"),
+            manufacturer_detail: core_field(&row, "manufacturer_detail"),
+            detail: core_field(&row, "detail"),
             is_motion: row["motion"] == true,
             confirmed_static: row["static"] == true,
             is_static_hdr,
             capture_time_missing: row["capture_time_missing"].as_bool(),
             filename_time: row["filename_time"] == true,
             private_hdr_supported: row["private_hdr_supported"].as_bool(),
-            private_hdr_reason: text(&row, "private_hdr_reason"),
+            private_hdr_reason: core_field(&row, "private_hdr_reason"),
             source,
             name,
             category,
@@ -388,7 +389,7 @@ impl Queue {
             ) else {
                 continue;
             };
-            let detail = f["detail"].as_str().unwrap_or("").to_string();
+            let detail = core_field(f, "detail");
             self.results.insert(PathBuf::from(source), (state, detail));
         }
         self.result_scope = Some(scope);

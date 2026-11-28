@@ -35,13 +35,19 @@ impl Events for Host {
     }
 }
 
-/// Run one core request (blocking). Errors carry the core's message.
+/// Run one core request (blocking). The reply carries the message codes of
+/// its texts (`"messages": true`); errors are shown in the UI language.
 pub fn run(
     req: &Value,
     progress: Arc<SharedProgress>,
     token: Arc<StopToken>,
 ) -> Result<Value, String> {
-    handle(&SystemNative, &Host(progress), &token, req).map_err(|e| e.to_string())
+    let mut req = req.clone();
+    if let Some(map) = req.as_object_mut() {
+        map.insert("messages".into(), Value::Bool(true));
+    }
+    handle(&SystemNative, &Host(progress), &token, &req)
+        .map_err(|e| crate::i18n::core_error(&e.to_string()))
 }
 
 /// Scan rows from a `scan` reply.
@@ -86,6 +92,7 @@ pub fn annotate(mut row: Value) -> Value {
             Ok(v) => {
                 row["private_hdr_supported"] = v["supported"].clone();
                 row["private_hdr_reason"] = v["reason"].clone();
+                row["private_hdr_reason_message"] = v["reason_message"].clone();
             }
             Err(_) => row["private_hdr_supported"] = Value::from(false),
         }

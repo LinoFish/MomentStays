@@ -1,4 +1,5 @@
-// Opt-in integration through the shared Swift bridge and linked Rust engine.
+// Opt-in integration through the shared Swift bridge and linked Rust engine. Texts from the
+// core are shown in the app's language from their message codes (CoreText).
 #if MOTIONLIVE_NATIVE_ENGINE && (os(macOS) || os(iOS))
 import Foundation
 
@@ -17,9 +18,9 @@ public final class NativeConversionAdapter: ConversionEngine {
                     let bytes = Array(try Data(contentsOf: input))
                     let row = NativeBatch.scanFile(input, relative: input.lastPathComponent, bytes: bytes)
                     let classification: InspectionClassification = row.isMotion ? .motion : (row.confirmedStatic ? .staticImage : .unknown)
-                    result = .success(InspectionResult(classification: classification, detail: row.detail))
+                    result = .success(InspectionResult(classification: classification, detail: CoreText.display(row.detail)))
                 } catch {
-                    result = .failure(ConversionError(code: .failed, message: error.localizedDescription))
+                    result = .failure(ConversionError(code: .failed, message: CoreText.display(error.localizedDescription)))
                 }
             }
             DispatchQueue.main.async {
@@ -45,7 +46,7 @@ public final class NativeConversionAdapter: ConversionEngine {
                 let outcome = try NativeBatch.run(sources: request.inputs, output: request.outputDirectory,
                                                   options: options, token: StopToken()) { event in
                     let value = ConversionProgress(completed: event.index, total: event.total, item: event.relative,
-                                                   status: event.status, detail: event.detail)
+                                                   status: event.status, detail: CoreText.display(event.detail))
                     DispatchQueue.main.async { progress(value) }
                 }
                 guard !outcome.cancelled, let rows = outcome.reportData["files"] as? [[String: Any]] else {
@@ -58,12 +59,12 @@ public final class NativeConversionAdapter: ConversionEngine {
                     }
                     return ConversionItem(source: URL(fileURLWithPath: source),
                                           output: (row["output"] as? String).map { URL(fileURLWithPath: $0) },
-                                          status: status, detail: row["detail"] as? String ?? row["error"] as? String ?? "")
+                                          status: status, detail: CoreText.display(row["detail"] as? String ?? row["error"] as? String ?? ""))
                 }
                 let result = ConversionResult(items: items, report: outcome.report)
                 DispatchQueue.main.async { completion(.success(result)) }
             } catch {
-                let failure = ConversionError(code: .failed, message: error.localizedDescription)
+                let failure = ConversionError(code: .failed, message: CoreText.display(error.localizedDescription))
                 DispatchQueue.main.async { completion(.failure(failure)) }
             }
         }

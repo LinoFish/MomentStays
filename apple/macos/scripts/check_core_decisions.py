@@ -15,7 +15,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[3]
-native = ["RustCore", "MotionLive", "PhotoFormat", "BatchEngine", "CoverCandidates", "AndroidExport", "AndroidTransfer"]
+native = ["RustCore", "CoreMessages", "MotionLive", "PhotoFormat", "BatchEngine", "CoverCandidates", "AndroidExport", "AndroidTransfer"]
 sources = [str(ROOT / "apple" / "shared" / (name + ".swift")) for name in native]
 sources += [str(ROOT / "apple" / "macos" / "Sources" / (name + ".swift")) for name in
             ["ConversionSettings", "PhotoTimeRepair", "ConversionService", "WorkspaceModel", "DeliveryModels", "PhotoLibraryService"]]

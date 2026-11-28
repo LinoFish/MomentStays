@@ -1641,6 +1641,85 @@ struct CoreDecisionParityTests {
         return digest.value
     }
 
+
+    // MARK: core-messages
+
+    /// The texts the core returns (zh-Hans) against their message codes rendered by the
+    /// Swift catalog (CoreMessages, generated from core/messages/catalog.json): the core's
+    /// catalog and the Swift table agree entry by entry, the String Catalog
+    /// (CoreMessages.xcstrings) holds the same pairs, every corpus text renders back to
+    /// exactly the text the core wrote (UTF-8 bytes), and real engine replies carry codes
+    /// that RustCore registers and removes.
+    static func coreMessages(repository: URL, root: URL) throws -> String {
+        let area = "core-messages", digest = Digest()
+        var cases = 0
+        func same(_ a: String, _ b: String) -> Bool { Array(a.utf8) == Array(b.utf8) }
+        // 1. The catalog: core entries == Swift table == String Catalog.
+        let entries = try RustCore.engine(["mode": "messages-catalog"])["entries"] as? [[String: Any]] ?? []
+        if entries.count != CoreMessages.table.count { mismatch(area, "catalog has \(entries.count) entries, Swift table \(CoreMessages.table.count)") }
+        for e in entries {
+            cases += 1
+            guard let code = e["code"] as? String, let zh = e["zh"] as? String, let en = e["en"] as? String else { mismatch(area, "bad entry \(e)"); continue }
+            guard let row = CoreMessages.table[code] else { mismatch(area, "missing code \(code)"); continue }
+            if !same(row.zh, zh) || !same(row.en, en) { mismatch(area, "entry \(code): Swift \(row) core \((en, zh))") }
+            digest.add("C|" + code + "|" + en + "|" + zh)
+        }
+        let catalogURL = repository.appendingPathComponent("apple/shared/CoreMessages.xcstrings")
+        let catalog = try JSONSerialization.jsonObject(with: Data(contentsOf: catalogURL)) as? [String: Any] ?? [:]
+        let strings = catalog["strings"] as? [String: [String: Any]] ?? [:]
+        if strings.count != CoreMessages.table.count { mismatch(area, "String Catalog has \(strings.count) keys") }
+        for (key, value) in strings {
+            cases += 1
+            let code = String((value["comment"] as? String ?? "").dropFirst("core:".count))
+            let zh = ((value["localizations"] as? [String: Any])?["zh-Hans"] as? [String: Any]).flatMap { ($0["stringUnit"] as? [String: Any])?["value"] as? String }
+            guard let row = CoreMessages.table[code], let zh = zh, same(row.en, key), same(row.zh, zh) else { mismatch(area, "String Catalog key \(key)"); continue }
+        }
+        // 2. The corpus: every entry with generated parameters, nested templates and joined chains.
+        for seed in [1, 2, 3, 4] {
+            let corpus = try RustCore.engine(["mode": "messages-corpus", "per_entry": 100, "chains": 50_000, "seed": seed])["cases"] as? [[String: Any]] ?? []
+            for c in corpus {
+                cases += 1
+                guard let text = c["text"] as? String, let message = c["message"] as? [String: Any] else { mismatch(area, "bad case"); continue }
+                let zh = CoreText.render(message, chinese: true)
+                if zh.map({ !same($0, text) }) ?? true { mismatch(area, "\(json(message)): \(zh ?? "nil") != \(text)") }
+                if CoreText.render(message, chinese: false) == nil { mismatch(area, "no English for \(json(message))") }
+                digest.add("T|" + json(message) + "|" + (zh ?? "nil"))
+            }
+        }
+        // 3. Real replies: scan rows and errors carry codes, registered and removed by RustCore.
+        let bad = root.appendingPathComponent("messages", isDirectory: true)
+        try FileManager.default.createDirectory(at: bad, withIntermediateDirectories: true)
+        let samples: [(String, [UInt8])] = [("empty.jpg", []), ("text.jpg", Array("not a photo".utf8)), ("soi.jpg", [0xFF, 0xD8, 0xFF]),
+            ("truncated.jpg", [0xFF, 0xD8, 0xFF, 0xE1, 0x00, 0x40, 0x45]), ("box.heic", [0, 0, 0, 8, 0x66, 0x74, 0x79, 0x70]), ("eoi.jpg", [0xFF, 0xD8, 0xFF, 0xD9])]
+        var real = 0
+        for (name, bytes) in samples {
+            let url = bad.appendingPathComponent(name)
+            try Data(bytes).write(to: url)
+            for direction in ["to-apple", "to-android", "google-to-honor", "honor-to-google"] {
+                let row = RustCore.scanFile(url, relative: name, direction: direction)
+                for text in [row.detail, row.cover, row.manufacturer, row.manufacturerDetail, row.hdr] where text.unicodeScalars.contains(where: { (0x4e00...0x9fff).contains($0.value) }) {
+                    cases += 1; real += 1
+                    guard let message = CoreText.message(for: text) else { mismatch(area, "no code registered for \(text)"); continue }
+                    if CoreText.render(message, chinese: true).map({ !same($0, text) }) ?? true { mismatch(area, "real \(text)") }
+                }
+            }
+            do { _ = try RustCore.engine(["mode": "format", "input": url.path]) } catch {
+                let text = error.localizedDescription
+                if text.unicodeScalars.contains(where: { (0x4e00...0x9fff).contains($0.value) }) {
+                    cases += 1; real += 1
+                    if let message = CoreText.message(for: text) {
+                        if CoreText.render(message, chinese: true).map({ !same($0, text) }) ?? true { mismatch(area, "error \(text)") }
+                    } else { mismatch(area, "no code registered for error \(text)") }
+                }
+            }
+        }
+        let leaked = try RustCore.engine(["mode": "scan-file", "input": bad.appendingPathComponent("text.jpg").path, "relative": "text.jpg", "direction": "to-apple"])
+        if leaked.keys.contains(where: { $0.hasSuffix("_message") }) { mismatch(area, "RustCore.engine left message codes in the reply") }
+        print("\(area): \(cases) cases (catalog \(entries.count) + String Catalog \(strings.count), real replies \(real)), digest \(digest.value), mismatches \(mismatches[area, default: 0])")
+        golden(area, digest.value)
+        return digest.value
+    }
+
     // MARK: main
 
     static func main() {
@@ -1660,6 +1739,7 @@ struct CoreDecisionParityTests {
             digests["file-export"] = try fileExport()
             digests["inspection-cache"] = inspectionCache()
             digests["batch-scheduling"] = try batchScheduling()
+            digests["core-messages"] = try coreMessages(repository: repository, root: root)
             let tracks = try trackParity(root: root, repository: repository)
             for line in examples { print("MISMATCH " + line) }
             let data = try JSONSerialization.data(withJSONObject: ["digests": digests, "mismatches": mismatches,
@@ -1667,7 +1747,7 @@ struct CoreDecisionParityTests {
             print("SUMMARY " + String(decoding: data, as: UTF8.self))
             let failed = mismatches.filter { $0.value > 0 }
             if !failed.isEmpty { fputs("FAIL: core decision parity mismatches \(failed)\n", stderr); exit(1) }
-            print("PASS core decision parity (filename-time, action-blocking-reason, live-selection, input-selection, queue-state, conversion-settings, photo-time, file-export, inspection-cache, batch-scheduling)")
+            print("PASS core decision parity (filename-time, action-blocking-reason, live-selection, input-selection, queue-state, conversion-settings, photo-time, file-export, inspection-cache, batch-scheduling, core-messages)")
         } catch {
             fputs("FAIL: \(error.localizedDescription)\n", stderr); exit(1)
         }

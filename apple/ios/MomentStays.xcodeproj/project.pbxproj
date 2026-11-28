@@ -21,6 +21,8 @@
         F3000000000000000000000A = {isa = PBXBuildFile; fileRef = F2000000000000000000000A; };
         F2000000000000000000000D = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../shared/RustCore.swift"; sourceTree = "<group>"; };
         F3000000000000000000000D = {isa = PBXBuildFile; fileRef = F2000000000000000000000D; };
+        F2000000000000000000000E = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../shared/CoreMessages.swift"; sourceTree = "<group>"; };
+        F3000000000000000000000E = {isa = PBXBuildFile; fileRef = F2000000000000000000000E; };
         F20000000000000000000000 = {isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; buildActionMask = 2147483647; files = (); inputPaths = (); outputPaths = ("$(DERIVED_FILE_DIR)/libmomentstays_core.a", ); name = "Build Rust core"; runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/bash; shellScript = "\"${SRCROOT}/scripts/build-ios-rust.sh\""; };
 
         F00000000000000000000003 = {isa = PBXBuildFile; fileRef = F00000000000000000000004; };
@@ -98,6 +100,7 @@
                 F20000000000000000000009,
                 F2000000000000000000000A,
                 F2000000000000000000000D,
+                F2000000000000000000000E,
                 F40000000000000000000001,
                 F00000000000000000000002,
                 F00000000000000000000004,
@@ -227,6 +230,7 @@
                 F30000000000000000000009,
                 F3000000000000000000000A,
                 F3000000000000000000000D,
+                F3000000000000000000000E,
                 F40000000000000000000002, F00000000000000000000001,
                 F00000000000000000000003,
                 F00000000000000000000005,

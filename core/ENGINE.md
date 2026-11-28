@@ -276,3 +276,26 @@ A batch accepts either one `manual_cover` or a normalized-source-path keyed `man
 Legacy conversion preserves the camera still coding, writes `selected-user-frame` timing provenance, and archives the complete original source, original EXIF segments, private gap and trailer as hash-protected `legacy_*` output roles. These attachments and the required manifest are retained even when optional JSON export is disabled. Missing/tampered attachments reject verify/resume; publication and overwrite remain atomic and cancellation-safe. Photos receives only JPEG/MOV; App sharing packages the complete result as a ZIP.
 
 The JSON `momentstays-driver` calls the same `engine::request` with `platform::SystemNative` (native codec availability depends on OS). `momentstays-convert` offers lower-level convenience commands and is not the App batch/manifest/delivery state machine. Python remains a packaging/fixture/test harness tool, not the App conversion runtime.
+
+Message codes (`crate::messages`, catalog `core/messages/catalog.json`): the
+core's user-facing texts (plans, reasons, details, errors) stay the exact
+Chinese (zh-Hans) texts they always were, because manifests, reports and
+records keep and compare them. A request with `"messages": true` also gets a
+`<key>_message` sibling (`<key>_messages` for a list of strings) for every
+string with Chinese text in its reply, and so do the C bridge's progress and
+scan-row events of that request: `{"code", "params"}`, where each parameter
+is plain text (file names, numbers, system errors) or a nested message, and
+`verbatim` carries a text no entry describes. Error replies of the C bridge
+always carry `error_message`. Keys holding paths, names or identifiers are
+skipped. Codes come from the catalog (every Chinese literal of the library,
+checked by `tests/messages_catalog.rs`): an exact entry, else the most
+specific template, else a join (`；`, newline, ` · `, `：`, `。`, `，`).
+Rendering a message with the catalog's zh-Hans templates gives back exactly
+the text the core wrote. `messages-encode`, `messages-catalog` and
+`messages-corpus` serve the platform parity checks. The platforms localize
+from the code: macOS and iOS through `apple/shared/CoreMessages.xcstrings` /
+`CoreMessages.swift` (`CoreText` registers the codes RustCore receives and
+removes them from the reply, so callers and stored records see the reply as
+before), GNOME through gettext (`linux/src/core_messages.rs`, msgids in
+`linux/po`). `python3 core/messages/generate.py` regenerates those files
+after the catalog changes.
