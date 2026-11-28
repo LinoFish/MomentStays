@@ -70,6 +70,9 @@ pub trait Host {
     fn compare_names(&self, a: &str, b: &str) -> Ordering;
     /// Swift `a < b` on `String`.
     fn path_less(&self, a: &str, b: &str) -> bool;
+    /// A form equal for strings Swift's `String ==` (canonical equivalence)
+    /// takes as equal, as a dictionary key.
+    fn key(&self, s: &str) -> String;
 }
 
 /// Portable facts: fixed zones, Finder-like names, byte-ordered paths.
@@ -83,6 +86,9 @@ impl Host for PortableHost {
     }
     fn path_less(&self, a: &str, b: &str) -> bool {
         a < b
+    }
+    fn key(&self, s: &str) -> String {
+        s.to_string()
     }
 }
 
@@ -406,7 +412,8 @@ pub fn plan(host: &dyn Host, inputs: &[Input], now: f64, zone: &dyn Zone) -> Vec
 /// `PhotoTimeOutputProcessor`'s synthetic times: in planning order, each
 /// source photo known to lack every capture date (`missing == Some(true)`)
 /// and without a filename time gets `base + n`, n counting the distinct
-/// keys given one before it. Answered per file (by its key).
+/// keys given one before it (keys equal as Swift `String`s are one key).
+/// Answered per file (by its key).
 pub fn fallbacks(
     host: &dyn Host,
     files: &[(String, String, String, String, Option<bool>)],
@@ -414,17 +421,18 @@ pub fn fallbacks(
     zone: &dyn Zone,
 ) -> Vec<Option<f64>> {
     let items: Vec<(&str, &str)> = files.iter().map(|f| (f.0.as_str(), f.2.as_str())).collect();
+    // Keys compare as Swift `String`s (canonically equivalent paths are one key).
+    let keys: Vec<String> = files.iter().map(|f| host.key(&f.3)).collect();
     let mut assigned: HashMap<&str, f64> = HashMap::new();
     for index in order(host, &items) {
-        let (_, stem, _, key, missing) = &files[index];
+        let (_, stem, _, _, missing) = &files[index];
         if *missing == Some(true) && inferred(stem, zone).is_none() {
             let date = base + assigned.len() as f64;
-            assigned.insert(key.as_str(), date);
+            assigned.insert(keys[index].as_str(), date);
         }
     }
-    files
-        .iter()
-        .map(|f| assigned.get(f.3.as_str()).copied())
+    keys.iter()
+        .map(|k| assigned.get(k.as_str()).copied())
         .collect()
 }
 
@@ -813,6 +821,11 @@ mod tests {
             Ordering::Less
         );
         assert_eq!(host.compare_names("a.jpg", "A.jpg"), Ordering::Equal);
+        assert_eq!(
+            host.compare_names("\u{e9}.jpg", "e\u{301}.jpg"),
+            Ordering::Equal
+        );
+        assert_eq!(host.key("/v/e\u{301}.jpg"), host.key("/v/\u{e9}.jpg"));
         assert!(!host.path_less("/e\u{301}", "/\u{e9}") && !host.path_less("/\u{e9}", "/e\u{301}"));
     }
 
