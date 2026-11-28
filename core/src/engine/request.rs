@@ -186,6 +186,14 @@ pub fn handle(
                     .iter()
                     .map(|n| json!(n.as_str().and_then(parse).map(|i| i.json())))
                     .collect();
+                // With a `zone` (and `stems`), also the instants Swift used to
+                // compute itself (`photo_time::resolve`).
+                if req["zone"].is_string() && req["stems"].as_bool() == Some(true) {
+                    use crate::engine::decisions::photo_time;
+                    let stems: Vec<Option<&str>> = names.iter().map(Value::as_str).collect();
+                    let resolved = photo_time::resolved_json(photo_time::system(), req, &stems)?;
+                    return Ok(json!({ "inferred": inferred, "resolved": resolved }));
+                }
                 return Ok(json!({ "inferred": inferred }));
             }
             let name = req["filename"]
@@ -224,6 +232,15 @@ pub fn handle(
                 .unwrap_or_default();
             Ok(json!({ "states": states }))
         }
+        "photo-time-plan" => {
+            use crate::engine::decisions::photo_time;
+            photo_time::plan_request(photo_time::system(), req)
+        }
+        "photo-time-fallbacks" => {
+            use crate::engine::decisions::photo_time;
+            photo_time::fallbacks_request(photo_time::system(), req)
+        }
+        "photo-time-output" => crate::engine::decisions::photo_time::output_request(req),
         "conversion-settings-tables" => Ok(crate::engine::decisions::settings::tables_json()),
         "conversion-settings" => Ok(crate::engine::decisions::settings::decide_json(req)),
         "input-files" => {
