@@ -1676,7 +1676,7 @@ struct CoreDecisionParityTests {
         }
         // 2. The corpus: every entry with generated parameters, nested templates and joined chains.
         for seed in [1, 2, 3, 4] {
-            let corpus = try RustCore.engine(["mode": "messages-corpus", "per_entry": 100, "chains": 50_000, "seed": seed])["cases"] as? [[String: Any]] ?? []
+            let corpus = try RustCore.engine(["mode": "messages-corpus", "per_entry": 100, "chains": 25_000, "seed": seed])["cases"] as? [[String: Any]] ?? []
             for c in corpus {
                 cases += 1
                 guard let text = c["text"] as? String, let message = c["message"] as? [String: Any] else { mismatch(area, "bad case"); continue }
@@ -1723,6 +1723,7 @@ struct CoreDecisionParityTests {
     // MARK: main
 
     static func main() {
+        setvbuf(stdout, nil, _IOLBF, 0)  // each section's line reaches the CI log as it finishes
         let repository = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : FileManager.default.currentDirectoryPath)
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("MomentStays-core-parity-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

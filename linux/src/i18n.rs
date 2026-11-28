@@ -136,17 +136,32 @@ mod tests {
         let zh = catalog("zh_CN");
         let tw = catalog("zh_TW");
         for (code, text, en) in momentstays_core::messages::entries() {
-            assert_eq!(crate::core_messages::msgid(&code), Some(en.as_str()), "{code}");
+            assert_eq!(
+                crate::core_messages::msgid(&code),
+                Some(en.as_str()),
+                "{code}"
+            );
             assert_eq!(zh.get(&en), Some(&text), "zh_CN of {en:?}");
-            assert!(tw.get(&en).is_some_and(|t| !t.is_empty()), "zh_TW of {en:?}");
+            assert!(
+                tw.get(&en).is_some_and(|t| !t.is_empty()),
+                "zh_TW of {en:?}"
+            );
         }
         let to_zh = |id: &str| zh.get(id).cloned().unwrap_or_else(|| id.to_string());
         let mut n = 0;
         for case in momentstays_core::messages::corpus(20, 20_000, 9) {
             let text = case["text"].as_str().unwrap();
-            assert_eq!(render_with(&case["message"], &to_zh).as_deref(), Some(text), "{case}");
+            assert_eq!(
+                render_with(&case["message"], &to_zh).as_deref(),
+                Some(text),
+                "{case}"
+            );
             let en = render_with(&case["message"], &|id: &str| id.to_string());
-            assert_eq!(en, momentstays_core::messages::render(&case["message"], "en"), "{case}");
+            assert_eq!(
+                en,
+                momentstays_core::messages::render(&case["message"], "en"),
+                "{case}"
+            );
             n += 1;
         }
         assert!(n > 20_000);

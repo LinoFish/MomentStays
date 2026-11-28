@@ -443,6 +443,7 @@ pub fn corpus(per_entry: usize, chains: usize, seed: u64) -> Vec<Value> {
         }
     }
     let seps = ["；", "\n", " · ", "：", "。", "，"];
+    let base = texts.len();
     for _ in 0..chains {
         let n = 2 + next(3);
         let mut s = String::new();
@@ -450,7 +451,7 @@ pub fn corpus(per_entry: usize, chains: usize, seed: u64) -> Vec<Value> {
             if k > 0 {
                 s.push_str(seps[next(seps.len())]);
             }
-            s.push_str(&texts[next(texts.len())]);
+            s.push_str(&texts[next(base)]);
         }
         texts.push(s);
     }
