@@ -4,7 +4,8 @@ import CryptoKit
 
 // Parity of the Swift decisions with the shared Rust core (core/src/engine/decisions):
 // filename capture time, action blocking reason, queue state, Live Photo still
-// selection, input selection / output validation and per-track sample facts. Every
+// selection, input selection / output validation, the conversion settings model and
+// per-track sample facts. Every
 // corpus is deterministic, and each decision prints a SHA-256 digest of its results.
 // A decision whose Swift implementation was removed is checked against the digest the
 // removed Swift code produced on the same corpus (recorded by this test in CI before
@@ -16,6 +17,8 @@ import CryptoKit
 //   input-selection: legacy Swift digest from run 46148748808 (legacy == core on every
 //   case there, 0 mismatches); normalized paths and Finder ordering stay live checks
 //   against Foundation.
+//   conversion-settings: legacy Swift digest from run 46154463538 (legacy == core on all
+//   123,897 cases there, 0 mismatches).
 @main
 struct CoreDecisionParityTests {
     static let legacySwiftDigests = [
@@ -24,6 +27,7 @@ struct CoreDecisionParityTests {
         "filename-time": "f74b464e2a909efa69bf714106935f1697adccfc6535120ee0380b1d98d7e21b",
         "queue-state": "d25639bae39519462904fcc61f63b0860333e96d891587d639518125e35b94aa",
         "input-selection": "36b159bdbfb1beb54a6f676af5c970d3d8d91be73d35e68b5b411891c8cd5685",
+        "conversion-settings": "eea559277f112cef5fcca576282b369ed97b76a31521133ba20872a6cc1c0acd",
     ]
     static func golden(_ area: String, _ digest: String) {
         guard let expected = legacySwiftDigests[area] else { return }
@@ -760,41 +764,27 @@ struct CoreDecisionParityTests {
     }
 
     static func conversionSettings() -> String {
+        // A settings value without its own photo-time zone takes the device's; pin it so the
+        // digest does not depend on the machine (CI runners are UTC).
+        setenv("TZ", "UTC", 1); NSTimeZone.resetSystemTimeZone()
         let digest = Digest()
         var cases = 0
-        func check(_ label: String, legacy: String, core: String) {
-            cases += 1
-            digest.add(label + "|" + legacy)
-            if legacy != core { mismatch("conversion-settings", "\(label): swift \(legacy) core \(core)") }
-        }
+        func record(_ label: String, _ value: String) { cases += 1; digest.add(label + "|" + value) }
         // Defaults of a new value.
         let d = ConversionSettings()
-        check("defaults", legacy: LegacySettingsRules.defaults,
-              core: "direction=\(d.direction.rawValue) destination=\(d.destination.rawValue) album=\(d.albumTitle) vendor=\(d.vendor.rawValue) container=\(d.container.rawValue) image=\(d.imageQuality) gain=\(d.gainQuality) preserve=\(d.preserveJPEG) hdr=\(d.legacyHDR) data=\(d.exportDataFiles) track=\(d.track.rawValue) mode=\(d.exportMode.rawValue) missing=\(d.missingTime.rawValue) domain=\(d.timeDomain.rawValue) repair=\(d.repairAuxiliaryDuration)")
+        record("defaults", "direction=\(d.direction.rawValue) destination=\(d.destination.rawValue) album=\(d.albumTitle) vendor=\(d.vendor.rawValue) container=\(d.container.rawValue) image=\(d.imageQuality) gain=\(d.gainQuality) preserve=\(d.preserveJPEG) hdr=\(d.legacyHDR) data=\(d.exportDataFiles) track=\(d.track.rawValue) mode=\(d.exportMode.rawValue) missing=\(d.missingTime.rawValue) domain=\(d.timeDomain.rawValue) repair=\(d.repairAuxiliaryDuration)")
         // Fixed facts of each choice.
-        for v in ConversionDirection.allCases { check("direction " + v.rawValue, legacy: "\(LegacySettingsRules.exportsAndroid(v))", core: "\(v.exportsAndroid)") }
-        for v in AndroidVendor.allCases { check("vendor " + v.rawValue, legacy: "\(LegacySettingsRules.supportsHEIC(v))", core: "\(v.supportsHEIC)") }
-        for v in OutputDestination.allCases {
-            check("destination " + v.rawValue, legacy: "\(LegacySettingsRules.usesCache(v)),\(LegacySettingsRules.importsPhotos(v)),\(LegacySettingsRules.shares(v))",
-                  core: "\(v.usesCache),\(v.importsPhotos),\(v.shares)")
-        }
-        for v in MigrationTargetPreset.allCases {
-            check("preset " + v.rawValue, legacy: "\(LegacySettingsRules.presetDirection(v).rawValue),\(LegacySettingsRules.presetVendor(v).rawValue)",
-                  core: "\(v.direction.rawValue),\(v.vendor.rawValue)")
-        }
-        let zone = TimeZone.current.identifier
+        for v in ConversionDirection.allCases { record("direction " + v.rawValue, "\(v.exportsAndroid)") }
+        for v in AndroidVendor.allCases { record("vendor " + v.rawValue, "\(v.supportsHEIC)") }
+        for v in OutputDestination.allCases { record("destination " + v.rawValue, "\(v.usesCache),\(v.importsPhotos),\(v.shares)") }
+        for v in MigrationTargetPreset.allCases { record("preset " + v.rawValue, "\(v.direction.rawValue),\(v.vendor.rawValue)") }
         let corpus = settingsCorpus()
         for s in corpus {
-            var ln = s; LegacySettingsRules.normalize(&ln)
-            let legacy = settingsLine(normalized: ln, options: LegacySettingsRules.options(s, zone: zone),
-                hdr: (LegacySettingsRules.privateHDRExperimentAvailable(s), LegacySettingsRules.privateHDRExperimentEnabled(s)),
-                destinations: LegacySettingsRules.destinations(s), action: LegacySettingsRules.actionTitle(s), preset: LegacySettingsRules.current(s))
             var cn = s; cn.normalize()
-            let core = settingsLine(normalized: cn, options: s.options, hdr: (s.privateHDRExperimentAvailable, s.privateHDRExperimentEnabled),
-                destinations: s.destinations, action: s.actionTitle, preset: MigrationTargetPreset.current(s))
-            check(describe(s), legacy: legacy, core: core)
+            record(describe(s), settingsLine(normalized: cn, options: s.options, hdr: (s.privateHDRExperimentAvailable, s.privateHDRExperimentEnabled),
+                destinations: s.destinations, action: s.actionTitle, preset: MigrationTargetPreset.current(s)))
         }
-        print("conversion-settings: \(cases) cases (\(corpus.count) settings values), digest \(digest.value), mismatches \(mismatches["conversion-settings", default: 0])")
+        print("conversion-settings: \(cases) cases (\(corpus.count) settings values), digest \(digest.value)")
         golden("conversion-settings", digest.value)
         return digest.value
     }
@@ -827,89 +817,6 @@ struct CoreDecisionParityTests {
         }
     }
 }
-
-// LEGACY-SETTINGS-BEGIN: the removed Swift rules of ConversionSettings.swift, verbatim apart from
-// being free functions, kept only until their digest is recorded.
-enum LegacySettingsRules {
-    static func exportsAndroid(_ d: ConversionDirection) -> Bool { d != .toApple }
-    static func supportsHEIC(_ v: AndroidVendor) -> Bool { v == .samsung }
-    static func usesCache(_ d: OutputDestination) -> Bool { d == .photos || d == .share }
-    static func importsPhotos(_ d: OutputDestination) -> Bool { d == .photos || d == .folderAndPhotos }
-    static func shares(_ d: OutputDestination) -> Bool { d == .share || d == .folderAndShare }
-    static func presetDirection(_ p: MigrationTargetPreset) -> ConversionDirection { p == .apple ? .toApple : p == .googleToHonor ? .androidToAndroid : p == .honorToGoogle ? .honorToGoogle : .toAndroid }
-    static func presetVendor(_ p: MigrationTargetPreset) -> AndroidVendor {
-        switch p {
-        case .xiaomi: return .xiaomi
-        case .samsung: return .samsung
-        case .huawei: return .huawei
-        case .honor: return .honor
-        case .oppo: return .oppo
-        case .vivo: return .vivo
-        default: return .google
-        }
-    }
-    static func current(_ settings: ConversionSettings) -> MigrationTargetPreset {
-        if settings.direction == .toApple { return .apple }
-        if settings.direction == .androidToAndroid { return .googleToHonor }
-        if settings.direction == .honorToGoogle { return .honorToGoogle }
-        return MigrationTargetPreset(rawValue:settings.vendor.rawValue) ?? .google
-    }
-    static let defaults = "direction=to-apple destination=ask album=MomentStays vendor=google container=jpeg image=0.95 gain=0.95 preserve=true hdr=false data=false track=primary mode=livephoto missing=error domain=auto repair=false"
-    static func privateHDRExperimentAvailable(_ s: ConversionSettings) -> Bool {
-        s.direction != .androidToAndroid && !(s.direction == .toApple && s.exportMode == .auxiliaryOnly)
-    }
-    static func privateHDRExperimentEnabled(_ s: ConversionSettings) -> Bool { s.legacyHDR && privateHDRExperimentAvailable(s) }
-    static func normalize(_ s: inout ConversionSettings) {
-        if exportsAndroid(s.direction) && s.destination == .ask { s.destination = .folder }
-        if exportsAndroid(s.direction) && importsPhotos(s.destination) { s.destination = .folder }
-        if s.direction == .toApple && shares(s.destination) { s.destination = .folder }
-        if s.exportMode == .auxiliaryOnly && s.direction == .toApple && importsPhotos(s.destination) { s.destination = .folder }
-        if s.exportMode == .withCandidates || !(s.coverSelections ?? [:]).isEmpty { s.track = .primary }
-        if s.albumTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { s.albumTitle = "MomentStays" }
-        if !supportsHEIC(s.vendor) { s.container = .jpeg }
-        s.imageQuality = min(1, max(0.01, s.imageQuality.isFinite ? s.imageQuality : 0.95))
-        s.gainQuality = min(1, max(0.01, s.gainQuality.isFinite ? s.gainQuality : 0.95))
-    }
-    static func options(_ s: ConversionSettings, zone: String) -> ConversionOptions {
-        if s.direction == .androidToAndroid || s.direction == .honorToGoogle {
-            var result = ConversionOptions(legacyHDR: s.legacyHDR)
-            result.direction = s.direction.rawValue
-            result.exportDataFiles = s.exportDataFiles
-            result.exifFileTimes = s.exifFileTimes ?? false
-            result.photoTime = photoTimeOptions(s, zone: zone)
-            return result
-        }
-        var result = ConversionOptions(legacyHDR: s.legacyHDR, missingTime: s.missingTime.rawValue,
-            timeDomain: s.timeDomain.rawValue, videoTrack: s.track.rawValue, outputMode: s.exportMode.rawValue,
-            repairAuxiliaryDuration: s.repairAuxiliaryDuration, exportDataFiles: s.exportDataFiles,
-            exifFileTimes: s.exifFileTimes ?? false)
-        result.direction = s.direction.rawValue
-        result.photoTime = photoTimeOptions(s, zone: zone)
-        result.burstChoices = s.burstChoices ?? [:]
-        result.manualCovers = s.direction == .toApple ? s.manualCovers ?? [:] : [:]
-        result.coverSelections = s.exportMode == .auxiliaryOnly ? [:] : s.coverSelections ?? [:]
-        result.candidateDelivery = (s.candidateDelivery ?? .staticPhotos).rawValue
-        result.android = AndroidOptions(vendor: s.vendor.rawValue, container: s.container.rawValue,
-            hdr: s.container == .heic ? "preserve" : "ultra", imageQuality: s.imageQuality,
-            gainQuality: s.gainQuality, preserveJPEG: s.preserveJPEG)
-        return result
-    }
-    static func photoTimeOptions(_ s: ConversionSettings, zone: String) -> [String:Any]? {
-        guard s.photoTimeRepair == true, !(s.direction == .toApple && s.exportMode == .auxiliaryOnly) else { return nil }
-        return ["policy":"phototime-1","synthetic":s.photoTimeSynthetic ?? false,
-                "zone":s.photoTimeZone ?? zone,"epoch":s.photoTimeReference ?? 0,
-                "file_times":s.exifFileTimes ?? false]
-    }
-    static func destinations(_ s: ConversionSettings) -> [OutputDestination] {
-        exportsAndroid(s.direction) ? [.folder, .share, .folderAndShare] : s.exportMode == .auxiliaryOnly ? [.ask,.folder] : [.ask,.photos,.folder,.folderAndPhotos]
-    }
-    static func actionTitle(_ s: ConversionSettings) -> String {
-        if importsPhotos(s.destination) { return "转换并导入图库" }
-        if shares(s.destination) { return "转换并共享" }
-        return exportsAndroid(s.direction) ? "导出到安卓" : s.exportMode == .auxiliaryOnly ? "导出辅助轨" : "开始转换"
-    }
-}
-// LEGACY-SETTINGS-END
 
 /// Per-track sample facts read from the MP4/MOV sample tables by the shared
 /// Rust core (`track-info`, core/src/engine/decisions/track_info.rs). Test-only:
