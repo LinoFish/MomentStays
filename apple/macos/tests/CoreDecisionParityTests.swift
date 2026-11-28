@@ -4,7 +4,8 @@ import CryptoKit
 
 // Parity of the Swift decisions with the shared Rust core (core/src/engine/decisions):
 // filename capture time, action blocking reason, queue state, Live Photo still
-// selection, input selection / output validation and per-track sample facts. Every
+// selection, input selection / output validation, the conversion settings model and
+// per-track sample facts. Every
 // corpus is deterministic, and each decision prints a SHA-256 digest of its results.
 // A decision whose Swift implementation was removed is checked against the digest the
 // removed Swift code produced on the same corpus (recorded by this test in CI before
@@ -16,6 +17,8 @@ import CryptoKit
 //   input-selection: legacy Swift digest from run 46148748808 (legacy == core on every
 //   case there, 0 mismatches); normalized paths and Finder ordering stay live checks
 //   against Foundation.
+//   conversion-settings: legacy Swift digest from run 46154463538 (legacy == core on all
+//   123,897 cases there, 0 mismatches).
 @main
 struct CoreDecisionParityTests {
     static let legacySwiftDigests = [
@@ -24,6 +27,7 @@ struct CoreDecisionParityTests {
         "filename-time": "f74b464e2a909efa69bf714106935f1697adccfc6535120ee0380b1d98d7e21b",
         "queue-state": "d25639bae39519462904fcc61f63b0860333e96d891587d639518125e35b94aa",
         "input-selection": "36b159bdbfb1beb54a6f676af5c970d3d8d91be73d35e68b5b411891c8cd5685",
+        "conversion-settings": "eea559277f112cef5fcca576282b369ed97b76a31521133ba20872a6cc1c0acd",
     ]
     static func golden(_ area: String, _ digest: String) {
         guard let expected = legacySwiftDigests[area] else { return }
@@ -678,6 +682,115 @@ struct CoreDecisionParityTests {
 
     static func readerInfo(_ asset: AVAsset, _ track: AVAssetTrack) throws -> TrackInfo { try trackInfo(asset, track) }
 
+    // MARK: conversion-settings
+
+    /// One settings value as the app sees it: normalized fields, engine options (their JSON as sent to the
+    /// engine and stored in manifests, plus the fields that stay in Swift), the private HDR experiment,
+    /// the offered destinations, the action title and the current target preset.
+    static func settingsLine(normalized n: ConversionSettings, options o: ConversionOptions,
+                             hdr: (Bool, Bool), destinations: [OutputDestination], action: String, preset: MigrationTargetPreset) -> String {
+        // JSONSerialization raises (it does not throw) on NaN and infinity, so check first.
+        func text(_ value: Any?) -> String {
+            guard let value = value else { return "nil" }
+            guard JSONSerialization.isValidJSONObject(value), let data = try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]) else { return "unserializable" }
+            return String(decoding: data, as: UTF8.self)
+        }
+        let json = text(o.json), photoTime = text(o.photoTime), android = text(o.android.json)
+        return ["n:\(n.destination.rawValue),\(n.track.rawValue),\(n.albumTitle.debugDescription),\(n.container.rawValue),\(n.imageQuality),\(n.gainQuality)",
+                "o:\(o.direction),\(o.legacyHDR),\(o.missingTime),\(o.timeDomain),\(o.videoTrack),\(o.outputMode),\(o.repairAuxiliaryDuration),\(o.exportDataFiles),\(o.exifFileTimes),\(o.candidateDelivery)",
+                "android:\(android)", "photo_time:\(photoTime)",
+                "maps:\(o.coverSelections.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }),\(o.manualCovers.keys.sorted()),\(o.burstChoices.keys.sorted())",
+                "json:\(json)", "hdr:\(hdr.0),\(hdr.1)", "dest:\(destinations.map(\.rawValue))", "action:\(action)", "preset:\(preset.rawValue)"].joined(separator: "|")
+    }
+
+    static func settingsCorpus() -> [ConversionSettings] {
+        var rng = Rng(state: 0xc0_5e77_1265)
+        let qualities: [Double] = [0.95, 0, -0.0, -1, 0.01, 0.009, 0.0100000001, 1, 1.0000001, 2, 0.5, 0.123456789, 0.1, 0.3,
+                                   1e-300, 5e-324, 1e300, .nan, .infinity, -.infinity, 0.9500000000000001, 0.7777777777777777]
+        let albums = ["MomentStays", "", " ", "\n\t", "\u{3000}", "\u{200B}", "\u{85}", "\u{A0}", "\u{FEFF}", "相册", " a ", "\u{2028}",
+                      "\u{1680}", "\u{180E}", "\u{2029}\u{202F}\u{205F}", "\u{B}\u{C}\r", "\u{1C}", "e\u{301}", " \u{301}", "📷", "\u{0}"]
+        let zones: [String?] = [nil, "UTC", "Asia/Shanghai", "America/New_York", ""]
+        let references: [Double?] = [nil, 0, 1.7e9, 1700000000.123, -1, 1e15]
+        let bools: [Bool?] = [nil, false, true]
+        let deliveries: [CandidateDelivery?] = [nil, .staticPhotos, .livePhotos]
+        let covers: [[String:Int]?] = [nil, [:], ["/a/IMG_1.jpg": 2, "/b/c.jpg": 0]]
+        let manual = ManualCoverChoice(source_sha256: "ab", source_version: "v1", track_index: 0, frame_index: 3)
+        let manuals: [[String:ManualCoverChoice]?] = [nil, [:], ["/a/IMG_1.jpg": manual]]
+        let bursts: [[String:BurstChoice]?] = [nil, [:], ["g1": BurstChoice(signature: "s", representative: "r", independent: true)]]
+        func randomize(_ s: inout ConversionSettings) {
+            s.albumTitle = rng.pick(albums); s.imageQuality = rng.int(3) == 0 ? Double(rng.int(1_000_001)) / 1_000_000 : rng.pick(qualities)
+            s.gainQuality = rng.int(3) == 0 ? Double(rng.int(2_000_001)) / 1_000_000 - 0.5 : rng.pick(qualities)
+            s.preserveJPEG = rng.int(2) == 0; s.exportDataFiles = rng.int(2) == 0; s.repairAuxiliaryDuration = rng.int(2) == 0
+            s.missingTime = rng.pick(MissingTimePolicy.allCases); s.timeDomain = rng.pick(CoverTimeDomain.allCases)
+            s.exifFileTimes = rng.pick(bools); s.photoTimeRepair = rng.pick(bools); s.photoTimeSynthetic = rng.pick(bools)
+            s.photoTimeZone = rng.pick(zones); s.photoTimeReference = rng.pick(references)
+            s.manualCovers = rng.pick(manuals); s.burstChoices = rng.pick(bursts)
+            s.outputConfirmed = rng.pick(bools); s.liveConversion = rng.pick(bools); s.burstConversion = rng.pick(bools)
+            s.timeOptionsEnabled = rng.pick(bools); s.libraryVersion = rng.pick(LibraryVersion.allCases)
+        }
+        var list: [ConversionSettings] = [ConversionSettings()]
+        // Every combination of the choices the rules branch on; the other fields at random.
+        for direction in ConversionDirection.allCases { for destination in OutputDestination.allCases { for mode in ExportMode.allCases {
+        for vendor in AndroidVendor.allCases { for container in PhotoContainer.allCases { for track in VideoTrack.allCases {
+        for cover in covers { for hdr in [false, true] { for delivery in deliveries {
+            var s = ConversionSettings()
+            s.direction = direction; s.destination = destination; s.exportMode = mode; s.vendor = vendor; s.container = container
+            s.track = track; s.coverSelections = cover; s.legacyHDR = hdr; s.candidateDelivery = delivery
+            randomize(&s)
+            list.append(s)
+        } } } } } } } } }
+        // Fully random values.
+        for _ in 0..<60_000 {
+            var s = ConversionSettings()
+            s.direction = rng.pick(ConversionDirection.allCases); s.destination = rng.pick(OutputDestination.allCases)
+            s.exportMode = rng.pick(ExportMode.allCases); s.vendor = rng.pick(AndroidVendor.allCases)
+            s.container = rng.pick(PhotoContainer.allCases); s.track = rng.pick(VideoTrack.allCases)
+            s.coverSelections = rng.pick(covers); s.legacyHDR = rng.int(2) == 0; s.candidateDelivery = rng.pick(deliveries)
+            randomize(&s)
+            list.append(s)
+        }
+        // Normalizing twice changes nothing more: feed normalized values back in.
+        for index in stride(from: 1, to: list.count, by: 7) { var s = list[index]; s.normalize(); list.append(s) }
+        return list
+    }
+
+    static func describe(_ s: ConversionSettings) -> String {
+        "\(s.direction.rawValue) \(s.destination.rawValue) \(s.exportMode.rawValue) \(s.vendor.rawValue) \(s.container.rawValue) \(s.track.rawValue) " +
+        "cover=\(s.coverSelections.map { "\($0.count)" } ?? "nil") hdr=\(s.legacyHDR) delivery=\(s.candidateDelivery?.rawValue ?? "nil") " +
+        "album=\(s.albumTitle.debugDescription) q=\(s.imageQuality),\(s.gainQuality) jpeg=\(s.preserveJPEG) data=\(s.exportDataFiles) " +
+        "repair=\(s.repairAuxiliaryDuration) missing=\(s.missingTime.rawValue) domain=\(s.timeDomain.rawValue) exif=\(String(describing: s.exifFileTimes)) " +
+        "pt=\(String(describing: s.photoTimeRepair)),\(String(describing: s.photoTimeSynthetic)),\(String(describing: s.photoTimeZone)),\(String(describing: s.photoTimeReference)) " +
+        "manual=\(s.manualCovers.map { "\($0.count)" } ?? "nil") burst=\(s.burstChoices.map { "\($0.count)" } ?? "nil")"
+    }
+
+    static func conversionSettings() -> String {
+        // A settings value without its own photo-time zone takes the device's; pin it so the
+        // digest does not depend on the machine (CI runners are UTC).
+        setenv("TZ", "UTC", 1); NSTimeZone.resetSystemTimeZone()
+        let digest = Digest()
+        var cases = 0
+        func record(_ label: String, _ value: String) { cases += 1; digest.add(label + "|" + value) }
+        // Defaults of a new value.
+        let d = ConversionSettings()
+        record("defaults", "direction=\(d.direction.rawValue) destination=\(d.destination.rawValue) album=\(d.albumTitle) vendor=\(d.vendor.rawValue) container=\(d.container.rawValue) image=\(d.imageQuality) gain=\(d.gainQuality) preserve=\(d.preserveJPEG) hdr=\(d.legacyHDR) data=\(d.exportDataFiles) track=\(d.track.rawValue) mode=\(d.exportMode.rawValue) missing=\(d.missingTime.rawValue) domain=\(d.timeDomain.rawValue) repair=\(d.repairAuxiliaryDuration)")
+        // Fixed facts of each choice.
+        for v in ConversionDirection.allCases { record("direction " + v.rawValue, "\(v.exportsAndroid)") }
+        for v in AndroidVendor.allCases { record("vendor " + v.rawValue, "\(v.supportsHEIC)") }
+        for v in OutputDestination.allCases { record("destination " + v.rawValue, "\(v.usesCache),\(v.importsPhotos),\(v.shares)") }
+        for v in MigrationTargetPreset.allCases { record("preset " + v.rawValue, "\(v.direction.rawValue),\(v.vendor.rawValue)") }
+        let corpus = settingsCorpus()
+        for s in corpus {
+            var cn = s; cn.normalize()
+            record(describe(s), settingsLine(normalized: cn, options: s.options, hdr: (s.privateHDRExperimentAvailable, s.privateHDRExperimentEnabled),
+                destinations: s.destinations, action: s.actionTitle, preset: MigrationTargetPreset.current(s)))
+        }
+        print("conversion-settings: \(cases) cases (\(corpus.count) settings values), digest \(digest.value)")
+        golden("conversion-settings", digest.value)
+        return digest.value
+    }
+
+    // MARK: main
+
     static func main() {
         let repository = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : FileManager.default.currentDirectoryPath)
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("MomentStays-core-parity-" + UUID().uuidString)
@@ -690,6 +803,7 @@ struct CoreDecisionParityTests {
             digests["live-selection"] = try liveSelection(root: root)
             digests["input-selection"] = try inputSelection(root: root)
             digests["queue-state"] = try queueState()
+            digests["conversion-settings"] = conversionSettings()
             let tracks = try trackParity(root: root, repository: repository)
             for line in examples { print("MISMATCH " + line) }
             let data = try JSONSerialization.data(withJSONObject: ["digests": digests, "mismatches": mismatches,
@@ -697,7 +811,7 @@ struct CoreDecisionParityTests {
             print("SUMMARY " + String(decoding: data, as: UTF8.self))
             let failed = mismatches.filter { $0.value > 0 }
             if !failed.isEmpty { fputs("FAIL: core decision parity mismatches \(failed)\n", stderr); exit(1) }
-            print("PASS core decision parity (filename-time, action-blocking-reason, live-selection, input-selection, queue-state)")
+            print("PASS core decision parity (filename-time, action-blocking-reason, live-selection, input-selection, queue-state, conversion-settings)")
         } catch {
             fputs("FAIL: \(error.localizedDescription)\n", stderr); exit(1)
         }
