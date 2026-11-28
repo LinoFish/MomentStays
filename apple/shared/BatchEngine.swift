@@ -158,44 +158,27 @@ struct SourceVersion: Equatable {
     }
 }
 
-// Fixed-size workers, with weighted admission so large inputs run alone when
-// necessary. Results/progress are serialized; no task is created per library item.
-enum BatchScheduling {
-    static func limit(scanning: Bool) -> Int {
-        let info = ProcessInfo.processInfo
-        if info.thermalState == .serious || info.thermalState == .critical { return 1 }
-        return max(1,min(scanning ? 4 : 2,info.activeProcessorCount / 2,Int(info.physicalMemory / (2 * 1024 * 1024 * 1024))))
-    }
-    @discardableResult static func perform<T>(files: [URL], limit: Int, heavy: Bool = false, token: StopToken,
-                           work: @escaping (Int) -> T, receive: @escaping (Int,T) -> Void) -> (peak: Int, reservedBytes: Int64) {
-        guard !files.isEmpty else { return (0,0) }
-        let condition = NSCondition(), group = DispatchGroup()
-        let budget = max(Int64(256 * 1024 * 1024),Int64(ProcessInfo.processInfo.physicalMemory / 8))
-        let costs = files.map { min(budget,max(Int64(64 * 1024 * 1024),min(budget,SourceVersion.read($0)?.size ?? budget) * (heavy ? 24 : 12))) }
-        var next = 0, used: Int64 = 0
-        var running = 0, peak = 0, peakBytes: Int64 = 0
-        for _ in 0..<max(1,min(limit,files.count)) {
-            group.enter()
-            DispatchQueue.global(qos:.userInitiated).async {
-                defer { group.leave() }
-                while true {
-                    condition.lock()
-                    while next < files.count && !token.isCancelled && used + costs[next] > budget {
-                        _ = condition.wait(until:Date().addingTimeInterval(0.1))
-                    }
-                    guard next < files.count, !token.isCancelled else { condition.unlock(); return }
-                    let index = next, cost = costs[index]; next += 1; used += cost
-                    running += 1; peak = max(peak,running); peakBytes = max(peakBytes,used)
-                    condition.unlock()
-                    let value = autoreleasepool { work(index) }
-                    condition.lock()
-                    receive(index,value)
-                    used -= cost; running -= 1; condition.broadcast(); condition.unlock()
-                }
-            }
+/// Host facts for the shared Rust core's batch scheduling decisions
+/// (core/src/engine/decisions/scheduling.rs): a `scan` / `batch` request without
+/// `concurrency` gets its worker count from them (one per scan or batch, no extra
+/// bridge call), and `engine::batch::perform` admits weighted work under the core's
+/// memory budget. Reading the CPU count, physical memory and thermal state stays here.
+enum CoreScheduling {
+    static func thermal(_ state: ProcessInfo.ThermalState) -> String {
+        switch state {
+        case .nominal: return "nominal"
+        case .fair: return "fair"
+        case .serious: return "serious"
+        case .critical: return "critical"
+        @unknown default: return "nominal"
         }
-        group.wait()
-        return (peak,peakBytes)
+    }
+    static func host(_ info: ProcessInfo = .processInfo) -> [String:Any] {
+        ["cpus":info.activeProcessorCount,"physical_memory":info.physicalMemory,"thermal":thermal(info.thermalState)]
+    }
+    /// `concurrency` when the caller chose one, else the host facts for the core.
+    static func apply(_ concurrency: Int?, to request: inout [String:Any]) {
+        if let concurrency { request["concurrency"] = concurrency } else { request["host"] = host() }
     }
 }
 
@@ -231,8 +214,8 @@ enum NativeBatch {
     static func scan(sources: [URL], direction:String = "to-apple", token: StopToken,
                      concurrency: Int? = nil, rowsReady: (([ScanRow])->Void)? = nil,
                      progress: @escaping (Int,Int)->Void) throws -> [ScanRow] {
-        let req: [String:Any] = ["mode":"scan","inputs":sources.map { $0.path },"direction":direction,"full_rows":true,
-            "concurrency":concurrency ?? BatchScheduling.limit(scanning:true)]
+        var req: [String:Any] = ["mode":"scan","inputs":sources.map { $0.path },"direction":direction,"full_rows":true]
+        CoreScheduling.apply(concurrency,to:&req)
         let value = try RustCore.engine(req,token:token,progress:{ progress($0.index,$0.total) },rows:rowsReady)
         return (value["rows"] as? [[String:Any]] ?? []).compactMap(RustCore.scanRow)
     }

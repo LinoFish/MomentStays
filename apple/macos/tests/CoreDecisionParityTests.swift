@@ -7,7 +7,8 @@ import CoreGraphics
 // Parity of the Swift decisions with the shared Rust core (core/src/engine/decisions):
 // filename capture time, action blocking reason, queue state, Live Photo still
 // selection, input selection / output validation, the conversion settings model,
-// photo-time planning, the file-export record, the scan-inspection cache rules and per-track sample facts. Every
+// photo-time planning, the file-export record, the scan-inspection cache rules, batch scheduling
+// (worker count, memory budget, reservations, admission) and per-track sample facts. Every
 // corpus is deterministic, and each decision prints a SHA-256 digest of its results.
 // A decision whose Swift implementation was removed is checked against the digest the
 // removed Swift code produced on the same corpus (recorded by this test in CI before
@@ -1468,6 +1469,183 @@ struct CoreDecisionParityTests {
         return digest.value
     }
 
+    // MARK: batch-scheduling
+
+    static let gib: UInt64 = 1 << 30
+    static let thermalStates: [ProcessInfo.ThermalState] = [.nominal, .fair, .serious, .critical]
+    static func memories() -> [UInt64] {
+        var m: Set<UInt64> = [0, 1, 255 << 20, 256 << 20, 1 << 31, 3 << 30, 6 << 30, 12 << 30, 18 << 30, 24 << 30, 36 << 30,
+                              48 << 30, 96 << 30, 128 << 30, 192 << 30, 1 << 40, 1 << 50, 1 << 56, UInt64.max, UInt64.max - 1]
+        for k in UInt64(0)...40 { for d: Int64 in [-1, 0, 1] { let v = Int64(k * 2 * gib) + d; if v >= 0 { m.insert(UInt64(v)) } } }
+        for k in UInt64(0)...24 { for d: Int64 in [-8, 8] { let v = Int64(k << 31) + d; if v >= 0 { m.insert(UInt64(v)) } } }
+        return m.sorted()
+    }
+
+    static func schedulingLimits(_ digest: Digest) throws -> Int {
+        var cpus = Array(0...130) + [255, 256, 1023, 1024, Int(Int32.max)]
+        cpus.sort()
+        var cases: [(String, Int)] = [], requests: [[String: Any]] = []
+        for scanning in [false, true] { for thermal in thermalStates { for c in cpus { for m in memories() {
+            let legacy = LegacyBatchScheduling.limit(scanning: scanning, cpus: c, physicalMemory: m, thermal: thermal)
+            cases.append(("L|\(scanning)|\(CoreScheduling.thermal(thermal))|\(c)|\(m)", legacy))
+            requests.append(["scanning": scanning, "host": ["cpus": c, "physical_memory": m, "thermal": CoreScheduling.thermal(thermal)]])
+        } } } }
+        let core = try RustCore.engine(["mode": "batch-scheduling", "limits": requests])["limits"] as? [Int] ?? []
+        if core.count != cases.count { mismatch("batch-scheduling", "limits: \(core.count) answers for \(cases.count) cases") }
+        for (i, c) in cases.enumerated() {
+            digest.add(c.0 + "|\(c.1)")
+            if i < core.count, core[i] != c.1 { mismatch("batch-scheduling", "\(c.0): legacy \(c.1) core \(core[i])") }
+        }
+        return cases.count
+    }
+
+    static func schedulingBudgets(_ digest: Digest) throws -> Int {
+        let ms = memories()
+        let core = try RustCore.engine(["mode": "batch-scheduling", "budgets": ms.map { ["physical_memory": $0] }])["budgets"] as? [NSNumber] ?? []
+        if core.count != ms.count { mismatch("batch-scheduling", "budgets: \(core.count) answers for \(ms.count) cases") }
+        for (i, m) in ms.enumerated() {
+            let legacy = LegacyBatchScheduling.budget(physicalMemory: m)
+            digest.add("B|\(m)|\(legacy)")
+            if i < core.count, core[i].int64Value != legacy { mismatch("batch-scheduling", "budget \(m): legacy \(legacy) core \(core[i])") }
+        }
+        return ms.count
+    }
+
+    /// Budgets the legacy arithmetic could reach without trapping (memory up to 2^56).
+    static func schedulingBudgetsInRange() -> [Int64] {
+        Array(Set(memories().filter { $0 <= 1 << 56 }.map { LegacyBatchScheduling.budget(physicalMemory: $0) })).sorted()
+    }
+
+    static func randomSize(_ rng: inout Rng, budget: Int64) -> Int64? {
+        switch rng.int(8) {
+        case 0: return nil
+        case 1: return Int64(rng.int(8 << 20))
+        case 2: return Int64(rng.int(64 << 20))
+        case 3: return Int64(rng.next() % UInt64(max(1, budget / 6)))
+        case 4: return budget / Int64(rng.pick([12, 24])) + Int64(rng.int(3)) - 1
+        case 5: return budget + Int64(rng.int(1 << 20))
+        case 6: return Int64(rng.next() % UInt64(1 << 40))
+        default: return Int64(rng.int(400 << 20))
+        }
+    }
+
+    static func schedulingCosts(_ digest: Digest) throws -> Int {
+        var rng = Rng(state: 0xba7c_5c4e_0001)
+        var cases: [(String, Int64)] = [], requests: [[String: Any]] = []
+        func add(_ size: Int64?, _ budget: Int64, _ heavy: Bool) {
+            let legacy = LegacyBatchScheduling.cost(size: size, budget: budget, heavy: heavy)
+            cases.append(("C|\(size.map(String.init) ?? "nil")|\(budget)|\(heavy)", legacy))
+            var r: [String: Any] = ["budget": budget, "heavy": heavy]
+            if let size { r["size"] = size }
+            requests.append(r)
+        }
+        let budgets = schedulingBudgetsInRange()
+        for budget in budgets { for heavy in [false, true] {
+            let minimum: Int64 = 64 << 20, big: Int64 = 1 << 40
+            var edges: [Int64?] = [nil, 0, 1, big]
+            for base in [minimum / 24, minimum / 12, budget / 24, budget / 12, budget] { for d: Int64 in [-1, 0, 1] { edges.append(base + d) } }
+            for size in edges { add(size.map { max(0, $0) }, budget, heavy) }
+        } }
+        for _ in 0..<60_000 {
+            let budget = rng.pick(budgets)
+            add(randomSize(&rng, budget: budget), budget, rng.int(2) == 0)
+        }
+        let core = try RustCore.engine(["mode": "batch-scheduling", "costs": requests])["costs"] as? [NSNumber] ?? []
+        if core.count != cases.count { mismatch("batch-scheduling", "costs: \(core.count) answers for \(cases.count) cases") }
+        for (i, c) in cases.enumerated() {
+            digest.add(c.0 + "|\(c.1)")
+            if i < core.count, core[i].int64Value != c.1 { mismatch("batch-scheduling", "\(c.0): legacy \(c.1) core \(core[i])") }
+        }
+        return cases.count
+    }
+
+    static func schedulingAdmission(_ digest: Digest) throws -> Int {
+        var rng = Rng(state: 0xba7c_5c4e_0002)
+        var cases: [(String, Bool)] = [], requests: [[String: Any]] = []
+        let budgets = schedulingBudgetsInRange()
+        for _ in 0..<80_000 {
+            let budget = rng.pick(budgets)
+            // Reservations are always costs the scheduler decided, so never above the budget.
+            let cost = LegacyBatchScheduling.cost(size: randomSize(&rng, budget: budget), budget: budget, heavy: rng.int(2) == 0)
+            let used: Int64
+            switch rng.int(5) {
+            case 0: used = 0
+            case 1: used = budget - cost + Int64(rng.int(3)) - 1
+            case 2: used = budget
+            default: used = Int64(rng.next() % UInt64(budget + 1))
+            }
+            let u = max(0, min(budget, used))
+            let legacy = LegacyBatchScheduling.admits(used: u, cost: cost, budget: budget)
+            cases.append(("A|\(u)|\(cost)|\(budget)", legacy))
+            requests.append(["used": u, "cost": cost, "budget": budget])
+        }
+        for limit in 0...20 { for items in 0...40 {
+            requests.append(["workers": true])
+            cases.append(("W|\(limit)|\(items)", false))
+        } }
+        let admits = requests.filter { $0["workers"] == nil }
+        let v = try RustCore.engine(["mode": "batch-scheduling", "admits": admits,
+                                     "workers": (0...20).flatMap { l in (0...40).map { ["limit": l, "items": $0] } }])
+        let coreAdmits = v["admits"] as? [Bool] ?? [], coreWorkers = v["workers"] as? [Int] ?? []
+        if coreAdmits.count != admits.count || coreWorkers.count != 21 * 41 { mismatch("batch-scheduling", "admission: answer counts differ") }
+        var a = 0, w = 0
+        for c in cases {
+            if c.0.hasPrefix("A|") {
+                digest.add(c.0 + "|\(c.1)")
+                if a < coreAdmits.count, coreAdmits[a] != c.1 { mismatch("batch-scheduling", "\(c.0): legacy \(c.1) core \(coreAdmits[a])") }
+                a += 1
+            } else {
+                let parts = c.0.split(separator: "|"), legacy = LegacyBatchScheduling.workers(limit: Int(parts[1])!, items: Int(parts[2])!)
+                digest.add(c.0 + "|\(legacy)")
+                if w < coreWorkers.count, coreWorkers[w] != legacy { mismatch("batch-scheduling", "\(c.0): legacy \(legacy) core \(coreWorkers[w])") }
+                w += 1
+            }
+        }
+        return cases.count
+    }
+
+    static func schedulingSimulations(_ digest: Digest) throws -> Int {
+        var rng = Rng(state: 0xba7c_5c4e_0003)
+        let budgets = schedulingBudgetsInRange().filter { $0 <= 64 << 30 }
+        var worlds: [(label: String, legacy: String)] = [], requests: [[String: Any]] = []
+        for w in 0..<30_000 {
+            let n = 1 + rng.int(rng.int(4) == 0 ? 60 : 12)
+            let budget = rng.pick(budgets), heavy = rng.int(3) == 0
+            let costs = (0..<n).map { _ in LegacyBatchScheduling.cost(size: randomSize(&rng, budget: budget), budget: budget, heavy: heavy) }
+            let durations = (0..<n).map { _ in Int64(1 + rng.int(rng.int(2) == 0 ? 3 : 20)) }
+            let limit = 1 + rng.int(6)
+            let cancelAfter: Int? = rng.int(5) == 0 ? rng.int(n + 1) : nil
+            let s = LegacyBatchScheduling.simulate(costs: costs, durations: durations, budget: budget, limit: limit, cancelAfter: cancelAfter)
+            let label = "S|w\(w)|\(costs)|\(durations)|\(budget)|\(limit)|\(cancelAfter.map(String.init) ?? "nil")"
+            worlds.append((label, s))
+            var r: [String: Any] = ["costs": costs, "durations": durations, "budget": budget, "limit": limit]
+            if let cancelAfter { r["cancel_after"] = cancelAfter }
+            requests.append(r)
+        }
+        let core = try RustCore.engine(["mode": "batch-scheduling", "simulations": requests])["simulations"] as? [[String: Any]] ?? []
+        if core.count != worlds.count { mismatch("batch-scheduling", "simulations: \(core.count) answers for \(worlds.count) cases") }
+        for (i, c) in worlds.enumerated() {
+            digest.add(c.label + "|" + c.legacy)
+            guard i < core.count else { continue }
+            let starts = (core[i]["starts"] as? [Any] ?? []).map { ($0 as? NSNumber).map { "\($0.int64Value)" } ?? "-" }.joined(separator: ",")
+            let text = "\(starts)|\((core[i]["peak"] as? NSNumber)?.intValue ?? -1)|\((core[i]["peak_bytes"] as? NSNumber)?.int64Value ?? -1)"
+            if text != c.legacy { mismatch("batch-scheduling", "\(c.label): legacy \(c.legacy) core \(text)") }
+        }
+        return worlds.count
+    }
+
+    static func batchScheduling() throws -> String {
+        let digest = Digest()
+        let a = try schedulingLimits(digest)
+        let b = try schedulingBudgets(digest)
+        let c = try schedulingCosts(digest)
+        let d = try schedulingAdmission(digest)
+        let e = try schedulingSimulations(digest)
+        print("batch-scheduling: \(a + b + c + d + e) cases (worker limits \(a), budgets \(b), costs \(c), admission+workers \(d), simulated batches \(e)), digest \(digest.value), mismatches \(mismatches["batch-scheduling", default: 0])")
+        golden("batch-scheduling", digest.value)
+        return digest.value
+    }
+
     // MARK: main
 
     static func main() {
@@ -1486,6 +1664,7 @@ struct CoreDecisionParityTests {
             digests["photo-time"] = try photoTime(root: root)
             digests["file-export"] = try fileExport()
             digests["inspection-cache"] = inspectionCache()
+            digests["batch-scheduling"] = try batchScheduling()
             let tracks = try trackParity(root: root, repository: repository)
             for line in examples { print("MISMATCH " + line) }
             let data = try JSONSerialization.data(withJSONObject: ["digests": digests, "mismatches": mismatches,
@@ -1493,7 +1672,7 @@ struct CoreDecisionParityTests {
             print("SUMMARY " + String(decoding: data, as: UTF8.self))
             let failed = mismatches.filter { $0.value > 0 }
             if !failed.isEmpty { fputs("FAIL: core decision parity mismatches \(failed)\n", stderr); exit(1) }
-            print("PASS core decision parity (filename-time, action-blocking-reason, live-selection, input-selection, queue-state, conversion-settings, photo-time, file-export, inspection-cache)")
+            print("PASS core decision parity (filename-time, action-blocking-reason, live-selection, input-selection, queue-state, conversion-settings, photo-time, file-export, inspection-cache, batch-scheduling)")
         } catch {
             fputs("FAIL: \(error.localizedDescription)\n", stderr); exit(1)
         }
@@ -1527,3 +1706,47 @@ func coreTrackInfo(_ url: URL) throws -> [CoreTrackInfo] {
             sizes:sizes.map(\.intValue),hash:hash)
     }
 }
+
+// LEGACY-BATCH-SCHEDULING-BEGIN
+// The removed Swift `BatchScheduling` (apple/shared/BatchEngine.swift before the switch to
+// core/src/engine/decisions/scheduling.rs), with its ProcessInfo / lstat reads turned into
+// parameters. `simulate` replays its `perform` loop deterministically: items start in order,
+// each when a worker is free and `used + cost > budget` no longer holds; results arrive in
+// completion order (ties by index) and release their reservation; a cancellation after
+// `cancelAfter` results starts nothing more.
+enum LegacyBatchScheduling {
+    static func limit(scanning: Bool, cpus: Int, physicalMemory: UInt64, thermal: ProcessInfo.ThermalState) -> Int {
+        if thermal == .serious || thermal == .critical { return 1 }
+        return max(1,min(scanning ? 4 : 2,cpus / 2,Int(physicalMemory / (2 * 1024 * 1024 * 1024))))
+    }
+    static func budget(physicalMemory: UInt64) -> Int64 {
+        max(Int64(256 * 1024 * 1024),Int64(physicalMemory / 8))
+    }
+    static func cost(size: Int64?, budget: Int64, heavy: Bool) -> Int64 {
+        min(budget,max(Int64(64 * 1024 * 1024),min(budget,size ?? budget) * (heavy ? 24 : 12)))
+    }
+    static func admits(used: Int64, cost: Int64, budget: Int64) -> Bool { !(used + cost > budget) }
+    static func workers(limit: Int, items: Int) -> Int { max(1,min(limit,items)) }
+    static func simulate(costs: [Int64], durations: [Int64], budget: Int64, limit: Int, cancelAfter: Int?) -> String {
+        var starts = [Int64?](repeating: nil, count: costs.count)
+        var next = 0, used: Int64 = 0, peak = 0, peakBytes: Int64 = 0, received = 0, now: Int64 = 0
+        var cancelled = cancelAfter == 0
+        var running: [(end: Int64, index: Int)] = []
+        let workers = workers(limit: limit, items: costs.count)
+        while true {
+            while running.count < workers && next < costs.count && !cancelled && admits(used: used, cost: costs[next], budget: budget) {
+                starts[next] = now; used += costs[next]; running.append((now + durations[next], next))
+                peak = max(peak, running.count); peakBytes = max(peakBytes, used); next += 1
+            }
+            guard let end = running.map(\.end).min() else { break }
+            now = end
+            for done in running.filter({ $0.end == end }).sorted(by: { $0.index < $1.index }) {
+                used -= costs[done.index]; received += 1
+                if let k = cancelAfter, received >= k { cancelled = true }
+            }
+            running.removeAll { $0.end == end }
+        }
+        return starts.map { $0.map(String.init) ?? "-" }.joined(separator: ",") + "|\(peak)|\(peakBytes)"
+    }
+}
+// LEGACY-BATCH-SCHEDULING-END
