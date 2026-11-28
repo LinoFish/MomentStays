@@ -115,6 +115,92 @@ final class ConversionService: ConversionServing {
     }
 }
 
+// The inspection cache's rules are the shared Rust core's (inspection-cache-tables,
+// core/src/engine/decisions/inspection_cache.rs): which entries a scan evicts, when a
+// stored version, listing, inventory or movie selection is still valid, which files are
+// limited, where each row comes from (a projection hit, the pair validation, or the one
+// neutral parse) and which facts are read once per entry. The tables cover every
+// combination of facts and are fetched once per process, so a lookup never crosses the
+// bridge; reading versions, listing, parsing and the snapshots stay here.
+enum CoreInspectionCache {
+    enum EntryAction: String { case missing, limited, inspect }
+    struct EntryFacts: Hashable { let direction: ConversionDirection; let versionPresent, entryMatches, overLimit, burstCandidate: Bool }
+    struct EntryPlan: Equatable { let action: EntryAction; let replace: Bool; let checkPair: Bool }
+    enum Neutral: String { case none, error, snapshot }
+    struct ProjectionFacts: Hashable { let direction: ConversionDirection; let checkPair, pairChanged, cached: Bool; let neutral: Neutral }
+    enum Source: String { case cached, pairValidation = "pair-validation", read }
+    enum NeutralUse: String { case parse, storedError = "stored-error", snapshotElseParse = "snapshot-else-parse" }
+    enum RowFrom: String { case cached, pairValidation = "pair-validation", neutralRow = "neutral-row", transferValidation = "transfer-validation" }
+    struct ProjectionPlan: Equatable { let resetPair: Bool; let source: Source; let neutral: NeutralUse?; let row: RowFrom }
+    struct FinishFacts: Hashable { let timeChecked, honorPrivateHDR, hdrChecked: Bool }
+    struct FinishPlan: Equatable { let checkTime, preflightHDR: Bool }
+    enum Stamps: String { case inventory, listing, siblings }
+    enum Extensions: String { case inventory, movieSource = "movie_source", pairSiblings = "pair_siblings", selectionSiblings = "selection_siblings" }
+    struct Tables {
+        let maxImage: Int64
+        let entries: [EntryFacts:EntryPlan]
+        let projections: [ProjectionFacts:ProjectionPlan]
+        let finishes: [FinishFacts:FinishPlan]
+        let evictCompleted: Bool, evictCancelled: Bool
+        let requirePresent: [Stamps:Bool]
+        let extensions: [Extensions:Set<String>]
+    }
+    static let tables: Tables = {
+        let v: [String:Any]
+        do { v = try RustCore.engine(["mode":"inspection-cache-tables"]) }
+        catch { fatalError("Rust core inspection-cache-tables: \(error.localizedDescription)") }
+        func rows(_ key: String) -> [[String:Any]] { v[key] as! [[String:Any]] }
+        func flag(_ row: [String:Any], _ key: String) -> Bool { row[key] as! Bool }
+        func direction(_ row: [String:Any]) -> ConversionDirection { CoreConversionSettings.choice(row["direction"]) }
+        func raw<T: RawRepresentable>(_ value: Any?) -> T where T.RawValue == String {
+            guard let raw = value as? String, let choice = T(rawValue: raw) else { fatalError("Rust core: unknown \(T.self) \(String(describing: value))") }
+            return choice
+        }
+        var entries: [EntryFacts:EntryPlan] = [:], projections: [ProjectionFacts:ProjectionPlan] = [:], finishes: [FinishFacts:FinishPlan] = [:]
+        for row in rows("entry") {
+            let plan = row["plan"] as! [String:Any]
+            entries[EntryFacts(direction: direction(row), versionPresent: flag(row, "version_present"), entryMatches: flag(row, "entry_matches"),
+                               overLimit: flag(row, "over_limit"), burstCandidate: flag(row, "burst_candidate"))] =
+                EntryPlan(action: raw(plan["action"]), replace: flag(plan, "replace"), checkPair: flag(plan, "check_pair"))
+        }
+        for row in rows("projection") {
+            let plan = row["plan"] as! [String:Any]
+            projections[ProjectionFacts(direction: direction(row), checkPair: flag(row, "check_pair"), pairChanged: flag(row, "pair_changed"),
+                                        cached: flag(row, "cached"), neutral: raw(row["neutral"]))] =
+                ProjectionPlan(resetPair: flag(plan, "reset_pair"), source: raw(plan["source"]),
+                               neutral: plan["neutral"] is NSNull ? nil : raw(plan["neutral"]) as NeutralUse, row: raw(plan["row"]))
+        }
+        for row in rows("finish") {
+            let plan = row["plan"] as! [String:Any]
+            finishes[FinishFacts(timeChecked: flag(row, "time_checked"), honorPrivateHDR: flag(row, "honor_private_hdr"), hdrChecked: flag(row, "hdr_checked"))] =
+                FinishPlan(checkTime: flag(plan, "check_time"), preflightHDR: flag(plan, "preflight_hdr"))
+        }
+        let evict = v["evict_unselected"] as! [String:Bool]
+        let stamps = (v["stamps"] as! [String:[String:Bool]]).reduce(into: [Stamps:Bool]()) { $0[raw($1.key)] = $1.value["require_present"]! }
+        let extensions = (v["extensions"] as! [String:[String]]).reduce(into: [Extensions:Set<String>]()) { $0[raw($1.key)] = Set($1.value) }
+        return Tables(maxImage: (v["max_image"] as! NSNumber).int64Value, entries: entries, projections: projections, finishes: finishes,
+                      evictCompleted: evict["completed"]!, evictCancelled: evict["cancelled"]!, requirePresent: stamps, extensions: extensions)
+    }()
+    static func entry(_ facts: EntryFacts) -> EntryPlan { tables.entries[facts]! }
+    /// nil for a combination of facts that cannot occur.
+    static func projection(_ facts: ProjectionFacts) -> ProjectionPlan? { tables.projections[facts] }
+    static func finish(_ facts: FinishFacts) -> FinishPlan { tables.finishes[facts]! }
+    static func evictsUnselected(cancelled: Bool) -> Bool { cancelled ? tables.evictCancelled : tables.evictCompleted }
+    static func matches(_ kind: Extensions, _ url: URL) -> Bool { tables.extensions[kind]!.contains(url.pathExtension.lowercased()) }
+    /// Recorded stamps validate stored work: no stored stamps never do; otherwise same count,
+    /// each equal, and, where the rule requires it, none without a version. `current` is read
+    /// lazily, in order, and only until the first difference.
+    static func stampsValid<T: Equatable>(_ kind: Stamps, recorded: [T]?, count: Int, present: (T) -> Bool, current: (Int) -> T) -> Bool {
+        guard let recorded = recorded, recorded.count == count else { return false }
+        let require = tables.requirePresent[kind]!
+        for (index, stamp) in recorded.enumerated() {
+            if require && !present(stamp) { return false }
+            if current(index) != stamp { return false }
+        }
+        return true
+    }
+}
+
 // Worker-confined source inspections. Payload snapshots are private temporary Data,
 // rather than retaining every photo/video in RAM. Direction switches only enumerate
 // file versions and fill missing projections; they never reparse a valid source.
@@ -142,6 +228,7 @@ final class SourceInspectionCache {
         var projections: [ConversionDirection:ScanRow] = [:]
         var pairVersions: [Stamp]?
         init(_ version:SourceVersion) { self.version = version }
+        var neutral: CoreInspectionCache.Neutral { !neutralReady ? .none : parseError != nil ? .error : .snapshot }
     }
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("MomentStays-inspections-" + UUID().uuidString)
     private var entries: [URL:Entry] = [:]
@@ -162,22 +249,32 @@ final class SourceInspectionCache {
         entries.removeAll(); movieSelections.removeAll(); inventories.removeAll(); directoryListings.removeAll()
         try? FileManager.default.removeItem(at:folder)
     }
+    private func evict(_ file:URL) {
+        if let payload = entries.removeValue(forKey:file)?.payload { try? FileManager.default.removeItem(at:payload) }
+    }
+    private func unchanged(_ kind:CoreInspectionCache.Stamps, _ stamps:[Stamp]?, directories:Bool) -> Bool {
+        CoreInspectionCache.stampsValid(kind,recorded:stamps,count:stamps?.count ?? 0,present:{ $0.version != nil }) { index in
+            let url = stamps![index].url
+            return Stamp(url:url,version:directories ? SourceVersion.readDirectory(url) : SourceVersion.read(url))
+        }
+    }
     private func directoryFiles(_ directory:URL) throws -> [URL] {
         guard let version = SourceVersion.readDirectory(directory) else { throw Failure("来源文件夹已删除或不可读取") }
-        if let previous = directoryListings[directory], previous.version == version { return previous.files }
+        if let previous = directoryListings[directory],
+           CoreInspectionCache.stampsValid(.listing,recorded:[previous.version],count:1,present:{ _ in true },current:{ _ in version }) { return previous.files }
         let files = try FileManager.default.contentsOfDirectory(at:directory,includingPropertiesForKeys:nil)
         directoryListings[directory] = (version,files)
         return files
     }
     private func siblings(_ file:URL, images:Bool = false) throws -> [Stamp] {
-        let extensions = images ? ["jpg","jpeg","heic","heif","mov","mp4"] : ["mov","mp4"]
+        let kind: CoreInspectionCache.Extensions = images ? .selectionSiblings : .pairSiblings
         return try directoryFiles(file.deletingLastPathComponent())
-            .filter { extensions.contains($0.pathExtension.lowercased()) }.sorted { $0.path < $1.path }
+            .filter { CoreInspectionCache.matches(kind,$0) }.sorted { $0.path < $1.path }
             .map { Stamp(url:NativeBatch.normalized($0),version:SourceVersion.read($0)) }
     }
     private func sourceFiles(_ source:URL, token:StopToken) throws -> [URL] {
         guard let rootVersion = SourceVersion.readDirectory(source) else { return try CoreInputSelection.files(source) }
-        if let previous = inventories[source], previous.directories.allSatisfy({ $0.version != nil && SourceVersion.readDirectory($0.url) == $0.version }) { return previous.files }
+        if let previous = inventories[source], unchanged(.inventory,previous.directories,directories:true) { return previous.files }
         enumerationCount += 1
         var directories = [Stamp(url:source,version:rootVersion)], files: [URL] = [], errors: [Error] = []
         guard let iterator = FileManager.default.enumerator(at:source,includingPropertiesForKeys:[.isRegularFileKey,.isDirectoryKey,.isSymbolicLinkKey],options:[.skipsHiddenFiles,.skipsPackageDescendants],errorHandler:{ _,error in errors.append(error);return true }) else { throw Failure("无法读取照片文件夹") }
@@ -186,10 +283,10 @@ final class SourceInspectionCache {
             let info = try url.resourceValues(forKeys:[.isRegularFileKey,.isDirectoryKey,.isSymbolicLinkKey])
             if info.isSymbolicLink == true { continue }
             if info.isDirectory == true { directories.append(Stamp(url:url,version:SourceVersion.readDirectory(url))) }
-            if info.isRegularFile == true && ["jpg","jpeg","heic","heif"].contains(url.pathExtension.lowercased()) { files.append(NativeBatch.normalized(url)) }
+            if info.isRegularFile == true && CoreInspectionCache.matches(.inventory,url) { files.append(NativeBatch.normalized(url)) }
         }
         if let error = errors.first { throw error }
-        guard directories.allSatisfy({ $0.version != nil && SourceVersion.readDirectory($0.url) == $0.version }) else { throw Failure("读取期间文件夹发生变化，请重试") }
+        guard unchanged(.inventory,directories,directories:true) else { throw Failure("读取期间文件夹发生变化，请重试") }
         inventories[source] = Inventory(directories:directories,files:files)
         return files
     }
@@ -197,9 +294,10 @@ final class SourceInspectionCache {
         var images: [URL] = []
         for source in sources.map({ NativeBatch.normalized($0) }) {
             guard FileManager.default.fileExists(atPath:source.path) else { continue }
-            if ["mov","mp4"].contains(source.pathExtension.lowercased()) {
+            if CoreInspectionCache.matches(.movieSource,source) {
                 let versions = try siblings(source,images:true)
-                if let previous = movieSelections[source], previous.versions == versions { images += previous.images }
+                if let previous = movieSelections[source],
+                   CoreInspectionCache.stampsValid(.siblings,recorded:previous.versions,count:versions.count,present:{ $0.version != nil },current:{ versions[$0] }) { images += previous.images }
                 else {
                     let selected = try CoreInputSelection.selection([source],android:true).entries
                     movieSelections[source] = (versions,selected); images += selected
@@ -213,11 +311,13 @@ final class SourceInspectionCache {
         ScanRow(source:row.source,relative:relative,isMotion:row.isMotion,hdr:row.hdr,cover:row.cover,detail:row.detail,
             manufacturer:row.manufacturer,manufacturerDetail:row.manufacturerDetail,confirmedStatic:row.confirmedStatic,version:version,burst:row.burst,captureTimeMissing:row.captureTimeMissing,privateHDRSupported:row.privateHDRSupported,privateHDRReason:row.privateHDRReason,hdrKind:row.hdrKind)
     }
-    private func neutral(_ file:URL, relative:String, entry:Entry, bytes:[UInt8]) throws -> Result<NativeMotionPhoto,Error> {
-        if entry.neutralReady {
-            if let message = entry.parseError { return .failure(Failure(message)) }
+    private func neutral(_ file:URL, relative:String, entry:Entry, bytes:[UInt8], use:CoreInspectionCache.NeutralUse) throws -> Result<NativeMotionPhoto,Error> {
+        switch use {
+        case .storedError: return .failure(Failure(entry.parseError ?? ""))
+        case .snapshotElseParse:
             if let url = entry.payload, let data = try? Data(contentsOf:url), let snapshot = try? PropertyListDecoder().decode(Snapshot.self,from:data) { return .success(snapshot.photo) }
             entry.neutralReady = false // An externally removed cache is no longer valid.
+        case .parse: break
         }
         parseCount += 1
         let result = Result { try PhotoFormat.parse(bytes) }
@@ -239,10 +339,12 @@ final class SourceInspectionCache {
               progress:(Int,Int)->Void) throws -> [ScanRow] {
         let selected = try selection(sources,token:token), active = Set(selected.entries)
         // A cancelled inventory is incomplete and must never evict valid entries.
-        if token.isCancelled { return [] }
-        for file in Array(entries.keys) where !active.contains(file) {
-            if let payload = entries.removeValue(forKey:file)?.payload { try? FileManager.default.removeItem(at:payload) }
+        let cancelled = token.isCancelled
+        if CoreInspectionCache.evictsUnselected(cancelled:cancelled) {
+            for file in Array(entries.keys) where !active.contains(file) { evict(file) }
         }
+        if cancelled { return [] }
+        let maxImage = CoreInspectionCache.tables.maxImage
         var result: [ScanRow] = []
         var pending: [ScanRow] = []
         var lastFlush = ProcessInfo.processInfo.systemUptime
@@ -250,46 +352,58 @@ final class SourceInspectionCache {
         for (index,file) in selected.entries.enumerated() {
             if token.isCancelled { break }
             let relative = try NativeBatch.relative(file,root:selected.base)
-            guard let version = SourceVersion.read(file) else {
-                if let payload = entries.removeValue(forKey:file)?.payload { try? FileManager.default.removeItem(at:payload) }
-                progress(index + 1,selected.entries.count); continue
+            let current = SourceVersion.read(file), previous = entries[file]
+            let overLimit = (current?.size ?? 0) > maxImage
+            // Asked only for the rare file over the limit.
+            let burst = try current != nil && overLimit &&
+                (RustCore.engine(["mode":"burst-filename","filename":file.lastPathComponent])["candidate"] as? Bool) == true
+            let plan = CoreInspectionCache.entry(.init(direction:direction,versionPresent:current != nil,
+                entryMatches:current != nil && previous?.version == current,overLimit:overLimit,burstCandidate:burst))
+            guard plan.action != .missing, let version = current else {
+                evict(file); progress(index + 1,selected.entries.count); continue
             }
             let entry: Entry
-            if let previous = entries[file], previous.version == version { entry = previous }
-            else {
-                if let payload = entries[file]?.payload { try? FileManager.default.removeItem(at:payload) }
+            if plan.replace || previous == nil {
+                if let payload = previous?.payload { try? FileManager.default.removeItem(at:payload) }
                 entry = Entry(version); entries[file] = entry
-            }
-            if version.size > 256 * 1024 * 1024,
-               (try RustCore.engine(["mode":"burst-filename","filename":file.lastPathComponent])["candidate"] as? Bool) == true {
+            } else { entry = previous! }
+            if plan.action == .limited {
                 let limited = rebase(NativeBatch.scanFile(file,relative:relative),relative:relative,version:version)
                 entry.projections[direction] = limited; result.append(limited); pending.append(limited)
                 progress(index + 1,selected.entries.count); continue
             }
-            if direction == .toAndroid {
+            var pairVersions: [Stamp]? = nil, pairChanged = false
+            if plan.checkPair {
                 let versions = try siblings(file)
-                if entry.pairVersions != versions { entry.projections[.toAndroid] = nil; entry.pairVersions = versions }
+                pairVersions = versions
+                pairChanged = !CoreInspectionCache.stampsValid(.siblings,recorded:entry.pairVersions,count:versions.count,present:{ $0.version != nil },current:{ versions[$0] })
             }
+            guard let source = CoreInspectionCache.projection(.init(direction:direction,checkPair:plan.checkPair,pairChanged:pairChanged,
+                cached:entry.projections[direction] != nil,neutral:entry.neutral)) else { throw Failure("检查缓存状态无效，请重新扫描") }
+            if source.resetPair { entry.projections[.toAndroid] = nil; entry.pairVersions = pairVersions }
             var row: ScanRow
-            if let cached = entry.projections[direction] { projectionHitCount += 1; row = rebase(cached,relative:relative,version:version) }
-            else if direction == .toAndroid {
+            switch source.source {
+            case .cached:
+                projectionHitCount += 1; row = rebase(entry.projections[direction]!,relative:relative,version:version)
+            case .pairValidation:
                 pairValidationCount += 1
                 row = rebase(AndroidExport.scanFile(file,relative:relative),relative:relative,version:version)
-            } else {
+            case .read:
                 sourceReadCount += 1
                 let bytes = Array(try Data(contentsOf:file))
-                let parsed = try neutral(file,relative:relative,entry:entry,bytes:bytes)
-                if direction == .toApple { row = rebase(entry.projections[.toApple]!,relative:relative,version:version) }
+                let parsed = try neutral(file,relative:relative,entry:entry,bytes:bytes,use:source.neutral ?? .parse)
+                if source.row == .neutralRow { row = rebase(entry.projections[.toApple]!,relative:relative,version:version) }
                 else {
                     transferValidationCount += 1
                     row = AndroidTransfer.scanFile(file,relative:relative,bytes:bytes,parsed:parsed,direction:direction.rawValue)
                 }
             }
-            if !entry.timeChecked {
+            let finish = CoreInspectionCache.finish(.init(timeChecked:entry.timeChecked,honorPrivateHDR:row.isHonorPrivateHDR,hdrChecked:entry.hdrChecked))
+            if finish.checkTime {
                 entry.captureTimeMissing = SourcePhotoTimeFacts.missing(at:file)
                 entry.timeChecked = true
             }
-            if row.isHonorPrivateHDR && !entry.hdrChecked {
+            if finish.preflightHDR {
                 let facts = try? RustCore.engine(["mode":"honor-hdr-preflight","source":file.path])
                 entry.privateHDRSupported = facts?["supported"] as? Bool ?? false
                 entry.privateHDRReason = facts?["reason"] as? String ?? "无法验证荣耀私有 HDR 标定配置"
