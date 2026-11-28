@@ -29,7 +29,10 @@ flatpak-builder --force-clean --user --install build-dir linux/flatpak/com.linof
 Translations: edit `po/translations.py`, then run `python3 po/update.py` from
 `linux/` (regenerates `momentstays.pot` and the `.po` files; fails if a string
 is untranslated). `po/gen_translations.py` refills `translations.py` for new
-strings from the macOS app's catalog (zh-Hans) and OpenCC (zh-Hant).
+strings from the macOS app's catalog (zh-Hans) and OpenCC (zh-Hant). Texts
+the core returns (details, reasons, errors) are shown from their message codes
+(`src/core_messages.rs`, generated with `python3 core/messages/generate.py`;
+their zh_CN text is the core's own zh-Hans text from `core/messages/catalog.json`).
 
 ## Linux codec backend
 

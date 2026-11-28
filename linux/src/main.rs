@@ -1,6 +1,7 @@
 //! MomentStays (留刻) for GNOME.
 
 mod config;
+mod core_messages;
 mod engine;
 mod i18n;
 mod model;

@@ -962,7 +962,7 @@ impl Cell_ {
                     } else if item.manufacturer.is_empty() || item.manufacturer == "未知" {
                         String::new()
                     } else {
-                        item.manufacturer.clone()
+                        crate::i18n::core_field(&item.row, "manufacturer")
                     });
                     self.check.set_active(app.queue.borrow().is_checked(index));
                     self.check.set_sensitive(!app.busy());

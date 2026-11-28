@@ -18,6 +18,16 @@
 			"isa" = "PBXBuildFile";
 			"fileRef" = "177CAD3171AB1AB58435D09F";
 		};
+		"C0DE0E55A6E5000000000001" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "CoreMessages.swift";
+			"sourceTree" = "<group>";
+		};
+		"C0DE0E55A6E5000000000002" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "C0DE0E55A6E5000000000001";
+		};
 		"323D298BA913BA4A5CFFBFB6" = {
 			"isa" = "PBXFileReference";
 			"lastKnownFileType" = "sourcecode.swift";
@@ -294,6 +304,7 @@
 			"isa" = "PBXGroup";
 			"children" = (
 				"177CAD3171AB1AB58435D09F",
+				"C0DE0E55A6E5000000000001",
 				"323D298BA913BA4A5CFFBFB6",
 				"2F8D1256B42574C8DE82B771",
 				"8C3C64361482903367874ECB",
@@ -637,6 +648,7 @@
 			"buildActionMask" = "2147483647";
 			"files" = (
 				"0C6E98EB3049287BA845FE8F",
+				"C0DE0E55A6E5000000000002",
 				"74C587D33739CA0491BD5D93",
 				"443D8817FFECCC6645E0389E",
 				"8B4EAEDA7FD83A0B0CD45865",

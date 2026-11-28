@@ -158,7 +158,8 @@ pub struct MsNative {
     >,
 }
 
-struct Host(*const MsNative);
+/// The host table, and whether the request asked for message codes.
+struct Host(*const MsNative, bool);
 // SAFETY: the host promises (see module docs) that the table and its
 // context stay valid for the call and that callbacks are thread-safe.
 unsafe impl Send for Host {}
@@ -426,7 +427,11 @@ impl Events for Host {
     fn progress(&self, p: &Progress) {
         let t = self.table();
         if let Some(f) = t.progress {
-            let text = json!({"index": p.index, "total": p.total, "relative": p.relative, "status": p.status, "detail": p.detail}).to_string();
+            let mut v = json!({"index": p.index, "total": p.total, "relative": p.relative, "status": p.status, "detail": p.detail});
+            if self.1 {
+                crate::messages::annotate(&mut v);
+            }
+            let text = v.to_string();
             unsafe { f(t.context, text.as_ptr(), text.len()) };
         }
     }
@@ -445,7 +450,11 @@ impl Events for Host {
     fn rows_ready(&self, rows: &[ScanRow]) {
         let t = self.table();
         if let Some(f) = t.rows_ready {
-            let text = Value::from(rows.iter().map(row_json).collect::<Vec<_>>()).to_string();
+            let mut v = Value::from(rows.iter().map(row_json).collect::<Vec<_>>());
+            if self.1 {
+                crate::messages::annotate(&mut v);
+            }
+            let text = v.to_string();
             unsafe { f(t.context, text.as_ptr(), text.len()) };
         }
     }
@@ -487,12 +496,14 @@ pub unsafe extern "C" fn ms_core_engine(
                 &req,
             );
         }
-        let host = Host(native);
+        let host = Host(native, req["messages"] == true);
         request::handle(&host, &host, token, &req)
     }));
     let value = match result {
         Ok(Ok(v)) => v,
-        Ok(Err(e)) => json!({"error": e.0, "error_kind": e.kind().code()}),
+        Ok(Err(e)) => {
+            json!({"error": e.0, "error_kind": e.kind().code(), "error_message": crate::messages::encode(&e.0)})
+        }
         Err(_) => json!({"error": "Rust core panic; request rejected"}),
     };
     Box::into_raw(Box::new(crate::ffi::Response::json(value)))

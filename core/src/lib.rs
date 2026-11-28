@@ -31,6 +31,7 @@ pub mod heifwrite;
 pub mod jpeg;
 pub mod live;
 pub mod live2motion;
+pub mod messages;
 pub mod model;
 pub mod mp4;
 pub mod oppo_uhdr;

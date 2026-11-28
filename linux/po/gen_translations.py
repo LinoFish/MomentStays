@@ -5,8 +5,9 @@ zh-Hans comes from the macOS app's catalog (apple/macos/packaging/
 Workbench.en.json, Chinese source → English) so both apps use the same
 wording; strings only the GNOME app has are in MANUAL. zh-Hant keeps the
 existing translation, else is converted from zh-Hans with OpenCC (s2twp)
-and the product terms used throughout the catalog. Run from linux/ after
-`python3 po/extract.py`; needs `pip install opencc-python-reimplemented`.
+and the product terms used throughout the catalog. The core's message codes
+(src/core_messages.rs) take their zh-Hans from core/messages/catalog.json.
+Run from linux/ after `python3 po/extract.py`; needs `pip install opencc-python-reimplemented`.
 """
 import json, re, sys, pathlib
 sys.dont_write_bytecode = True
@@ -58,6 +59,11 @@ MANUAL = {
 }
 TW_TERMS = [("實況", "原況"), ("安卓", "Android"), ("蘋果", "Apple"), ("圖庫", "圖庫")]
 
+# The core's message codes (core/messages/catalog.json): zh-Hans is the exact
+# text the core writes, so GNOME shows a core text in zh_CN as the core wrote it.
+core = json.load(open("../core/messages/catalog.json", encoding="utf-8"))
+CORE = {m["en"]: m["zh"] for m in core["messages"] + core["joins"]}
+
 wb = json.load(open("../apple/macos/packaging/Workbench.en.json", encoding="utf-8"))["strings"]
 rev = {}
 for zh, en in wb.items():
@@ -78,10 +84,11 @@ def from_wb(msgid):
 pot = pathlib.Path("po/momentstays.pot").read_text(encoding="utf-8")
 ids = re.findall(r'^msgid "(.*)"$', pot, re.M)[1:]
 cc = OpenCC("s2twp")
+po = lambda s: s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")  # as in a .po string
 out, missing = {}, []
 for i in ids:
-    plain = i.replace('\\"', '"')
-    zh = MANUAL.get(plain) or from_wb(plain)
+    plain = i.replace('\\"', '"').replace("\\n", "\n")
+    zh = CORE.get(plain) or MANUAL.get(plain) or from_wb(plain)
     old = T.get(i)
     if zh is None and old:
         out[i] = old
@@ -89,13 +96,13 @@ for i in ids:
     if zh is None:
         missing.append(i)
         continue
-    if old and old[0] == zh:
+    if old and old[0] == po(zh):
         out[i] = old
         continue
     tw = cc.convert(zh)
     for a, b in TW_TERMS:
         tw = tw.replace(a, b)
-    out[i] = (zh, tw)
+    out[i] = (po(zh), po(tw))
 if missing:
     print("missing:", *missing, sep="\n  ")
     sys.exit(1)
@@ -104,7 +111,7 @@ lines = ["# zh-Hans (zh_CN) and zh-Hant (zh_TW) translations, generated into *.p
          "# po/update.py. zh-Hans follows the macOS app's wording (see po/gen_translations.py).",
          "T = {"]
 for k, (a, b) in out.items():
-    lines.append(f'"{k}":\n ("{esc(a)}", "{esc(b)}"),')
+    lines.append(f'"{esc(k)}":\n ("{esc(a)}", "{esc(b)}"),')
 lines.append("}")
 pathlib.Path("po/translations.py").write_text("\n".join(lines) + "\n", encoding="utf-8")
 print(len(out), "translations")
