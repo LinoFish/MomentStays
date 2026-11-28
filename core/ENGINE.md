@@ -15,7 +15,8 @@ Byte and container work runs in Rust. Pixel and codec work goes through
 | `ConversionOptions`, `AndroidOptions` (+ `json`) | `engine::options` |
 | `NativeBatch.files/selection/relative/validateOutput/normalized/root` | `engine::paths` |
 | `ScanRow`, `SourceVersion`, `NativeBatch.scanFile` | `engine::scanrow` |
-| `NativeBatch.verify/publish/restoreNames/convert/run/scan`, `BatchScheduling` | `engine::batch` |
+| `NativeBatch.verify/publish/restoreNames/convert/run/scan` | `engine::batch` |
+| `BatchScheduling` (worker count, memory budget, reservations, admission) | `engine::decisions::scheduling` (run by `engine::batch::perform`) |
 | `MotionLive.movie`, `exportAuxiliary`, `PhotoFormat.repairAuxiliaryDuration` | `engine::movie` |
 | `PhotoFormat.liveStill`, `PhotoHDR.upgradeISO/colorProfile/ultra/packGainMap`, `legacyGain` math | `engine::still` |
 | `CoverCandidateSession` | `engine::candidates` (frame decode via `Native::frame_jpeg`) |
@@ -135,6 +136,23 @@ stamp lists (two missing versions are equal). Extension lists come from the
 tables. `lstat`, listing, parsing, the private snapshots, cancellation and the
 changed-during-inspection checks stay in Swift (`SourceInspectionCache`), as
 does `SourceVersion` equality (device, inode, size, mtime and ctime in ns).
+Batch scheduling (`decisions::scheduling`) decides a batch's worker count
+(1 when the host is seriously or critically hot; else 4 for a scan, 2 for a
+conversion, at most half the CPUs and one per 2 GiB of physical memory, at
+least 1), the memory admitted at once (physical memory / 8, at least
+256 MiB; 1 GiB when unknown), each item's reservation (its size, the whole
+budget when unreadable, capped at the budget, times 12 or 24 for cover
+candidates and chosen covers, at least 64 MiB and at most the budget) and
+admission (items start in order, each when a worker is free and its
+reservation fits beside the ones running; an idle scheduler always admits, so
+a large item runs alone). A `scan` or `batch` request without `concurrency`
+but with `host` facts (`cpus`, `physical_memory`, `thermal`) gets its worker
+count from them, one decision per request; without either, the engine
+decides for its own host (`available_parallelism`, `hw.memsize` or
+`/proc/meminfo`, nominal heat). `batch-scheduling` answers lists of these
+decisions (`limits`, `budgets`, `costs`, `admits`, `workers`, and
+`simulations` that replay `perform`'s admission for given reservations and
+run times) for the parity check.
 The Apple app calls nine of them: `WorkspaceModel.actionBlockingReason`
 (one `action-blocking-reason` call per plan revision for the whole queue),
 `PhotoQueueItem` (`queue-state`: one call per scan batch for `initialState`,
@@ -155,7 +173,9 @@ titles, `summary`, `coverIndex(for:)` and the Codable form stay in Swift)) and t
 `MacPlatformServices` sets, `LibraryImportPolicy.shouldCreate` and
 `BurstLibraryFacts.recognized`; `DeliveryStore.key`, `collect`, `stageShare`
 and the `DeliveryTask` summaries stay in Swift) and `SourceInspectionCache`
-(`CoreInspectionCache`: `inspection-cache-tables` once per process).
+(`CoreInspectionCache`: `inspection-cache-tables` once per process) and
+`BatchScheduling` (`CoreScheduling` sends the host facts with each `scan` /
+`batch` request; reading `ProcessInfo` stays in Swift).
 Parity with the removed Swift code is checked by
 `apple/macos/scripts/check_core_decisions.py`. `track-info` is not used by
 the Apple app: on that corpus video tracks match AVAssetReader plus
@@ -230,9 +250,14 @@ git in `.build/rust-engine-integration/handoff.md`.
   Old Google/Honor XMP profiles and MP4 layouts require explicit overwrite.
 - **Timelines.** Times are matched exactly (integer ticks); a cover exactly
   halfway between two frames is refused rather than resolved to the first.
-- **Scheduling.** The macOS host supplies its thermal/CPU worker limit. Rust
-  admits weighted work under physical memory / 8 (at least 256 MiB; Linux
-  reads `/proc/meminfo`); other hosts use a 1 GiB fallback budget.
+- **Scheduling.** The Apple hosts supply CPU count, physical memory and
+  thermal state; the core decides the worker count from them. The memory
+  budget comes from the core's own read of physical memory (`hw.memsize`,
+  which is `ProcessInfo.physicalMemory`; Linux `/proc/meminfo`; 1 GiB
+  elsewhere). Item sizes are read with `metadata` (following symlinks; the
+  removed Swift `perform` used `lstat` and charged a non-regular file the
+  whole budget). The scan inside a `batch` request for rows its `scan_rows`
+  lack uses the engine's own host facts (nominal heat), as before.
 - **Folder walk.** Finder ordering (`localizedStandardCompare`) and package
   detection (`.skipsPackageDescendants`) are approximated: case-insensitive
   natural sort, and a fixed list of package extensions.

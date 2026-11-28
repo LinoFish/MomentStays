@@ -209,7 +209,7 @@ extension RustCore {
                     concurrency: Int?, existing: ((URL,URL)->ExistingOutputDecision)?, outputTimes: OutputTimeProcessor? = nil, progress: @escaping (BatchProgress)->Void) throws -> BatchOutcome {
         var req = batchRequest(options)
         req["inputs"] = sources.map { $0.path }; req["output"] = output.path; req["include_report_data"] = true
-        req["concurrency"] = concurrency ?? BatchScheduling.limit(scanning:false)
+        CoreScheduling.apply(concurrency,to:&req)
         req["ask_existing_output"] = existing != nil
         if let rows = scanRows { req["scan_rows"] = rows.map(rowJSON) }
         let v = try engine(req,token:token,progress:progress,existing:existing,outputTimes:outputTimes)
