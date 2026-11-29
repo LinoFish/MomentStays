@@ -357,6 +357,24 @@ fn respond(
         }
         "scan" => {
             let direction = req["direction"].as_str().unwrap_or("to-apple");
+            // `skip_unsupported`: files that are not photos are left out
+            // (no row) instead of failing the whole scan (iOS staged items).
+            let inputs: Vec<PathBuf> = if req["skip_unsupported"].as_bool() == Some(true) {
+                inputs
+                    .iter()
+                    .filter(|p| {
+                        p.is_dir()
+                            || crate::engine::paths::PHOTO_EXTENSIONS
+                                .contains(&crate::engine::paths::extension(p).as_str())
+                    })
+                    .cloned()
+                    .collect()
+            } else {
+                inputs.clone()
+            };
+            if inputs.is_empty() {
+                return Ok(json!({"rows": []}));
+            }
             let rows = batch::scan(
                 native,
                 &inputs,
@@ -441,6 +459,15 @@ fn respond(
                 "report": outcome.report.as_ref().map(|r| r.to_string_lossy().into_owned()),
                 "cancelled": outcome.cancelled,
             });
+            // `outcome`: what the finished rows mean (`batch-outcome`), in
+            // the same call, for a caller that runs one item at a time.
+            if let Some(extra) = req["outcome"].as_object() {
+                let mut o = Value::Object(extra.clone());
+                o["files"] = outcome.report_data["files"].clone();
+                o["counts"] = json!(outcome.counts);
+                o["cancelled"] = json!(outcome.cancelled);
+                result["outcome"] = crate::engine::decisions::batch_outcome::request(&o);
+            }
             if outcome.report.is_none() || req["include_report_data"].as_bool().unwrap_or(false) {
                 result["report_data"] = outcome.report_data;
             }

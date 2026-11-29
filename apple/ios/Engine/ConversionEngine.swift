@@ -1,18 +1,19 @@
 import Foundation
 
-/// The requested output format. Input format is detected by the implementation.
-public enum ConversionVendor: String, CaseIterable {
-    case apple, google, samsung, xiaomi, huawei, honor, oppo, vivo
-}
-
 public struct ConversionRequest {
     /// Readable local files or directories. Apple inputs for Android export must include their paired movie.
     public let inputs: [URL]
     /// Writable directory outside the input directories.
     public let outputDirectory: URL
-    public let targetVendor: ConversionVendor
-    public init(inputs: [URL], outputDirectory: URL, targetVendor: ConversionVendor) {
-        self.inputs = inputs; self.outputDirectory = outputDirectory; self.targetVendor = targetVendor
+    /// The engine direction and Android vendor, as the core's batch plan decided them
+    /// (`batch-plan` `direction` and `effective_options.android.vendor`).
+    public let direction: String
+    public let vendor: String
+    /// Rows of an earlier scan of `inputs` (`scan` full rows); reused while the files are unchanged.
+    public let scanRows: [[String: Any]]?
+    public init(inputs: [URL], outputDirectory: URL, direction: String, vendor: String = "google", scanRows: [[String: Any]]? = nil) {
+        self.inputs = inputs; self.outputDirectory = outputDirectory
+        self.direction = direction; self.vendor = vendor; self.scanRows = scanRows
     }
 }
 
@@ -44,7 +45,12 @@ public struct ConversionResult {
     /// Individual failures are represented here even when the overall operation succeeds.
     public let items: [ConversionItem]
     public let report: URL?
-    public init(items: [ConversionItem], report: URL?) { self.items = items; self.report = report }
+    /// What the finished rows mean, answered by the core in the same call (`batch-outcome`
+    /// with `result_files`): per row `category`, `detail` and `result_files`.
+    public let outcome: [String: Any]?
+    public init(items: [ConversionItem], report: URL?, outcome: [String: Any]? = nil) {
+        self.items = items; self.report = report; self.outcome = outcome
+    }
 }
 
 public struct ConversionError: LocalizedError {

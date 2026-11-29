@@ -204,6 +204,11 @@ pub fn request(req: &Value) -> Value {
                 .collect()
         })
         .unwrap_or_default();
+    // `result_files`: also each row's result files as paths, the photo
+    // first (`still`, `static` or `motionphoto`), then the movie; the names
+    // a run verified (`verification.output_files`) stand in for a row that
+    // lists none (iOS shows and saves exactly these).
+    let deliver = req["result_files"].as_bool() == Some(true);
     let mut reported = BTreeSet::new();
     let mut still = 0i64;
     let items: Vec<Value> = files
@@ -215,7 +220,13 @@ pub fn request(req: &Value) -> Value {
                 still += 1;
             }
             let source = text(f, "source").unwrap_or("");
-            let written = string_map(f.get("output_files"));
+            let written = string_map(f.get("output_files")).or_else(|| {
+                if deliver {
+                    string_map(f.get("verification").and_then(|v| v.get("output_files")))
+                } else {
+                    None
+                }
+            });
             let names = written
                 .clone()
                 .unwrap_or_else(|| expected_names(source, output_mode, covers.contains(source)));
@@ -238,6 +249,18 @@ pub fn request(req: &Value) -> Value {
                 "files": names_json(&names),
                 "candidates": candidates,
             });
+            if deliver {
+                let output = text(f, "output");
+                let paths: Vec<String> = match output {
+                    Some(dir) => ["still", "static", "motionphoto", "video"]
+                        .iter()
+                        .filter_map(|r| names.get(*r))
+                        .map(|n| format!("{}/{}", dir.trim_end_matches('/'), n))
+                        .collect(),
+                    None => Vec::new(),
+                };
+                v["result_files"] = json!(paths);
+            }
             if let Some(id) = ids.get(source) {
                 reported.insert(*id);
                 v["id"] = json!(id);

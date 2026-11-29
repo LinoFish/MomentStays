@@ -35,7 +35,7 @@ final class ConversionInterfaceTests: XCTestCase {
         let engine: ConversionEngine = mock
         let finished = expectation(description: "completion")
         var events: [String] = []
-        engine.convert(request: ConversionRequest(inputs: [input], outputDirectory: output, targetVendor: .samsung), progress: { value in
+        engine.convert(request: ConversionRequest(inputs: [input], outputDirectory: output, direction: "to-android", vendor: "samsung"), progress: { value in
             XCTAssertTrue(Thread.isMainThread); XCTAssertEqual(value.completed, 1); XCTAssertEqual(value.total, 1)
             XCTAssertEqual(value.item, "input.jpg"); events.append("progress")
         }, completion: { result in
@@ -45,7 +45,7 @@ final class ConversionInterfaceTests: XCTestCase {
             XCTAssertEqual(events, ["progress", "completion"]); finished.fulfill()
         })
         XCTAssertEqual(mock.received?.inputs, [input]); XCTAssertEqual(mock.received?.outputDirectory, output)
-        XCTAssertEqual(mock.received?.targetVendor, .samsung)
+        XCTAssertEqual(mock.received?.direction, "to-android"); XCTAssertEqual(mock.received?.vendor, "samsung")
         wait(for: [finished], timeout: 2)
     }
 
@@ -87,7 +87,7 @@ final class ConversionInterfaceTests: XCTestCase {
     func testErrorPassesThroughProtocol() {
         let engine: ConversionEngine = MockEngine(.failure(ConversionError(code: .failed, message: "bad input")))
         let finished = expectation(description: "failure")
-        engine.convert(request: ConversionRequest(inputs: [], outputDirectory: URL(fileURLWithPath: "/out"), targetVendor: .apple), progress: { _ in }, completion: { result in
+        engine.convert(request: ConversionRequest(inputs: [], outputDirectory: URL(fileURLWithPath: "/out"), direction: "to-apple"), progress: { _ in }, completion: { result in
             guard case .failure(let error) = result else { return XCTFail("expected failure") }
             XCTAssertEqual(error.code, .failed); XCTAssertEqual(error.localizedDescription, "bad input"); finished.fulfill()
         })
