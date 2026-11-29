@@ -31,8 +31,9 @@ import CoreGraphics
 //   delivery-key: no legacy digest (the core's canonical key replaced the JSONSerialization hash on
 //   purpose); `deliveryKeyDigest` is the canonical key over a fixed 36-item corpus, computed
 //   independently (sorted-key compact JSON, SHA-256) and checked in one bulk `delivery-keys` call.
-//   batch-outcome: legacy Swift == core per case on the temporary review run (see the PR); the digest
-//   is pinned once the Swift copy (LegacyBatchOutcome) is removed.
+//   batch-outcome: legacy Swift digest from run 46269436280 (legacy == core on every case there: 40,000
+//   generated report outcomes (categories, counts, summary, status, result files, candidate pairs) and
+//   every job-settings target list up to four; 0 mismatches).
 //   batch-scheduling: legacy Swift digest from run 46187565579 (legacy == core on all 373,239 cases there:
 //   worker limits over CPU count x physical memory x thermal state, budgets, reservations, admission,
 //   worker counts and 30,000 simulated batches; 0 mismatches).
@@ -49,6 +50,7 @@ struct CoreDecisionParityTests {
         "file-export": "f5b5f06869272ffc4870a1539806a361da8b986f31fffef6278bb013dc293ddb",
         "inspection-cache": "1367286b82efb25a15dd6cb949bd8c7e10df6a130d7cb2ecd52f3c236428bafb",
         "batch-scheduling": "87f4cadf385e7bff50a3e824197d76c4367278305998cbe3bcfa27a67c1b04b3",
+        "batch-outcome": "0d7dfe2edd2f1919e7662ce88e2a6f755fa336a57a1bb28d692b8a07b58a1c08",
     ]
     static let deliveryKeyDigest = "fa25b4a36d04743363c88ef86a1cf59382f0b2040a411a267235faa33bfc043b"
     static func golden(_ area: String, _ digest: String) {
@@ -1734,11 +1736,6 @@ struct CoreDecisionParityTests {
         for i in 0..<40_000 {
             let (outcome, mode, covers) = randomOutcome(&rng)
             let core = coreOutcomeView(outcome, mode: mode, covers: covers)
-            // LEGACY-BATCH-OUTCOME-BEGIN
-            let legacy = LegacyBatchOutcome.view(outcome, mode: mode, covers: covers)
-            let l = outcomeLine(i, legacy), c = outcomeLine(i, core)
-            if l != c { mismatch(area, "legacy \(l)\n  core   \(c)") }
-            // LEGACY-BATCH-OUTCOME-END
             digest.add(outcomeLine(i, core)); outcomes += 1
         }
         // Job settings: every list of up to four targets over the eight fact combinations,
@@ -1758,10 +1755,6 @@ struct CoreDecisionParityTests {
             let base = bases[i % bases.count]
             let targets = list.map { facts[$0] }
             let core = try CoreBatchOutcome.jobSettings(base, targets: targets)
-            // LEGACY-BATCH-OUTCOME-BEGIN
-            let legacy = LegacyBatchOutcome.jobSettings(base, targets: targets)
-            if jobLine(legacy) != jobLine(core) { mismatch(area, "job \(list) base \(jobLine(base)): legacy \(jobLine(legacy)) core \(jobLine(core))") }
-            // LEGACY-BATCH-OUTCOME-END
             digest.add("J|\(list)|\(jobLine(base))|\(jobLine(core))"); jobs += 1
         }
         print("\(area): \(outcomes + jobs) cases (outcomes \(outcomes), job settings \(jobs)), digest \(digest.value), mismatches \(mismatches[area, default: 0])")
@@ -1945,76 +1938,3 @@ func coreTrackInfo(_ url: URL) throws -> [CoreTrackInfo] {
             sizes:sizes.map(\.intValue),hash:hash)
     }
 }
-
-// LEGACY-BATCH-OUTCOME-BEGIN
-/// The Swift code `batch-outcome` / `batch-job-settings` replaced (WorkspaceModel.swift
-/// `ConversionReport`, `launchConversion`'s settings override and status line;
-/// BatchEngine.swift `NativeBatch.expectedNames` / `outputNames` / candidate role helpers),
-/// kept only to prove parity; removed with its digest pinned.
-enum LegacyBatchOutcome {
-    static func isOriginalCopy(_ entry: [String:Any]) -> Bool {
-        if let kind = entry["processing_kind"] as? String { return kind == "original-copy" }
-        guard let burst = entry["burst"] as? [String:Any] else { return false }
-        if burst["independent"] as? Bool == true { return true }
-        guard let members = burst["members"] as? [Any], !members.isEmpty else { return false }
-        return burst["uuid"] == nil || burst["uuid"] is NSNull
-    }
-    static func outputNames(_ source: URL) -> [String:String] {
-        ["still":source.lastPathComponent,"video":source.deletingPathExtension().lastPathComponent + ".mov"]
-    }
-    static func isCandidatePhotoRole(_ role: String) -> Bool {
-        role == "original" || (role.hasPrefix("candidate_") && Int(role.dropFirst(10)).map { $0 >= 0 } == true)
-    }
-    static func candidateVideoRole(_ photoRole: String) -> String {
-        photoRole == "original" ? "original_video" : "candidate_video_" + photoRole.dropFirst(10)
-    }
-    static func expectedNames(_ source: URL, options: ConversionOptions) -> [String:String] {
-        var names = options.outputMode == "auxiliary-only" ? [:] : outputNames(source)
-        if options.coverIndex != nil { names["still"] = source.deletingPathExtension().lastPathComponent + ".jpg" }
-        if ["livephoto+auxiliary","auxiliary-only"].contains(options.outputMode) { names["auxiliary"] = source.deletingPathExtension().lastPathComponent + ".auxiliary.mov" }
-        return names
-    }
-    static func view(_ outcome: BatchOutcome, mode: String, covers: Set<String>) -> CoreDecisionParityTests.OutcomeView {
-        let files = outcome.reportData["files"] as? [[String:Any]] ?? []
-        var displayed = outcome.counts
-        if displayed["copied"] == nil {
-            let unchanged = files.filter { isOriginalCopy($0) && $0["status"] as? String == "converted" }.count
-            displayed["copied"] = unchanged
-            displayed["converted"] = max(0,displayed["converted",default:0] - unchanged)
-        }
-        let counts = displayed
-        var states: [PhotoState] = []
-        let rows: [String] = files.map { file in
-            let status = file["status"] as? String ?? ""
-            let copied = isOriginalCopy(file) && ["converted","resumed"].contains(status)
-            let state: PhotoState = copied ? .copied : file["classification"] as? String == "static" ? .static : PhotoState(rawValue:status) ?? .failed
-            states.append(state)
-            let detail = file["detail"] as? String ?? file["error"] as? String ?? ""
-            return "\(state.rawValue)|\(file["source"] as? String ?? "")|\((file["output"] as? String) ?? "nil")|\(detail)"
-        }
-        let staticCount = states.filter { $0 == .static }.count
-        let summary = "转换 \(counts["converted", default:0]) · 原样输出 \(counts["copied", default:0]) · 已有 \(counts["resumed", default:0]) · 静态 \(staticCount) · 跳过 \(max(0,counts["skipped", default:0] - staticCount)) · 失败 \(counts["failed", default:0])"
-        let status = outcome.cancelled ? "任务已停止" : counts["failed", default: 0] > 0 ? "已完成，部分文件需要检查" : "处理完成"
-        var names: [String] = []
-        for (index, entry) in files.enumerated() {
-            guard let source = entry["source"] as? String, CoreDecisionParityTests.outcomeSources.contains(source) else { continue }
-            let input = URL(fileURLWithPath: source)
-            var options = ConversionOptions(); options.outputMode = mode; options.coverIndex = covers.contains(source) ? 1 : nil
-            let expected = entry["output_files"] as? [String:String] ?? expectedNames(input, options: options)
-            let written = entry["output_files"] as? [String:String] ?? [:]
-            let pairs = written.keys.sorted().filter(isCandidatePhotoRole).map { "\($0)>\(written[$0]!)+\(written[candidateVideoRole($0)] ?? "nil")" }
-            names.append("\(index):\(CoreDecisionParityTests.json(expected)):\(pairs.joined(separator: ","))")
-        }
-        return .init(counts: counts, rows: rows, summary: summary, status: status, files: names)
-    }
-    static func jobSettings(_ settings: ConversionSettings, targets: [(motion: Bool, burst: Bool, manualMidpoint: Bool)]) -> ConversionSettings {
-        var captured = settings
-        if !targets.contains(where: { $0.motion && !$0.burst }) {
-            captured.exportMode = .livePhoto; captured.track = .primary
-            captured.coverSelections = nil; captured.manualCovers = nil
-        }
-        if targets.contains(where: { $0.manualMidpoint }) { captured.missingTime = .midpoint }
-        return captured
-    }
-}
-// LEGACY-BATCH-OUTCOME-END
