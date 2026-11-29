@@ -166,14 +166,9 @@ pub fn request(req: &Value) -> Result<Value> {
             Ok(r) if layout == "mirror" => slash(r),
             Ok(_) => name.clone(),
             Err(_) => {
-                return error(
-                    "outside-base",
-                    &format!(
-                        "输入文件位于所选目录之外：{} / {}",
-                        slash(&item.path),
-                        slash(&base)
-                    ),
-                )
+                let s = slash(&item.path);
+                let message = format!("输入文件位于所选目录之外：{s} / {}", slash(&base));
+                return error("outside-base", &message);
             }
         };
         let nested = item
