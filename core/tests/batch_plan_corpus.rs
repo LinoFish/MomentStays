@@ -573,10 +573,29 @@ fn digest(snaps: &[Value]) -> String {
     momentstays_core::sha256_hex(text.as_bytes())
 }
 
-/// Snapshot digests recorded on main before the refactor, per platform
-/// (the corpus differs: symlinks need unix, the clash needs a
-/// case-sensitive file system).
-const PINNED: &[(&str, usize, &str)] = &[("linux", 0, "")];
+/// Snapshot digests of `batch::run` on main before the plan/execute split,
+/// per CI platform (rust-core run 46262974617 on 9b132c3, merged with main
+/// d3c0f17). The corpus differs by platform (symlinks need unix, the clash
+/// needs a case-sensitive file system) and burst ids and photo identifiers
+/// derive from the corpus path, so the pins hold on the GitHub runners'
+/// checkout; elsewhere compare `MOMENTSTAYS_CORPUS_DUMP` files instead.
+const PINNED: &[(&str, usize, &str)] = &[
+    (
+        "linux",
+        51,
+        "05c72ba5dfe44ffc569d8f7b975ea5171335a2d697a80a38c5e8d5cbd4be30b2",
+    ),
+    (
+        "macos",
+        51,
+        "873fbf7842471b0a6d17b441da6dd516183b050b7b2014aadd133050232a45dd",
+    ),
+    (
+        "windows",
+        50,
+        "5c0d3e6632d410986f7eda231b65f249ee845a5d85475742d9e0b55aa3835ea7",
+    ),
+];
 
 #[test]
 fn batch_run_outcomes_match_the_pre_refactor_snapshot() {
@@ -595,9 +614,10 @@ fn batch_run_outcomes_match_the_pre_refactor_snapshot() {
     );
     // Stable within a process: the corpus itself is deterministic.
     assert_eq!(digest(&corpus()), got, "corpus is not deterministic");
+    let ci = std::env::var("GITHUB_ACTIONS").is_ok_and(|v| v == "true");
     if let Some((_, count, want)) = PINNED
         .iter()
-        .find(|(os, _, d)| *os == std::env::consts::OS && !d.is_empty())
+        .find(|(os, _, _)| ci && *os == std::env::consts::OS)
     {
         assert_eq!(snaps.len(), *count);
         assert_eq!(&got, want, "batch::run outcomes changed");
