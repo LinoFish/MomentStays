@@ -97,12 +97,18 @@ pub fn displayed_counts(counts: &BTreeMap<String, i64>, files: &[Value]) -> BTre
     out
 }
 
+/// Separators of the host's paths: `/`, plus `\\` on Windows (Apple paths,
+/// and so the Swift rule, only ever use `/`).
+fn is_separator(c: char) -> bool {
+    c == '/' || (cfg!(windows) && c == '\\')
+}
+
 fn last_component(path: &str) -> &str {
-    let trimmed = path.trim_end_matches('/');
+    let trimmed = path.trim_end_matches(is_separator);
     if trimmed.is_empty() {
         return if path.is_empty() { "" } else { "/" };
     }
-    trimmed.rsplit('/').next().unwrap_or(trimmed)
+    trimmed.rsplit(is_separator).next().unwrap_or(trimmed)
 }
 
 fn stem(name: &str) -> &str {
