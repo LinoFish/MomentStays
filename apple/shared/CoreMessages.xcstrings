@@ -1129,6 +1129,18 @@
         }
       }
     },
+    "Converted {p1} · Unchanged {p2} · Existing {p3} · Still {p4} · Skipped {p5} · Failed {p6}": {
+      "comment": "core:batch_outcome.summary",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转换 {p1} · 原样输出 {p2} · 已有 {p3} · 静态 {p4} · 跳过 {p5} · 失败 {p6}"
+          }
+        }
+      }
+    },
     "Converting CMYK JPEGs to sRGB is not supported yet": {
       "comment": "core:platform.converting_cmyk_jpegs_srgb_not_supported",
       "extractionState": "manual",
@@ -1833,6 +1845,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "已结束"
+          }
+        }
+      }
+    },
+    "Finished; some files need attention": {
+      "comment": "core:batch_outcome.finished_some_files_need_attention",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已完成，部分文件需要检查"
           }
         }
       }
@@ -6217,6 +6241,18 @@
         }
       }
     },
+    "Processing complete": {
+      "comment": "core:batch_outcome.processing_complete",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "处理完成"
+          }
+        }
+      }
+    },
     "QuickTime keys are truncated": {
       "comment": "core:remux.quicktime_keys_truncated",
       "extractionState": "manual",
@@ -7185,6 +7221,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "目标 JPEG 需要 HDR 重建，未选择 HDR 时不能安全保留；请调整格式或特性"
+          }
+        }
+      }
+    },
+    "Task stopped": {
+      "comment": "core:batch_outcome.task_stopped",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务已停止"
           }
         }
       }

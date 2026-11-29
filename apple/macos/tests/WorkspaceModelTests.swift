@@ -672,8 +672,12 @@ struct WorkspaceModelTests {
         check(classified.counts["converted"] == 1 && classified.entries.map(\.state) == [.copied,.converted,.failed],"explicit processing classification never calls a copy or a failure a conversion")
         let historical = ConversionReport(BatchOutcome(counts:["converted":1],report:nil,reportData:["files":[["source":"a","status":"converted","burst":["independent":true]]]],cancelled:false))
         check(historical.counts["converted"] == 0 && historical.counts["copied"] == 1,"historical independent output has an honest display count without changing old transaction status")
-        check(!ConversionReport.isOriginalCopy(["processing_kind":"future-kind","burst":["uuid":NSNull(),"members":[[:]]]]),"explicit unknown future processing kinds do not inherit a guessed copy classification")
-        check(ConversionReport.isOriginalCopy(["burst":["uuid":NSNull(),"members":[[:]]]]) && !ConversionReport.isOriginalCopy(["burst":[:]]),"legacy null UUID is preserved only with actual member facts")
+        func isCopy(_ entry: [String:Any]) -> Bool {
+            var row = entry; row["status"] = "converted"
+            return ConversionReport(BatchOutcome(counts:["converted":1,"copied":0],report:nil,reportData:["files":[row]],cancelled:false)).entries.first?.state == .copied
+        }
+        check(!isCopy(["processing_kind":"future-kind","burst":["uuid":NSNull(),"members":[[:]]]]),"explicit unknown future processing kinds do not inherit a guessed copy classification")
+        check(isCopy(["burst":["uuid":NSNull(),"members":[[:]]]]) && !isCopy(["burst":[:]]),"legacy null UUID is preserved only with actual member facts")
         // Selection-only unit fixture: recognition/marking stays in real engine tests.
         let member = BurstMember(source:urls[0].path,index:1,source_cover:true,version:nil,source_sha256:nil)
         let group = BurstGroup(id:"selection-only",label:"selection-only",members:[member],signature:"selection-only",representative:member.source,reason:"",ordered:true,has_gaps:false,supported:true,source_cover_count:1)

@@ -3937,30 +3937,47 @@ msgstr "厂商 XMP 字段冲突：{name}"
 
 #: src/core_messages.rs:975
 #, python-brace-format
+msgid "Converted {p1} · Unchanged {p2} · Existing {p3} · Still {p4} · Skipped {p5} · Failed {p6}"
+msgstr "转换 {p1} · 原样输出 {p2} · 已有 {p3} · 静态 {p4} · 跳过 {p5} · 失败 {p6}"
+
+#: src/core_messages.rs:976
+msgid "Task stopped"
+msgstr "任务已停止"
+
+#: src/core_messages.rs:977
+msgid "Finished; some files need attention"
+msgstr "已完成，部分文件需要检查"
+
+#: src/core_messages.rs:978
+msgid "Processing complete"
+msgstr "处理完成"
+
+#: src/core_messages.rs:979
+#, python-brace-format
 msgid "{first}\n{rest}"
 msgstr "{first}\n{rest}"
 
-#: src/core_messages.rs:976
+#: src/core_messages.rs:980
 #, python-brace-format
 msgid "{first}; {rest}"
 msgstr "{first}；{rest}"
 
-#: src/core_messages.rs:977
+#: src/core_messages.rs:981
 #, python-brace-format
 msgid "{first} · {rest}"
 msgstr "{first} · {rest}"
 
-#: src/core_messages.rs:978
+#: src/core_messages.rs:982
 #, python-brace-format
 msgid "{first}: {rest}"
 msgstr "{first}：{rest}"
 
-#: src/core_messages.rs:979
+#: src/core_messages.rs:983
 #, python-brace-format
 msgid "{first}. {rest}"
 msgstr "{first}。{rest}"
 
-#: src/core_messages.rs:980
+#: src/core_messages.rs:984
 #, python-brace-format
 msgid "{first}, {rest}"
 msgstr "{first}，{rest}"

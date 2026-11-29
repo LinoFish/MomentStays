@@ -31,6 +31,9 @@ import CoreGraphics
 //   delivery-key: no legacy digest (the core's canonical key replaced the JSONSerialization hash on
 //   purpose); `deliveryKeyDigest` is the canonical key over a fixed 36-item corpus, computed
 //   independently (sorted-key compact JSON, SHA-256) and checked in one bulk `delivery-keys` call.
+//   batch-outcome: legacy Swift digest from run 46269436280 (legacy == core on every case there: 40,000
+//   generated report outcomes (categories, counts, summary, status, result files, candidate pairs) and
+//   every job-settings target list up to four; 0 mismatches).
 //   batch-scheduling: legacy Swift digest from run 46187565579 (legacy == core on all 373,239 cases there:
 //   worker limits over CPU count x physical memory x thermal state, budgets, reservations, admission,
 //   worker counts and 30,000 simulated batches; 0 mismatches).
@@ -47,6 +50,7 @@ struct CoreDecisionParityTests {
         "file-export": "f5b5f06869272ffc4870a1539806a361da8b986f31fffef6278bb013dc293ddb",
         "inspection-cache": "1367286b82efb25a15dd6cb949bd8c7e10df6a130d7cb2ecd52f3c236428bafb",
         "batch-scheduling": "87f4cadf385e7bff50a3e824197d76c4367278305998cbe3bcfa27a67c1b04b3",
+        "batch-outcome": "0d7dfe2edd2f1919e7662ce88e2a6f755fa336a57a1bb28d692b8a07b58a1c08",
     ]
     static let deliveryKeyDigest = "fa25b4a36d04743363c88ef86a1cf59382f0b2040a411a267235faa33bfc043b"
     static func golden(_ area: String, _ digest: String) {
@@ -1646,6 +1650,118 @@ struct CoreDecisionParityTests {
     }
 
 
+    // MARK: batch-outcome
+
+    /// One batch outcome as the app shows it: counts, per-row category / source / output /
+    /// detail, summary, status, and the result files and candidate pairs delivery uses.
+    struct OutcomeView {
+        var counts: [String: Int]
+        var rows: [String]
+        var summary: String
+        var status: String
+        var files: [String]
+    }
+    static func outcomeLine(_ i: Int, _ v: OutcomeView) -> String {
+        "O|\(i)|counts=\(json(v.counts))|rows=\(v.rows.joined(separator: ";"))|summary=\(v.summary)|status=\(v.status)|files=\(v.files.joined(separator: ";"))"
+    }
+    static let outcomeSources = ["/in/a.jpg", "/in/IMG 1.HEIC", "/in/sub/a.b.jpeg", "/in/中文 照片.heic", "/in/📷.JPG", "/in/x.y.z.heif", "/in/DSC_0001.jpg"]
+    static let outcomeRoles = ["original", "original_video", "candidate_0", "candidate_1", "candidate_10", "candidate_video_1", "candidate_video_10",
+                               "candidate_video_0", "candidate_", "candidate_-1", "candidate_+2", "candidate_video_+2", "candidate_x", "candidate_-0",
+                               "candidate_99999999999999999999", "still", "video", "auxiliary", "legacy_still", "candidate_01", "candidate_video_01", "static"]
+    static func randomRow(_ rng: inout Rng) -> Any {
+        if rng.int(60) == 0 { return rng.pick([3, "row", NSNull(), [1]] as [Any]) }
+        var row: [String: Any] = [:]
+        func maybe(_ key: String, _ values: [Any?]) { if let v = rng.pick(values) { row[key] = v } }
+        maybe("status", ["converted", "converted", "resumed", "copied", "skipped", "skipped", "failed", "cancelled", "static", "ready", "", "Converted", 3, NSNull(), nil])
+        maybe("classification", [nil, nil, "static", "motion", "static-hdr", "time-repair", "Static", NSNull(), 1])
+        maybe("processing_kind", [nil, nil, nil, "original-copy", "conversion", "burst-marker-conversion", "future-kind", NSNull(), 2])
+        maybe("burst", [nil, nil, nil, [String: Any](), ["independent": true], ["independent": false], ["independent": "true"],
+                        ["uuid": NSNull(), "members": [[String: Any]()]] as [String: Any], ["uuid": "U", "members": [[String: Any]()]] as [String: Any], ["members": [Any]()],
+                        ["members": [[String: Any](), [String: Any]()]], ["independent": NSNull(), "members": "x"] as [String: Any], ["independent": false, "members": [1]] as [String: Any],
+                        "burst", NSNull()] as [Any?])
+        maybe("detail", [nil, "转换完成", "", "静态照片，已跳过", 3, NSNull()])
+        maybe("error", [nil, nil, "失败原因", 4])
+        maybe("source", ([nil, "", 5] as [Any?]) + outcomeSources.map { $0 as Any? } + outcomeSources.map { $0 as Any? })
+        maybe("output", [nil, "/out/a.livephoto", NSNull(), 7])
+        switch rng.int(8) {
+        case 0: row["output_files"] = ["still": "a.jpg", "video": "a.mov"]
+        case 1, 2:
+            var names: [String: Any] = [:]
+            for role in outcomeRoles where rng.int(3) == 0 { names[role] = role + ".x" }
+            if rng.int(10) == 0 { names[rng.pick(outcomeRoles)] = 3 }
+            row["output_files"] = names
+        case 3: row["output_files"] = rng.pick(["x", NSNull(), ["still": 3], [String: Any]()] as [Any])
+        default: break
+        }
+        return row
+    }
+    static func randomOutcome(_ rng: inout Rng) -> (outcome: BatchOutcome, mode: String, covers: Set<String>) {
+        var files: Any
+        switch rng.int(40) {
+        case 0: files = rng.pick(["files", NSNull(), 3] as [Any])
+        default: files = (0..<rng.int(13)).map { _ in randomRow(&rng) }
+        }
+        var counts: [String: Int] = [:]
+        for key in ["converted", "copied", "resumed", "skipped", "failed", "cancelled"] where rng.int(3) != 0 {
+            counts[key] = rng.int(6) == 0 ? rng.int(1_000_000) : rng.int(6)
+        }
+        var data: [String: Any] = ["files": files]
+        if rng.int(50) == 0 { data = [:] }
+        let mode = rng.pick(["livephoto", "livephoto+auxiliary", "auxiliary-only", "livephoto+candidates"])
+        let covers = Set(outcomeSources.filter { _ in rng.int(4) == 0 })
+        return (BatchOutcome(counts: counts, report: nil, reportData: parsed(data) as! [String: Any], cancelled: rng.int(5) == 0), mode, covers)
+    }
+    static func coreOutcomeView(_ outcome: BatchOutcome, mode: String, covers: Set<String>) -> OutcomeView {
+        let report = ConversionReport(outcome)
+        let rows = report.entries.map { "\($0.state.rawValue)|\($0.source)|\($0.output ?? "nil")|\($0.detail)" }
+        let entries = outcome.reportData["files"] as? [[String: Any]] ?? []
+        let sources = entries.compactMap { $0["source"] as? String }.filter { covers.contains($0) }
+        let items = CoreBatchOutcome.reply(outcome, outputMode: mode, coverSources: sources)["items"] as? [[String: Any]] ?? []
+        var files: [String] = []
+        for (index, entry) in entries.enumerated() {
+            guard let source = entry["source"] as? String, outcomeSources.contains(source), index < items.count else { continue }
+            let names = items[index]["files"] as? [String: String] ?? [:]
+            let pairs = (items[index]["candidates"] as? [[String: Any]] ?? []).map { "\($0["role"] as? String ?? "?")>\($0["photo"] as? String ?? "?")+\($0["video"] as? String ?? "nil")" }
+            files.append("\(index):\(json(names)):\(pairs.joined(separator: ","))")
+        }
+        if items.count != entries.count { files.append("count \(items.count) != \(entries.count)") }
+        return OutcomeView(counts: report.counts, rows: rows, summary: report.summary, status: report.status, files: files)
+    }
+    static func jobLine(_ s: ConversionSettings) -> String {
+        "export=\(s.exportMode.rawValue)|track=\(s.track.rawValue)|time=\(s.missingTime.rawValue)|covers=\(s.coverSelections.map { json($0) } ?? "nil")|manual=\(s.manualCovers.map { $0.keys.sorted().joined(separator: ",") } ?? "nil")"
+    }
+    static func batchOutcome() throws -> String {
+        let area = "batch-outcome", digest = Digest()
+        var rng = Rng(state: 0xb0_7c0e_0009), outcomes = 0, jobs = 0
+        for i in 0..<40_000 {
+            let (outcome, mode, covers) = randomOutcome(&rng)
+            let core = coreOutcomeView(outcome, mode: mode, covers: covers)
+            digest.add(outcomeLine(i, core)); outcomes += 1
+        }
+        // Job settings: every list of up to four targets over the eight fact combinations,
+        // against base settings that differ in each overridden field.
+        let facts = (0..<8).map { (motion: $0 & 1 != 0, burst: $0 & 2 != 0, manualMidpoint: $0 & 4 != 0) }
+        var bases: [ConversionSettings] = []
+        for mode in ExportMode.allCases { for track in VideoTrack.allCases { for time in MissingTimePolicy.allCases {
+            var s = ConversionSettings(); s.exportMode = mode; s.track = track; s.missingTime = time
+            if bases.count % 2 == 0 { s.coverSelections = ["/in/a.jpg": 2] }
+            if bases.count % 3 == 0 { s.manualCovers = ["/in/a.jpg": ManualCoverChoice(source_sha256: "h", source_version: "v", track_index: 0, frame_index: 1)] }
+            bases.append(s)
+        } } }
+        var lists: [[Int]] = [[]]
+        var frontier: [[Int]] = [[]]
+        for _ in 0..<4 { frontier = frontier.flatMap { l in (0..<8).map { l + [$0] } }; lists += frontier }
+        for (i, list) in lists.enumerated() {
+            let base = bases[i % bases.count]
+            let targets = list.map { facts[$0] }
+            let core = try CoreBatchOutcome.jobSettings(base, targets: targets)
+            digest.add("J|\(list)|\(jobLine(base))|\(jobLine(core))"); jobs += 1
+        }
+        print("\(area): \(outcomes + jobs) cases (outcomes \(outcomes), job settings \(jobs)), digest \(digest.value), mismatches \(mismatches[area, default: 0])")
+        golden(area, digest.value)
+        return digest.value
+    }
+
     // MARK: core-messages
 
     /// The texts the core returns (zh-Hans) against their message codes rendered by the
@@ -1779,6 +1895,7 @@ struct CoreDecisionParityTests {
             digests["inspection-cache"] = inspectionCache()
             digests["batch-scheduling"] = try batchScheduling()
             digests["delivery-key"] = try deliveryKey()
+            digests["batch-outcome"] = try batchOutcome()
             digests["core-messages"] = try coreMessages(repository: repository, root: root)
             let tracks = try trackParity(root: root, repository: repository)
             for line in examples { print("MISMATCH " + line) }
@@ -1787,7 +1904,7 @@ struct CoreDecisionParityTests {
             print("SUMMARY " + String(decoding: data, as: UTF8.self))
             let failed = mismatches.filter { $0.value > 0 }
             if !failed.isEmpty { fputs("FAIL: core decision parity mismatches \(failed)\n", stderr); exit(1) }
-            print("PASS core decision parity (filename-time, action-blocking-reason, live-selection, input-selection, queue-state, conversion-settings, photo-time, file-export, inspection-cache, batch-scheduling, delivery-key, core-messages)")
+            print("PASS core decision parity (filename-time, action-blocking-reason, live-selection, input-selection, queue-state, conversion-settings, photo-time, file-export, inspection-cache, batch-scheduling, delivery-key, batch-outcome, core-messages)")
         } catch {
             fputs("FAIL: \(error.localizedDescription)\n", stderr); exit(1)
         }
