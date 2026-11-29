@@ -195,6 +195,8 @@ struct BatchOutcome {
     let report: URL?
     let reportData: [String:Any]
     let cancelled: Bool
+    /// The `batch-outcome` reply the run answered in the same call (asked with `outcome`).
+    var outcome: [String:Any]? = nil
 }
 
 /// What a finished batch's report rows mean, decided by the shared Rust core in one call
@@ -252,10 +254,10 @@ enum NativeBatch {
     static func run(sources: [URL], output: URL, options: ConversionOptions, token: StopToken,
                     scanRows: [ScanRow]? = nil, concurrency: Int? = nil,
                     existingOutput: ((URL,URL)->ExistingOutputDecision)? = nil,
-                    outputTimes: OutputTimeProcessor? = nil,
+                    outputTimes: OutputTimeProcessor? = nil, outcome: [String:Any]? = nil,
                     progress: @escaping (BatchProgress)->Void) throws -> BatchOutcome {
         return try RustCore.run(sources:sources,output:output,options:options,token:token,scanRows:scanRows,
-            concurrency:concurrency,existing:existingOutput,outputTimes:outputTimes,progress:progress)
+            concurrency:concurrency,existing:existingOutput,outputTimes:outputTimes,outcome:outcome,progress:progress)
     }
 }
 

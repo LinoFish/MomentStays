@@ -219,7 +219,20 @@ item `classification` (`motion|static|static-hdr|time-repair|unknown|
 burst-leader|burst-follower`), `action` (`convert|skip-static|follow|inspect|
 reject`), `reason` (`motion`, `unconfirmed`, `not-scanned`, `stale-scan`,
 `static`, `not-motion`, `nested`, `hidden`, `not-photo`, `duplicate`, …),
-`target`, `expected_names`, `burst_leader` and `clash`.
+`target`, `expected_names`, `burst_leader` and `clash`. With `layout`
+`per-item` each item is planned alone, as its own run is (no burst group
+spans two items). Instead of `direction`, `preset` takes a target preset as
+the user picked it (case-insensitive; `apple` → `to-apple`, any other →
+`to-android` with that vendor, Google when unknown).
+
+`scan` with `skip_unsupported` leaves out files that are not photos (no row)
+instead of failing. `batch` with `outcome` (an object of `batch-outcome`
+fields) answers in the same call what the finished rows mean (`outcome`, the
+`batch-outcome` reply). There `result_files: true` adds per row
+`result_files`, the output paths of the photo (`still`, `static` or
+`motionphoto`) then the movie, with the run's verified names
+(`verification.output_files`) for a row that lists none (iOS shows and saves
+exactly these).
 
 ### Batch outcome (`batch-outcome`, `batch-job-settings`)
 

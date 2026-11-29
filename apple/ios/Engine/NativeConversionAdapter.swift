@@ -39,12 +39,12 @@ public final class NativeConversionAdapter: ConversionEngine {
             }
             do {
                 var options = ConversionOptions()
-                if request.targetVendor != .apple {
-                    options.direction = "to-android"
-                    options.android.vendor = request.targetVendor.rawValue
-                }
+                options.direction = request.direction
+                if request.direction == "to-android" { options.android.vendor = request.vendor }
                 let outcome = try NativeBatch.run(sources: request.inputs, output: request.outputDirectory,
-                                                  options: options, token: StopToken()) { event in
+                                                  options: options, token: StopToken(),
+                                                  scanRows: request.scanRows?.compactMap(RustCore.scanRow),
+                                                  outcome: ["result_files": true]) { event in
                     let value = ConversionProgress(completed: event.index, total: event.total, item: event.relative,
                                                    status: event.status, detail: CoreText.display(event.detail))
                     DispatchQueue.main.async { progress(value) }
@@ -61,7 +61,7 @@ public final class NativeConversionAdapter: ConversionEngine {
                                           output: (row["output"] as? String).map { URL(fileURLWithPath: $0) },
                                           status: status, detail: CoreText.display(row["detail"] as? String ?? row["error"] as? String ?? ""))
                 }
-                let result = ConversionResult(items: items, report: outcome.report)
+                let result = ConversionResult(items: items, report: outcome.report, outcome: outcome.outcome)
                 DispatchQueue.main.async { completion(.success(result)) }
             } catch {
                 let failure = ConversionError(code: .failed, message: CoreText.display(error.localizedDescription))

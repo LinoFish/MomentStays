@@ -29,8 +29,6 @@
         F00000000000000000000004 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoScan/PhotoScanner.swift; sourceTree = "<group>"; };
         F00000000000000000000005 = {isa = PBXBuildFile; fileRef = F00000000000000000000006; };
         F00000000000000000000006 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoScan/PhotosLibrarySource.swift; sourceTree = "<group>"; };
-        F40000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Engine/BatchConversionCoordinator.swift; sourceTree = "<group>"; };
-        F40000000000000000000002 = {isa = PBXBuildFile; fileRef = F40000000000000000000001; };
         F00000000000000000000001 = {isa = PBXBuildFile; fileRef = F00000000000000000000002; };
         F00000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Engine/ConversionEngine.swift; sourceTree = "<group>"; };
 
@@ -101,7 +99,6 @@
                 F2000000000000000000000A,
                 F2000000000000000000000D,
                 F2000000000000000000000E,
-                F40000000000000000000001,
                 F00000000000000000000002,
                 F00000000000000000000004,
                 F00000000000000000000006,
@@ -231,7 +228,7 @@
                 F3000000000000000000000A,
                 F3000000000000000000000D,
                 F3000000000000000000000E,
-                F40000000000000000000002, F00000000000000000000001,
+                F00000000000000000000001,
                 F00000000000000000000003,
                 F00000000000000000000005,
 			);
