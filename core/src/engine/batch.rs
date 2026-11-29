@@ -233,13 +233,246 @@ pub struct RunRequest<'a> {
     pub concurrency: Option<usize>,
 }
 
-/// Swift `NativeBatch.run(sources:…)`.
+/// How one selected file takes part in a batch (the plan's decision).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// Converted by the direction's own converter (motion files, and files
+    /// the scan could not confirm either way: those fail in the converter).
+    Convert,
+    /// A confirmed static photo: skipped, counted, a progress row with index 0.
+    Static,
+    /// A confirmed static photo with an HDR gain map: copied (`.static-hdr`).
+    StaticHdr,
+    /// A confirmed static photo with PhotoTime set: a time-only copy.
+    TimeRepair,
+    /// The first member of a planned burst group; converts the whole group.
+    BurstLeader,
+    /// A later member of a planned burst group; reported with its leader.
+    BurstFollower,
+}
+
+impl Kind {
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Convert => "convert",
+            Kind::Static => "static",
+            Kind::StaticHdr => "static-hdr",
+            Kind::TimeRepair => "time-repair",
+            Kind::BurstLeader => "burst-leader",
+            Kind::BurstFollower => "burst-follower",
+        }
+    }
+}
+
+/// The pure decisions of a batch: what each selected file is, which files
+/// run (and in which order), where each run writes, and whether two of
+/// them would write to the same place. [`plan`] makes it from file facts
+/// (the selection and the scan rows); [`execute`] carries it out.
+#[derive(Clone, Debug)]
+pub struct Plan {
+    /// The selected files, in selection order (`paths::standard_compare`).
+    pub entries: Vec<PathBuf>,
+    /// Each entry relative to its target root.
+    pub relatives: Vec<String>,
+    /// The scan row each decision used (`None`: never inspected).
+    pub rows: Vec<Option<ScanRow>>,
+    pub kinds: Vec<Kind>,
+    /// Leader index → (burst plan, member indices, leader first).
+    pub burst_jobs: HashMap<usize, (Value, Vec<usize>)>,
+    /// Static entries, ascending: their progress rows come first.
+    pub statics: Vec<usize>,
+    /// Entries that run, in run order (static entries and followers excluded).
+    pub active: Vec<usize>,
+    /// The output package of each `active` entry.
+    pub targets: Vec<PathBuf>,
+    /// Progress total: every entry but the static ones.
+    pub total: usize,
+    /// Two targets fold to the same path (case-insensitively).
+    pub clash: bool,
+}
+
+/// The message of a [`Plan::clash`].
+pub const CLASH: &str = "多个来源映射到同一输出路径，请分批转换";
+/// Scan rows given for a different set of files than the selection.
+pub const SOURCE_LIST_CHANGED: &str = "来源清单已变化，请重新扫描后转换";
+
+impl Plan {
+    /// The entry whose size reserves budget for active item `offset`: a
+    /// burst group runs its frames one by one, so it reserves for its
+    /// largest member (the last one among equals; unreadable = largest).
+    pub fn admission_entry(&self, offset: usize, size: impl Fn(&Path) -> Option<u64>) -> usize {
+        let i = self.active[offset];
+        self.burst_jobs
+            .get(&i)
+            .and_then(|(_, indices)| {
+                indices
+                    .iter()
+                    .max_by_key(|j| size(&self.entries[**j]).unwrap_or(u64::MAX))
+            })
+            .copied()
+            .unwrap_or(i)
+    }
+}
+
+/// The package suffix of an ordinary entry.
+fn suffix(options: &ConversionOptions) -> &'static str {
+    if options.direction != "to-apple" {
+        ".motionphoto"
+    } else if options.output_mode == "auxiliary-only" {
+        ".auxiliary-export"
+    } else {
+        ".livephoto"
+    }
+}
+
+/// Classifies the entries and places their outputs. Pure: everything it
+/// decides comes from `rows` (index-aligned with `entries`), `options`
+/// and the target roots (`roots[i]` is where entry `i`'s relative path is
+/// mirrored; the whole output folder for a mirrored batch).
+pub fn plan(
+    entries: Vec<PathBuf>,
+    relatives: Vec<String>,
+    rows: Vec<Option<ScanRow>>,
+    options: &ConversionOptions,
+    roots: &[PathBuf],
+) -> Plan {
+    let mut kinds = vec![Kind::Convert; entries.len()];
+    for (i, row) in rows.iter().enumerate() {
+        let Some(row) = row else { continue };
+        if row.is_static_hdr() && row.burst.is_none() {
+            kinds[i] = Kind::StaticHdr;
+        }
+        if row.confirmed_static && !row.is_static_hdr() && row.burst.is_none() {
+            kinds[i] = if options.photo_time.is_some() {
+                Kind::TimeRepair
+            } else {
+                Kind::Static
+            };
+        }
+    }
+    // Group work is admitted to the same queue as live/HDR items. A group leader
+    // owns the transaction; per-member results are emitted only after publication.
+    let inspected: Vec<ScanRow> = rows.iter().flatten().cloned().collect();
+    let plans = if options.burst_plans.is_empty() {
+        crate::engine::burst::plans(&inspected)
+    } else {
+        options.burst_plans.clone()
+    };
+    let by_group: HashMap<String, Value> = plans
+        .into_iter()
+        .filter_map(|p| p["id"].as_str().map(|id| (id.to_owned(), p.clone())))
+        .collect();
+    let mut grouped: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for (i, row) in rows.iter().enumerate() {
+        if let Some(id) = row
+            .as_ref()
+            .and_then(|r| r.burst.as_ref())
+            .and_then(|v| v["group_id"].as_str())
+        {
+            grouped.entry(id.into()).or_default().push(i);
+        }
+    }
+    let mut burst_jobs: HashMap<usize, (Value, Vec<usize>)> = HashMap::new();
+    for (id, indices) in grouped {
+        if let Some(plan) = by_group.get(&id) {
+            for j in indices.iter().skip(1) {
+                kinds[*j] = Kind::BurstFollower;
+            }
+            kinds[indices[0]] = Kind::BurstLeader;
+            burst_jobs.insert(indices[0], (plan.clone(), indices));
+        }
+    }
+    let statics: Vec<usize> = (0..entries.len())
+        .filter(|i| kinds[*i] == Kind::Static)
+        .collect();
+    let total = entries.len() - statics.len();
+    let active: Vec<usize> = (0..entries.len())
+        .filter(|i| !matches!(kinds[*i], Kind::Static | Kind::BurstFollower))
+        .collect();
+    let suffix = suffix(options);
+    let targets: Vec<PathBuf> = active
+        .iter()
+        .map(|i| {
+            let root = &roots[*i];
+            if let Some((plan, _)) = burst_jobs.get(i) {
+                let parent = Path::new(&relatives[*i]).parent().unwrap_or(Path::new(""));
+                let make = crate::engine::burst::source_make(plan);
+                let evidence =
+                    crate::engine::burst::filename(&paths::file_name(&entries[*i]), make);
+                let label = evidence
+                    .as_ref()
+                    .and_then(|v| v["source_group"].as_str())
+                    .unwrap_or("burst");
+                let namespace = crate::sha256_hex(plan["id"].to_string().as_bytes());
+                return root
+                    .join(parent)
+                    .join(format!("{}-{}.burst", label, &namespace[..8]));
+            }
+            if kinds[*i] == Kind::TimeRepair {
+                return root.join(format!("{}.time-repair", relatives[*i]));
+            }
+            root.join(format!(
+                "{}{}",
+                relatives[*i],
+                if kinds[*i] == Kind::StaticHdr {
+                    ".static-hdr"
+                } else {
+                    suffix
+                }
+            ))
+        })
+        .collect();
+    let folded: HashSet<String> = targets
+        .iter()
+        .map(|t| t.to_string_lossy().to_lowercase())
+        .collect();
+    let clash = folded.len() != targets.len();
+    Plan {
+        entries,
+        relatives,
+        rows,
+        kinds,
+        burst_jobs,
+        statics,
+        active,
+        targets,
+        total,
+        clash,
+    }
+}
+
+/// The scan of one entry inside a run (a row from `scan_rows` is reused
+/// while the file's version is unchanged).
+fn inspect_file(
+    native: &dyn Native,
+    direction: &str,
+    file: &Path,
+    relative: &str,
+    cached: Option<&&ScanRow>,
+) -> ScanRow {
+    if let Some(cached) = cached {
+        if cached.version.is_some() && cached.version == SourceVersion::read(file) {
+            return (*cached).clone();
+        }
+    }
+    if direction == "to-android" {
+        android::scan_file_with_native(native, file, relative)
+    } else if direction == "honor-to-google" {
+        super::live::honor_to_google::scan_file(native, file, relative)
+    } else if direction == "android-to-android" {
+        transfer::scan_file(native, file, relative, None)
+    } else {
+        scanrow::scan_file(native, file, relative, None)
+    }
+}
+
+/// Swift `NativeBatch.run(sources:…)`: select, inspect, [`plan`], [`execute`].
 pub fn run(
     native: &dyn Native,
     req: &RunRequest,
     token: &StopToken,
     existing_output: Option<&(dyn Fn(&Path, &Path) -> ExistingOutput + Sync)>,
-    mut progress: impl FnMut(&Progress) + Send,
+    progress: impl FnMut(&Progress) + Send,
 ) -> Result<Outcome> {
     let started = Instant::now();
     let options = req.options;
@@ -255,7 +488,7 @@ pub fn run(
         let a: HashSet<PathBuf> = rows.iter().map(|r| paths::normalized(&r.source)).collect();
         let b: HashSet<PathBuf> = entries.iter().cloned().collect();
         if a != b {
-            return failure("来源清单已变化，请重新扫描后转换");
+            return failure(SOURCE_LIST_CHANGED);
         }
     }
     let relatives: Vec<String> = entries
@@ -268,85 +501,80 @@ pub fn run(
         .iter()
         .map(|r| (paths::normalized(&r.source), r))
         .collect();
-    let mut static_indices: HashSet<usize> = HashSet::new();
-    let mut hdr_indices: HashSet<usize> = HashSet::new();
-    let mut time_indices: HashSet<usize> = HashSet::new();
-    let mut inspected: BTreeMap<usize, ScanRow> = BTreeMap::new();
-    {
-        perform(
-            &entries,
-            worker_limit(true),
-            false,
-            token,
-            |i| {
-                if let Some(cached) = snapshot.get(&entries[i]) {
-                    if cached.version.is_some()
-                        && cached.version == SourceVersion::read(&entries[i])
-                    {
-                        return (*cached).clone();
-                    }
-                }
-                if options.direction == "to-android" {
-                    android::scan_file_with_native(native, &entries[i], &relatives[i])
-                } else if options.direction == "honor-to-google" {
-                    super::live::honor_to_google::scan_file(native, &entries[i], &relatives[i])
-                } else if options.direction == "android-to-android" {
-                    transfer::scan_file(native, &entries[i], &relatives[i], None)
-                } else {
-                    scanrow::scan_file(native, &entries[i], &relatives[i], None)
-                }
-            },
-            |i, row| {
-                if row.is_static_hdr() && row.burst.is_none() {
-                    hdr_indices.insert(i);
-                }
-                if row.confirmed_static && !row.is_static_hdr() && row.burst.is_none() {
-                    if options.photo_time.is_some() {
-                        time_indices.insert(i);
-                    } else {
-                        static_indices.insert(i);
-                    }
-                }
-                inspected.insert(i, row);
-            },
-        );
-    }
-    // Group work is admitted to the same queue as live/HDR items. A group leader
-    // owns the transaction; per-member results are emitted only after publication.
-    let plans = if options.burst_plans.is_empty() {
-        crate::engine::burst::plans(&inspected.values().cloned().collect::<Vec<_>>())
-    } else {
-        options.burst_plans.clone()
-    };
-    let by_group: HashMap<String, Value> = plans
-        .into_iter()
-        .filter_map(|p| p["id"].as_str().map(|id| (id.to_owned(), p.clone())))
-        .collect();
-    let mut grouped: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-    for (i, row) in &inspected {
-        if let Some(id) = row.burst.as_ref().and_then(|v| v["group_id"].as_str()) {
-            grouped.entry(id.into()).or_default().push(*i);
-        }
-    }
-    let mut burst_jobs: HashMap<usize, (Value, Vec<usize>)> = HashMap::new();
-    let mut followers = HashSet::new();
-    for (id, indices) in grouped {
-        if let Some(plan) = by_group.get(&id) {
-            followers.extend(indices.iter().skip(1).copied());
-            burst_jobs.insert(indices[0], (plan.clone(), indices));
-        }
-    }
+    let mut inspected: Vec<Option<ScanRow>> = vec![None; entries.len()];
+    perform(
+        &entries,
+        worker_limit(true),
+        false,
+        token,
+        |i| {
+            inspect_file(
+                native,
+                &options.direction,
+                &entries[i],
+                &relatives[i],
+                snapshot.get(&entries[i]),
+            )
+        },
+        |i, row| inspected[i] = Some(row),
+    );
+    let roots = vec![destination.clone(); entries.len()];
+    let plan = plan(entries, relatives, inspected, options, &roots);
     let planned = crate::engine::uptime(started);
-    let total = entries.len() - static_indices.len();
+    execute(
+        native,
+        &plan,
+        &Execution {
+            destination: &destination,
+            options,
+            concurrency: req.concurrency,
+            started,
+            enumerated,
+            planned,
+        },
+        token,
+        existing_output,
+        progress,
+    )
+}
+
+/// What [`execute`] needs besides the plan.
+pub struct Execution<'a> {
+    pub destination: &'a Path,
+    pub options: &'a ConversionOptions,
+    pub concurrency: Option<usize>,
+    /// When the run began, and the seconds spent selecting and planning
+    /// (the report's performance block).
+    pub started: Instant,
+    pub enumerated: f64,
+    pub planned: f64,
+}
+
+/// Carries out a [`Plan`]: static rows first, then the active entries under
+/// bounded scheduling, existing-output decisions, and the report.
+pub fn execute(
+    native: &dyn Native,
+    plan: &Plan,
+    ctx: &Execution,
+    token: &StopToken,
+    existing_output: Option<&(dyn Fn(&Path, &Path) -> ExistingOutput + Sync)>,
+    mut progress: impl FnMut(&Progress) + Send,
+) -> Result<Outcome> {
+    let options = ctx.options;
+    let destination = ctx.destination;
+    let entries = &plan.entries;
+    let relatives = &plan.relatives;
+    let burst_jobs = &plan.burst_jobs;
+    let active = &plan.active;
+    let targets = &plan.targets;
+    let total = plan.total;
     let mut results: BTreeMap<usize, Value> = BTreeMap::new();
     let mut counts: BTreeMap<String, usize> =
         ["converted", "resumed", "copied", "skipped", "failed"]
             .iter()
             .map(|k| (k.to_string(), 0))
             .collect();
-    let mut sorted_static: Vec<usize> = static_indices.iter().copied().collect();
-    sorted_static.sort_unstable();
-    for i in &sorted_static {
+    for i in &plan.statics {
         results.insert(*i, json!({"status": "skipped", "classification": "static", "source": s(&entries[*i]), "detail": "静态照片，已跳过"}));
         *counts.entry("skipped".into()).or_default() += 1;
         progress(&Progress {
@@ -357,79 +585,24 @@ pub fn run(
             detail: "静态照片，已跳过".into(),
         });
     }
-    let active: Vec<usize> = (0..entries.len())
-        .filter(|i| !static_indices.contains(i) && !followers.contains(i))
-        .collect();
-    let suffix = if options.direction != "to-apple" {
-        ".motionphoto"
-    } else if options.output_mode == "auxiliary-only" {
-        ".auxiliary-export"
-    } else {
-        ".livephoto"
-    };
-    let targets: Vec<PathBuf> = active
-        .iter()
-        .map(|i| {
-            if let Some((plan, _)) = burst_jobs.get(i) {
-                let parent = Path::new(&relatives[*i]).parent().unwrap_or(Path::new(""));
-                let make = crate::engine::burst::source_make(plan);
-                let evidence =
-                    crate::engine::burst::filename(&paths::file_name(&entries[*i]), make);
-                let label = evidence
-                    .as_ref()
-                    .and_then(|v| v["source_group"].as_str())
-                    .unwrap_or("burst");
-                let namespace = crate::sha256_hex(plan["id"].to_string().as_bytes());
-                return destination.join(parent).join(format!(
-                    "{}-{}.burst",
-                    label,
-                    &namespace[..8]
-                ));
-            }
-            if time_indices.contains(i) {
-                return destination.join(format!("{}.time-repair", relatives[*i]));
-            }
-            destination.join(format!(
-                "{}{}",
-                relatives[*i],
-                if hdr_indices.contains(i) {
-                    ".static-hdr"
-                } else {
-                    suffix
-                }
-            ))
-        })
-        .collect();
-    let folded: HashSet<String> = targets
-        .iter()
-        .map(|t| t.to_string_lossy().to_lowercase())
-        .collect();
-    if folded.len() != targets.len() {
-        return failure("多个来源映射到同一输出路径，请分批转换");
+    if plan.clash {
+        return failure(CLASH);
     }
     if !active.is_empty() {
-        std::fs::create_dir_all(&destination).map_err(|e| io_error(&destination, e))?;
+        std::fs::create_dir_all(destination).map_err(|e| io_error(destination, e))?;
     }
     let decision_lock = Mutex::new(());
-    let workers = req.concurrency.unwrap_or_else(|| worker_limit(false));
+    let workers = ctx.concurrency.unwrap_or_else(|| worker_limit(false));
     let heavy = options.cover_index.is_some()
         || !options.cover_selections.is_empty()
         || options.output_mode == "livephoto+candidates";
     let active_files: Vec<PathBuf> = active.iter().map(|i| entries[*i].clone()).collect();
     // Frames are processed sequentially; reserve for the largest member, not
     // merely the leader's size, while retaining the shared bounded scheduler.
-    let admission_files: Vec<PathBuf> = active
-        .iter()
-        .map(|i| {
-            burst_jobs
-                .get(i)
-                .and_then(|(_, indices)| {
-                    indices.iter().max_by_key(|j| {
-                        std::fs::metadata(&entries[**j]).map_or(u64::MAX, |m| m.len())
-                    })
-                })
-                .map(|j| entries[*j].clone())
-                .unwrap_or_else(|| entries[*i].clone())
+    let admission_files: Vec<PathBuf> = (0..active.len())
+        .map(|offset| {
+            entries[plan.admission_entry(offset, |p| std::fs::metadata(p).ok().map(|m| m.len()))]
+                .clone()
         })
         .collect();
     let mut completed = 0usize;
@@ -470,11 +643,12 @@ pub fn run(
             }
             let began = Instant::now();
             let timings = Timings::default();
-            let outcome = if let Some((plan, indices)) = burst_jobs.get(&active[offset]) {
-                let id = plan["id"].as_str().unwrap_or("");
+            let kind = plan.kinds[active[offset]];
+            let outcome = if let Some((bplan, indices)) = burst_jobs.get(&active[offset]) {
+                let id = bplan["id"].as_str().unwrap_or("");
                 let choice = options.burst_choices.get(id);
                 let selected: Vec<_> = indices.iter().map(|i| entries[*i].clone()).collect();
-                let invalid_choice = choice.is_some_and(|c| c["signature"] != plan["signature"]);
+                let invalid_choice = choice.is_some_and(|c| c["signature"] != bplan["signature"]);
                 if options.direction != "to-apple" {
                     failure("连拍目前仅支持 Apple 目标")
                 } else if options.output_mode != "livephoto"
@@ -487,7 +661,7 @@ pub fn run(
                 } else {
                     crate::engine::burst::convert_with_time_policy(
                         native,
-                        plan,
+                        bplan,
                         &selected,
                         crate::engine::burst::Choice {
                             representative: choice.and_then(|c| c["representative"].as_str()),
@@ -501,9 +675,9 @@ pub fn run(
                         options.photo_time.as_ref(),
                     )
                 }
-            } else if time_indices.contains(&active[offset]) {
+            } else if kind == Kind::TimeRepair {
                 crate::engine::static_time::convert(native, file, target, options, token, overwrite)
-            } else if hdr_indices.contains(&active[offset]) {
+            } else if kind == Kind::StaticHdr {
                 crate::engine::static_hdr::convert(
                     native, file, target, options, token, overwrite, &timings,
                 )
@@ -600,13 +774,13 @@ pub fn run(
         .export_data_files
         .then(|| destination.join(format!("report-{stamp}-{}.json", &uuid()[..6])));
     let metrics = json!({
-        "enumeration_seconds": enumerated,
-        "planning_seconds": planned - enumerated,
-        "total_seconds": crate::engine::uptime(started),
+        "enumeration_seconds": ctx.enumerated,
+        "planning_seconds": ctx.planned - ctx.enumerated,
+        "total_seconds": crate::engine::uptime(ctx.started),
         "worker_limit": workers,
         "peak_in_flight": peak,
         "peak_reserved_bytes": reserved,
-        "static_skipped": static_indices.len(),
+        "static_skipped": plan.statics.len(),
         "conversion_entries": total,
         "completed_entries": completed,
     });
@@ -617,7 +791,7 @@ pub fn run(
         "performance": metrics,
     });
     if let Some(r) = &report {
-        std::fs::create_dir_all(&destination).map_err(|e| io_error(&destination, e))?;
+        std::fs::create_dir_all(destination).map_err(|e| io_error(destination, e))?;
         write_json(&data, r)?;
     }
     Ok(Outcome {

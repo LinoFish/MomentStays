@@ -192,6 +192,35 @@ reproduce) and timed-metadata tracks behind an empty edit that is not a whole
 number of track ticks (the core truncates to ticks, CoreMedia keeps the exact
 time) differ, so `MotionPreview` keeps AVAssetReader.
 
+### Batch plan (`batch-plan`)
+
+`batch::run` is `plan` + `execute`: the selection and the scan (or the
+reused `scan_rows`) give each file a row, `batch::plan` decides everything
+else without touching the disk (kind per file: convert, static, static HDR,
+time repair, burst leader/follower; burst groups; run order; the target
+package of each run; the case-folded clash), and `batch::execute` carries it
+out (static rows first with progress index 0, then the clash failure, then
+bounded scheduling where a burst group reserves for its largest member).
+`tests/batch_plan_corpus.rs` pins `batch::run` outcomes and event streams
+recorded before the split.
+
+Request mode `batch-plan` answers the same decisions for files the caller
+lists, with nothing read from disk: `items` (`id`, `path`, optional `row` as
+`scan`'s full rows give it, `version` as the row's `version` object or
+`"dev:ino:size:mtime_ns:ctime_ns"`), `output`, optional `base`, `direction`,
+`options` (as `batch`), `layout` `mirror|per-item` (`<output>/<id>/<name>`),
+`listing` `recursive|top-level`, `existing` `ask|resume|skip|overwrite`,
+`stop` `immediate|after-current` (both echoed for the executor) and
+`require_motion`. A row is used only when its version equals the item's.
+The reply has `order` (all planned ids, selection order), `active` (run
+order), `total`, `effective_options`, `error` (`output-collision`,
+`source-list-changed`, `duplicate-id`, `invalid-id`, `outside-base`) and per
+item `classification` (`motion|static|static-hdr|time-repair|unknown|
+burst-leader|burst-follower`), `action` (`convert|skip-static|follow|inspect|
+reject`), `reason` (`motion`, `unconfirmed`, `not-scanned`, `stale-scan`,
+`static`, `not-motion`, `nested`, `hidden`, `not-photo`, `duplicate`, …),
+`target`, `expected_names`, `burst_leader` and `clash`.
+
 ## Platform backend and host events
 
 `platform::SystemNative` implements ImageIO and AVFoundation directly in Rust
