@@ -17,7 +17,15 @@
 //! * the record's summary text and the files it exported (`view`),
 //! * whether a Photos import may create an asset for a delivery key
 //!   (`library_import`), and whether Photos recognized an imported burst
-//!   (`burst_recognized`).
+//!   (`burst_recognized`),
+//! * the delivery key itself, the dedupe key of a delivered file
+//!   (`delivery_key`): SHA-256 of the core's canonical JSON (object keys
+//!   sorted by byte order, compact, serde_json number/string formatting) of
+//!   the conversion options with `delivery_revision` and either the Photos
+//!   origin (`asset`, `version`, `edited`) or the source's `source_sha256`.
+//!   It replaced the Swift `DeliveryStore.key` (a hash over Foundation
+//!   `JSONSerialization` bytes); keys of records saved by older app versions
+//!   are not translated, so such an item may be imported once more.
 //!
 //! Values that Swift read with `as? String` / `as? [String]` /
 //! `as? [[String:Any]]` are read the same way: a value of another JSON type
@@ -27,7 +35,7 @@
 //! the photo-time host's `key`). Request modes: `file-export-remaining`,
 //! `file-export-results`, `file-export-record` (with a `stage`),
 //! `file-export-view`, `library-import-decision`,
-//! `burst-library-recognized`.
+//! `burst-library-recognized`, `delivery-keys` (a list in one call).
 use super::photo_time::{self, Host};
 use crate::{fail, Result};
 use serde_json::{json, Map, Value};
@@ -382,6 +390,75 @@ pub fn burst_request(host: &dyn Host, req: &Value) -> Result<Value> {
     )}))
 }
 
+/// `value` with every object's keys sorted by byte order (serde_json keeps
+/// insertion order here, `preserve_order`).
+fn canonical(value: &Value) -> Value {
+    match value {
+        Value::Object(map) => {
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort();
+            Value::Object(
+                keys.into_iter()
+                    .map(|k| (k.clone(), canonical(&map[k])))
+                    .collect(),
+            )
+        }
+        Value::Array(items) => Value::Array(items.iter().map(canonical).collect()),
+        other => other.clone(),
+    }
+}
+
+/// Delivery revision of a direction: files delivered to Apple carry 1.3.1.
+fn delivery_revision(direction: &str) -> &'static str {
+    if direction == "to-apple" {
+        "1.3.1"
+    } else {
+        "1.3.0"
+    }
+}
+
+/// The dedupe key of one delivered file. `item`: `direction`, `options` (the
+/// conversion options object with this source's cover choices), and either
+/// `origin` (`asset_id`, `version`, `edited`) or `source_sha256`.
+pub fn delivery_key(item: &Value) -> Result<String> {
+    let Some(options) = item["options"].as_object() else {
+        return fail("delivery key: options missing");
+    };
+    let mut values = options.clone();
+    let direction = item["direction"].as_str().unwrap_or("");
+    values.insert(
+        "delivery_revision".into(),
+        json!(delivery_revision(direction)),
+    );
+    if let Some(origin) = item["origin"].as_object() {
+        let (Some(asset), Some(version), Some(edited)) = (
+            origin.get("asset_id").and_then(Value::as_str),
+            origin.get("version").and_then(Value::as_str),
+            origin.get("edited").and_then(Value::as_bool),
+        ) else {
+            return fail("delivery key: origin incomplete");
+        };
+        values.insert("asset".into(), json!(asset));
+        values.insert("version".into(), json!(version));
+        values.insert("edited".into(), json!(edited));
+    } else if let Some(sha) = item["source_sha256"].as_str() {
+        values.insert("source_sha256".into(), json!(sha));
+    } else {
+        return fail("delivery key: neither origin nor source_sha256");
+    }
+    let bytes = serde_json::to_vec(&canonical(&Value::Object(values)))
+        .map_err(|e| crate::Error::new(format!("delivery key: {e}")))?;
+    Ok(crate::sha256_hex(&bytes))
+}
+
+pub fn delivery_keys_request(req: &Value) -> Result<Value> {
+    let Some(items) = req["items"].as_array() else {
+        return fail("delivery keys: items missing");
+    };
+    let keys = items.iter().map(delivery_key).collect::<Result<Vec<_>>>()?;
+    Ok(json!({ "keys": keys }))
+}
+
 /// The host for this platform (Swift `String` equality on Apple platforms).
 pub fn system() -> &'static dyn Host {
     photo_time::system()
@@ -391,6 +468,28 @@ pub fn system() -> &'static dyn Host {
 mod tests {
     use super::*;
     use photo_time::PortableHost;
+
+    #[test]
+    fn delivery_key_canonical() {
+        let item = json!({"direction":"to-apple","options":{"z":1,"a":{"y":true,"b":"x/y"}},"source_sha256":"ab"});
+        let key = delivery_key(&item).unwrap();
+        // sha256 of {"a":{"b":"x/y","y":true},"delivery_revision":"1.3.1","source_sha256":"ab","z":1}
+        assert_eq!(key, crate::sha256_hex(br#"{"a":{"b":"x/y","y":true},"delivery_revision":"1.3.1","source_sha256":"ab","z":1}"#));
+        // option key order does not matter
+        let shuffled = json!({"direction":"to-apple","options":{"a":{"b":"x/y","y":true},"z":1},"source_sha256":"ab"});
+        assert_eq!(delivery_key(&shuffled).unwrap(), key);
+        let origin = json!({"direction":"to-android","options":{},"origin":{"asset_id":"A/L0/001","version":"v","edited":false},"source_sha256":"ignored"});
+        assert_eq!(
+            delivery_key(&origin).unwrap(),
+            crate::sha256_hex(
+                br#"{"asset":"A/L0/001","delivery_revision":"1.3.0","edited":false,"version":"v"}"#
+            )
+        );
+        assert!(delivery_key(&json!({"direction":"to-apple","options":{}})).is_err());
+        assert!(delivery_key(&json!({"direction":"to-apple","source_sha256":"ab"})).is_err());
+        let both = delivery_keys_request(&json!({"items":[item, origin]})).unwrap();
+        assert_eq!(both["keys"].as_array().unwrap().len(), 2);
+    }
 
     #[test]
     fn remaining_drops_delivered_sources() {

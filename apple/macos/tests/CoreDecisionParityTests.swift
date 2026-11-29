@@ -28,6 +28,9 @@ import CoreGraphics
 //   0 mismatches).
 //   inspection-cache: legacy Swift digest from run 46177654414 (legacy == core on all 167,587 cases there:
 //   every fact combination, generated stamp lists, 36,000 simulated scans; 0 mismatches).
+//   delivery-key: no legacy digest (the core's canonical key replaced the JSONSerialization hash on
+//   purpose); `deliveryKeyDigest` is the canonical key over a fixed 36-item corpus, computed
+//   independently (sorted-key compact JSON, SHA-256) and checked in one bulk `delivery-keys` call.
 //   batch-scheduling: legacy Swift digest from run 46187565579 (legacy == core on all 373,239 cases there:
 //   worker limits over CPU count x physical memory x thermal state, budgets, reservations, admission,
 //   worker counts and 30,000 simulated batches; 0 mismatches).
@@ -45,6 +48,7 @@ struct CoreDecisionParityTests {
         "inspection-cache": "1367286b82efb25a15dd6cb949bd8c7e10df6a130d7cb2ecd52f3c236428bafb",
         "batch-scheduling": "87f4cadf385e7bff50a3e824197d76c4367278305998cbe3bcfa27a67c1b04b3",
     ]
+    static let deliveryKeyDigest = "fa25b4a36d04743363c88ef86a1cf59382f0b2040a411a267235faa33bfc043b"
     static func golden(_ area: String, _ digest: String) {
         guard let expected = legacySwiftDigests[area] else { return }
         if digest != expected { mismatch(area, "digest \(digest) differs from the removed Swift implementation's \(expected)") }
@@ -1720,6 +1724,40 @@ struct CoreDecisionParityTests {
         return digest.value
     }
 
+    // MARK: delivery-key
+
+    static func deliveryKey() throws -> String {
+        let area = "delivery-key"
+        let directions = ["to-apple", "to-android", "android-to-android", "honor-to-google"]
+        let options: [[String:Any]] = [
+            ["legacy_hdr":"auto","missing_time":"keep","export_data_files":true,"cover_candidate_index":2],
+            ["direction":"to-android","android":["vendor":"google","container":"heic","hdr":true,"image_quality":90] as [String:Any],"time_domain":"local"],
+            ["output_mode":"livephoto+candidates","manual_cover":["index":3,"timestamp_us":1500000,"time_source":"manual"] as [String:Any],"exif_file_times":true],
+        ]
+        let origins: [[String:Any]?] = [nil, ["asset_id":"A1B2C3/L0/001","version":"v1","edited":true], ["asset_id":"X","version":"2","edited":false]]
+        var items: [[String:Any]] = []
+        for direction in directions { for option in options { for (j, origin) in origins.enumerated() {
+            var item: [String:Any] = ["direction":direction,"options":option]
+            if let origin { item["origin"] = origin } else { item["source_sha256"] = sha(Data("\(direction)|\(j)".utf8)) }
+            items.append(item)
+        } } }
+        guard let keys = try RustCore.engine(["mode":"delivery-keys","items":items])["keys"] as? [String], keys.count == items.count else {
+            mismatch(area, "delivery-keys reply invalid"); return ""
+        }
+        let digest = Digest()
+        for (i, key) in keys.enumerated() { digest.add("\(i)|\(key)") }
+        // Within a direction every item differs; across directions only the revision is part of the
+        // key (as before), so to-android / android-to-android / honor-to-google items with equal
+        // options and origin share one.
+        let perDirection = keys.count / directions.count
+        for d in directions.indices where Set(keys[(d * perDirection)..<((d + 1) * perDirection)]).count != perDirection {
+            mismatch(area, "distinct items of \(directions[d]) share a key")
+        }
+        if digest.value != deliveryKeyDigest { mismatch(area, "digest \(digest.value) differs from the canonical \(deliveryKeyDigest)") }
+        print("\(area): \(keys.count) items in one call, digest \(digest.value)")
+        return digest.value
+    }
+
     // MARK: main
 
     static func main() {
@@ -1740,6 +1778,7 @@ struct CoreDecisionParityTests {
             digests["file-export"] = try fileExport()
             digests["inspection-cache"] = inspectionCache()
             digests["batch-scheduling"] = try batchScheduling()
+            digests["delivery-key"] = try deliveryKey()
             digests["core-messages"] = try coreMessages(repository: repository, root: root)
             let tracks = try trackParity(root: root, repository: repository)
             for line in examples { print("MISMATCH " + line) }
@@ -1748,7 +1787,7 @@ struct CoreDecisionParityTests {
             print("SUMMARY " + String(decoding: data, as: UTF8.self))
             let failed = mismatches.filter { $0.value > 0 }
             if !failed.isEmpty { fputs("FAIL: core decision parity mismatches \(failed)\n", stderr); exit(1) }
-            print("PASS core decision parity (filename-time, action-blocking-reason, live-selection, input-selection, queue-state, conversion-settings, photo-time, file-export, inspection-cache, batch-scheduling, core-messages)")
+            print("PASS core decision parity (filename-time, action-blocking-reason, live-selection, input-selection, queue-state, conversion-settings, photo-time, file-export, inspection-cache, batch-scheduling, delivery-key, core-messages)")
         } catch {
             fputs("FAIL: \(error.localizedDescription)\n", stderr); exit(1)
         }
