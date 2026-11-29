@@ -585,7 +585,10 @@ fn batch_run_outcomes_match_the_pre_refactor_snapshot() {
     if let Ok(path) = std::env::var("MOMENTSTAYS_CORPUS_DUMP") {
         std::fs::write(path, serde_json::to_string_pretty(&snaps).unwrap()).unwrap();
     }
-    println!(
+    // Written past the test harness capture so CI logs carry it.
+    use std::io::Write;
+    let _ = writeln!(
+        std::io::stderr(),
         "batch corpus {}: {} cases, digest {got}",
         std::env::consts::OS,
         snaps.len()
