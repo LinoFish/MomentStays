@@ -197,6 +197,21 @@ struct BatchOutcome {
     let cancelled: Bool
 }
 
+/// What a finished batch's report rows mean, decided by the shared Rust core in one call
+/// (`batch-outcome`, core/src/engine/decisions/batch_outcome.rs): per row its category
+/// (`converted|resumed|copied|skipped|static|failed`), whether it is an unchanged copy, its
+/// result files (the names the manifest lists, else the names a conversion writes for the
+/// output mode and a chosen cover) and its candidate photo/movie pairs; the counts as shown,
+/// the summary (static photos apart from the skipped ones) and the completion status.
+enum CoreBatchOutcome {
+    static func reply(_ outcome: BatchOutcome, outputMode: String? = nil, coverSources: [String] = []) -> [String:Any] {
+        var request: [String:Any] = ["mode":"batch-outcome","files":outcome.reportData["files"] ?? [Any](),"counts":outcome.counts,
+                                     "cancelled":outcome.cancelled,"cover_sources":coverSources]
+        if let outputMode { request["output_mode"] = outputMode }
+        return (try? RustCore.engine(request)) ?? [:]
+    }
+}
+
 enum NativeBatch {
     static func normalized(_ url: URL) -> URL { url.standardizedFileURL.resolvingSymlinksInPath() }
     static func root(_ url: URL) -> URL {
@@ -229,21 +244,6 @@ enum NativeBatch {
         var hash = SHA256()
         while let data = try handle.read(upToCount: 1024 * 1024), !data.isEmpty { hash.update(data: data) }
         return hex(hash.finalize())
-    }
-    static func outputNames(_ source: URL) -> [String:String] {
-        ["still":source.lastPathComponent,"video":source.deletingPathExtension().lastPathComponent + ".mov"]
-    }
-    static func isCandidatePhotoRole(_ role: String) -> Bool {
-        role == "original" || (role.hasPrefix("candidate_") && Int(role.dropFirst(10)).map { $0 >= 0 } == true)
-    }
-    static func candidateVideoRole(_ photoRole: String) -> String {
-        photoRole == "original" ? "original_video" : "candidate_video_" + photoRole.dropFirst(10)
-    }
-    static func expectedNames(_ source: URL, options: ConversionOptions) -> [String:String] {
-        var names = options.outputMode == "auxiliary-only" ? [:] : outputNames(source)
-        if options.coverIndex != nil { names["still"] = source.deletingPathExtension().lastPathComponent + ".jpg" }
-        if ["livephoto+auxiliary","auxiliary-only"].contains(options.outputMode) { names["auxiliary"] = source.deletingPathExtension().lastPathComponent + ".auxiliary.mov" }
-        return names
     }
     static func run(source: URL, output: URL, options: ConversionOptions, token: StopToken,
                     progress: @escaping (BatchProgress)->Void) throws -> BatchOutcome {

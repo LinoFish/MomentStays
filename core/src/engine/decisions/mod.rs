@@ -18,8 +18,11 @@
 //!   exported files) and the Photos import create-or-skip rule.
 //! * [`inspection_cache`]: the scan-inspection cache's invalidation,
 //!   eviction, reuse and hit rules.
+//! * [`batch_outcome`]: what a finished batch's report rows mean (category,
+//!   unchanged copies, counts, summary, result files) and a job's settings.
 //! * [`scheduling`]: a batch's worker count, memory budget, per-item
 //!   reservation and admission (Swift `BatchScheduling`).
+pub mod batch_outcome;
 pub mod file_export;
 pub mod filename_time;
 pub mod hdr_kind;

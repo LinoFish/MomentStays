@@ -4819,6 +4819,26 @@
    "code": "xmp.conflicting_vendor_xmp_field",
    "zh": "厂商 XMP 字段冲突：{name}",
    "en": "Conflicting vendor XMP field: {name}"
+  },
+  {
+   "code": "batch_outcome.summary",
+   "zh": "转换 {p1} · 原样输出 {p2} · 已有 {p3} · 静态 {p4} · 跳过 {p5} · 失败 {p6}",
+   "en": "Converted {p1} · Unchanged {p2} · Existing {p3} · Still {p4} · Skipped {p5} · Failed {p6}"
+  },
+  {
+   "code": "batch_outcome.task_stopped",
+   "zh": "任务已停止",
+   "en": "Task stopped"
+  },
+  {
+   "code": "batch_outcome.finished_some_files_need_attention",
+   "zh": "已完成，部分文件需要检查",
+   "en": "Finished; some files need attention"
+  },
+  {
+   "code": "batch_outcome.processing_complete",
+   "zh": "处理完成",
+   "en": "Processing complete"
   }
  ],
  "joins": [

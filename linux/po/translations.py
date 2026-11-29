@@ -1929,6 +1929,14 @@ T = {
  ("厂商 XMP 数值无效：{name}", "廠商 XMP 數值無效：{name}"),
 "Conflicting vendor XMP field: {name}":
  ("厂商 XMP 字段冲突：{name}", "廠商 XMP 欄位衝突：{name}"),
+"Converted {p1} · Unchanged {p2} · Existing {p3} · Still {p4} · Skipped {p5} · Failed {p6}":
+ ("转换 {p1} · 原样输出 {p2} · 已有 {p3} · 静态 {p4} · 跳过 {p5} · 失败 {p6}", "轉換 {p1} · 原樣輸出 {p2} · 已有 {p3} · 靜態 {p4} · 跳過 {p5} · 失敗 {p6}"),
+"Task stopped":
+ ("任务已停止", "任務已停止"),
+"Finished; some files need attention":
+ ("已完成，部分文件需要检查", "已完成，部分檔案需要檢查"),
+"Processing complete":
+ ("处理完成", "處理完成"),
 "{first}\\n{rest}":
  ("{first}\\n{rest}", "{first}\\n{rest}"),
 "{first}; {rest}":
