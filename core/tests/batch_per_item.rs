@@ -163,7 +163,8 @@ fn one_call_per_item_answers_the_outcome_and_its_files() {
         momentstays_core::engine::hdr::ultra(&base(), &base(), 2.0).unwrap(),
     )
     .unwrap();
-    let out = d.0.join("out");
+    // `run` writes under the normalized output (8.3 names expanded on Windows).
+    let out = momentstays_core::engine::paths::normalized(&d.0.join("out"));
     let scanned = call(
         json!({"mode": "scan", "inputs": [src.join("Motion One.jpg"), src.join("still.jpg"), src.join("hdr.jpg")],
         "full_rows": true, "skip_unsupported": true, "concurrency": 1}),
