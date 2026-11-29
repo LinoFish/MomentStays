@@ -12,15 +12,9 @@ final class BatchFolderAccess {
     }
     deinit { if scoped { url.stopAccessingSecurityScopedResource() } }
 
-    /// Only immediate regular image files are offered; subfolders and symbolic links are excluded.
-    func files() throws -> [URL] {
-        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey]
-        return try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles])
-            .filter { item in
-                guard let values = try? item.resourceValues(forKeys: keys), values.isRegularFile == true, values.isSymbolicLink != true else { return false }
-                return ["jpg", "jpeg", "heic", "heif"].contains(item.pathExtension.lowercased())
-            }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-    }
+    /// The photos in the folder and its subfolders, as the core lists them for the Mac
+    /// (`input-files`: hidden entries, symbolic links and package contents skipped).
+    func files() throws -> [URL] { try CoreInputSelection.files(url) }
 }
 
 /// One row remains identifiable even if preparation or conversion fails.
@@ -46,6 +40,8 @@ struct BatchRowResult: Identifiable {
         case converting
         case failed(String)
         case converted(ConversionOutput)
+        /// Not converted, as on the Mac: a still photo, or an output that already exists.
+        case skipped
         case cancelled
     }
     let id: UUID
@@ -54,12 +50,12 @@ struct BatchRowResult: Identifiable {
 }
 
 /// Owns staged inputs and outputs until explicitly discarded, and survives in-flight callbacks.
+/// Every chosen item is staged first (platform I/O), the core scans and plans them once
+/// (`CoreBatchPlan`), then they convert one at a time, each with one engine call.
 @MainActor final class BatchWork: ObservableObject {
     @Published private(set) var rows: [BatchRowResult]
     @Published private(set) var completed = 0
     @Published private(set) var running = false
-    @Published private(set) var checking = false
-    @Published private(set) var eligibility: [UUID: String] = [:]
     private var prepared: [UUID: ([URL], Direction)] = [:]
     private let inputs: [BatchInput]
     private let engine: any ConversionEngine
@@ -67,22 +63,12 @@ struct BatchRowResult: Identifiable {
     private var directories: [URL] = []
     private var discardRequested = false
     private var stopRequested = false
+    /// Called after each item is staged (tests stop or leave at that point).
+    var onStaged: ((UUID) -> Void)?
 
     init(inputs: [BatchInput], engine: any ConversionEngine, folder: BatchFolderAccess? = nil) {
         self.inputs = inputs; self.engine = engine; self.folder = folder
         rows = inputs.map { BatchRowResult(id: $0.id, name: $0.name, state: .pending) }
-    }
-
-    func checkInputs() async {
-        guard !checking, !running else { return }
-        checking = true
-        for item in inputs {
-            if Task.isCancelled || discardRequested { break }
-            do { prepared[item.id] = try await prepare(item) }
-            catch { eligibility[item.id] = error.localizedDescription }
-        }
-        checking = false
-        if Task.isCancelled || discardRequested { discard() }
     }
 
     /// Cancellation only prevents later conversion requests from starting.
@@ -90,51 +76,79 @@ struct BatchRowResult: Identifiable {
 
     func start(brand: String, selected: Set<UUID>? = nil) async {
         guard !running else { return }
-        guard Set(inputs.map(\.id)).count == inputs.count else {
-            for index in rows.indices { rows[index].state = .failed(String(localized: "Batch item IDs must be unique")) }
-            completed = inputs.count
-            return
-        }
         let chosen = inputs.filter { selected?.contains($0.id) ?? true }
         rows = chosen.map { BatchRowResult(id: $0.id, name: $0.name, state: .pending) }
         running = true; completed = 0
-        for item in chosen {
-            if stopRequested { update(item.id, .cancelled); continue }
-            do {
-                if let message = eligibility[item.id] { throw ConversionError(code: .failed, message: message) }
-                let files: [URL]
-                let direction: Direction
-                if let cached = prepared[item.id] { (files, direction) = cached }
-                else { (files, direction) = try await prepare(item) }
-                let directory = try PhotoSession.directory(); directories.append(directory)
-                let vendor: ConversionVendor = direction == .androidToLive ? .apple : (ConversionVendor(rawValue: brand.lowercased()) ?? .google)
-                let request = ConversionRequest(inputs: files, outputDirectory: directory, targetVendor: vendor)
-                // Preparation belongs to the current item: a stop during preparation lets
-                // that one item finish, but no subsequent item is started.
-                update(item.id, .converting)
-                let outcome: Result<ConversionResult, ConversionError> = await withCheckedContinuation { continuation in
-                    engine.convert(request: request, progress: { _ in }, completion: { continuation.resume(returning: $0) })
-                }
-                switch outcome {
-                case .failure(let error): update(item.id, .failed(error.localizedDescription))
-                case .success(let value):
-                    do { update(item.id, .converted(try output(value, direction: direction, brand: brand))) }
-                    catch { update(item.id, .failed(error.localizedDescription)) }
-                }
-                completed += 1
-            } catch {
-                update(item.id, .failed(error.localizedDescription)); completed += 1
-            }
+        defer {
+            stopRequested = false; running = false
+            if discardRequested { discard() }
         }
-        stopRequested = false; running = false
-        if discardRequested { discard() }
+        // Staging belongs to the current item: a stop while staging lets the first item
+        // finish, and no later item is staged or started.
+        var failures: [UUID: String] = [:]
+        for item in chosen where prepared[item.id] == nil {
+            if discardRequested { break }
+            do { prepared[item.id] = try await prepare(item) }
+            catch { failures[item.id] = error.localizedDescription }
+            onStaged?(item.id)
+            if stopRequested { break }
+        }
+        let staged = chosen.compactMap { item in
+            prepared[item.id].map { CoreBatchPlan.Staged(id: item.id, files: $0.0, toApple: $0.1 == .androidToLive) }
+        }
+        let planned: [UUID: CoreBatchPlan.Planned]
+        let output: URL
+        do {
+            output = try PhotoSession.directory(); directories.append(output)
+            planned = try CoreBatchPlan.plan(staged, brand: brand, output: output)
+        } catch {
+            for index in rows.indices { rows[index].state = .failed(error.localizedDescription) }
+            completed = chosen.count
+            return
+        }
+        var attempted = 0
+        for item in chosen {
+            if discardRequested || (stopRequested && attempted > 0) { update(item.id, .cancelled); continue }
+            attempted += 1
+            if let message = failures[item.id] { update(item.id, .failed(message)); completed += 1; continue }
+            guard let entry = prepared[item.id], let plan = planned[item.id] else {
+                update(item.id, .cancelled); continue
+            }
+            let (files, direction) = entry
+            switch plan.action {
+            case .skip: update(item.id, .skipped); completed += 1; continue
+            case .fail(let message): update(item.id, .failed(message)); completed += 1; continue
+            case .run: break
+            }
+            let directory = output.appendingPathComponent(item.id.uuidString, isDirectory: true)
+            do { try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
+            catch { update(item.id, .failed(error.localizedDescription)); completed += 1; continue }
+            let request = ConversionRequest(inputs: files, outputDirectory: directory, direction: plan.direction,
+                                            vendor: plan.vendor, scanRows: plan.scanRows)
+            update(item.id, .converting)
+            let result: Result<ConversionResult, ConversionError> = await withCheckedContinuation { continuation in
+                engine.convert(request: request, progress: { _ in }, completion: { continuation.resume(returning: $0) })
+            }
+            switch result {
+            case .failure(let error): update(item.id, .failed(error.localizedDescription))
+            case .success(let value):
+                switch CoreBatchPlan.outcome(value) {
+                case .done(let files):
+                    update(item.id, .converted(ConversionOutput(direction: direction, files: files, brand: brand,
+                                                                image: UIImage(contentsOfFile: files[0].path))))
+                case .skipped: update(item.id, .skipped)
+                case .failed(let message): update(item.id, .failed(message))
+                }
+            }
+            completed += 1
+        }
     }
 
     func thumbnailURL(for id: UUID) -> URL? { prepared[id]?.0.first }
 
     func discardWhenIdle() {
         discardRequested = true
-        if !checking && !running { discard() }
+        if !running { discard() }
     }
 
     /// Call only after conversion has completed and result sharing/saving has finished.
@@ -148,11 +162,12 @@ struct BatchRowResult: Identifiable {
         if let index = rows.firstIndex(where: { $0.id == id }) { rows[index].state = state }
     }
 
+    /// Stages one item's files in a session folder (platform I/O only).
     private func prepare(_ item: BatchInput) async throws -> ([URL], Direction) {
         switch item.source {
         case .folderFile(let source):
             if let folder {
-                guard source.deletingLastPathComponent().standardizedFileURL == folder.url.standardizedFileURL else { throw ConversionFailure.unreadable }
+                guard (try? NativeBatch.relative(source, root: folder.url)) != nil else { throw ConversionFailure.unreadable }
             }
             let scoped = folder == nil && source.startAccessingSecurityScopedResource()
             defer { if scoped { source.stopAccessingSecurityScopedResource() } }
@@ -168,7 +183,6 @@ struct BatchRowResult: Identifiable {
                 }
                 if let error = coordinationError ?? (copyError as NSError?) { throw error }
             }.value
-            try await confirmMotion(destination)
             return ([destination], .androidToLive)
         case .scannedPhoto(let id, let identity):
             let resources = try await PhotosLibrarySource().originalResources(for: id)
@@ -178,13 +192,11 @@ struct BatchRowResult: Identifiable {
             let directory = try PhotoSession.directory(); directories.append(directory)
             let url = resource.temporaryFileURL(in: directory)
             try await Task.detached(priority: .utility) { try resource.data.write(to: url) }.value
-            try await confirmMotion(url)
             return ([url], .androidToLive)
         case .originalPhoto(let id):
             guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else { throw LiveInputError.access }
             let url = try await LivePhotoInput.extractOriginalPhoto(asset: asset)
             directories.append(url)
-            try await confirmMotion(url)
             return ([url], .androidToLive)
         case .livePair(let photo, let video):
             guard FileManager.default.fileExists(atPath: photo.path), FileManager.default.fileExists(atPath: video.path) else { throw ConversionFailure.unreadable }
@@ -196,29 +208,5 @@ struct BatchRowResult: Identifiable {
             directories.append(pair.photo)
             return ([pair.photo, pair.video], .liveToAndroid)
         }
-    }
-
-    private func confirmMotion(_ url: URL) async throws {
-        let result: InspectionResult = try await withCheckedThrowingContinuation { continuation in
-            engine.inspect(input: url, cancellation: InspectionCancellation()) { continuation.resume(with: $0) }
-        }
-        switch result.classification {
-        case .motion: return
-        case .staticImage: throw ConversionError(code: .failed, message: String(localized: "This file isn't a Motion Photo, so it can't be converted."))
-        case .unknown: throw ConversionError(code: .failed, message: String(localized: "Could not determine whether this is a Motion Photo. Try the original file."))
-        }
-    }
-
-    private func output(_ result: ConversionResult, direction: Direction, brand: String) throws -> ConversionOutput {
-        guard result.items.count == 1, let item = result.items.first,
-              item.status == .converted || item.status == .resumed, let url = item.output else {
-            throw ConversionError(code: .failed, message: result.items.first?.detail ?? String(localized: "Couldn't convert this photo"))
-        }
-        let all = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? [url]
-        let photos = all.filter { ["jpg", "jpeg", "heic", "heif"].contains($0.pathExtension.lowercased()) }
-        let videos = all.filter { ["mov", "mp4"].contains($0.pathExtension.lowercased()) }
-        let files = direction == .androidToLive ? Array(photos.prefix(1)) + Array(videos.prefix(1)) : Array(photos.prefix(1))
-        guard files.count == (direction == .androidToLive ? 2 : 1) else { throw ConversionError(code: .failed, message: String(localized: "Couldn't find converted files.")) }
-        return ConversionOutput(direction: direction, files: files, brand: brand, image: photos.first.flatMap { UIImage(contentsOfFile: $0.path) })
     }
 }

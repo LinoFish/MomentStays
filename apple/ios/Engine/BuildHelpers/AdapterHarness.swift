@@ -16,14 +16,14 @@ private func runChecks(input: URL, root: URL) {
         guard case .success(let value) = inspection, value.classification == .motion else {
             finish("FAIL inspection: \(inspection)"); return
         }
-        engine.convert(request: ConversionRequest(inputs: [input], outputDirectory: root.appendingPathComponent("apple"), targetVendor: .apple), progress: { _ in }) { result in
+        engine.convert(request: ConversionRequest(inputs: [input], outputDirectory: root.appendingPathComponent("apple"), direction: "to-apple"), progress: { _ in }) { result in
             guard case .success(let converted) = result, let item = converted.items.first,
                   item.status == .converted, let pair = item.output else {
                 finish("FAIL apple: \(result)"); return
             }
             do { try checkAppleOutput(original: input, output: pair, work: root) }
             catch { finish("FAIL Apple content: \(error)"); return }
-            engine.convert(request: ConversionRequest(inputs: [pair], outputDirectory: root.appendingPathComponent("android"), targetVendor: .google), progress: { _ in }) { reverse in
+            engine.convert(request: ConversionRequest(inputs: [pair], outputDirectory: root.appendingPathComponent("android"), direction: "to-android", vendor: "google"), progress: { _ in }) { reverse in
                 guard case .success(let value) = reverse, let item = value.items.first, item.status == .converted else {
                     finish("FAIL android: \(reverse)"); return
                 }
