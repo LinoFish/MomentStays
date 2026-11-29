@@ -274,21 +274,39 @@ final class DeliveryStore {
         // Only app-owned cache: never the user-selected output path.
         if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
     }
-    static func key(source: URL, origin: LibraryOrigin?, settings: ConversionSettings) throws -> String {
-        var options = settings.options; options.coverIndex = settings.coverIndex(for:source)
-        options.manualCover = settings.manualCovers?[NativeBatch.normalized(source).path]
-        var values = options.json
-        values["delivery_revision"] = settings.direction == .toApple ? "1.3.1" : "1.3.0"
-        if let origin = origin {
-            values["asset"] = origin.assetID; values["version"] = origin.version; values["edited"] = origin.edited
-        } else { values["source_sha256"] = try NativeBatch.hashFile(source) }
-        return sha(try JSONSerialization.data(withJSONObject: values, options: .sortedKeys))
+    // Dedupe keys of delivered files, asked of the shared core in one call
+    // (`delivery-keys`, decisions/file_export.rs). Swift only gathers the
+    // inputs: each source's options and either its Photos origin or its hash.
+    static func keys(_ sources: [(source: URL, origin: LibraryOrigin?)], settings: ConversionSettings) throws -> [String] {
+        guard !sources.isEmpty else { return [] }
+        let items: [[String:Any]] = try sources.map { item in
+            var options = settings.options; options.coverIndex = settings.coverIndex(for:item.source)
+            options.manualCover = settings.manualCovers?[NativeBatch.normalized(item.source).path]
+            var value: [String:Any] = ["direction":settings.direction.rawValue,"options":options.json]
+            if let origin = item.origin { value["origin"] = ["asset_id":origin.assetID,"version":origin.version,"edited":origin.edited] as [String:Any] }
+            else { value["source_sha256"] = try NativeBatch.hashFile(item.source) }
+            return value
+        }
+        guard let keys = try RustCore.engine(["mode":"delivery-keys","items":items])["keys"] as? [String], keys.count == items.count else { throw Failure("交付记录标识无效") }
+        return keys
     }
     static func collect(_ outcome: BatchOutcome, settings: ConversionSettings, origins: [String: LibraryOrigin]) throws -> [DeliveredFile] {
         let entries = outcome.reportData["files"] as? [[String: Any]] ?? []
         let bySource = Dictionary(origins.map { (NativeBatch.normalized(URL(fileURLWithPath: $0.key)).path, $0.value) }, uniquingKeysWith: { first, _ in first })
         var burstOutputs: Set<String> = []
-        return try entries.flatMap { entry -> [DeliveredFile] in
+        // Keys of every entry that is delivered as a file, in one core call.
+        let keyed = entries.indices.compactMap { index -> (index: Int, source: URL)? in
+            let entry = entries[index]
+            guard ["converted", "resumed"].contains(entry["status"] as? String ?? ""), let source = entry["source"] as? String,
+                  entry["output"] is String, entry["burst"] as? [String:Any] == nil else { return nil }
+            let standalone = (entry["output_files"] as? [String:String])?["static"] != nil
+            if !standalone && !settings.direction.exportsAndroid && settings.exportMode == .auxiliaryOnly { return nil }
+            return (index, URL(fileURLWithPath: source))
+        }
+        let keyValues = try keys(keyed.map { (source: $0.source, origin: bySource[NativeBatch.normalized($0.source).path]) }, settings: settings)
+        let keyByIndex = Dictionary(uniqueKeysWithValues: zip(keyed.map(\.index), keyValues))
+        return try entries.indices.flatMap { index -> [DeliveredFile] in
+            let entry = entries[index]
             guard ["converted", "resumed"].contains(entry["status"] as? String ?? ""),
                   let source = entry["source"] as? String, let path = entry["output"] as? String else { return [] }
             let input = URL(fileURLWithPath: source), folder = URL(fileURLWithPath: path)
@@ -325,7 +343,7 @@ final class DeliveryStore {
             }
             guard files.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) else { throw Failure("转换输出不完整，未交付：\(input.lastPathComponent)") }
             let origin = bySource[NativeBatch.normalized(input).path]
-            let baseKey = try key(source:input,origin:origin,settings:settings)
+            guard let baseKey = keyByIndex[index] else { throw Failure("交付记录标识无效") }
             var verifiedFiles = files
             if settings.manualCovers?[NativeBatch.normalized(input).path] != nil {
                 _ = try RustCore.engine(verifyRequest)

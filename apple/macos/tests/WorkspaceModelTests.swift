@@ -64,13 +64,13 @@ struct WorkspaceModelTests {
         let retry = try store.stageShare(&task)
         check(retry == staged && store.tasks().first?.shareFiles == staged.map(\.path), "sharing retry restores persistent files")
         do { try store.removeTask(task, active: [task.id]); check(false, "active cache cleanup must refuse") } catch { check(true, "active cache protected") }
-        let key1 = try DeliveryStore.key(source: staged[0], origin: nil, settings: settings)
+        let key1 = try DeliveryStore.keys([(source: staged[0], origin: nil)], settings: settings)[0]
         settings.imageQuality = 0.7
-        let key2 = try DeliveryStore.key(source: staged[0], origin: nil, settings: settings)
+        let key2 = try DeliveryStore.keys([(source: staged[0], origin: nil)], settings: settings)[0]
         check(key1 != key2, "conversion parameters participate in dedup key")
         let origin = LibraryOrigin(assetID: "asset", version: "v1", edited: false, filename: "same.jpg")
-        let stable1 = try DeliveryStore.key(source: staged[0], origin: origin, settings: settings)
-        let stable2 = try DeliveryStore.key(source: staged[1], origin: origin, settings: settings)
+        let stable1 = try DeliveryStore.keys([(source: staged[0], origin: origin)], settings: settings)[0]
+        let stable2 = try DeliveryStore.keys([(source: staged[1], origin: origin)], settings: settings)[0]
         check(stable1 == stable2, "library identity survives resource cache path changes")
         let originalPhoto = URL(fileURLWithPath: files[0].files[0])
         let movie = originalPhoto.deletingPathExtension().appendingPathExtension("mov")
@@ -102,11 +102,11 @@ struct WorkspaceModelTests {
         encoded.removeValue(forKey:"candidateDelivery"); encoded.removeValue(forKey:"coverSelections")
         let legacy = try JSONDecoder().decode(ConversionSettings.self,from:JSONSerialization.data(withJSONObject:encoded))
         check(legacy.candidateDelivery == nil && legacy.coverSelections == nil,"older task settings remain readable")
-        let beforeCover = try DeliveryStore.key(source:originalPhoto,origin:nil,settings:candidateSettings)
+        let beforeCover = try DeliveryStore.keys([(source: originalPhoto, origin: nil)], settings: candidateSettings)[0]
         candidateSettings.coverSelections = [originalPhoto.path:0]
-        let afterCover = try DeliveryStore.key(source:originalPhoto,origin:nil,settings:candidateSettings)
+        let afterCover = try DeliveryStore.keys([(source: originalPhoto, origin: nil)], settings: candidateSettings)[0]
         candidateSettings.coverSelections?[candidate.path] = 1
-        let unrelatedCover = try DeliveryStore.key(source:originalPhoto,origin:nil,settings:candidateSettings)
+        let unrelatedCover = try DeliveryStore.keys([(source: originalPhoto, origin: nil)], settings: candidateSettings)[0]
         check(beforeCover != afterCover && afterCover == unrelatedCover,"dedup tracks this photo's cover, independently of other queue selections")
         candidateSettings.exportMode = .auxiliaryOnly
         check(candidateSettings.options.coverSelections.isEmpty,"standalone auxiliary export ignores saved photo cover selections")

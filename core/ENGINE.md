@@ -112,8 +112,15 @@ exactly the expected assets, more than one, with one shared nonempty burst
 identifier, one representative, all in that group). Values Swift read with
 `as? String` / `as? [String]` / `as? [[String:Any]]` are read the same way,
 and strings compare as Swift `String`s (canonical equivalence, the photo-time
-host's `key`). The record's storage (`DeliveryStore`, Codable), the export
-request it freezes and the engine calls stay in Swift.
+host's `key`). `delivery-keys` returns, for a list of `items` in one call,
+each delivered file's dedupe key: SHA-256 of the canonical JSON (keys sorted
+by byte order, compact) of the conversion `options` plus `delivery_revision`
+(`1.3.1` for `to-apple`, else `1.3.0`) and either the Photos `origin`
+(`asset`, `version`, `edited`) or `source_sha256`. It replaced Swift's
+`DeliveryStore.key`; keys of records from older app versions are not
+translated, so such an item may be imported once more. The record's storage
+(`DeliveryStore`, Codable), the export request it freezes, hashing the source
+file and the engine calls stay in Swift.
 The scan-inspection cache (`decisions::inspection_cache`) answers
 `inspection-cache-tables` (every decision over every combination of facts, so
 the app asks once per process and looks decisions up locally; a scan never

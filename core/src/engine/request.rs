@@ -295,6 +295,7 @@ fn respond(
             use crate::engine::decisions::file_export;
             file_export::burst_request(file_export::system(), req)
         }
+        "delivery-keys" => crate::engine::decisions::file_export::delivery_keys_request(req),
         "inspection-cache-tables" => Ok(crate::engine::decisions::inspection_cache::tables_json()),
         "inspection-cache-plan" => crate::engine::decisions::inspection_cache::plan_request(req),
         "batch-scheduling" => Ok(crate::engine::decisions::scheduling::request(req)),
