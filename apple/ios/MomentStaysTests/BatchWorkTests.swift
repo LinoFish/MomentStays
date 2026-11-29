@@ -1,4 +1,6 @@
 import Foundation
+import CoreGraphics
+import ImageIO
 import Testing
 @testable import MomentStays
 
@@ -11,7 +13,19 @@ enum TestMedia {
         let text = try String(contentsOf: repo.appendingPathComponent(path), encoding: .utf8)
         return try #require(Data(base64Encoded: text.filter { !$0.isWhitespace }))
     }
-    static func still() throws -> Data { try b64("core/tests/fixtures-pycli/base.jpg.b64") }
+    /// A 64×48 JPEG written by ImageIO (the system decoder must read the stills).
+    static func still() throws -> Data {
+        let context = try #require(CGContext(data: nil, width: 64, height: 48, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        context.setFillColor(red: 0.2, green: 0.5, blue: 0.8, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 64, height: 48))
+        let image = try #require(context.makeImage())
+        let data = NSMutableData()
+        let destination = try #require(CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, nil)
+        #expect(CGImageDestinationFinalize(destination))
+        return data as Data
+    }
     static func motion(vendor: String = "google") throws -> Data {
         let reply = try RustCore.engine(["mode": "android-assemble", "still_base64": try still().base64EncodedString(),
                                          "video_base64": try b64("core/tests/fixtures-samples/real.mp4.b64").base64EncodedString(),
