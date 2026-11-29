@@ -75,7 +75,9 @@ enum CoreBatchPlan {
                 let (item, row) = staged
                 let action: Planned.Action
                 switch (entry["action"] as? String, entry["classification"] as? String, entry["reason"] as? String) {
-                case ("skip-static", _, _), (_, "burst-leader", _), (_, "burst-follower", _): action = .skip
+                // Not converted, as on the Mac: still photos (bursts frames too) and files that are
+                // not JPEG/HEIC photos (the Mac never lists them).
+                case ("skip-static", _, _), (_, "burst-leader", _), (_, "burst-follower", _), ("reject", _, "not-photo"): action = .skip
                 case (_, _, "unconfirmed"), ("reject", _, _), ("follow", _, _), (nil, _, _): action = .fail(notDetermined)
                 default: action = .run
                 }

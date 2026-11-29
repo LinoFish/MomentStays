@@ -9,7 +9,8 @@ import CryptoKit
 // convert, their failure texts, naming and the result files. The intended changes are
 // counted apart and asserted on their own: (1) a still photo is skipped, not failed;
 // (2) a still HDR photo is an unchanged copy that succeeds (as on the Mac); (3) a still
-// burst frame is skipped; (4) folders are listed recursively (core hidden/symlink rules).
+// burst frame is skipped; (4) folders are listed recursively (core hidden/symlink rules);
+// (5) a file that is not a JPEG/HEIC photo by name is skipped (the Mac never lists one).
 // macOS only (the iOS logic is Foundation-only); built by check_batch_plan_parity.py.
 
 struct Rng {
@@ -99,6 +100,7 @@ enum Legacy {
 struct BatchPlanParity {
     static var mismatches: [String] = []
     static var intended: [String: Int] = [:]
+    static var kindsSeen: [String: Int] = [:]
     static func mismatch(_ text: String) { if mismatches.count < 40 { print("MISMATCH " + text) }; mismatches.append(text) }
 
     static func describe(_ o: CoreBatchPlan.Outcome) -> String {
@@ -124,6 +126,7 @@ struct BatchPlanParity {
         } catch {
             mismatch("harness error: \(error)")
         }
+        for (kind, n) in kindsSeen.sorted(by: { $0.key < $1.key }) { print("  core \(kind) ×\(n)") }
         print("ios batch-plan parity: \(cases) cases, \(mismatches.count) mismatches, intended " +
               intended.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ") + ", digest \(digest.value)")
         exit(mismatches.isEmpty ? 0 : 1)
@@ -269,6 +272,7 @@ struct BatchPlanParity {
                 let staticText = String(localized: "This file isn't a Motion Photo, so it can't be converted.")
                 switch (legacy, core) {
                 case let (a, b) where describe(a) == describe(b): break
+                case (.failed, .skipped) where item.kind == "png": intended["non-photo-skipped", default: 0] += 1
                 case (.failed(staticText), .skipped) where item.kind == "burst": intended["burst-frame-skipped", default: 0] += 1
                 case (.failed(staticText), .skipped): intended["still-skipped", default: 0] += 1
                 case (.failed(staticText), .done(let files)) where files.count == 1: intended["still-hdr-copied", default: 0] += 1
@@ -276,6 +280,8 @@ struct BatchPlanParity {
                 }
                 if case .done(let files) = core, files.count == 2, item.kind.hasPrefix("motion") { livePairs.append((item.kind, files[0], files[1])) }
                 digest.add("item|\(round)|\(item.kind)|\(item.file.lastPathComponent)|\(describe(core))")
+                let shown = describe(core).split(separator: " ").first.map(String.init) ?? ""
+                kindsSeen[item.kind + " → " + shown, default: 0] += 1
                 count += 1
             }
         }
