@@ -1,0 +1,315 @@
+//! Request mode `batch-plan`: the decisions of a batch without running it.
+//!
+//! Pure: every fact comes in with the request (paths, scan rows, the
+//! current version of each file); nothing is read from disk. The
+//! classification, burst grouping, target naming and clash check are the
+//! same [`batch::plan`] that `batch::run` executes, so a plan and a run of
+//! the same files and rows agree.
+use super::batch::{self, Kind, CLASH, SOURCE_LIST_CHANGED};
+use super::identity::SourceVersion;
+use super::options::ConversionOptions;
+use super::output::{expected_names, names_json};
+use super::paths::{self, standard_compare, PHOTO_EXTENSIONS};
+use super::request::row_from_json;
+use super::scanrow::ScanRow;
+use crate::Result;
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
+use std::path::{Component, Path, PathBuf};
+
+fn choice<'a>(req: &'a Value, key: &str, allowed: &[&'a str]) -> Result<&'a str> {
+    match req.get(key) {
+        None | Some(Value::Null) => Ok(allowed[0]),
+        Some(v) => match v.as_str() {
+            Some(s) if allowed.contains(&s) => Ok(allowed.iter().find(|a| **a == s).unwrap()),
+            _ => crate::fail(format!(
+                "batch-plan: {key} must be one of {}",
+                allowed.join("|")
+            )),
+        },
+    }
+}
+
+/// `"dev:ino:size:mtime_ns:ctime_ns"` (the burst plan's member form) or the
+/// scan row's `version` object.
+pub fn version_from_json(v: &Value) -> Option<SourceVersion> {
+    if let Some(s) = v.as_str() {
+        let p: Vec<&str> = s.split(':').collect();
+        if p.len() != 5 {
+            return None;
+        }
+        return Some(SourceVersion {
+            device: p[0].parse().ok()?,
+            inode: p[1].parse().ok()?,
+            size: p[2].parse().ok()?,
+            modified_ns: p[3].parse().ok()?,
+            changed_ns: p[4].parse().ok()?,
+        });
+    }
+    let num = |k: &str| {
+        v[k].as_u64()
+            .or_else(|| v[k].as_str().and_then(|s| s.parse().ok()))
+    };
+    Some(SourceVersion {
+        device: num("device")?,
+        inode: num("inode")?,
+        size: num("size")?,
+        modified_ns: v["modified_ns"]
+            .as_str()
+            .and_then(|s| s.parse().ok())
+            .or_else(|| v["modified_ns"].as_i64().map(i128::from))?,
+        changed_ns: v["changed_ns"]
+            .as_str()
+            .and_then(|s| s.parse().ok())
+            .or_else(|| v["changed_ns"].as_i64().map(i128::from))?,
+    })
+}
+
+/// The deepest folder holding every path's parent (lexical).
+fn common_parent(paths: &[&Path]) -> PathBuf {
+    let mut base: Option<Vec<Component>> = None;
+    for p in paths {
+        let parent: Vec<Component> = p
+            .parent()
+            .map(|x| x.components().collect())
+            .unwrap_or_default();
+        base = Some(match base {
+            None => parent,
+            Some(b) => b
+                .into_iter()
+                .zip(parent)
+                .take_while(|(a, b)| a == b)
+                .map(|(a, _)| a)
+                .collect(),
+        });
+    }
+    base.unwrap_or_default().iter().collect()
+}
+
+fn slash(p: &Path) -> String {
+    p.to_string_lossy().replace('\\', "/")
+}
+
+struct Item {
+    id: String,
+    path: PathBuf,
+    relative: String,
+    row: Option<ScanRow>,
+    /// The row was given but cannot be trusted (no version, or changed).
+    stale: bool,
+    reject: Option<&'static str>,
+}
+
+/// `{"mode":"batch-plan", …}` (see the module docs and ENGINE.md).
+pub fn request(req: &Value) -> Result<Value> {
+    let layout = choice(req, "layout", &["mirror", "per-item"])?;
+    let listing = choice(req, "listing", &["recursive", "top-level"])?;
+    let existing = choice(req, "existing", &["ask", "resume", "skip", "overwrite"])?;
+    let stop = choice(req, "stop", &["immediate", "after-current"])?;
+    let require_motion = req["require_motion"].as_bool().unwrap_or(false);
+    let mut raw = req["options"].as_object().cloned().unwrap_or_default();
+    if let Some(d) = req["direction"].as_str() {
+        raw.insert("direction".into(), json!(d));
+    }
+    let options = ConversionOptions::from_request(&Value::Object(raw));
+    let Some(output) = req["output"].as_str().map(PathBuf::from) else {
+        return crate::fail("batch-plan: output is required");
+    };
+    let given = req["items"].as_array().cloned().unwrap_or_default();
+    let error = |code: &str, message: &str| {
+        Ok(json!({"items": [], "order": [], "active": [], "total": 0,
+            "error": {"code": code, "message": message}}))
+    };
+    let mut ids = HashSet::new();
+    let mut items: Vec<Item> = Vec::new();
+    for v in &given {
+        let (Some(id), Some(path)) = (v["id"].as_str(), v["path"].as_str()) else {
+            return crate::fail("batch-plan: every item needs an id and a path");
+        };
+        if !ids.insert(id.to_owned()) {
+            return error("duplicate-id", id);
+        }
+        if layout == "per-item"
+            && (id.is_empty() || id == "." || id == ".." || id.contains(['/', '\\']))
+        {
+            return error("invalid-id", id);
+        }
+        let path = PathBuf::from(path);
+        let row = v
+            .get("row")
+            .filter(|r| r.is_object())
+            .and_then(row_from_json);
+        if row.as_ref().is_some_and(|r| r.source != path) {
+            return error("source-list-changed", SOURCE_LIST_CHANGED);
+        }
+        let version = v.get("version").and_then(version_from_json);
+        let usable = row
+            .as_ref()
+            .is_some_and(|r| r.version.is_some() && r.version == version);
+        items.push(Item {
+            id: id.to_owned(),
+            stale: row.is_some() && !usable,
+            row: if usable { row } else { None },
+            path,
+            relative: String::new(),
+            reject: None,
+        });
+    }
+    let base = match req["base"].as_str() {
+        Some(b) => PathBuf::from(b),
+        None => common_parent(&items.iter().map(|i| i.path.as_path()).collect::<Vec<_>>()),
+    };
+    let mut seen = HashSet::new();
+    for item in &mut items {
+        let name = paths::file_name(&item.path);
+        item.relative = match item.path.strip_prefix(&base) {
+            Ok(r) if layout == "mirror" => slash(r),
+            Ok(_) => name.clone(),
+            Err(_) => {
+                let s = slash(&item.path);
+                let message = format!("输入文件位于所选目录之外：{s} / {}", slash(&base));
+                return error("outside-base", &message);
+            }
+        };
+        let nested = item
+            .path
+            .strip_prefix(&base)
+            .is_ok_and(|r| r.components().count() > 1);
+        item.reject = if !seen.insert(item.path.clone()) {
+            Some("duplicate")
+        } else if !PHOTO_EXTENSIONS.contains(&paths::extension(&item.path).as_str()) {
+            Some("not-photo")
+        } else if listing == "top-level" && nested {
+            Some("nested")
+        } else if listing == "top-level" && name.starts_with('.') {
+            Some("hidden")
+        } else if require_motion {
+            match &item.row {
+                None if item.stale => Some("stale-scan"),
+                None => Some("not-scanned"),
+                Some(r) if r.is_motion => None,
+                Some(r) if r.confirmed_static => Some("static"),
+                Some(_) => Some("not-motion"),
+            }
+        } else {
+            None
+        };
+    }
+    // Selection order: the full path, Finder-style (`paths::selection`).
+    let mut kept: Vec<usize> = (0..items.len())
+        .filter(|i| items[*i].reject.is_none())
+        .collect();
+    kept.sort_by(|a, b| standard_compare(&slash(&items[*a].path), &slash(&items[*b].path)));
+    let roots: Vec<PathBuf> = kept
+        .iter()
+        .map(|i| {
+            if layout == "mirror" {
+                output.clone()
+            } else {
+                output.join(&items[*i].id)
+            }
+        })
+        .collect();
+    let plan = batch::plan(
+        kept.iter().map(|i| items[*i].path.clone()).collect(),
+        kept.iter().map(|i| items[*i].relative.clone()).collect(),
+        kept.iter().map(|i| items[*i].row.clone()).collect(),
+        &options,
+        &roots,
+    );
+    let target_of: HashMap<usize, &PathBuf> =
+        plan.active.iter().copied().zip(&plan.targets).collect();
+    let mut folds: HashMap<String, usize> = HashMap::new();
+    for t in &plan.targets {
+        *folds.entry(t.to_string_lossy().to_lowercase()).or_default() += 1;
+    }
+    let leader_of: HashMap<usize, usize> = plan
+        .burst_jobs
+        .iter()
+        .flat_map(|(leader, (_, members))| members.iter().map(move |m| (*m, *leader)))
+        .collect();
+    let mut out: Vec<Value> = Vec::new();
+    for (k, i) in kept.iter().enumerate() {
+        let item = &items[*i];
+        let row = plan.rows[k].as_ref();
+        let (classification, action, reason) = match plan.kinds[k] {
+            Kind::Static => ("static", "skip-static", "static"),
+            Kind::StaticHdr => ("static-hdr", "convert", "static-hdr"),
+            Kind::TimeRepair => ("time-repair", "convert", "time-repair"),
+            Kind::BurstLeader => ("burst-leader", "convert", "burst-group"),
+            Kind::BurstFollower => ("burst-follower", "follow", "burst-member"),
+            Kind::Convert => match row {
+                None if item.stale => ("unknown", "inspect", "stale-scan"),
+                None => ("unknown", "inspect", "not-scanned"),
+                Some(r) if r.is_motion => ("motion", "convert", "motion"),
+                Some(_) => ("unknown", "convert", "unconfirmed"),
+            },
+        };
+        let target = target_of
+            .get(&k)
+            .or_else(|| leader_of.get(&k).and_then(|l| target_of.get(l)))
+            .copied();
+        let names = match plan.kinds[k] {
+            Kind::Convert
+                if options.direction == "to-apple" && row.is_some_and(|r| r.is_motion) =>
+            {
+                names_json(&expected_names(&item.path, &options))
+            }
+            Kind::TimeRepair => json!({"static": paths::file_name(&item.path)}),
+            _ => Value::Null,
+        };
+        let mut v = json!({
+            "id": item.id,
+            "path": paths::json(&item.path),
+            "relative": plan.relatives[k],
+            "classification": classification,
+            "action": action,
+            "reason": reason,
+            "target": target.map(|t| paths::json(t)),
+            "expected_names": names,
+        });
+        if let Some(l) = leader_of.get(&k) {
+            v["burst_leader"] = json!(items[kept[*l]].id);
+        }
+        if target_of
+            .get(&k)
+            .is_some_and(|t| folds[&t.to_string_lossy().to_lowercase()] > 1)
+        {
+            v["clash"] = json!(true);
+        }
+        out.push(v);
+    }
+    for item in items.iter().filter(|i| i.reject.is_some()) {
+        out.push(json!({
+            "id": item.id,
+            "path": paths::json(&item.path),
+            "relative": item.relative,
+            "classification": match &item.row {
+                Some(r) if r.is_motion => "motion",
+                Some(r) if r.confirmed_static => "static",
+                _ => "unknown",
+            },
+            "action": "reject",
+            "reason": item.reject,
+            "target": null,
+            "expected_names": null,
+        }));
+    }
+    let id = |k: &usize| json!(items[kept[*k]].id);
+    Ok(json!({
+        "base": paths::json(&base),
+        "output": paths::json(&output),
+        "direction": options.direction,
+        "layout": layout,
+        "listing": listing,
+        "existing": existing,
+        "stop": stop,
+        "require_motion": require_motion,
+        "order": (0..kept.len()).map(|k| id(&k)).collect::<Vec<_>>(),
+        "active": plan.active.iter().map(id).collect::<Vec<_>>(),
+        "total": plan.total,
+        "items": out,
+        "effective_options": options.json(),
+        "error": if plan.clash { json!({"code": "output-collision", "message": CLASH}) } else { Value::Null },
+    }))
+}

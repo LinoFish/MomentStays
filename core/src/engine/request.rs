@@ -343,6 +343,7 @@ fn respond(
                 Err(e) => json!({"supported":false,"reason":e.0}),
             })
         }
+        "batch-plan" => crate::engine::batch_plan::request(req),
         "burst-plan" => {
             let rows: Vec<_> = req["scan_rows"]
                 .as_array()
