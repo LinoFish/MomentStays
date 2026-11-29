@@ -194,40 +194,46 @@ struct ReportEntry: Identifiable {
     let detail: String
 }
 
+/// What a finished batch means, decided by the shared Rust core in one call
+/// (`batch-outcome`, core/src/engine/decisions/batch_outcome.rs): each row's category
+/// (unchanged copies and static photos apart from the run status), the counts as shown
+/// (historical reports without a `copied` counter), the summary with the static photos
+/// split from the skipped ones, and the completion status.
 struct ConversionReport {
     let url: URL?
     let counts: [String: Int]
     let entries: [ReportEntry]
     let cancelled: Bool
+    let summary: String
+    /// Completion status line (stopped / finished with failures / complete).
+    let status: String
     init(_ outcome: BatchOutcome) {
         url = outcome.report; cancelled = outcome.cancelled
-        let files = outcome.reportData["files"] as? [[String:Any]] ?? []
-        var displayed = outcome.counts
-        // Compatibility for historical results predating the explicit copied counter.
-        if displayed["copied"] == nil {
-            let unchanged = files.filter { Self.isOriginalCopy($0) && $0["status"] as? String == "converted" }.count
-            displayed["copied"] = unchanged
-            displayed["converted"] = max(0,displayed["converted",default:0] - unchanged)
+        let v = CoreBatchOutcome.reply(outcome)
+        counts = v["counts"] as? [String:Int] ?? outcome.counts
+        entries = (v["items"] as? [[String:Any]] ?? []).enumerated().map { index, item in
+            ReportEntry(id: index, source: item["source"] as? String ?? "", output: item["output"] as? String,
+                        state: (item["category"] as? String).flatMap(PhotoState.init(rawValue:)) ?? .failed,
+                        detail: item["detail"] as? String ?? "")
         }
-        counts = displayed
-        entries = files.enumerated().map { index, file in
-            let status = file["status"] as? String ?? ""
-            let copied = Self.isOriginalCopy(file) && ["converted","resumed"].contains(status)
-            return ReportEntry(id: index, source: file["source"] as? String ?? "", output: file["output"] as? String,
-                state: copied ? .copied : file["classification"] as? String == "static" ? .static : PhotoState(rawValue:status) ?? .failed,
-                detail: file["detail"] as? String ?? file["error"] as? String ?? "")
-        }
+        summary = v["summary"] as? String ?? ""
+        status = v["status"] as? String ?? ""
     }
-    static func isOriginalCopy(_ entry: [String:Any]) -> Bool {
-        if let kind = entry["processing_kind"] as? String { return kind == "original-copy" }
-        guard let burst = entry["burst"] as? [String:Any] else { return false }
-        if burst["independent"] as? Bool == true { return true }
-        guard let members = burst["members"] as? [Any], !members.isEmpty else { return false }
-        return burst["uuid"] == nil || burst["uuid"] is NSNull
-    }
-    var summary: String {
-        let staticCount = entries.filter { $0.state == .static }.count
-        return "转换 \(counts["converted", default:0]) · 原样输出 \(counts["copied", default:0]) · 已有 \(counts["resumed", default:0]) · 静态 \(staticCount) · 跳过 \(max(0,counts["skipped", default:0] - staticCount)) · 失败 \(counts["failed", default:0])"
+}
+
+/// The settings a conversion job runs with, decided by the shared Rust core in one call
+/// per job (`batch-job-settings`): with no motion target outside a burst the job runs as
+/// plain Live Photos (primary track, no cover choices); a confirmed manual midpoint for
+/// any target forces the midpoint capture time.
+extension CoreBatchOutcome {
+    static func jobSettings(_ settings: ConversionSettings, targets: [(motion: Bool, burst: Bool, manualMidpoint: Bool)]) throws -> ConversionSettings {
+        let v = try RustCore.engine(["mode":"batch-job-settings","targets":targets.map { ["motion":$0.motion,"burst":$0.burst,"manual_midpoint":$0.manualMidpoint] }])
+        var result = settings
+        if let mode = v["export_mode"] as? String { result.exportMode = CoreConversionSettings.choice(mode) }
+        if let track = v["track"] as? String { result.track = CoreConversionSettings.choice(track) }
+        if v["clear_covers"] as? Bool == true { result.coverSelections = nil; result.manualCovers = nil }
+        if let time = v["missing_time"] as? String { result.missingTime = CoreConversionSettings.choice(time) }
+        return result
     }
 }
 
@@ -964,14 +970,11 @@ final class WorkspaceModel: ObservableObject {
         catch { errorMessage = error.localizedDescription; return }
         followsConversionResults = following
         manualPreparation = false; pendingOutput = nil; manualPlan = nil
-        var capturedSettings = settings
-        if !targets.contains(where:{$0.isMotion && $0.row.burst == nil}) {
-            capturedSettings.exportMode = .livePhoto; capturedSettings.track = .primary
-            capturedSettings.coverSelections = nil; capturedSettings.manualCovers = nil
-        }
         // Only confirmed unknown-cover sources enter this job. Known timestamps
         // still take precedence in the engine; unconfirmed items never enter it.
-        if targets.contains(where:{ settings.manualMidpoints?[$0.id] == true }) { capturedSettings.missingTime = .midpoint }
+        let capturedSettings: ConversionSettings
+        do { capturedSettings = try CoreBatchOutcome.jobSettings(settings, targets: targets.map { (motion: $0.isMotion, burst: $0.row.burst != nil, manualMidpoint: settings.manualMidpoints?[$0.id] == true) }) }
+        catch { errorMessage = error.localizedDescription; return }
         // Index once: per-target linear searches made starting a large batch quadratic on the main thread.
         let itemIndices = Dictionary(items.enumerated().map { ($0.element.id,$0.offset) },uniquingKeysWith:{ first,_ in first })
         let targetSet = Set(targets.map(\.id))
@@ -1023,7 +1026,7 @@ final class WorkspaceModel: ObservableObject {
                 let copied = Set(report.entries.filter { $0.state == .copied }.map(\.source))
                 for index in self.items.indices where copied.contains(self.items[index].id) { self.items[index].resultState = .copied }
                 self.phase = outcome.cancelled ? .stopped : .completed
-                self.status = outcome.cancelled ? "任务已停止" : report.counts["failed", default: 0] > 0 ? "已完成，部分文件需要检查" : "处理完成"
+                self.status = report.status
                 if !outcome.cancelled && !currentToken.isCancelled && self.followsConversionResults { self.queueScope = .completed }
                 self.followsConversionResults = false
                 self.onConversionFinished(outcome, capturedSettings)
