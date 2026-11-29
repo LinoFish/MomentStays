@@ -986,6 +986,10 @@ xmp.invalid_xmp_time_offset_value	Invalid XMP time or offset value: {name}	XMP �
 xmp.conflicting_xmp_field	Conflicting XMP field: {name}	XMP 字段冲突：{name}
 xmp.invalid_vendor_xmp_value	Invalid vendor XMP value: {name}	厂商 XMP 数值无效：{name}
 xmp.conflicting_vendor_xmp_field	Conflicting vendor XMP field: {name}	厂商 XMP 字段冲突：{name}
+batch_outcome.summary	Converted {p1} · Unchanged {p2} · Existing {p3} · Still {p4} · Skipped {p5} · Failed {p6}	转换 {p1} · 原样输出 {p2} · 已有 {p3} · 静态 {p4} · 跳过 {p5} · 失败 {p6}
+batch_outcome.task_stopped	Task stopped	任务已停止
+batch_outcome.finished_some_files_need_attention	Finished; some files need attention	已完成，部分文件需要检查
+batch_outcome.processing_complete	Processing complete	处理完成
 join.newline	{first}\n{rest}	{first}\n{rest}
 join.semicolon	{first}; {rest}	{first}；{rest}
 join.middle_dot	{first} · {rest}	{first} · {rest}

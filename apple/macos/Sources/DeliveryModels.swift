@@ -305,6 +305,11 @@ final class DeliveryStore {
         }
         let keyValues = try keys(keyed.map { (source: $0.source, origin: bySource[NativeBatch.normalized($0.source).path]) }, settings: settings)
         let keyByIndex = Dictionary(uniqueKeysWithValues: zip(keyed.map(\.index), keyValues))
+        // Result files of every entry (written names, else the names a conversion writes) and
+        // candidate pairs, in one core call (`batch-outcome`).
+        let covers = entries.compactMap { $0["source"] as? String }.filter { settings.coverIndex(for:URL(fileURLWithPath:$0)) != nil }
+        let results = CoreBatchOutcome.reply(outcome, outputMode: settings.options.outputMode, coverSources: covers)["items"] as? [[String:Any]] ?? []
+        guard results.count == entries.count else { throw Failure("Rust engine: invalid batch outcome") }
         return try entries.indices.flatMap { index -> [DeliveredFile] in
             let entry = entries[index]
             guard ["converted", "resumed"].contains(entry["status"] as? String ?? ""),
@@ -336,8 +341,7 @@ final class DeliveryStore {
                 files = [folder.appendingPathComponent(input.deletingPathExtension().lastPathComponent + ".MP." + ext)]
             } else {
                 guard settings.exportMode != .auxiliaryOnly else { return [] }
-                var options = settings.options; options.coverIndex = settings.coverIndex(for:input)
-                let names = entry["output_files"] as? [String:String] ?? NativeBatch.expectedNames(input,options:options)
+                let names = results[index]["files"] as? [String:String] ?? [:]
                 guard let still = names["still"], let movie = names["video"] else { throw Failure("缺少实况照片输出信息") }
                 files = [folder.appendingPathComponent(still),folder.appendingPathComponent(movie)]
             }
@@ -355,11 +359,10 @@ final class DeliveryStore {
                 hashes:try Dictionary(uniqueKeysWithValues:verifiedFiles.map { ($0.path,try NativeBatch.hashFile($0)) }),
                 standaloneHDR:(entry["output_files"] as? [String:String])?["static"] != nil,verification:verification)]
             if settings.direction == .toApple && settings.exportMode == .withCandidates {
-                let names = entry["output_files"] as? [String:String] ?? [:]
-                for role in names.keys.sorted() where NativeBatch.isCandidatePhotoRole(role) {
-                    let photo = folder.appendingPathComponent(names[role]!)
-                    var resources = [photo]
-                    if let video = names[NativeBatch.candidateVideoRole(role)] { resources.append(folder.appendingPathComponent(video)) }
+                for candidate in results[index]["candidates"] as? [[String:Any]] ?? [] {
+                    guard let role = candidate["role"] as? String, let photo = candidate["photo"] as? String else { continue }
+                    var resources = [folder.appendingPathComponent(photo)]
+                    if let video = candidate["video"] as? String { resources.append(folder.appendingPathComponent(video)) }
                     result.append(DeliveredFile(source:source,folder:path,files:resources.map(\.path),key:sha(Data((baseKey + "|" + role).utf8)),
                         origin:origin,hashes:try Dictionary(uniqueKeysWithValues:resources.map { ($0.path,try NativeBatch.hashFile($0)) }),verification:verification))
                 }

@@ -221,6 +221,31 @@ reject`), `reason` (`motion`, `unconfirmed`, `not-scanned`, `stale-scan`,
 `static`, `not-motion`, `nested`, `hidden`, `not-photo`, `duplicate`, …),
 `target`, `expected_names`, `burst_leader` and `clash`.
 
+### Batch outcome (`batch-outcome`, `batch-job-settings`)
+
+`decisions/batch_outcome.rs` answers what a finished batch means, for every
+report row in one call: `files` (the `report_data.files` rows), `counts`,
+`cancelled`, and for result files `output_mode` and `cover_sources` (the
+sources with a chosen cover). A field of the wrong JSON type counts as
+absent; a `files` list with a non-object element is empty. Per row (`items`,
+in order): `category` (`converted|resumed|copied|skipped|static|failed`: an
+unchanged copy that converted or resumed is `copied`, a row classified
+`static` is `static`, an unknown status is `failed`), `original_copy`,
+`source`, `output`, `detail` (else `error`), `files` (the manifest's
+`output_files`, else the names a conversion writes for the output mode and a
+cover choice) and `candidates` (`role`, `photo`, `video` for `original` and
+`candidate_<n>`, n ≥ 0, sorted by role). Totals: `counts` as shown (a report
+without a `copied` counter counts its unchanged copies out of `converted`),
+`static`, `skipped_other` (skipped minus static), `summary` and `status`
+(both with message codes `batch_outcome.*`). With an optional `plan` (a
+`batch-plan` reply) each row carries the planned `id`, and `unreported`
+lists the active ids no row reports.
+
+`batch-job-settings` takes `targets` (`motion`, `burst`, `manual_midpoint`)
+and answers the settings a job overrides: with no motion target outside a
+burst `export_mode` `livephoto`, `track` `primary` and `clear_covers`; with a
+confirmed manual midpoint `missing_time` `midpoint` (else nulls / false).
+
 ## Platform backend and host events
 
 `platform::SystemNative` implements ImageIO and AVFoundation directly in Rust

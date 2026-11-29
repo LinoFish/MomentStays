@@ -344,6 +344,10 @@ fn respond(
             })
         }
         "batch-plan" => crate::engine::batch_plan::request(req),
+        "batch-outcome" => Ok(crate::engine::decisions::batch_outcome::request(req)),
+        "batch-job-settings" => {
+            Ok(crate::engine::decisions::batch_outcome::job_settings_request(req))
+        }
         "burst-plan" => {
             let rows: Vec<_> = req["scan_rows"]
                 .as_array()

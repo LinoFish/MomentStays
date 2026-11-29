@@ -3931,30 +3931,47 @@ msgstr ""
 
 #: src/core_messages.rs:975
 #, python-brace-format
-msgid "{first}\n{rest}"
+msgid "Converted {p1} · Unchanged {p2} · Existing {p3} · Still {p4} · Skipped {p5} · Failed {p6}"
 msgstr ""
 
 #: src/core_messages.rs:976
-#, python-brace-format
-msgid "{first}; {rest}"
+msgid "Task stopped"
 msgstr ""
 
 #: src/core_messages.rs:977
-#, python-brace-format
-msgid "{first} · {rest}"
+msgid "Finished; some files need attention"
 msgstr ""
 
 #: src/core_messages.rs:978
-#, python-brace-format
-msgid "{first}: {rest}"
+msgid "Processing complete"
 msgstr ""
 
 #: src/core_messages.rs:979
 #, python-brace-format
-msgid "{first}. {rest}"
+msgid "{first}\n{rest}"
 msgstr ""
 
 #: src/core_messages.rs:980
+#, python-brace-format
+msgid "{first}; {rest}"
+msgstr ""
+
+#: src/core_messages.rs:981
+#, python-brace-format
+msgid "{first} · {rest}"
+msgstr ""
+
+#: src/core_messages.rs:982
+#, python-brace-format
+msgid "{first}: {rest}"
+msgstr ""
+
+#: src/core_messages.rs:983
+#, python-brace-format
+msgid "{first}. {rest}"
+msgstr ""
+
+#: src/core_messages.rs:984
 #, python-brace-format
 msgid "{first}, {rest}"
 msgstr ""
