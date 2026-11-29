@@ -99,7 +99,11 @@ fn plan_matches_what_run_does_with_the_same_rows() {
         .collect();
     // The base is the folder the selection mirrors (`paths::selection`).
     let base = momentstays_core::engine::paths::normalized(&src);
-    let p = plan(json!({"items": items, "output": out, "base": base, "direction": "to-apple"}));
+    // `run` writes under the normalized output (8.3 names expanded on Windows).
+    let normalized_out = momentstays_core::engine::paths::normalized(&out);
+    let p = plan(
+        json!({"items": items, "output": normalized_out, "base": base, "direction": "to-apple"}),
+    );
     assert!(p["error"].is_null(), "{p:#}");
     let run = batch::run(
         &NoNative,
@@ -134,7 +138,7 @@ fn plan_matches_what_run_does_with_the_same_rows() {
             assert_ne!(planned["action"], "skip-static", "{rel}");
         }
         if let Some(output) = f["output"].as_str() {
-            assert_eq!(planned["target"], output, "{rel}");
+            assert_eq!(planned["target"], output.replace('\\', "/"), "{rel}");
         }
     }
     assert_eq!(items["google.jpg"]["classification"], "motion");
