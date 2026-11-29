@@ -4,9 +4,9 @@ import Testing
 @testable import MomentStays
 
 struct CrossPlatformAdapterCheck {
-    private func convert(_ engine: NativeConversionAdapter, _ sources: [URL], _ dest: URL, _ vendor: ConversionVendor) async throws -> ConversionItem {
+    private func convert(_ engine: NativeConversionAdapter, _ sources: [URL], _ dest: URL, _ vendor: String) async throws -> ConversionItem {
         let result: ConversionResult = try await withCheckedThrowingContinuation { c in
-            engine.convert(request: ConversionRequest(inputs: sources, outputDirectory: dest, targetVendor: vendor), progress: { _ in }, completion: { c.resume(with: $0) })
+            engine.convert(request: ConversionRequest(inputs: sources, outputDirectory: dest, direction: vendor == "apple" ? "to-apple" : "to-android", vendor: vendor), progress: { _ in }, completion: { c.resume(with: $0) })
         }
         let item = try #require(result.items.first)
         #expect(item.status == .converted)
@@ -22,9 +22,9 @@ struct CrossPlatformAdapterCheck {
         try #require(Data(base64Encoded: "__STILL__")).write(to: pair.appendingPathComponent("motion.jpg"))
         try #require(Data(base64Encoded: "__MOVIE__")).write(to: pair.appendingPathComponent("motion.mov"))
         let engine = NativeConversionAdapter()
-        let apple = try await convert(engine, [input.appendingPathComponent("motion.jpg")], root.appendingPathComponent("apple"), .apple)
+        let apple = try await convert(engine, [input.appendingPathComponent("motion.jpg")], root.appendingPathComponent("apple"), "apple")
         try checkAppleOutput(original: input.appendingPathComponent("motion.jpg"), output: #require(apple.output), work: root)
-        let android = try await convert(engine, [pair], root.appendingPathComponent("android"), .google)
+        let android = try await convert(engine, [pair], root.appendingPathComponent("android"), "google")
         try checkAndroidOutput(pairDirectory: pair, output: #require(android.output), work: root)
     }
 }

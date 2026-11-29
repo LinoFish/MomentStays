@@ -6,6 +6,7 @@
 //! same [`batch::plan`] that `batch::run` executes, so a plan and a run of
 //! the same files and rows agree.
 use super::batch::{self, Kind, CLASH, SOURCE_LIST_CHANGED};
+use super::decisions::settings::{preset_direction, preset_vendor};
 use super::identity::SourceVersion;
 use super::options::ConversionOptions;
 use super::output::{expected_names, names_json};
@@ -100,6 +101,39 @@ struct Item {
     reject: Option<&'static str>,
 }
 
+/// One [`batch::plan`] per item, merged back into one [`batch::Plan`]
+/// (indices are the items' positions; each item's root is its own).
+fn per_item(items: Vec<&Item>, roots: &[PathBuf], options: &ConversionOptions) -> batch::Plan {
+    let mut all = batch::plan(Vec::new(), Vec::new(), Vec::new(), options, &[]);
+    for (k, item) in items.iter().enumerate() {
+        let one = batch::plan(
+            vec![item.path.clone()],
+            vec![item.relative.clone()],
+            vec![item.row.clone()],
+            options,
+            std::slice::from_ref(&roots[k]),
+        );
+        all.entries.extend(one.entries);
+        all.relatives.extend(one.relatives);
+        all.rows.extend(one.rows);
+        all.kinds.extend(one.kinds);
+        for (_, (p, _)) in one.burst_jobs {
+            all.burst_jobs.insert(k, (p, vec![k]));
+        }
+        all.statics.extend(one.statics.iter().map(|_| k));
+        all.active.extend(one.active.iter().map(|_| k));
+        all.targets.extend(one.targets);
+        all.total += one.total;
+    }
+    let folded: HashSet<String> = all
+        .targets
+        .iter()
+        .map(|t| t.to_string_lossy().to_lowercase())
+        .collect();
+    all.clash = folded.len() != all.targets.len();
+    all
+}
+
 /// `{"mode":"batch-plan", …}` (see the module docs and ENGINE.md).
 pub fn request(req: &Value) -> Result<Value> {
     let layout = choice(req, "layout", &["mirror", "per-item"])?;
@@ -110,6 +144,15 @@ pub fn request(req: &Value) -> Result<Value> {
     let mut raw = req["options"].as_object().cloned().unwrap_or_default();
     if let Some(d) = req["direction"].as_str() {
         raw.insert("direction".into(), json!(d));
+    } else if let Some(p) = req["preset"].as_str() {
+        // A target preset as the user picked it (case-insensitive):
+        // `apple` → to-apple, anything else → to-android with that
+        // vendor, Google for an unknown one (`settings::preset_*`).
+        let p = p.to_lowercase();
+        raw.insert("direction".into(), json!(preset_direction(&p)));
+        if preset_direction(&p) == "to-android" {
+            raw.insert("vendor".into(), json!(preset_vendor(&p)));
+        }
     }
     let options = ConversionOptions::from_request(&Value::Object(raw));
     let Some(output) = req["output"].as_str().map(PathBuf::from) else {
@@ -210,13 +253,18 @@ pub fn request(req: &Value) -> Result<Value> {
             }
         })
         .collect();
-    let plan = batch::plan(
-        kept.iter().map(|i| items[*i].path.clone()).collect(),
-        kept.iter().map(|i| items[*i].relative.clone()).collect(),
-        kept.iter().map(|i| items[*i].row.clone()).collect(),
-        &options,
-        &roots,
-    );
+    let plan = if layout == "per-item" {
+        // Each item is its own run: plan it alone (no burst group spans items).
+        per_item(kept.iter().map(|i| &items[*i]).collect(), &roots, &options)
+    } else {
+        batch::plan(
+            kept.iter().map(|i| items[*i].path.clone()).collect(),
+            kept.iter().map(|i| items[*i].relative.clone()).collect(),
+            kept.iter().map(|i| items[*i].row.clone()).collect(),
+            &options,
+            &roots,
+        )
+    };
     let target_of: HashMap<usize, &PathBuf> =
         plan.active.iter().copied().zip(&plan.targets).collect();
     let mut folds: HashMap<String, usize> = HashMap::new();

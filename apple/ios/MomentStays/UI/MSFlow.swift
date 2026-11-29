@@ -55,7 +55,7 @@ struct MSCandidate: Identifiable {
 }
 
 struct MSBrand: Identifiable, Hashable {
-    /// `ConversionVendor` raw value.
+    /// Target preset as the core reads it (`batch-plan` `preset`, case-insensitive).
     let id: String
     let name: LocalizedStringKey
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
@@ -273,7 +273,7 @@ final class MSFlow {
             case .pending: items[index].status = .waiting
             case .converting: items[index].status = .converting
             case .failed(let message): items[index].status = .failed(message)
-            case .cancelled: items[index].status = .skipped
+            case .cancelled, .skipped: items[index].status = .skipped
             case .converted(let output):
                 guard items[index].output?.id != output.id else { continue }
                 items[index].output = output
@@ -350,16 +350,17 @@ final class MSFlow {
         var saved = 0
         var failures: [String] = []
         for item in items where item.status == .done && !savedIDs.contains(item.id) {
-            guard let files = item.output?.files,
-                  let still = files.first(where: Self.isPhoto),
-                  let movie = files.first(where: { ["mov", "mp4"].contains($0.pathExtension.lowercased()) }) else {
+            // The core lists the photo first, then its movie; an unchanged copy (a still
+            // HDR photo, as on the Mac) has no movie and is saved as a photo.
+            guard let files = item.output?.files, let still = files.first else {
                 failures.append(String(localized: "Couldn't find converted files.")); continue
             }
+            let movie = files.dropFirst().first
             do {
                 try await PHPhotoLibrary.shared().performChanges {
                     let request = PHAssetCreationRequest.forAsset()
                     request.addResource(with: .photo, fileURL: still, options: nil)
-                    request.addResource(with: .pairedVideo, fileURL: movie, options: nil)
+                    if let movie { request.addResource(with: .pairedVideo, fileURL: movie, options: nil) }
                 }
                 savedIDs.insert(item.id); saved += 1
             } catch {
