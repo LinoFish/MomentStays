@@ -19,6 +19,7 @@
 
 pub mod android;
 pub mod batch;
+pub mod batch_plan;
 pub mod burst;
 pub mod cabi;
 pub mod candidates;
