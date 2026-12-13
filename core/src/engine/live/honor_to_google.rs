@@ -1,8 +1,9 @@
 //! Explicit Honor JPEG -> Google Motion Photo route; no generic Android admission.
 use crate::engine::{
-    failure, hash_file, hdr,
-    output::{self, Stage},
-    paths, read, write, write_json, Native, StopToken, Timings,
+    failure, hdr,
+    identity::SourceVersion,
+    output::{self, SourceVersions, Stage},
+    paths, read_mapped, write, write_json, Native, StopToken, Timings,
 };
 use crate::{
     format, jpeg,
@@ -59,7 +60,7 @@ pub fn scan_file(
     let before = crate::engine::scanrow::SourceVersion::read(source);
     let mut row = crate::engine::scanrow::scan_file(native, source, relative, None);
     let result = (|| {
-        let data = read(source)?;
+        let data = read_mapped(source)?;
         // Standalone HDR uses the same domain and stays a single image.
         let (make, _) = crate::vendor::make_model(&data);
         if row.is_static_hdr()
@@ -90,8 +91,9 @@ pub fn convert(
     overwrite: bool,
     _timings: &Timings,
 ) -> Result<Value> {
-    let hash = hash_file(source)?;
-    let data = read(source)?;
+    let source_version = SourceVersion::read(source);
+    let data = read_mapped(source)?;
+    let hash = sha256_hex(&data);
     let photo = inspect(native, &data)?;
     let time = cover(&photo, &data)?;
     if !overwrite && target.exists() {
@@ -153,12 +155,19 @@ pub fn convert(
     let m = json!({"implementation":REVISION,"source":paths::json(source),"source_sha256":hash,"options":options.json(),
         "output_files":{"motionphoto":name},"output_sha256":{name.clone():sha256_hex(&result)},"timing":timing,"hdr":report,"warnings":processed.warnings});
     write_json(&m, &stage.path().join(output::MANIFEST))?;
-    output::publish(
+    drop(photo);
+    drop(data);
+    let versions = SourceVersions {
+        source: source_version,
+        ..Default::default()
+    };
+    output::publish_checked(
         native,
         &stage,
         target,
         source,
         &hash,
+        &versions,
         token,
         overwrite,
         options.export_data_files,

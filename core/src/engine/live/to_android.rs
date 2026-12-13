@@ -2,10 +2,11 @@
 use super::motion::{assemble, remux};
 use super::pairing::pair;
 use crate::engine::hdr;
+use crate::engine::identity::SourceVersion;
 use crate::engine::options::{AndroidOptions, ConversionOptions};
-use crate::engine::output::{self, Stage};
+use crate::engine::output::{self, SourceVersions, Stage};
 use crate::engine::paths::stem;
-use crate::engine::{failure, hash_file, read, Native, StopToken, Timings};
+use crate::engine::{failure, hash_file, read_mapped, Native, StopToken, Timings};
 use crate::{format, sha256_hex, Result};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -56,6 +57,7 @@ pub fn convert(
     {
         return failure("此厂商的 HEIC 动态封装尚无可验证方案；请选择 JPEG");
     }
+    let source_version = SourceVersion::read(source);
     let source_hash = timings.measure("source_hash", || hash_file(source))?;
     if !overwrite && target.exists() {
         let previous = output::verify(target)?;
@@ -94,12 +96,15 @@ pub fn convert(
         );
     }
     let paired = pair(source, &options.time_domain)?;
-    let video_hash = hash_file(&paired.movie)?;
+    let video_version = SourceVersion::read(&paired.movie);
+    let video_bytes = read_mapped(&paired.movie)?;
+    let video_hash = sha256_hex(&video_bytes);
     let stage = Stage::new(target)?;
     if token.is_cancelled() {
         return failure("已停止");
     }
-    let (video, mut timing) = remux(&read(&paired.movie)?)?;
+    let (video, mut timing) = remux(&video_bytes)?;
+    drop(video_bytes);
     let time = paired.cover_us;
     let (still_bytes, hdr) = timings.measure("image_and_hdr", || {
         prepare_still(native, source, config, options.legacy_hdr)
@@ -170,16 +175,22 @@ pub fn convert(
         "warnings": warnings,
     });
     crate::engine::write_json(&manifest, &stage.path().join("manifest.json"))?;
-    if hash_file(&paired.movie)? != video_hash {
+    if !output::source_unchanged(&paired.movie, &video_hash, video_version)? {
         return failure("配对视频在转换期间发生变化，未发布");
     }
+    let versions = SourceVersions {
+        source: source_version,
+        paired_video: video_version,
+        ..Default::default()
+    };
     timings.measure("validation_and_publish", || {
-        output::publish(
+        output::publish_checked(
             native,
             &stage,
             target,
             source,
             &source_hash,
+            &versions,
             token,
             overwrite,
             options.export_data_files,

@@ -1,9 +1,10 @@
 //! Output transactions and integrity contracts; no queue or live-photo workflow.
 //! Publication, overwrite, cancellation and resume rules are preserved verbatim.
 use crate::engine::contracts::LEGACY_FORMAT;
+use crate::engine::identity::SourceVersion;
 use crate::engine::options::ConversionOptions;
 use crate::engine::paths::{self, extension, file_name, json as s, stem};
-use crate::engine::{failure, hash_file, io_error, read, uuid, write_json, StopToken};
+use crate::engine::{failure, hash_file, io_error, read, read_mapped, uuid, write_json, StopToken};
 use crate::{format, jpeg, sha256_hex, Error, Result};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
@@ -147,6 +148,33 @@ fn rename_fallback(from: &Path, to: &Path, swap: bool) -> std::io::Result<()> {
     std::fs::rename(&aside, from)
 }
 
+/// Pre-read `SourceVersion` snapshots used by [`publish_checked`] to avoid
+/// re-hashing unchanged source files before commit.
+#[derive(Default)]
+pub(crate) struct SourceVersions<'a> {
+    pub source: Option<SourceVersion>,
+    pub paired_video: Option<SourceVersion>,
+    pub burst_members: Option<&'a BTreeMap<String, Option<SourceVersion>>>,
+}
+
+/// Check whether `path` is still unchanged relative to `before` / `expected_hash`.
+/// Fast path: when `before` was captured before reading `path` and the current
+/// `SourceVersion` (device, inode, size, mtime_ns, ctime_ns) is identical,
+/// skip re-reading and re-hashing the whole file. Otherwise fall back to full
+/// `hash_file(path)` comparison.
+pub(crate) fn source_unchanged(
+    path: &Path,
+    expected_hash: &str,
+    before: Option<SourceVersion>,
+) -> Result<bool> {
+    if let (Some(prev), Some(now)) = (before, SourceVersion::read(path)) {
+        if prev == now {
+            return Ok(true);
+        }
+    }
+    Ok(hash_file(path)? == expected_hash)
+}
+
 /// Swift `NativeBatch.publish`.
 #[allow(clippy::too_many_arguments)] // Transaction inputs and the host callback stay explicit.
 pub fn publish(
@@ -155,6 +183,32 @@ pub fn publish(
     target: &Path,
     source: &Path,
     source_hash: &str,
+    token: &StopToken,
+    overwrite: bool,
+    export_data_files: bool,
+) -> Result<()> {
+    publish_checked(
+        native,
+        stage,
+        target,
+        source,
+        source_hash,
+        &SourceVersions::default(),
+        token,
+        overwrite,
+        export_data_files,
+    )
+}
+
+/// [`publish`] with pre-read [`SourceVersions`] for the fast-path pre-commit check.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn publish_checked(
+    native: &dyn crate::engine::Native,
+    stage: &Stage,
+    target: &Path,
+    source: &Path,
+    source_hash: &str,
+    versions: &SourceVersions<'_>,
     token: &StopToken,
     overwrite: bool,
     export_data_files: bool,
@@ -180,7 +234,15 @@ pub fn publish(
     if time_processed {
         if let Some(members) = verified["burst"]["identity"]["members"].as_object() {
             for (path, expected) in members {
-                if expected.as_str() != Some(hash_file(Path::new(path))?.as_str()) {
+                let Some(expected) = expected.as_str() else {
+                    return failure("时间处理期间连拍来源变化，整组未发布");
+                };
+                let before = versions
+                    .burst_members
+                    .and_then(|m| m.get(path))
+                    .copied()
+                    .flatten();
+                if !source_unchanged(Path::new(path), expected, before)? {
                     return failure("时间处理期间连拍来源变化，整组未发布");
                 }
             }
@@ -189,12 +251,12 @@ pub fn publish(
             verified["paired_video_source"].as_str(),
             verified["paired_video_sha256"].as_str(),
         ) {
-            if hash_file(Path::new(path))? != expected {
+            if !source_unchanged(Path::new(path), expected, versions.paired_video)? {
                 return failure("时间处理期间原配对视频变化，未发布");
             }
         }
     }
-    if hash_file(source)? != source_hash {
+    if !source_unchanged(source, source_hash, versions.source)? {
         return failure("转换期间原片发生变化，未发布结果");
     }
     if token.is_cancelled() {
@@ -542,7 +604,7 @@ pub(crate) fn resume(
         return failure("已有输出使用其他荣耀 EHDR 实验配置，请选择覆盖以应用当前配置");
     }
     if implementation != REVISION && options.output_mode != "auxiliary-only" {
-        let data = read(source)?;
+        let data = read_mapped(source)?;
         let original = format::parse(&data)?;
         if crate::mp4::Movie::parse(original.video(&data))?
             .tracks
@@ -600,4 +662,108 @@ pub(crate) fn resume(
     result["hdr"] = manifest["hdr"].clone();
     result["verification"] = manifest;
     Ok(result)
+}
+
+#[cfg(test)]
+mod source_version_tests {
+    use super::*;
+    use crate::engine::NoNative;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "momentstays-output-{name}-{}-{}",
+            std::process::id(),
+            uuid()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn source_unchanged_uses_fast_path_and_falls_back_on_change() {
+        let dir = temp_dir("source-unchanged");
+        let file = dir.join("input.jpg");
+        std::fs::write(&file, b"original-bytes").unwrap();
+        let hash = hash_file(&file).unwrap();
+        let before = SourceVersion::read(&file);
+        assert!(before.is_some());
+
+        // Fast path: identical SourceVersion returns Ok(true) without re-hashing.
+        assert!(source_unchanged(&file, &"0".repeat(64), before).unwrap());
+
+        // None snapshot always falls back to full hash comparison.
+        assert!(source_unchanged(&file, &hash, None).unwrap());
+        assert!(!source_unchanged(&file, &"0".repeat(64), None).unwrap());
+
+        // Metadata-only change (mtime shifts, bytes unchanged) falls back to hash and succeeds.
+        let earlier =
+            std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(earlier)
+            .unwrap();
+        assert_ne!(SourceVersion::read(&file), before);
+        assert!(source_unchanged(&file, &hash, before).unwrap());
+
+        // Real content change falls back to hash and detects modification.
+        let before_edit = SourceVersion::read(&file);
+        std::fs::write(&file, b"mutated-bytes!!").unwrap();
+        assert!(!source_unchanged(&file, &hash, before_edit).unwrap());
+
+        // Missing file falls back and surfaces an I/O error.
+        std::fs::remove_file(&file).unwrap();
+        assert!(source_unchanged(&file, &hash, before_edit).is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn publish_checked_rejects_source_modified_mid_conversion() {
+        let dir = temp_dir("publish-checked");
+        let source = dir.join("photo.jpg");
+        std::fs::write(&source, b"source-v1").unwrap();
+        let source_hash = hash_file(&source).unwrap();
+        let before = SourceVersion::read(&source);
+
+        let target = dir.join("photo.jpg.livephoto");
+        let stage = Stage::new(&target).unwrap();
+        std::fs::write(stage.path().join("photo.jpg"), b"still").unwrap();
+        std::fs::write(stage.path().join("photo.mov"), b"movie").unwrap();
+        let manifest = json!({
+            "source_format": "google-compatible",
+            "output_files": {"still": "photo.jpg", "video": "photo.mov"},
+            "output_sha256": {
+                "photo.jpg": sha256_hex(b"still"),
+                "photo.mov": sha256_hex(b"movie"),
+            },
+            "timing": {},
+            "hdr": {},
+        });
+        write_json(&manifest, &stage.path().join(MANIFEST)).unwrap();
+
+        // Modify source after snapshot (different size & mtime).
+        std::fs::write(&source, b"source-v2-changed").unwrap();
+        let versions = SourceVersions {
+            source: before,
+            ..Default::default()
+        };
+        let err = publish_checked(
+            &NoNative,
+            &stage,
+            &target,
+            &source,
+            &source_hash,
+            &versions,
+            &StopToken::new(),
+            false,
+            true,
+        )
+        .unwrap_err();
+        assert_eq!(err.0, "转换期间原片发生变化，未发布结果");
+        assert!(!target.exists());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
