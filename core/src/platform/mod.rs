@@ -29,11 +29,7 @@ pub struct SystemNative;
     target_vendor = "apple",
     all(feature = "linux-native", target_os = "linux")
 )))]
-impl crate::engine::Native for SystemNative {
-    fn image_decodes(&self, _data: &[u8]) -> Option<bool> {
-        Some(false)
-    }
-}
+impl crate::engine::Native for SystemNative {}
 
 /// Physical memory in bytes: Apple reads `hw.memsize` (Swift
 /// `ProcessInfo.physicalMemory`), Linux `/proc/meminfo` `MemTotal`; `None`
