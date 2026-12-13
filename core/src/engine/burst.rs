@@ -547,16 +547,20 @@ pub fn convert_with_time_policy(
         return failure("请选择一张有效的连拍代表帧");
     }
     let mut hashes = BTreeMap::new();
+    let mut member_versions: BTreeMap<String, Option<super::identity::SourceVersion>> =
+        BTreeMap::new();
     for (file, member) in all.iter().zip(plan["members"].as_array().unwrap()) {
         if token.is_cancelled() {
             return failure("已停止，整组未发布");
         }
+        let key = file.to_string_lossy().into_owned();
+        member_versions.insert(key.clone(), super::identity::SourceVersion::read(file));
         let hash = hash_file(file)?;
         let expected = member["source_sha256"].as_str();
         if expected != Some(hash.as_str()) {
             return failure("连拍原片 SHA-256 与扫描计划不符，请重新检查");
         }
-        hashes.insert(file.to_string_lossy().into_owned(), hash);
+        hashes.insert(key, hash);
     }
     let processing_kind = if independent || selected.len() == 1 {
         "original-copy"
@@ -664,18 +668,27 @@ pub fn convert_with_time_policy(
     output::verify(stage.path())?;
     validate_inventory(plan)?;
     for file in &all {
-        if hash_file(file)? != hashes[&file.to_string_lossy().into_owned()] {
+        let key = file.to_string_lossy().into_owned();
+        let before = member_versions.get(&key).copied().flatten();
+        if !output::source_unchanged(file, &hashes[&key], before)? {
             return failure("转换期间连拍原片变化，整组未发布");
         }
     }
     validate_inventory(plan)?;
     // Reuse publication's final cancellation/atomic exchange; group sources were all checked above.
-    output::publish(
+    let first_key = all[0].to_string_lossy().into_owned();
+    let versions = output::SourceVersions {
+        source: member_versions.get(&first_key).copied().flatten(),
+        paired_video: None,
+        burst_members: Some(&member_versions),
+    };
+    output::publish_checked(
         native,
         &stage,
         target,
         &all[0],
-        &hashes[&all[0].to_string_lossy().into_owned()],
+        &hashes[&first_key],
+        &versions,
         token,
         overwrite,
         true,
