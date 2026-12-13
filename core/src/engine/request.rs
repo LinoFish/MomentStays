@@ -266,6 +266,12 @@ fn respond(
             use crate::engine::decisions::photo_time;
             photo_time::plan_request(photo_time::system(), req)
         }
+        "photo-time-facts" => crate::engine::photo_time_io::facts_request(req),
+        "photo-time-write" => {
+            use crate::engine::decisions::photo_time;
+            crate::engine::photo_time_io::write_request(photo_time::system(), req)
+        }
+        "photo-time-publish" => crate::engine::photo_time_io::publish_request(req),
         "photo-time-fallbacks" => {
             use crate::engine::decisions::photo_time;
             photo_time::fallbacks_request(photo_time::system(), req)

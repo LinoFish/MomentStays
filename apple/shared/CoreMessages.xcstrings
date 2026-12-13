@@ -913,6 +913,18 @@
         }
       }
     },
+    "Cannot read a single still photo.": {
+      "comment": "core:photo_time.cannot_read_single_still",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取单张静态照片。"
+          }
+        }
+      }
+    },
     "Cannot read the image": {
       "comment": "core:platform.cannot_read_image",
       "extractionState": "manual",
@@ -969,6 +981,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法安全修正文件偏移"
+          }
+        }
+      }
+    },
+    "Cannot set capture date metadata.": {
+      "comment": "core:photo_time.cannot_set_capture_date_metadata",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法设置拍摄时间元数据。"
           }
         }
       }
@@ -4309,6 +4333,18 @@
         }
       }
     },
+    "Invalid file path": {
+      "comment": "core:photo_time.invalid_file_path",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件路径无效"
+          }
+        }
+      }
+    },
     "Invalid gain map size": {
       "comment": "core:native.invalid_gain_map_size",
       "extractionState": "manual",
@@ -4941,6 +4977,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "实况视频读回校验失败：封面标记不在原封面帧上"
+          }
+        }
+      }
+    },
+    "Lossless format export failed.": {
+      "comment": "core:photo_time.lossless_export_failed",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无损格式导出失败。"
+          }
+        }
+      }
+    },
+    "Lossless metadata writing is not supported for this format.": {
+      "comment": "core:photo_time.lossless_metadata_write_unsupported",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统不支持此格式的无损元数据写入。"
           }
         }
       }
@@ -6141,6 +6201,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "像素缓冲区被截断"
+          }
+        }
+      }
+    },
+    "Post-write verification failed; this photo was not exported.": {
+      "comment": "core:photo_time.readback_verification_failed",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写入后校验失败，未导出此照片。"
           }
         }
       }
@@ -9049,6 +9121,18 @@
         }
       }
     },
+    "The output file already exists and was not overwritten.": {
+      "comment": "core:photo_time.output_already_exists",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输出文件已存在，未覆盖。"
+          }
+        }
+      }
+    },
     "The output path contains NUL": {
       "comment": "core:engine.output_path_contains_nul",
       "extractionState": "manual",
@@ -9117,6 +9201,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "路径包含 NUL 字符"
+          }
+        }
+      }
+    },
+    "The photo already has a nonempty capture date and was not overwritten.": {
+      "comment": "core:photo_time.source_already_has_date",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片已有非空拍摄时间，未覆盖。"
+          }
+        }
+      }
+    },
+    "The photo changed after planning. Please regenerate the plan.": {
+      "comment": "core:photo_time.source_changed_after_plan",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片在计划后发生变化，请重新生成计划。"
           }
         }
       }
@@ -9309,6 +9417,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "扫描期间来源发生变化，请重新扫描"
+          }
+        }
+      }
+    },
+    "The source changed during writing. Please regenerate the plan.": {
+      "comment": "core:photo_time.source_changed_during_write",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写入期间来源发生变化，请重新生成计划。"
           }
         }
       }
@@ -10225,6 +10345,18 @@
         }
       }
     },
+    "This image format is not supported for writing.": {
+      "comment": "core:photo_time.unsupported_write_format",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统不支持写入此图片格式。"
+          }
+        }
+      }
+    },
     "This input does not use the old Huawei manual frame selection": {
       "comment": "core:manual.input_does_not_use_old_huawei",
       "extractionState": "manual",
@@ -10281,6 +10413,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "已校验时间处理副本"
+          }
+        }
+      }
+    },
+    "Time-zone verification failed; this photo was not exported.": {
+      "comment": "core:photo_time.timezone_verification_failed",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时区写入校验失败，未导出此照片。"
           }
         }
       }

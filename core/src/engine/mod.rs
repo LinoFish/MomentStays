@@ -36,6 +36,7 @@ pub mod native;
 pub mod options;
 pub mod output;
 pub mod paths;
+pub mod photo_time_io;
 pub mod request;
 pub mod scanrow;
 pub mod static_hdr;
