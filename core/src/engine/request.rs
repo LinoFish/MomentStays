@@ -1,4 +1,4 @@
-//! JSON request dispatch shared by `momentstays-driver` and the C ABI
+//! JSON request dispatch shared by `momentstays driver` and the C ABI
 //! (`ms_core_engine`). Modes and keys follow
 //! `apple/shared/tests/NativeDriver.swift`, plus `movie` and
 //! `export-auxiliary` (Swift `MotionLive` helpers).

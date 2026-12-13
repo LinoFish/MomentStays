@@ -498,3 +498,186 @@ pub fn build_still(with_mime: bool, with_iref: bool) -> Vec<u8> {
     out.extend(bx("mdat", &mdat_body));
     out
 }
+
+/// Minimal valid 1x1 grayscale baseline JPEG (SOI + APP0 JFIF + DQT + SOF0 +
+/// DHT DC/AC + SOS + 1-byte entropy scan + EOI). Decodes cleanly on Apple
+/// ImageIO, libjpeg-turbo and `jpeg-decoder`, for CLI tests exercising
+/// `platform::SystemNative`.
+pub fn valid_jpeg() -> Vec<u8> {
+    let mut out = vec![0xFF, 0xD8];
+    // APP0 JFIF 1.1
+    out.extend([
+        0xFF, 0xE0, 0x00, 0x10, b'J', b'F', b'I', b'F', 0x00, 0x01, 0x01, 0x01, 0x00, 0x48, 0x00,
+        0x48, 0x00, 0x00,
+    ]);
+    // DQT: table 0, 8-bit, all 1s
+    out.extend([0xFF, 0xDB, 0x00, 0x43, 0x00]);
+    out.extend([1u8; 64]);
+    // SOF0: 8-bit, 1x1, 1 component (Y, 1x1, quant 0)
+    out.extend([
+        0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0x11, 0x00,
+    ]);
+    // DHT DC table 0: 1 symbol (0x00) of length 1 bit -> code '0'
+    out.extend([0xFF, 0xC4, 0x00, 0x14, 0x00, 0x01]);
+    out.extend([0u8; 15]);
+    out.push(0x00);
+    // DHT AC table 0: 1 symbol (0x00 = EOB) of length 1 bit -> code '0'
+    out.extend([0xFF, 0xC4, 0x00, 0x14, 0x10, 0x01]);
+    out.extend([0u8; 15]);
+    out.push(0x00);
+    // SOS: 1 component, DC=0 AC=0, Ss=0 Se=63 Ah/Al=0
+    out.extend([0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00]);
+    // DC diff = 0 ('0'), AC EOB ('0'), pad 1-bits ('111111') = 0x3F
+    out.push(0x3F);
+    out.extend([0xFF, 0xD9]);
+    out
+}
+
+/// Minimal valid 16x16 HEIC still with real HEVC PCM coding data (encoded by
+/// `oxideav-h265`), Exif and mime XMP items. Decodes cleanly on Apple ImageIO
+/// and libheif while satisfying `heif::layout` / `heifwrite::assemble_heic`.
+pub fn valid_heic() -> Vec<u8> {
+    use oxideav_h265::encoder::{
+        intra::VideoSignal,
+        pcm::{encode_idr_pcm_au_wide, PcmAuOptions, PcmLayout},
+    };
+    let (w, h) = (16usize, 16usize);
+    let plane = vec![128u16; w * h];
+    let encoded = encode_idr_pcm_au_wide(
+        &plane,
+        &plane,
+        &plane,
+        w,
+        h,
+        PcmAuOptions {
+            layout: PcmLayout {
+                chroma_format_idc: 3,
+                bit_depth: 8,
+            },
+            video_signal: Some(VideoSignal {
+                full_range: true,
+                colour: Some((2, 2, 0)),
+            }),
+            ..Default::default()
+        },
+    )
+    .expect("encode 16x16 HEVC PCM");
+    let starts: Vec<usize> = encoded
+        .windows(4)
+        .enumerate()
+        .filter_map(|(i, win)| (win == [0, 0, 0, 1]).then_some(i))
+        .collect();
+    let nals: Vec<&[u8]> = starts
+        .iter()
+        .enumerate()
+        .map(|(n, &s)| &encoded[s + 4..starts.get(n + 1).copied().unwrap_or(encoded.len())])
+        .collect();
+    // Build minimal hvcC from VPS/SPS/PPS (same layout as `oppo_uhdr::gain`).
+    let mut rbsp = Vec::new();
+    let mut zeros = 0usize;
+    for &b in &nals[1][2..] {
+        if zeros >= 2 && b == 3 {
+            zeros = 0;
+            continue;
+        }
+        rbsp.push(b);
+        zeros = if b == 0 { zeros + 1 } else { 0 };
+    }
+    let mut hvcc = vec![1];
+    hvcc.extend(&rbsp[1..13]);
+    hvcc.extend([0xf0, 0, 0xfc, 0xff, 0xf8, 0xf8, 0, 0, 0x0f, 3]);
+    for nal in &nals[..3] {
+        hvcc.push(0x80 | ((nal[0] >> 1) & 63));
+        hvcc.extend(1u16.to_be_bytes());
+        hvcc.extend((nal.len() as u16).to_be_bytes());
+        hvcc.extend(*nal);
+    }
+    let mut hvc1_sample = (nals[3].len() as u32).to_be_bytes().to_vec();
+    hvc1_sample.extend(nals[3]);
+
+    let items: Vec<(u16, &str, Vec<u8>)> = vec![
+        (1, "hvc1", hvc1_sample),
+        (2, "Exif", exif_item()),
+        (3, "mime", plain_xmp()),
+    ];
+    let mut hdlr_body = vec![0u8; 4];
+    hdlr_body.extend(b"pict");
+    hdlr_body.extend([0u8; 4]);
+    let hdlr = full("hdlr", 0, &hdlr_body);
+    let pitm = full("pitm", 0, &u16b(1));
+    let mut iinf_body = u16b(items.len() as u16).to_vec();
+    for (id, ty, _) in &items {
+        let mut body = u16b(*id).to_vec();
+        body.extend([0u8, 0]);
+        body.extend(ty.as_bytes());
+        if *ty == "mime" {
+            body.extend(b"\0application/rdf+xml\0");
+        } else {
+            body.push(0);
+        }
+        iinf_body.extend(full("infe", 2, &body));
+    }
+    let iinf = full("iinf", 0, &iinf_body);
+    let mut ispe_body = u32b(w as u32).to_vec();
+    ispe_body.extend(u32b(h as u32));
+    let mut ipco_body = full("ispe", 0, &ispe_body);
+    ipco_body.extend(bx("hvcC", &hvcc));
+    ipco_body.extend(full("pixi", 0, &[3, 8, 8, 8]));
+    ipco_body.extend(bx("colr", b"nclx\0\x02\0\x02\0\0\x80"));
+    let mut iprp_body = bx("ipco", &ipco_body);
+    // Associate item 1 with properties 1, 2 (essential), 3, 4.
+    let mut ipma_body = u32b(1).to_vec();
+    ipma_body.extend(u16b(1));
+    ipma_body.extend([4, 1, 0x82, 3, 4]);
+    iprp_body.extend(full("ipma", 0, &ipma_body));
+    let iprp = bx("iprp", &iprp_body);
+    let mut cdsc_exif = u16b(2).to_vec();
+    cdsc_exif.extend(u16b(1));
+    cdsc_exif.extend(u16b(1));
+    let mut cdsc_xmp = u16b(3).to_vec();
+    cdsc_xmp.extend(u16b(1));
+    cdsc_xmp.extend(u16b(1));
+    let mut iref_body = bx("cdsc", &cdsc_exif);
+    iref_body.extend(bx("cdsc", &cdsc_xmp));
+    let iref = full("iref", 0, &iref_body);
+
+    let build_meta = |offsets: &[(usize, usize)]| -> Vec<u8> {
+        let mut iloc_body = vec![0x44u8, 0x00];
+        iloc_body.extend(u16b(items.len() as u16));
+        for (i, (id, _, _)) in items.iter().enumerate() {
+            let (off, len) = offsets[i];
+            iloc_body.extend(u16b(*id));
+            iloc_body.extend(u16b(0));
+            iloc_body.extend(u16b(1));
+            iloc_body.extend(u32b(off as u32));
+            iloc_body.extend(u32b(len as u32));
+        }
+        let iloc = full("iloc", 0, &iloc_body);
+        let mut children = hdlr.clone();
+        children.extend(&pitm);
+        children.extend(&iinf);
+        children.extend(&iloc);
+        children.extend(&iprp);
+        children.extend(&iref);
+        full("meta", 0, &children)
+    };
+    let ftyp = bx("ftyp", b"heix\0\0\0\0heixmif1heic");
+    let zero: Vec<(usize, usize)> = items.iter().map(|_| (0, 0)).collect();
+    let meta_len = build_meta(&zero).len();
+    let mdat_start = ftyp.len() + meta_len + 8;
+    let mut offsets = Vec::new();
+    let mut at = mdat_start;
+    for (_, _, bytes) in &items {
+        offsets.push((at, bytes.len()));
+        at += bytes.len();
+    }
+    let meta = build_meta(&offsets);
+    let mut mdat_body = Vec::new();
+    for (_, _, bytes) in &items {
+        mdat_body.extend(bytes);
+    }
+    let mut out = ftyp;
+    out.extend(meta);
+    out.extend(bx("mdat", &mdat_body));
+    out
+}

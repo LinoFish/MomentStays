@@ -1,6 +1,6 @@
 //! C ABI for the engine: `ms_core_engine(native, request, token)`.
 //!
-//! The request is the same JSON as `momentstays-driver` (see
+//! The request is the same JSON as `momentstays driver` (see
 //! [`crate::engine::request`]); the reply is a [`crate::ffi`] response
 //! (slot 0 = JSON). Host codecs and events come in through [`MsNative`], a
 //! table of optional C callbacks. Variable-length results are written into
