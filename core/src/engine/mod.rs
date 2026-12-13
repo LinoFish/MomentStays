@@ -70,11 +70,65 @@ pub(crate) fn failure<T>(msg: impl Into<String>) -> Result<T> {
     Err(Error::new(msg))
 }
 
-/// Streaming SHA-256 of a file (Swift `NativeBatch.hashFile`).
+/// Read-only view of an input file: memory-mapped for regular files (no
+/// whole-file heap copy), falling back to an owned `Vec<u8>` when mmap is
+/// unavailable (e.g. non-regular files or filesystems without mmap support).
+pub(crate) enum InputBytes {
+    Mapped(memmap2::Mmap),
+    Owned(Vec<u8>),
+}
+
+impl std::ops::Deref for InputBytes {
+    type Target = [u8];
+    fn deref(&self) -> &[u8] {
+        match self {
+            InputBytes::Mapped(m) => m,
+            InputBytes::Owned(v) => v,
+        }
+    }
+}
+
+pub(crate) fn read_mapped_io(path: &Path) -> std::io::Result<InputBytes> {
+    use std::io::Read;
+    let mut f = std::fs::File::open(path)?;
+    let md = f.metadata()?;
+    if md.is_file() {
+        if md.len() == 0 {
+            return Ok(InputBytes::Owned(Vec::new()));
+        }
+        // SAFETY: read-only map of an unmodified input file. Callers drop the
+        // mapping before publishing and check SourceVersion / hash before commit.
+        if let Ok(map) = unsafe { memmap2::Mmap::map(&f) } {
+            return Ok(InputBytes::Mapped(map));
+        }
+    }
+    let mut buf = Vec::new();
+    f.read_to_end(&mut buf)?;
+    Ok(InputBytes::Owned(buf))
+}
+
+pub(crate) fn read_mapped(path: &Path) -> Result<InputBytes> {
+    read_mapped_io(path).map_err(|e| io_error(path, e))
+}
+
+/// SHA-256 of a file (Swift `NativeBatch.hashFile`). Maps regular files
+/// read-only to avoid a 1 MiB buffer allocation and kernel-to-user copies,
+/// falling back to a streaming 1 MiB read loop when mmap is unavailable.
 pub fn hash_file(path: &Path) -> Result<String> {
     use sha2::Digest;
     use std::io::Read;
     let mut f = std::fs::File::open(path).map_err(|e| io_error(path, e))?;
+    let md = f.metadata().map_err(|e| io_error(path, e))?;
+    if md.is_file() {
+        if md.len() == 0 {
+            return Ok(crate::sha256_hex(&[]));
+        }
+        // SAFETY: read-only map of an unmodified file; falls back to streaming
+        // read below if mmap is unsupported on this filesystem.
+        if let Ok(map) = unsafe { memmap2::Mmap::map(&f) } {
+            return Ok(crate::sha256_hex(&map));
+        }
+    }
     let mut h = sha2::Sha256::new();
     let mut buf = vec![0u8; 1 << 20];
     loop {
@@ -331,6 +385,30 @@ mod stamp_tests {
             .modified()
             .expect("dest mtime");
         assert_eq!(modified, source_mtime);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn read_mapped_and_hash_file_cover_empty_and_regular_files() {
+        let dir = std::env::temp_dir().join(format!("momentstays-mapped-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let empty = dir.join("empty.bin");
+        let full = dir.join("full.bin");
+        std::fs::write(&empty, b"").unwrap();
+        std::fs::write(&full, b"momentstays-zero-copy-check").unwrap();
+
+        assert_eq!(&*read_mapped(&empty).unwrap(), b"");
+        assert_eq!(
+            &*read_mapped(&full).unwrap(),
+            b"momentstays-zero-copy-check"
+        );
+        assert_eq!(hash_file(&empty).unwrap(), crate::sha256_hex(b""));
+        assert_eq!(
+            hash_file(&full).unwrap(),
+            crate::sha256_hex(b"momentstays-zero-copy-check")
+        );
+        assert!(read_mapped(&dir.join("missing.bin")).is_err());
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
