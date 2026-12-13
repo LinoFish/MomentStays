@@ -9,6 +9,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
 BINARY = Path(os.environ.get("MOTIONLIVE_NATIVE_TEST_BINARY", str(ROOT / ".build/gui/native-tests")))
+from testkit import require_first_glob, require_samples
 from testkit.photo import parse
 
 
@@ -20,7 +21,11 @@ def call(request, ok=True):
 
 
 # Reuse an existing original read-only. No Photos library or external services.
-original = Path(os.environ['MOTIONLIVE_MOTION_SAMPLE']) if 'MOTIONLIVE_MOTION_SAMPLE' in os.environ else next((ROOT / 'pictures').glob('*.jpg'))
+if 'MOTIONLIVE_MOTION_SAMPLE' in os.environ:
+    original = Path(os.environ['MOTIONLIVE_MOTION_SAMPLE'])
+    require_samples(original)
+else:
+    original = require_first_glob(ROOT / 'pictures', '*.jpg')
 source_bytes = original.read_bytes()
 with tempfile.TemporaryDirectory(prefix='motionlive-multi-', dir=ROOT / '.build') as folder:
     root = Path(folder)

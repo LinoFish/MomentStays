@@ -57,8 +57,11 @@ def audio_tables(data):
     raise AssertionError('Missing audio track')
 
 
+samples = Path(os.environ.get('MOTIONLIVE_XIAOMI_SAMPLES', str(ROOT/'pictures/vendor-samples')))
+from testkit import require_samples
+require_samples(samples)
 result = subprocess.run([str(ROOT/'.build/gui/native-tests')], input=json.dumps({
-    'mode': 'batch', 'input': str(Path(os.environ.get('MOTIONLIVE_XIAOMI_SAMPLES', str(ROOT/'pictures/vendor-samples')))),
+    'mode': 'batch', 'input': str(samples),
     'output': str(ROOT/'.build/rust-engine-integration/xiaomi-output')}), text=True, capture_output=True, timeout=180)
 assert result.returncode == 0, (result.stdout, result.stderr)
 record = json.loads(result.stdout)

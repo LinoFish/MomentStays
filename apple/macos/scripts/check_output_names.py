@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 ROOT = Path(__file__).resolve().parents[3]
+from testkit import require_first_glob, require_samples
 
 
 def run(source, output):
@@ -21,7 +22,11 @@ with tempfile.TemporaryDirectory(prefix='motionlive-names-',dir=ROOT/'.build') a
     root = Path(folder)
     src = root/'sources';src.mkdir()
     source = src/'原始 照片.MP.JPEG'
-    original = Path(os.environ['MOTIONLIVE_MOTION_SAMPLE']) if 'MOTIONLIVE_MOTION_SAMPLE' in os.environ else next((ROOT/'pictures').glob('*.jpg'))
+    if 'MOTIONLIVE_MOTION_SAMPLE' in os.environ:
+        original = Path(os.environ['MOTIONLIVE_MOTION_SAMPLE'])
+        require_samples(original)
+    else:
+        original = require_first_glob(ROOT/'pictures', '*.jpg')
     source.write_bytes(original.read_bytes())
     result, _ = run(source,root/'out')
     assert result['counts']['converted'] == 1, result
