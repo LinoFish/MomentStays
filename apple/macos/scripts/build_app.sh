@@ -10,8 +10,10 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --universal) architectures=(x86_64 arm64); shift ;;
     --arm64) architectures=(arm64); shift ;;
+    --x86_64) architectures=(x86_64); shift ;;
+    --host) architectures=("$(uname -m)"); shift ;;
     --diagnostics) definitions+=(-D UI_DIAGNOSTICS); optimization=(-Onone); app=".build/gui/preview/MomentStays.app"; shift ;;
-    --help) echo "Usage: $0 [--universal | --arm64] [--diagnostics] (default: Universal .app)"; exit 0 ;;
+    --help) echo "Usage: $0 [--universal | --arm64 | --x86_64 | --host] [--diagnostics] (default: Universal .app)"; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
 done
