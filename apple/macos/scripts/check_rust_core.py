@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ABI parity check: Rust CLI vs the production Swift-to-Rust bridge.
 
-Diffs `momentstays-core inspect` against the bridge's `format` command
+Diffs `momentstays inspect` against the bridge's `format` command
 (accept/reject, error text, timestamp_us, ultra, coding_hash) on generated
 fixtures and on any real sample folder passed with `--samples`. macOS only: build
 the bridge driver first with apple/macos/scripts/build_backend.sh.
@@ -58,7 +58,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--swift", required=True); ap.add_argument("--samples"); ap.add_argument("--binary")
     a = ap.parse_args()
-    binary = a.binary or os.path.join(ROOT, "core", "target", "release", "momentstays-core")
+    binary = a.binary or os.path.join(ROOT, "core", "target", "release", "momentstays")
     if not a.binary:
         subprocess.run(["cargo", "build", "--release", "--quiet"], cwd=os.path.join(ROOT, "core"), check=True)
     failures, checked = [], 0
