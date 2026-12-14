@@ -1,11 +1,12 @@
 //! Standalone HDR delivery. No movie, cover time or pairing is synthesized.
 use super::{
-    failure, hash_file, hdr,
+    failure, hdr,
+    identity::SourceVersion,
     options::ConversionOptions,
-    output::{self, Stage},
-    paths, read, write, write_json, Native, StopToken, Timings,
+    output::{self, SourceVersions, Stage},
+    paths, read_mapped, write, write_json, Native, StopToken, Timings,
 };
-use crate::{apple_hdr, format, heif, jpeg, scan, Result};
+use crate::{apple_hdr, format, heif, jpeg, scan, sha256_hex, Result};
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -86,8 +87,9 @@ pub fn convert(
     {
         return failure("静态 HDR 不支持视频轨、辅助轨或封面选择，请使用原静态图片模式");
     }
-    let source_hash = timings.measure("source_hash", || hash_file(source))?;
-    let original = read(source)?;
+    let source_version = SourceVersion::read(source);
+    let original = read_mapped(source)?;
+    let source_hash = timings.measure("source_hash", || sha256_hex(&original));
     let oppo = crate::oppo_uhdr::read(&original)?;
     if oppo.is_some() && options.direction != "to-apple" {
         return failure("OPPO UHDR 标准化首版仅向苹果方向开放");
@@ -132,7 +134,7 @@ pub fn convert(
             (image, report, warnings)
         } else {
             (
-                original.clone(),
+                original.to_vec(),
                 json!({"input":"oppo-private-uhdr","status":"unsupported-preserved",
                 "reason":"私有 HDR 尝试转换已关闭，OPPO UHDR 原文件保留"}),
                 vec![],
@@ -148,7 +150,7 @@ pub fn convert(
     } else {
         hdr::process(
             native,
-            original.clone(),
+            original.to_vec(),
             hdr::Options {
                 try_private_hdr: options.legacy_hdr,
                 already_ultra_hdr: kind == "Ultra HDR",
@@ -178,11 +180,11 @@ pub fn convert(
     // Existing standard gain maps need no empirical reconstruction. Deliver
     // their complete original bytes through the same verified transaction,
     // classified as a copy rather than a new HDR conversion.
-    let original_copy = image == original
+    let original_copy = image.as_slice() == &*original
         && kind == "Ultra HDR"
         && report["outcome"] == "preserved"
         && crate::hdr::known_ultra_version(&image)?;
-    if image == original && !original_copy && options.photo_time.is_none() {
+    if image.as_slice() == &*original && !original_copy && options.photo_time.is_none() {
         return Ok(
             json!({"status":"skipped","source":paths::json(source),"hdr":report,
             "detail":format!("{}；没有可执行的静态转换，可按已选策略原样导出",hdr::summary(&report))}),
@@ -210,7 +212,7 @@ pub fn convert(
     let names = json!({"static":name});
     write(&stage.path().join(&name), &image)?;
     let _ = super::stamp_output_time(source, &stage.path().join(&name), options.exif_file_times);
-    let processing_kind = if image == original && options.photo_time.is_some() {
+    let processing_kind = if image.as_slice() == &*original && options.photo_time.is_some() {
         "time-metadata-repair"
     } else if original_copy {
         "original-copy"
@@ -219,15 +221,21 @@ pub fn convert(
     };
     let m = json!({"source_format":"static-hdr","implementation":"static-hdr-3","processing_kind":processing_kind,"source":paths::json(source),
         "source_sha256":source_hash,"options":opts,"output_files":names,
-        "output_sha256":{name.clone():hash_file(&stage.path().join(&name))?},
+        "output_sha256":{name.clone():sha256_hex(&image)},
         "timing":{"applicable":false},"hdr":report,"warnings":processed.warnings});
     write_json(&m, &stage.path().join(output::MANIFEST))?;
-    output::publish(
+    drop(original);
+    let versions = SourceVersions {
+        source: source_version,
+        ..Default::default()
+    };
+    output::publish_checked(
         native,
         &stage,
         target,
         source,
         &source_hash,
+        &versions,
         token,
         overwrite,
         options.export_data_files,

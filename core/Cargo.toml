@@ -45,3 +45,8 @@ linux-native = ["dep:gstreamer", "dep:gstreamer-app", "dep:gstreamer-video", "de
 [profile.release]
 lto = true
 codegen-units = 1
+
+[profile.release-test]
+inherits = "release"
+lto = false
+codegen-units = 4

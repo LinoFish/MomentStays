@@ -211,6 +211,18 @@ photo_time.date_outside_exif_range	The date is outside the EXIF range.	时间超
 photo_time.cannot_create_photo_date_plan	Cannot create a photo-date plan	无法生成照片时间计划
 photo_time.source_nonempty_date_not_fully_carried	The source has a nonempty date that was not fully carried into the output. No filename or synthetic date was substituted. Check this action combination	原片已有非空时间，但当前输出未完整传递；未使用文件名或合成时间覆盖，请检查此处理组合
 photo_time.date_rewriting_target_motion_container_not	Date rewriting for this target motion container is not supported yet. No flattened or incomplete output was published	当前目标动态容器的时间重封装尚未支持；未拆成静态照片或发布不完整结果
+photo_time.output_already_exists	The output file already exists and was not overwritten.	输出文件已存在，未覆盖。
+photo_time.cannot_read_single_still	Cannot read a single still photo.	无法读取单张静态照片。
+photo_time.source_changed_after_plan	The photo changed after planning. Please regenerate the plan.	照片在计划后发生变化，请重新生成计划。
+photo_time.source_already_has_date	The photo already has a nonempty capture date and was not overwritten.	照片已有非空拍摄时间，未覆盖。
+photo_time.cannot_set_capture_date_metadata	Cannot set capture date metadata.	无法设置拍摄时间元数据。
+photo_time.unsupported_write_format	This image format is not supported for writing.	系统不支持写入此图片格式。
+photo_time.lossless_export_failed	Lossless format export failed.	无损格式导出失败。
+photo_time.lossless_metadata_write_unsupported	Lossless metadata writing is not supported for this format.	系统不支持此格式的无损元数据写入。
+photo_time.readback_verification_failed	Post-write verification failed; this photo was not exported.	写入后校验失败，未导出此照片。
+photo_time.timezone_verification_failed	Time-zone verification failed; this photo was not exported.	时区写入校验失败，未导出此照片。
+photo_time.source_changed_during_write	The source changed during writing. Please regenerate the plan.	写入期间来源发生变化，请重新生成计划。
+photo_time.invalid_file_path	Invalid file path	文件路径无效
 queue.unknown_select_frame	Unknown (select a frame)	未确定（需选帧）
 queue.not_recorded	Not recorded	未记录
 selection.choose_android_motion_photo_jpeg_heic	Choose an Android Motion Photo JPEG/HEIC or a photo folder	请选择 Android 动态照片 JPEG/HEIC 或照片文件夹

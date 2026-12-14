@@ -115,7 +115,7 @@ with tempfile.TemporaryDirectory(prefix='motionlive-android-transfer-') as temp:
     source.write_bytes(valid)
     # Duplicate sources, partial failure, static classification, cancellation, no JSON.
     mixed=call(mode='batch',inputs=[str(source),str(source),str(fixture/'missing.jpg'),str(fixture/'still.jpg')],output=str(root/'mixed'),direction='android-to-android',concurrency=1)
-    assert mixed['counts']=={'converted':1,'resumed':0,'skipped':1,'failed':1},report(mixed)
+    assert mixed['counts']=={'converted':1,'resumed':0,'copied':0,'skipped':1,'failed':1},report(mixed)
     cancelled=call(mode='batch',inputs=[str(source),str(both_src)],output=str(root/'cancelled'),direction='android-to-android',cancel_after=1,concurrency=1)
     assert cancelled['cancelled'] and cancelled['counts']['converted']==1,cancelled
     nojson=batch(source,root/'nojson',export_data_files=False)
