@@ -1230,42 +1230,99 @@ struct PhotoThumbnail: View {
 private enum ThumbnailStore {
     // Keyed by path + size + modification time, so an original edited in place
     // never shows the thumbnail decoded from its previous content.
+    // A 480px RGBA thumbnail is ~0.5–0.9 MiB; 96 MiB / 256 items holds ~140–190
+    // cards without excessive re-decoding in large albums while NSCache still
+    // evicts under OS memory pressure.
     static let cache: NSCache<NSString, CGImage> = {
         let cache = NSCache<NSString, CGImage>()
-        cache.countLimit = 96
-        cache.totalCostLimit = 32 * 1024 * 1024
+        cache.countLimit = 256
+        cache.totalCostLimit = 96 * 1024 * 1024
         return cache
     }()
-    static let queue = DispatchQueue(label: "MomentStays.thumbnails", qos: .utility)
+    // Bounded concurrent decode slots (2–4 based on active CPUs) avoid serial
+    // stalls in large grids without risking GCD thread explosion.
+    static let decodeQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.name = "MomentStays.thumbnails"
+        queue.qualityOfService = .utility
+        queue.maxConcurrentOperationCount = max(2, min(4, ProcessInfo.processInfo.activeProcessorCount / 2))
+        return queue
+    }()
 
-    // A cell scrolled away cancels its task; skip its queued decode so fast
-    // scrolling through a large queue does not build a backlog of stale work.
-    private final class Cancellation {
+    // A cell scrolled away cancels its task; cancelling the queued Operation
+    // frees its slot before execution and resumes the continuation exactly once.
+    private final class DecodeRequest: @unchecked Sendable {
         private let lock = NSLock()
         private var cancelled = false
-        func cancel() { lock.lock(); cancelled = true; lock.unlock() }
-        var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }
+        private var continuation: CheckedContinuation<CGImage?, Never>?
+        private weak var operation: Operation?
+
+        var isCancelled: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return cancelled
+        }
+
+        func start(continuation: CheckedContinuation<CGImage?, Never>, operation: Operation) -> Bool {
+            lock.lock()
+            if cancelled {
+                lock.unlock()
+                continuation.resume(returning: nil)
+                return false
+            }
+            self.continuation = continuation
+            self.operation = operation
+            lock.unlock()
+            return true
+        }
+
+        func cancel() {
+            let pending: CheckedContinuation<CGImage?, Never>?
+            let op: Operation?
+            lock.lock()
+            cancelled = true
+            pending = continuation
+            continuation = nil
+            op = operation
+            operation = nil
+            lock.unlock()
+            op?.cancel()
+            pending?.resume(returning: nil)
+        }
+
+        func finish(with image: CGImage?) {
+            let pending: CheckedContinuation<CGImage?, Never>?
+            lock.lock()
+            pending = continuation
+            continuation = nil
+            operation = nil
+            lock.unlock()
+            pending?.resume(returning: image)
+        }
     }
 
     static func load(_ url: URL) async -> CGImage? {
-        let cancellation = Cancellation()
+        let request = DecodeRequest()
         return await withTaskCancellationHandler(operation: {
-            await decode(url, cancellation: cancellation)
-        }, onCancel: { cancellation.cancel() })
+            await decode(url, request: request)
+        }, onCancel: { request.cancel() })
     }
 
-    private static func decode(_ url: URL, cancellation: Cancellation) async -> CGImage? {
+    private static func decode(_ url: URL, request: DecodeRequest) async -> CGImage? {
         await withCheckedContinuation { continuation in
-            queue.async {
+            let operation = BlockOperation {
+                var result: CGImage?
+                defer { request.finish(with: result) }
+                guard !request.isCancelled else { return }
                 let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
                 let size = (attributes?[.size] as? NSNumber)?.int64Value ?? -1
                 let modified = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
                 let key = "\(url.path)|\(size)|\(modified)" as NSString
                 if let cached = cache.object(forKey: key) {
-                    continuation.resume(returning: cached)
+                    result = cached
                     return
                 }
-                guard !cancellation.isCancelled else { continuation.resume(returning: nil); return }
+                guard !request.isCancelled else { return }
                 let options: [CFString: Any] = [
                     kCGImageSourceCreateThumbnailFromImageAlways: true,
                     kCGImageSourceCreateThumbnailWithTransform: true,
@@ -1274,11 +1331,15 @@ private enum ThumbnailStore {
                 ]
                 guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
                       let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-                    continuation.resume(returning: nil)
                     return
                 }
                 cache.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
-                continuation.resume(returning: image)
+                if !request.isCancelled {
+                    result = image
+                }
+            }
+            if request.start(continuation: continuation, operation: operation) {
+                decodeQueue.addOperation(operation)
             }
         }
     }
