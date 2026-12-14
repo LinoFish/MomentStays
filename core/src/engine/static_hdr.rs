@@ -109,9 +109,11 @@ pub fn convert(
             || m["implementation"] != "static-hdr-3"
             || m["source_sha256"] != source_hash
             || m["options"] != opts
-            || m["hdr"]
-                .get("profile")
-                .is_some_and(|v| v != hdr::honor::PROFILE && v != crate::oppo_uhdr::PROFILE)
+            || m["hdr"].get("profile").is_some_and(|v| {
+                v != hdr::honor::PROFILE
+                    && v != crate::honor_ehdr::PROFILE
+                    && v != crate::oppo_uhdr::PROFILE
+            })
         {
             return failure("已有静态输出与来源或设置不同，请显式选择覆盖");
         }
