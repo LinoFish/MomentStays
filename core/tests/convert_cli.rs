@@ -74,6 +74,30 @@ fn tmp(name: &str) -> std::path::PathBuf {
 }
 
 #[test]
+fn test_fixtures_decode_under_system_native() {
+    use momentstays_core::engine::Native;
+    use momentstays_core::platform::SystemNative;
+    let jpg = valid_jpeg();
+    let heic = valid_heic();
+    #[cfg(any(
+        target_vendor = "apple",
+        all(feature = "linux-native", target_os = "linux")
+    ))]
+    {
+        assert_eq!(SystemNative.image_decodes(&jpg), Some(true), "valid_jpeg");
+        assert_eq!(SystemNative.image_decodes(&heic), Some(true), "valid_heic");
+    }
+    #[cfg(not(any(
+        target_vendor = "apple",
+        all(feature = "linux-native", target_os = "linux")
+    )))]
+    {
+        assert_eq!(SystemNative.image_decodes(&jpg), None, "fallback jpeg");
+        assert_eq!(SystemNative.image_decodes(&heic), None, "fallback heic");
+    }
+}
+
+#[test]
 fn version_and_help_flags() {
     let v = run(&["--version"]);
     assert!(v.status.success());
