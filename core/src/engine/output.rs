@@ -599,7 +599,10 @@ pub(crate) fn resume(
     }
     if options.legacy_hdr
         && manifest["hdr"]["status"].as_str() == Some("converted-experimental")
-        && manifest["hdr"]["profile"].as_str() != Some(crate::engine::hdr::honor::PROFILE)
+        && !matches!(
+            manifest["hdr"]["profile"].as_str(),
+            Some(crate::engine::hdr::honor::PROFILE) | Some(crate::honor_ehdr::PROFILE)
+        )
     {
         return failure("已有输出使用其他荣耀 EHDR 实验配置，请选择覆盖以应用当前配置");
     }

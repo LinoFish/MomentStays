@@ -28,6 +28,7 @@ pub mod format;
 pub mod hdr;
 pub mod heif;
 pub mod heifwrite;
+pub mod honor_ehdr;
 pub mod jpeg;
 pub mod live;
 pub mod live2motion;
