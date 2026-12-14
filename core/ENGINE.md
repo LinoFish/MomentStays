@@ -22,7 +22,7 @@ Byte and container work runs in Rust. Pixel and codec work goes through
 | `CoverCandidateSession` | `engine::candidates` (frame decode via `Native::frame_jpeg`) |
 | `AndroidExport`, `AndroidHDR.prepare` | `engine::android` |
 | `AndroidTransfer` | `engine::transfer` |
-| `NativeDriver.swift` modes | `engine::request` (+ `momentstays-driver`) |
+| `NativeDriver.swift` modes | `engine::request` (+ `momentstays driver`) |
 
 Revisions written: `gui-native-1.1.5` (to Apple), `reverse-native-1.2.1`
 (to Android), `google-to-honor-a-modern-1` (Google → Honor). Resume accepts
@@ -362,7 +362,7 @@ A batch accepts either one `manual_cover` or a normalized-source-path keyed `man
 
 Legacy conversion preserves the camera still coding, writes `selected-user-frame` timing provenance, and archives the complete original source, original EXIF segments, private gap and trailer as hash-protected `legacy_*` output roles. These attachments and the required manifest are retained even when optional JSON export is disabled. Missing/tampered attachments reject verify/resume; publication and overwrite remain atomic and cancellation-safe. Photos receives only JPEG/MOV; App sharing packages the complete result as a ZIP.
 
-The JSON `momentstays-driver` calls the same `engine::request` with `platform::SystemNative` (native codec availability depends on OS). `momentstays-convert` offers lower-level convenience commands and is not the App batch/manifest/delivery state machine. Python remains a packaging/fixture/test harness tool, not the App conversion runtime.
+The unified `momentstays` CLI keeps `momentstays_core` (`rlib`/`staticlib`) free of CLI parsing while sharing `engine` and `platform::SystemNative` (native codec availability depends on OS): `momentstays driver` dispatches stdin/stdout JSON through `engine::request`; `momentstays batch` runs `engine::batch::run` (`.livephoto`/`.motionphoto` packages, manifests, resume, bursts, static HDR); `momentstays scan` runs `engine::batch::scan` and emits `engine::request::row_json` rows; `momentstays motion-to-live`, `to-motion` and `vendor` keep single-file / flat-directory CLI ergonomics while delegating HDR, still packaging, movie remux/cover verification and Android assembly to `engine::{hdr,still,movie,live::motion,live::to_android}`. Lower-level container tools (`inspect`, `extract`, `bench`, `to-live`, `boxes`) stay direct and byte-level. Python remains a packaging/fixture/test harness tool, not the App conversion runtime.
 
 Message codes (`crate::messages`, catalog `core/messages/catalog.json`): the
 core's user-facing texts (plans, reasons, details, errors) stay the exact

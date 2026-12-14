@@ -42,7 +42,7 @@ fn real_mp4_without_edit_list() -> Vec<u8> {
 
 fn motion_jpeg(video: &[u8], cover: Cover, vendor: Vendor) -> Vec<u8> {
     let m = MotionModel {
-        still: b64("tests/fixtures-pycli/base.jpg.b64"),
+        still: common::valid_jpeg(),
         video: video.to_vec(),
         cover,
         source_format: "test".into(),
@@ -215,7 +215,7 @@ fn cli_writes_a_named_pair() {
     .unwrap();
     let out_dir = dir.join("out");
     std::fs::create_dir(&out_dir).unwrap();
-    let bin = env!("CARGO_BIN_EXE_momentstays-convert");
+    let bin = env!("CARGO_BIN_EXE_momentstays");
     let run = |extra: &[&str]| {
         let mut args = vec![
             "motion-to-live",
@@ -240,6 +240,9 @@ fn cli_writes_a_named_pair() {
     let v: serde_json::Value = serde_json::from_slice(&ok.stdout).unwrap();
     assert_eq!(v["content_identifier"], UUID);
     assert_eq!(v["cover"]["frame"], 2);
+    assert!(v["hdr"].is_object());
+    assert!(v["timing"].is_object());
+    assert!(v["warnings"].is_array());
     let still = std::fs::read(out_dir.join("IMG_0001.MP.jpg")).unwrap();
     let movie = std::fs::read(out_dir.join("IMG_0001.MP.mov")).unwrap();
     assert_eq!(
@@ -261,7 +264,7 @@ fn cli_generates_an_identifier_and_needs_an_existing_dir() {
         motion_jpeg(&real_mp4(), Cover::Time(0), Vendor::Google),
     )
     .unwrap();
-    let bin = env!("CARGO_BIN_EXE_momentstays-convert");
+    let bin = env!("CARGO_BIN_EXE_momentstays");
     let missing = Command::new(bin)
         .args([
             "motion-to-live",
@@ -325,9 +328,9 @@ fn to_motion_huawei_uses_the_frame_shown_at_the_marker() {
         momentstays_core::remux::remux_to_mov_with_identifier_and_mett(&real_mp4(), 0, UUID, 0)
             .unwrap();
     let (still, movie, out) = (dir.join("s.jpg"), dir.join("m.mov"), dir.join("o.jpg"));
-    std::fs::write(&still, b64("tests/fixtures-pycli/base.jpg.b64")).unwrap();
+    std::fs::write(&still, common::valid_jpeg()).unwrap();
     std::fs::write(&movie, &mov).unwrap();
-    let bin = env!("CARGO_BIN_EXE_momentstays-convert");
+    let bin = env!("CARGO_BIN_EXE_momentstays");
     let r = Command::new(bin)
         .args([
             "to-motion",
@@ -357,7 +360,7 @@ fn vendor_time_to_frame_follows_the_time_domain() {
         motion_jpeg(&real_mp4(), Cover::Time(400_000), Vendor::Google),
     )
     .unwrap();
-    let bin = env!("CARGO_BIN_EXE_momentstays-convert");
+    let bin = env!("CARGO_BIN_EXE_momentstays");
     let run = |extra: &[&str], name: &str| {
         let out = dir.join(name);
         let mut args = vec![

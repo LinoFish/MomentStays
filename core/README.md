@@ -14,10 +14,10 @@ converters and Live ↔ Motion assembly. Rust is the only implementation.
 ```bash
 cd core
 cargo build --release
-./target/release/momentstays-core inspect photo.jpg            # JSON summary
-./target/release/momentstays-core inspect -j 8 ~/Photos/       # folder (recursive, JPEG/HEIF) in parallel, JSON Lines
-./target/release/momentstays-core bench                        # synthetic throughput (or pass files)
-./target/release/momentstays-core extract photo.jpg --still s.jpg --video v.mp4
+./target/release/momentstays inspect photo.jpg            # JSON summary
+./target/release/momentstays inspect -j 8 ~/Photos/       # folder (recursive, JPEG/HEIF) in parallel, JSON Lines
+./target/release/momentstays bench                        # synthetic throughput (or pass files)
+./target/release/momentstays extract photo.jpg --still s.jpg --video v.mp4
 cargo test --release
 ```
 
@@ -108,7 +108,7 @@ real-file MP4 (pts/dts/sizes identical to source, decodes cleanly).
 
 `live::from_motion` turns any Motion Photo `format::parse` accepts (JPEG or
 HEIC, every vendor) into a complete Live Photo pair, and
-`momentstays-convert motion-to-live <file> -o <dir>` writes it as
+`momentstays motion-to-live <file> -o <dir>` writes it as
 `<dir>/<stem>.jpg|.heic` + `<dir>/<stem>.mov`:
 
 - still: static-only, motion XMP removed, a new ContentIdentifier in the Apple
@@ -128,34 +128,45 @@ either replaces a target. Not covered: converting legacy Apple HDR gain maps
 (needs pixel work); Ultra HDR bytes are kept. Photos import itself can only be
 checked on a Mac.
 
-## Cross-platform convert CLI (`momentstays-convert`, ROADMAP item 11)
+## Unified cross-platform CLI (`momentstays`)
 
 ```bash
-cargo build --release --bin momentstays-convert
-./target/release/momentstays-convert vendor in.jpg out.jpg --to samsung
-./target/release/momentstays-convert to-live video.mp4 --uuid <uuid> -o out.mov
-./target/release/momentstays-convert to-motion still.jpg movie.mov --to google --cover-time 800000 -o out.jpg
+cargo build --release --bin momentstays
+./target/release/momentstays scan ~/Photos/ [--direction to-apple|to-android|android-to-android|honor-to-google]
+./target/release/momentstays batch ~/Photos/ -o out/ [--direction to-apple|to-android|...]
+./target/release/momentstays motion-to-live in.jpg -o out_dir/ [--legacy-hdr]
+./target/release/momentstays vendor in.jpg out.jpg --to samsung [--legacy-hdr]
+./target/release/momentstays to-motion still.jpg movie.mov --to google --cover-time 800000 -o out.jpg
+./target/release/momentstays to-live video.mp4 --uuid <uuid> -o out.mov
+./target/release/momentstays boxes video.mp4 [--strict]
+./target/release/momentstays driver < request.json
 ```
 
-Outputs are written safely (`output::write_atomic`): a temp file next to
+Outputs are written safely (`output::write_atomic` for single-file / flat-pair commands, staged atomic directory publish for `batch`): a temp file next to
 the target, checked from the bytes on disk (format read-back for Motion
 Photos, sample-by-sample for remuxed video), then renamed into place. A
 failed run never leaves a partial file or touches an existing one, and an
 output path that names an input is refused. Vendor conversion streams the
 video from the memory-mapped input instead of copying it.
 
-This binary has no platform dependency: vendor conversion, Motion->MOV remux and Live->Motion assembly
-all run on the Rust core, on any OS. `vendor` takes the cover from the
-input unless `--cover-time` / `--cover-frame` overrides it, converting
-Time<->Frame via the video sample tables when the target needs the other
-form (refused, never guessed, when out of tolerance). `to-motion` also
-accepts `--cover-from-mett` (marker timing from the MOV's marker track;
-the marker value itself is not checked — native -1 and Swift 0 are both
-accepted). `to-live` writes the content identifier and, with
-`--cover-time-us <us>`, the native-form still-image-time track; without
-that flag it warns that the marker is missing. Vendor
-aliases: `xiaomi` and `honor` use the Google-compatible layout. HEIC
-inputs are supported for Google/Samsung targets (`heifwrite`); other
-HEIC targets are refused.
+User-facing scan and conversion commands (`scan`, `batch`, `motion-to-live`,
+`to-motion`, `vendor`) share `core::engine` and `platform::SystemNative` with
+the desktop/mobile apps (native codec steps such as HDR gain-map conversion,
+HEIC decoding and audio decode verification run on Apple and Linux
+`--features linux-native`; other platforms run byte-level container work and
+refuse pixel-codec steps explicitly). Low-level tools (`inspect`, `extract`,
+`bench`, `to-live`, `boxes`) stay direct and byte-level, and `driver` exposes
+the stdin/stdout JSON interface to `engine::request::handle`. `vendor` takes
+the cover from the input unless `--cover-time` / `--cover-frame` overrides it,
+converting Time<->Frame via the video sample tables when the target needs the
+other form (refused, never guessed, when out of tolerance). `to-motion` also
+accepts `--cover-from-mett` (marker timing from the MOV's marker track; the
+marker value itself is not checked — native -1 and Swift 0 are both accepted)
+and supports HEIC stills through `engine::live::to_android::prepare_still`.
+`to-live` writes the content identifier and, with `--cover-time-us <us>`, the
+native-form still-image-time track; without that flag it warns that the marker
+is missing. Vendor aliases: `xiaomi` and `honor` use the Google-compatible
+layout. HEIC inputs are supported for Google/Samsung targets (`heifwrite`);
+other HEIC targets are refused.
 
 See [ROADMAP.md](ROADMAP.md) for what is ported and what is next.
