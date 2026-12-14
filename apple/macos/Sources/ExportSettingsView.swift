@@ -86,8 +86,8 @@ struct ExportSettingsView: View {
             }
             if model.availableHDR {
                 Divider()
-                Toggle(AppText.text("HDR（实验性，默认关闭）"),isOn:binding(\.legacyHDR)).toggleStyle(.checkbox)
-                if model.settings.legacyHDR { note("仅尝试已支持的 HDR 配置；不支持项会在预览列出，不保证还原原厂显示效果。") }
+                Toggle(AppText.text("其他 HDR 转换（旧版 / 实验性，默认关闭）"),isOn:binding(\.legacyHDR)).toggleStyle(.checkbox)
+                if model.settings.legacyHDR { note("用于旧版 Apple HDR、OPPO UHDR 等实验性路径；已标定的荣耀 EHDR 默认自动转换，无需手动开启。不支持项会在预览列出。") }
             }
         }.font(.callout)
     }
@@ -137,11 +137,11 @@ struct ExportSettingsView: View {
                 .accessibilityIdentifier("experimental-options").recordLayout("experimental-options")
             if model.experimentalExpanded {
                 VStack(alignment:.leading,spacing:8) {
-                    Toggle(AppText.text("尝试转换私有 HDR（实验性）"),isOn:binding(\.legacyHDR)).toggleStyle(.checkbox)
+                    Toggle(AppText.text("尝试转换其他旧版 / 实验性私有 HDR"),isOn:binding(\.legacyHDR)).toggleStyle(.checkbox)
                         .disabled(!model.settings.privateHDRExperimentAvailable)
                         .accessibilityIdentifier("experimental-private-hdr-toggle")
                         .recordLayout("experimental-private-hdr-toggle")
-                    note("仅适用于已支持配置，效果有局限，不保证原厂显示效果。不能处理的 HDR 会忽略，不阻断其他已支持步骤；标准 HDR 按原规则处理。")
+                    note("用于旧版 Apple HDR、OPPO UHDR 等实验性路径，不保证原厂显示效果；已标定的荣耀 EHDR 默认自动无损转换。不能处理的 HDR 会忽略，不阻断其他已支持步骤。")
                     if !model.settings.privateHDRExperimentAvailable {
                         note("当前转换方向或输出内容不使用此功能；保留你的开关偏好。")
                     }

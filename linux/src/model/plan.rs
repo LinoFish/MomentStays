@@ -177,7 +177,7 @@ impl<'a> Plan<'a> {
         self.scope().iter().any(|i| {
             i.category.convertible()
                 && (i.is_static_hdr || i.hdr.contains("HDR"))
-                && (i.hdr != HONOR_PRIVATE_HDR || i.private_hdr_supported == Some(true))
+                && i.hdr != HONOR_PRIVATE_HDR
         })
     }
     fn plain_still(i: &PhotoItem) -> bool {
@@ -267,7 +267,10 @@ impl<'a> Plan<'a> {
                     N_("Live Photo conversion is not selected; original motion resources are preserved")
                 }.into());
             }
-        } else if i.is_static_hdr && !s.legacy_hdr {
+        } else if i.is_static_hdr
+            && !s.legacy_hdr
+            && !(honor && i.private_hdr_supported == Some(true))
+        {
             return Some(
                 N_("HDR conversion is not selected; original HDR resources are preserved").into(),
             );
@@ -323,8 +326,8 @@ impl<'a> Plan<'a> {
     pub fn risk(&self, i: &PhotoItem) -> bool {
         self.is_ready(i)
             && (self.settings.photo_time_repair
-                || self.settings.legacy_hdr && i.hdr.contains("HDR")
-                || i.hdr == HONOR_PRIVATE_HDR)
+                || self.settings.legacy_hdr && i.hdr.contains("HDR") && i.hdr != HONOR_PRIVATE_HDR
+                || i.hdr == HONOR_PRIVATE_HDR && i.private_hdr_supported != Some(true))
     }
     pub fn bucket(&self, i: &PhotoItem) -> Bucket {
         if !self.is_ready(i) {
@@ -438,11 +441,15 @@ impl<'a> Plan<'a> {
             .into(),
             N_("Preserve motion, audio, and a trusted cover").into(),
         ];
-        if i.hdr.to_lowercase().contains("hdr") {
+        if i.hdr == HONOR_PRIVATE_HDR && i.private_hdr_supported == Some(true) {
+            parts.push(
+                N_("Honor EHDR is automatically converted losslessly to standard Ultra HDR").into(),
+            );
+        } else if i.hdr.to_lowercase().contains("hdr") {
             parts.push(if self.settings.legacy_hdr {
-                N_("HDR follows available capabilities. Private HDR conversion is experimental; unsupported HDR is reported and ignored without blocking other supported actions")
+                N_("HDR follows available capabilities. Legacy and experimental private HDR conversion is enabled; unsupported HDR is reported and ignored without blocking other supported actions")
             } else {
-                N_("HDR follows the standard compatibility path. Private HDR conversion is off or does not apply to this output")
+                N_("HDR follows the standard compatibility path. Other legacy and experimental private HDR conversions are off or do not apply to this output")
             }.into());
         }
         if self

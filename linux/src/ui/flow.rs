@@ -827,8 +827,8 @@ fn features_panel(app: &Shared) -> gtk::Widget {
         let g = group(None);
         g.add(&switch_row(
             app,
-            &gettext("HDR (experimental, off by default)"),
-            s.legacy_hdr.then(|| gettext("Only supported HDR profiles are attempted. Unsupported items are listed in preview; the original device's HDR appearance is not guaranteed.")).as_deref(),
+            &gettext("Other HDR conversion (legacy / experimental, off by default)"),
+            s.legacy_hdr.then(|| gettext("Covers legacy Apple HDR, experimental OPPO UHDR, and similar paths; calibrated Honor EHDR converts automatically by default. Unsupported items are listed in preview.")).as_deref(),
             s.legacy_hdr,
             |a, v| a.settings.borrow_mut().legacy_hdr = v,
         ));

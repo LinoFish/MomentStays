@@ -41,7 +41,7 @@ import CoreGraphics
 @main
 struct CoreDecisionParityTests {
     static let legacySwiftDigests = [
-        "action-blocking-reason": "75e5b2de2635069980c680baf3df66ca33acb89355016ac0d460d15af7f9b0c7",
+        "action-blocking-reason": "2db1255d136322d3c1fa08721978fd027202ebbdebfe699f021cdec0e2cfda5a",
         "live-selection": "4859f98b15ef2ba1784bd0928c4f17d00e7fb5d7257c105b600c658d62dd7eea",
         "filename-time": "f74b464e2a909efa69bf714106935f1697adccfc6535120ee0380b1d98d7e21b",
         "queue-state": "d25639bae39519462904fcc61f63b0860333e96d891587d639518125e35b94aa",
