@@ -4,10 +4,10 @@
 
 use super::motion as android;
 use crate::engine::options::{AndroidOptions, ConversionOptions};
-use crate::engine::output::{self, Stage};
+use crate::engine::output::{self, SourceVersions, Stage};
 use crate::engine::paths::stem;
 use crate::engine::scanrow::{self, ScanRow, SourceVersion};
-use crate::engine::{failure, hash_file, read, Native, StopToken, Timings};
+use crate::engine::{failure, hash_file, read_mapped, Native, StopToken, Timings};
 use crate::live::{self, TimeDomain};
 use crate::model::Cover;
 use crate::mp4::Movie;
@@ -396,12 +396,12 @@ pub fn scan_file(
 ) -> ScanRow {
     let before = SourceVersion::read(source);
     let result = (|| -> Result<ScanRow> {
-        let owned;
+        let mapped;
         let data = match bytes {
             Some(b) => b,
             None => {
-                owned = read(source)?;
-                &owned
+                mapped = read_mapped(source)?;
+                &mapped
             }
         };
         let photo = inspect(native, data)?;
@@ -453,8 +453,9 @@ pub fn convert(
     overwrite: bool,
     timings: &Timings,
 ) -> Result<Value> {
-    let hash = hash_file(source)?;
+    let source_version = SourceVersion::read(source);
     if !overwrite && target.exists() {
+        let hash = hash_file(source)?;
         let previous = output::verify(target)?;
         if previous["implementation"].as_str() != Some(REVISION)
             || previous["source_sha256"].as_str() != Some(hash.as_str())
@@ -470,7 +471,8 @@ pub fn convert(
         return failure("已停止");
     }
     let stage = Stage::new(target)?;
-    let data = read(source)?;
+    let data = read_mapped(source)?;
+    let hash = sha256_hex(&data);
     let photo = timings.measure("input_validation", || inspect(native, &data))?;
     let ts = photo.timestamp.unwrap_or(0);
     let timing = cover(photo.video(&data), ts)?;
@@ -484,7 +486,9 @@ pub fn convert(
     let name = format!("{}.MP.jpg", stem(source));
     let file = stage.path().join(&name);
     crate::engine::write(&file, &result)?;
-    validate(&data, &photo, &read(&file)?)?;
+    validate(&data, &photo, &read_mapped(&file)?)?;
+    drop(photo);
+    drop(data);
     let hdr =
         json!({"status": "preserved", "reason": "JPEG、EXIF、原视频、源封面及增益图保持不变"});
     let manifest = json!({
@@ -498,12 +502,17 @@ pub fn convert(
         "hdr": hdr,
     });
     crate::engine::write_json(&manifest, &stage.path().join("manifest.json"))?;
-    output::publish(
+    let versions = SourceVersions {
+        source: source_version,
+        ..Default::default()
+    };
+    output::publish_checked(
         native,
         &stage,
         target,
         source,
         &hash,
+        &versions,
         token,
         overwrite,
         options.export_data_files,
