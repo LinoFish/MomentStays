@@ -18,12 +18,16 @@ pub const UNKNOWN_BUDGET: u64 = 1 << 30;
 pub const MIN_COST: u64 = 64 << 20;
 /// Physical memory per worker (Swift: `physicalMemory / (2 GiB)`).
 pub const MEMORY_PER_WORKER: u64 = 2 << 30;
-/// Workers of a scan / a conversion before the CPU and memory limits.
+/// Workers of a scan / a pass-through conversion / a heavy conversion
+/// (pixel/HDR encode-decode, cover candidates, chosen covers) before the CPU
+/// and memory limits.
 pub const SCAN_WORKERS: usize = 4;
-pub const CONVERT_WORKERS: usize = 2;
-/// Reservation multiple of an item's size: 12, 24 for heavy work (cover
-/// candidates, chosen covers).
-pub const COST_FACTOR: u64 = 12;
+pub const CONVERT_WORKERS: usize = 4;
+pub const HEAVY_CONVERT_WORKERS: usize = 2;
+/// Reservation multiple of an item's size: 4 for container pass-through remux
+/// (measured peak private memory is ~1.2–2.8x file size), 24 for heavy work
+/// (cover candidates, chosen covers, legacy/private HDR or pixel re-encoding).
+pub const COST_FACTOR: u64 = 4;
 pub const HEAVY_COST_FACTOR: u64 = 24;
 
 /// `ProcessInfo.ThermalState`; hosts that cannot read it say `Nominal`.
@@ -81,23 +85,32 @@ impl Host {
     }
 }
 
-/// Workers of a scan (`scanning`) or a conversion: one when the machine is
-/// seriously or critically hot, else 4 (scan) / 2 (convert), at most half the
-/// CPUs and one per 2 GiB of physical memory, at least one.
-pub fn worker_limit(scanning: bool, host: &Host) -> usize {
+/// Workers of a scan (`scanning`) or a conversion (`heavy` for pixel/HDR
+/// encode-decode, cover candidates, or chosen covers): one when the machine is
+/// seriously or critically hot, else 4 (scan or pass-through convert) / 2
+/// (heavy convert), at most half the CPUs and one per 2 GiB of physical memory,
+/// at least one.
+pub fn worker_limit_for(scanning: bool, heavy: bool, host: &Host) -> usize {
     if matches!(host.thermal, Thermal::Serious | Thermal::Critical) {
         return 1;
     }
-    let mut n = if scanning {
+    let cap = if scanning {
         SCAN_WORKERS
+    } else if heavy {
+        HEAVY_CONVERT_WORKERS
     } else {
         CONVERT_WORKERS
-    }
-    .min(host.cpus / 2);
+    };
+    let mut n = cap.min(host.cpus / 2);
     if let Some(memory) = host.physical_memory {
         n = n.min(usize::try_from(memory / MEMORY_PER_WORKER).unwrap_or(usize::MAX));
     }
     n.max(1)
+}
+
+/// Workers of a scan (`scanning`) or a pass-through conversion (`heavy = false`).
+pub fn worker_limit(scanning: bool, host: &Host) -> usize {
+    worker_limit_for(scanning, false, host)
 }
 
 /// Memory admitted at once across workers: physical memory / 8, at least
@@ -107,7 +120,7 @@ pub fn memory_budget(physical_memory: Option<u64>) -> u64 {
 }
 
 /// What one item reserves: its size (the whole budget when unreadable),
-/// capped at the budget, times 12 (24 when heavy), at least 64 MiB and at
+/// capped at the budget, times 4 (24 when heavy), at least 64 MiB and at
 /// most the budget, so a large item runs alone rather than never.
 pub fn item_cost(size: Option<u64>, budget: u64, heavy: bool) -> u64 {
     let factor = if heavy {
@@ -201,7 +214,7 @@ fn opt(v: &Value) -> Option<u64> {
 }
 
 /// Request mode `batch-scheduling`: any of the lists `limits`
-/// (`{scanning, host}`), `budgets` (`{physical_memory}`), `costs`
+/// (`{scanning, host, heavy?}`), `budgets` (`{physical_memory}`), `costs`
 /// (`{size, budget, heavy}`), `admits` (`{used, cost, budget}`), `workers`
 /// (`{limit, items}`) and `simulations` (`{costs, durations, budget, limit,
 /// cancel_after}`), answered in order under the same keys.
@@ -215,8 +228,9 @@ pub fn request(req: &Value) -> Value {
         )
     };
     json!({
-        "limits": list("limits", &|c| json!(worker_limit(
+        "limits": list("limits", &|c| json!(worker_limit_for(
             c["scanning"].as_bool().unwrap_or(false),
+            c["heavy"].as_bool().unwrap_or(false),
             &Host::from_json(&c["host"])
         ))),
         "budgets": list("budgets", &|c| json!(memory_budget(opt(&c["physical_memory"])))),
@@ -267,13 +281,32 @@ mod tests {
     fn worker_limit_follows_cpus_memory_and_heat() {
         let mac = host(10, Some(16 * GIB), Thermal::Nominal);
         assert_eq!(worker_limit(true, &mac), 4);
-        assert_eq!(worker_limit(false, &mac), 2);
+        assert_eq!(worker_limit(false, &mac), 4);
+        assert_eq!(worker_limit_for(false, true, &mac), 2);
+        let mac_8g_4t = host(4, Some(8 * GIB), Thermal::Nominal);
+        assert_eq!(worker_limit(false, &mac_8g_4t), 2);
+        assert_eq!(worker_limit_for(false, true, &mac_8g_4t), 2);
+        let mac_8g_8c = host(8, Some(8 * GIB), Thermal::Nominal);
+        assert_eq!(worker_limit(false, &mac_8g_8c), 4);
+        assert_eq!(worker_limit_for(false, true, &mac_8g_8c), 2);
         assert_eq!(
             worker_limit(true, &host(6, Some(16 * GIB), Thermal::Fair)),
             3
         );
         assert_eq!(
+            worker_limit(false, &host(6, Some(16 * GIB), Thermal::Fair)),
+            3
+        );
+        assert_eq!(
+            worker_limit_for(false, true, &host(6, Some(16 * GIB), Thermal::Fair)),
+            2
+        );
+        assert_eq!(
             worker_limit(true, &host(10, Some(5 * GIB), Thermal::Nominal)),
+            2
+        );
+        assert_eq!(
+            worker_limit(false, &host(10, Some(5 * GIB), Thermal::Nominal)),
             2
         );
         assert_eq!(
@@ -286,8 +319,18 @@ mod tests {
         );
         assert_eq!(worker_limit(true, &host(10, Some(0), Thermal::Nominal)), 1);
         assert_eq!(worker_limit(true, &host(64, None, Thermal::Nominal)), 4);
+        assert_eq!(worker_limit(false, &host(64, None, Thermal::Nominal)), 4);
+        assert_eq!(
+            worker_limit_for(false, true, &host(64, None, Thermal::Nominal)),
+            2
+        );
         for t in [Thermal::Serious, Thermal::Critical] {
             assert_eq!(worker_limit(true, &host(64, Some(64 * GIB), t)), 1);
+            assert_eq!(worker_limit(false, &host(64, Some(64 * GIB), t)), 1);
+            assert_eq!(
+                worker_limit_for(false, true, &host(64, Some(64 * GIB), t)),
+                1
+            );
         }
         assert_eq!(Thermal::from_name("someday"), Thermal::Nominal);
     }
@@ -300,12 +343,44 @@ mod tests {
         assert_eq!(memory_budget(None), UNKNOWN_BUDGET);
         let b = 2 * GIB;
         assert_eq!(item_cost(Some(1 << 20), b, false), MIN_COST);
-        assert_eq!(item_cost(Some(10 << 20), b, false), 120 << 20);
+        assert_eq!(item_cost(Some(10 << 20), b, false), MIN_COST);
+        assert_eq!(item_cost(Some(20 << 20), b, false), 80 << 20);
         assert_eq!(item_cost(Some(10 << 20), b, true), 240 << 20);
         assert_eq!(item_cost(Some(1 << 40), b, false), b);
         assert_eq!(item_cost(None, b, false), b);
         assert!(admits(0, b, b) && admits(b - MIN_COST, MIN_COST, b) && !admits(1, b, b));
         assert_eq!((workers(4, 2), workers(2, 8), workers(0, 3)), (2, 2, 1));
+    }
+
+    #[test]
+    fn large_passthrough_items_run_concurrently_while_heavy_stays_conservative() {
+        let size_51m = 51 << 20;
+        let budget_8g = memory_budget(Some(8 * GIB));
+        assert_eq!(budget_8g, GIB);
+        // On an 8 GiB / 4-thread host, 51 MiB pass-through reserves 204 MiB
+        // (4x), so 2 workers run in parallel instead of being serialized to 1.
+        let light_cost = item_cost(Some(size_51m), budget_8g, false);
+        assert_eq!(light_cost, 204 << 20);
+        let sim_8g_4t = simulate(&[light_cost; 4], &[10; 4], budget_8g, 2, None);
+        assert_eq!(sim_8g_4t.peak, 2);
+        // On an 8 GiB / 8-core host, up to 4 pass-through items fit in 1 GiB.
+        let sim_8g_8c = simulate(&[light_cost; 4], &[10; 4], budget_8g, 4, None);
+        assert_eq!(sim_8g_8c.peak, 4);
+        // Heavy work (24x) still saturates the 1 GiB budget and runs alone.
+        let heavy_cost = item_cost(Some(size_51m), budget_8g, true);
+        assert_eq!(heavy_cost, budget_8g);
+        let sim_heavy = simulate(&[heavy_cost; 4], &[10; 4], budget_8g, 2, None);
+        assert_eq!(sim_heavy.peak, 1);
+
+        // Request mode keeps backward-compatible `{scanning, host}` and accepts optional `heavy`.
+        let reply = request(&json!({
+            "limits": [
+                {"scanning": false, "host": {"cpus": 8, "physical_memory": 16 * GIB, "thermal": "nominal"}},
+                {"scanning": false, "heavy": true, "host": {"cpus": 8, "physical_memory": 16 * GIB, "thermal": "nominal"}},
+                {"scanning": false, "heavy": false, "host": {"cpus": 8, "physical_memory": 16 * GIB, "thermal": "serious"}}
+            ]
+        }));
+        assert_eq!(reply["limits"], json!([4, 2, 1]));
     }
 
     #[test]

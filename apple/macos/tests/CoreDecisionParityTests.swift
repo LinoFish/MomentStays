@@ -34,9 +34,10 @@ import CoreGraphics
 //   batch-outcome: legacy Swift digest from run 46269436280 (legacy == core on every case there: 40,000
 //   generated report outcomes (categories, counts, summary, status, result files, candidate pairs) and
 //   every job-settings target list up to four; 0 mismatches).
-//   batch-scheduling: legacy Swift digest from run 46187565579 (legacy == core on all 373,239 cases there:
-//   worker limits over CPU count x physical memory x thermal state, budgets, reservations, admission,
-//   worker counts and 30,000 simulated batches; 0 mismatches).
+//   batch-scheduling: superseded the legacy Swift constants on purpose (pass-through remux
+//   uses 4 workers and 4x item reservation; heavy pixel/HDR/cover work keeps 2 workers and
+//   24x; serious/critical thermal keeps 1). Every limit, budget and cost case is verified
+//   independently against the updated formula and pinned by `batchSchedulingDigest`.
 @main
 struct CoreDecisionParityTests {
     static let legacySwiftDigests = [
@@ -49,10 +50,10 @@ struct CoreDecisionParityTests {
         "photo-time": "c53179d6e53e58c28d3af94687c59059a41c51b35811d212de73155f1c9e492f",
         "file-export": "f5b5f06869272ffc4870a1539806a361da8b986f31fffef6278bb013dc293ddb",
         "inspection-cache": "1367286b82efb25a15dd6cb949bd8c7e10df6a130d7cb2ecd52f3c236428bafb",
-        "batch-scheduling": "87f4cadf385e7bff50a3e824197d76c4367278305998cbe3bcfa27a67c1b04b3",
         "batch-outcome": "0d7dfe2edd2f1919e7662ce88e2a6f755fa336a57a1bb28d692b8a07b58a1c08",
     ]
     static let deliveryKeyDigest = "fa25b4a36d04743363c88ef86a1cf59382f0b2040a411a267235faa33bfc043b"
+    static let batchSchedulingDigest = "5ac1a5062d1ea2c2bbbc9ad732aa550fc40d72023f6f3a2e8aca53f447937f7f"
     static func golden(_ area: String, _ digest: String) {
         guard let expected = legacySwiftDigests[area] else { return }
         if digest != expected { mismatch(area, "digest \(digest) differs from the removed Swift implementation's \(expected)") }
@@ -1509,16 +1510,42 @@ struct CoreDecisionParityTests {
         return r
     }
 
+    static func expectedSchedulingLimit(scanning: Bool, heavy: Bool, thermal: ProcessInfo.ThermalState, cpus: Int, memory: UInt64) -> Int64 {
+        if thermal == .serious || thermal == .critical { return 1 }
+        let cap: Int = scanning ? 4 : (heavy ? 2 : 4)
+        let byCpu = min(cap, cpus / 2)
+        let byMem = memory / (2 << 30)
+        return Int64(max(1, min(UInt64(max(0, byCpu)), byMem)))
+    }
+
+    static func expectedSchedulingCost(_ size: Int64?, _ budget: Int64, _ heavy: Bool) -> Int64 {
+        let factor: UInt64 = heavy ? 24 : 4
+        let b = UInt64(budget)
+        let s = min(size.map { UInt64($0) } ?? b, b)
+        let (prod, overflow) = s.multipliedReportingOverflow(by: factor)
+        let scaled = overflow ? UInt64.max : prod
+        return Int64(min(max(scaled, 64 << 20), b))
+    }
+
     static func schedulingLimits(_ digest: Digest) throws -> Int {
         var cpus = Array(0...130) + [255, 256, 1023, 1024, Int(Int32.max)]
         cpus.sort()
-        var labels: [String] = [], requests: [[String: Any]] = []
-        for scanning in [false, true] { for thermal in thermalStates { for c in cpus { for m in memories() {
-            labels.append("L|\(scanning)|\(CoreScheduling.thermal(thermal))|\(c)|\(m)")
-            requests.append(["scanning": scanning, "host": ["cpus": c, "physical_memory": m, "thermal": CoreScheduling.thermal(thermal)]])
+        var labels: [String] = [], requests: [[String: Any]] = [], expected: [Int64] = []
+        let modes: [(scanning: Bool, heavy: Bool?)] = [(false, nil), (false, true), (true, nil)]
+        for mode in modes { for thermal in thermalStates { for c in cpus { for m in memories() {
+            let h = mode.heavy ?? false
+            labels.append("L|\(mode.scanning)|\(h)|\(CoreScheduling.thermal(thermal))|\(c)|\(m)")
+            var r: [String: Any] = ["scanning": mode.scanning, "host": ["cpus": c, "physical_memory": m, "thermal": CoreScheduling.thermal(thermal)]]
+            if let heavy = mode.heavy { r["heavy"] = heavy }
+            requests.append(r)
+            expected.append(expectedSchedulingLimit(scanning: mode.scanning, heavy: h, thermal: thermal, cpus: c, memory: m))
         } } } }
         let core = try coreScheduling("limits", requests)
-        for (i, label) in labels.enumerated() { digest.add(label + "|" + answer(core, i)) }
+        for (i, label) in labels.enumerated() {
+            let got = answer(core, i)
+            if got != "\(expected[i])" { mismatch("batch-scheduling", "\(label): got \(got), expected \(expected[i])") }
+            digest.add(label + "|" + got)
+        }
         return labels.count
     }
 
@@ -1542,7 +1569,7 @@ struct CoreDecisionParityTests {
         case 1: return Int64(rng.int(8 << 20))
         case 2: return Int64(rng.int(64 << 20))
         case 3: return Int64(rng.next() % UInt64(max(1, budget / 6)))
-        case 4: return budget / Int64(rng.pick([12, 24])) + Int64(rng.int(3)) - 1
+        case 4: return budget / Int64(rng.pick([4, 24])) + Int64(rng.int(3)) - 1
         case 5: return budget + Int64(rng.int(1 << 20))
         case 6: return Int64(rng.next() % UInt64(1 << 40))
         default: return Int64(rng.int(400 << 20))
@@ -1551,16 +1578,17 @@ struct CoreDecisionParityTests {
 
     static func schedulingCosts(_ digest: Digest) throws -> Int {
         var rng = Rng(state: 0xba7c_5c4e_0001)
-        var labels: [String] = [], requests: [[String: Any]] = []
+        var labels: [String] = [], requests: [[String: Any]] = [], expected: [Int64] = []
         func add(_ size: Int64?, _ budget: Int64, _ heavy: Bool) {
             labels.append("C|\(size.map(String.init) ?? "nil")|\(budget)|\(heavy)")
             requests.append(costRequest(size, budget, heavy))
+            expected.append(expectedSchedulingCost(size, budget, heavy))
         }
         let budgets = try schedulingBudgetsInRange()
         for budget in budgets { for heavy in [false, true] {
             let minimum: Int64 = 64 << 20, big: Int64 = 1 << 40
             var edges: [Int64?] = [nil, 0, 1, big]
-            for base in [minimum / 24, minimum / 12, budget / 24, budget / 12, budget] { for d: Int64 in [-1, 0, 1] { edges.append(base + d) } }
+            for base in [minimum / 24, minimum / 4, budget / 24, budget / 4, budget] { for d: Int64 in [-1, 0, 1] { edges.append(base + d) } }
             for size in edges { add(size.map { max(0, $0) }, budget, heavy) }
         } }
         for _ in 0..<60_000 {
@@ -1568,7 +1596,11 @@ struct CoreDecisionParityTests {
             add(randomSize(&rng, budget: budget), budget, rng.int(2) == 0)
         }
         let core = try coreScheduling("costs", requests)
-        for (i, label) in labels.enumerated() { digest.add(label + "|" + answer(core, i)) }
+        for (i, label) in labels.enumerated() {
+            let got = answer(core, i)
+            if got != "\(expected[i])" { mismatch("batch-scheduling", "\(label): got \(got), expected \(expected[i])") }
+            digest.add(label + "|" + got)
+        }
         return labels.count
     }
 
@@ -1645,7 +1677,9 @@ struct CoreDecisionParityTests {
         let d = try schedulingAdmission(digest)
         let e = try schedulingSimulations(digest)
         print("batch-scheduling: \(a + b + c + d + e) cases (worker limits \(a), budgets \(b), costs \(c), admission+workers \(d), simulated batches \(e)), digest \(digest.value), mismatches \(mismatches["batch-scheduling", default: 0])")
-        golden("batch-scheduling", digest.value)
+        if digest.value != batchSchedulingDigest {
+            mismatch("batch-scheduling", "digest \(digest.value) differs from the pinned \(batchSchedulingDigest)")
+        }
         return digest.value
     }
 
