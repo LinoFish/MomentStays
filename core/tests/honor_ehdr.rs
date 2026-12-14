@@ -1253,32 +1253,61 @@ fn dual_track_ground_truth_calibration_and_iso_offset_checks() {
     assert_eq!((gm_4x.width, gm_4x.height), (8, 6));
     assert!(*gm_1x.pixels.last().unwrap() > gm_1x.pixels[0]);
 
-    // 3. Track 2: Live (scene-invariant across Lux=191/434/741) and Portrait (day/mid/night + word[10])
-    for lux in [191u32, 434, 741] {
+    // 3. Track 2: Live (scene-invariant across Lux=191/434/741 and word[10]=0x00040100/0x00040102)
+    for (lux, scene_word) in [
+        (191u32, 0x0004_0100u32),
+        (434, 0x0004_0100),
+        (741, 0x0004_0102),
+    ] {
         let mut live = synthetic_jpeg(32, 24, 3, &segs, false);
-        let ehdren = build_ehdren_block(true, lux, 250, 4000);
+        let mut ehdren = build_ehdren_block(true, lux, 250, 4000);
+        ehdren[40..44].copy_from_slice(&scene_word.to_le_bytes());
         live.extend_from_slice(&build_extinfo_single(&ehdren));
         let meta = parse_honor_ehdr(&live, true).unwrap().unwrap();
+        assert!(!meta.ehdr.is_portrait());
         let params = compute_ultrahdr_params(&meta);
         assert_eq!(params.track, GainMapTrack::ToneCurveLive);
         assert!((params.base_gain_linear - 1.267).abs() < 1e-9);
+        assert!((params.gain_slope_linear - 0.233).abs() < 1e-9);
         assert!((params.max_content_boost_linear - 1.50).abs() < 1e-9);
         assert!((params.gain_map_max_log2 - 1.50_f64.log2()).abs() < 1e-9);
     }
 
-    // Portrait via JSON scene:"POR" across daylight (Lux=201), transition (Lux=325), night (Lux=474)
+    // Portrait discrete selection by EhdrEn word[10] low byte (0x02 restrained 1.30x even at
+    // high Lux=461; 0x00 dark-scene 1.50x), plus JSON-only word[10]==0 ADRC fallback.
     let por_json = b"{\"DType\":\"ELP-AN00\",\"YG\":\"1\",\"scene\":\"POR\"}\0";
-    for (lux, exp_base, exp_max) in [
-        (201u32, 1.140_f64, 1.300_f64),
-        (325u32, 1.155_f64, 1.400_f64),
-        (474u32, 1.170_f64, 1.500_f64),
+    for (lux, adrc, scene_word, exp_base, exp_slope, exp_max) in [
+        // Daylight portrait (#3): word[10]=0x00030102 -> restrained 1.30x
+        (
+            201u32,
+            1.142_f32,
+            0x0003_0102u32,
+            1.138_f64,
+            0.158_f64,
+            1.300_f64,
+        ),
+        // High-Lux indoor portrait (#11): Lux=461, word[10]=0x00030102 -> MUST stay restrained 1.30x!
+        (461, 2.500, 0x0003_0102, 1.138, 0.158, 1.300),
+        // Mid-Lux indoor portrait (#12): Lux=281, word[10]=0x00030102 -> restrained 1.30x
+        (281, 2.463, 0x0003_0102, 1.138, 0.158, 1.300),
+        // Dark night portrait (#6): Lux=474, word[10]=0x00030100 -> dark-scene 1.50x
+        (474, 4.515, 0x0003_0100, 1.170, 0.300, 1.500),
+        // JSON-only fallback (word[10]==0): ADRC < 3.5 -> restrained 1.30x; ADRC >= 3.5 -> 1.50x
+        (461, 2.463, 0x0000_0000, 1.138, 0.158, 1.300),
+        (474, 4.515, 0x0000_0000, 1.170, 0.300, 1.500),
     ] {
-        let mut por = synthetic_jpeg(32, 40, 3, &segs, false);
+        let por_segs = vec![
+            pyjpeg::app(0xE1, &build_exif_with_ifd1_thumbnail(1, false)).unwrap(),
+            build_app7(adrc),
+            build_app9(5044, 130),
+        ];
+        let mut por = synthetic_jpeg(32, 40, 3, &por_segs, false);
         let mut tail = vec![0u8; 32];
         tail[0..4].copy_from_slice(&16u32.to_le_bytes());
         tail.extend_from_slice(&32u32.to_le_bytes());
         tail.extend_from_slice(b"CDRDATA\0");
-        let ehdren = build_ehdren_block(true, lux, 234, 1140);
+        let mut ehdren = build_ehdren_block(true, lux, 234, (adrc * 1000.0) as u32);
+        ehdren[40..44].copy_from_slice(&scene_word.to_le_bytes());
         tail.extend_from_slice(&ehdren);
         tail.extend_from_slice(&128u32.to_le_bytes());
         tail.extend_from_slice(&132u32.to_le_bytes());
@@ -1293,23 +1322,28 @@ fn dual_track_ground_truth_calibration_and_iso_offset_checks() {
         let params = compute_ultrahdr_params(&meta);
         assert_eq!(params.track, GainMapTrack::ToneCurvePortrait);
         assert!((params.base_gain_linear - exp_base).abs() < 1e-6);
+        assert!((params.gain_slope_linear - exp_slope).abs() < 1e-6);
         assert!((params.max_content_boost_linear - exp_max).abs() < 1e-6);
         assert!((params.gain_map_max_log2 - exp_max.log2()).abs() < 1e-6);
-        assert!((track2_linear_gain(0.0, exp_base, exp_max) - exp_base).abs() < 1e-9);
-        assert!((track2_linear_gain(1.0, exp_base, exp_max) - exp_max).abs() < 1e-9);
+        assert!((track2_linear_gain(0.0, exp_base, exp_slope, exp_max) - exp_base).abs() < 1e-9);
+        assert!(
+            (track2_linear_gain(1.0, exp_base, exp_slope, exp_max)
+                - (exp_base + exp_slope).min(exp_max))
+            .abs()
+                < 1e-9
+        );
     }
 
     // Portrait via EhdrEn word[10] >> 16 == 3 (even without JSON scene:"POR")
     let mut por_word = synthetic_jpeg(32, 40, 3, &segs, false);
-    let mut ehdren_w = build_ehdren_block(true, 200, 234, 1140);
+    let mut ehdren_w = build_ehdren_block(true, 461, 214, 2500);
     ehdren_w[40..44].copy_from_slice(&0x0003_0102u32.to_le_bytes());
     por_word.extend_from_slice(&build_extinfo_single(&ehdren_w));
     let meta_w = parse_honor_ehdr(&por_word, true).unwrap().unwrap();
     assert!(meta_w.ehdr.is_portrait());
-    assert_eq!(
-        compute_ultrahdr_params(&meta_w).track,
-        GainMapTrack::ToneCurvePortrait
-    );
+    let params_w = compute_ultrahdr_params(&meta_w);
+    assert_eq!(params_w.track, GainMapTrack::ToneCurvePortrait);
+    assert!((params_w.max_content_boost_linear - 1.300).abs() < 1e-6);
 
     // 4. ISO 21496-1 exact rational encoding: 0.0001 -> 1 / 10000 (not hardcoded 1/64!)
     let iso_payload = generate_iso21496_secondary_payload(&out_d.params);

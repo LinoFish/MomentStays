@@ -6,8 +6,8 @@
 //!   `C¹`-smooth specular shoulder `+0.35 * (l - 141/255)^2` for `L > 141` (`GainMapMax =
 //!   1.943416 EV`, `OffsetSDR = OffsetHDR = 0.0001`).
 //! - **Track 2 (`compute_gain_map`)**: No embedded luma (A/B live & E portrait) using the
-//!   scene-calibrated 1D linear-luminance gain curve `G(Y_lin) = base_gain + (max_gain -
-//!   base_gain) * Y_lin` with sub-LSB Jiménez Interleaved Gradient Noise (`±0.35 LSB`)
+//!   scene-calibrated 1D linear-luminance gain curve `G(Y_lin) = base_gain + gain_slope * Y_lin`
+//!   (clamped to `[1.0, max_gain]`) with sub-LSB Jiménez Interleaved Gradient Noise (`±0.35 LSB`)
 //!   dithering to prevent 8-bit banding on smooth skies.
 
 use super::parse::UltraHdrParams;
@@ -65,11 +65,11 @@ pub fn track1_log_gain(luma_norm: f64, srgb_luma_norm: f64) -> f64 {
     ev.clamp(0.0, profile::STOPS)
 }
 
-/// Track 2 linear gain `G(Y_lin)` clamped to `[1.0, max_gain]`.
+/// Track 2 linear gain `G(Y_lin) = base_gain + gain_slope * Y_lin` clamped to `[1.0, max_gain]`.
 #[inline]
-pub fn track2_linear_gain(y_lin: f64, base_gain: f64, max_gain: f64) -> f64 {
+pub fn track2_linear_gain(y_lin: f64, base_gain: f64, gain_slope: f64, max_gain: f64) -> f64 {
     let y = y_lin.clamp(0.0, 1.0);
-    (base_gain + (max_gain - base_gain) * y).clamp(1.0, max_gain)
+    (base_gain + gain_slope * y).clamp(1.0, max_gain)
 }
 
 fn validate_rgba_grid(
@@ -209,8 +209,8 @@ pub fn compute_gain_map_from_luma(
 }
 
 /// Track 2: Compute the 1-channel 8-bit Gain Map from unrotated sRGB RGBA pixels using the
-/// calibrated 1D luminance curve `G(Y_lin) = base_gain + (max_gain - base_gain) * Y_lin`
-/// with sub-LSB Jiménez IGN dithering (`±0.35 LSB`).
+/// calibrated 1D luminance curve `G(Y_lin) = base_gain + gain_slope * Y_lin` (clamped to
+/// `[1.0, max_gain]`) with sub-LSB Jiménez IGN dithering (`±0.35 LSB`).
 ///
 /// Default `scale_div` is `1` (1:1 full resolution matching the coded primary grid).
 pub fn compute_gain_map(
@@ -222,12 +222,15 @@ pub fn compute_gain_map(
     let (full_w, full_h, gm_w, gm_h, total_px) = validate_rgba_grid(rgba, scale_div)?;
 
     let base_gain = params.base_gain_linear;
+    let gain_slope = params.gain_slope_linear;
     let max_gain = params.max_content_boost_linear;
     let max_ev = params.gain_map_max_log2;
     if !base_gain.is_finite()
+        || !gain_slope.is_finite()
         || !max_gain.is_finite()
         || !max_ev.is_finite()
         || base_gain < 1.0
+        || gain_slope < 0.0
         || max_gain <= 1.0
         || max_ev <= 1e-6
     {
@@ -254,7 +257,7 @@ pub fn compute_gain_map(
                 let y_lin = 0.2126 * srgb_lut[src_row[off] as usize]
                     + 0.7152 * srgb_lut[src_row[off + 1] as usize]
                     + 0.0722 * srgb_lut[src_row[off + 2] as usize];
-                let g = track2_linear_gain(y_lin, base_gain, max_gain);
+                let g = track2_linear_gain(y_lin, base_gain, gain_slope, max_gain);
                 let u = (g.log2() * inv_max_ev).clamp(0.0, 1.0);
                 let dither = 0.70 * interleaved_gradient_noise(gx, gy);
                 let q = (u * 255.0 + dither).round().clamp(0.0, 255.0) as u8;
@@ -283,7 +286,7 @@ pub fn compute_gain_map(
                             + 0.0722 * srgb_lut[px[2] as usize];
                     }
                 }
-                let g = track2_linear_gain(y_sum * inv_cnt, base_gain, max_gain);
+                let g = track2_linear_gain(y_sum * inv_cnt, base_gain, gain_slope, max_gain);
                 let u = (g.log2() * inv_max_ev).clamp(0.0, 1.0);
                 let dither = 0.70 * interleaved_gradient_noise(gx, gy);
                 let q = (u * 255.0 + dither).round().clamp(0.0, 255.0) as u8;
