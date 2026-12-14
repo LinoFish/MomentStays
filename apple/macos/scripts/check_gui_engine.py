@@ -53,8 +53,9 @@ with tempfile.TemporaryDirectory(prefix="motionlive-swift-gui-") as folder:
         (src/"中文动态.jpg").write_bytes(motion(still,str(fixture["cover_us"]),movie=video))
         (src/"missing.jpg").write_bytes(motion(still,None,movie=video))
         output = root/(name+"-out")
-        result = call({"mode":"batch","input":str(src),"output":str(output)})
-        expected_counts = {"converted":2 if name == "legacy" else 1,"failed":1,"skipped":0 if name == "legacy" else 1,"resumed":0}
+        batch_options = {"legacy_hdr":True} if name == "legacy" else {}
+        result = call({"mode":"batch","input":str(src),"output":str(output),**batch_options})
+        expected_counts = {"converted":2 if name == "legacy" else 1,"failed":1,"skipped":0 if name == "legacy" else 1,"resumed":0,"copied":0}
         assert result["counts"] == expected_counts,result
         if name == "legacy":
             static = output / "still.jpg.static-hdr"
@@ -69,7 +70,7 @@ with tempfile.TemporaryDirectory(prefix="motionlive-swift-gui-") as folder:
             assert manifest["hdr"]["status"] == "converted",manifest["hdr"]
         if name == "audio":
             assert len(manifest["timing"]["tracks"]) == 2
-        again = call({"mode":"batch","input":str(src),"output":str(output)})
+        again = call({"mode":"batch","input":str(src),"output":str(output),**batch_options})
         assert again["counts"]["resumed"] == (2 if name == "legacy" else 1),again
         scan = call({"mode":"scan","input":str(src)})
         assert sum(row["motion"] for row in scan["rows"]) == 2,scan

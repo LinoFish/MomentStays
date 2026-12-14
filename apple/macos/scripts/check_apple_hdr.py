@@ -7,9 +7,11 @@ from pathlib import Path
 import subprocess
 import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[3]
+from testkit import require_samples
 from testkit.jpeg import mpf_images,segments
 from testkit.photo import xmp_packets,HDR,CONTAINER,ITEM,values
 source=Path(os.environ.get('MOTIONLIVE_APPLE_SAMPLES', str(ROOT/'pictures/apple')))
+require_samples(source)
 out=ROOT/'.build/apple-hdr-debug/fixed'
 inputs={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in source.rglob('*') if p.is_file()}
 

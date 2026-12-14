@@ -74,6 +74,8 @@ def cover_pts(data):
 
 private = Path(os.environ.get('MOTIONLIVE_HONOR_PRIVATE', str(ROOT/'pictures/honor/sample-private-hdr.jpg')))
 ultra = Path(os.environ.get('MOTIONLIVE_HONOR_ULTRA', str(ROOT/'pictures/honor/sample-ultra-hdr.jpg')))
+from testkit import require_samples
+require_samples(private, ultra)
 before = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in [private, ultra]}
 rows = call(mode='scan', input=str(private.parent))['rows']
 assert [(r['hdr'],r['manufacturer']) for r in rows] == [('荣耀私有 HDR','荣耀'),('Ultra HDR','荣耀')], rows
