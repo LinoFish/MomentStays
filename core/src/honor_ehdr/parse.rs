@@ -16,13 +16,15 @@ pub const MAX_EXTINFO_ENTRIES: usize = 64;
 pub const CALIBRATED_OFFSET: f64 = 0.0001;
 pub const TRACK1_STOPS: f64 = crate::engine::hdr::honor::profile::STOPS;
 pub const TRACK2_LIVE_BASE_GAIN: f64 = 1.267;
+pub const TRACK2_LIVE_GAIN_SLOPE: f64 = 0.233;
 pub const TRACK2_LIVE_MAX_GAIN: f64 = 1.50;
-pub const TRACK2_PORTRAIT_DAY_BASE_GAIN: f64 = 1.140;
-pub const TRACK2_PORTRAIT_DAY_MAX_GAIN: f64 = 1.30;
-pub const TRACK2_PORTRAIT_NIGHT_BASE_GAIN: f64 = 1.170;
-pub const TRACK2_PORTRAIT_NIGHT_MAX_GAIN: f64 = 1.50;
-pub const TRACK2_PORTRAIT_LUX_LOW: f64 = 250.0;
-pub const TRACK2_PORTRAIT_LUX_HIGH: f64 = 400.0;
+pub const TRACK2_PORTRAIT_RESTRAINED_BASE_GAIN: f64 = 1.138;
+pub const TRACK2_PORTRAIT_RESTRAINED_GAIN_SLOPE: f64 = 0.158;
+pub const TRACK2_PORTRAIT_RESTRAINED_MAX_GAIN: f64 = 1.30;
+pub const TRACK2_PORTRAIT_LOWLIGHT_BASE_GAIN: f64 = 1.170;
+pub const TRACK2_PORTRAIT_LOWLIGHT_GAIN_SLOPE: f64 = 0.300;
+pub const TRACK2_PORTRAIT_LOWLIGHT_MAX_GAIN: f64 = 1.50;
+pub const TRACK2_PORTRAIT_ADRC_FALLBACK_THRESHOLD: f64 = 3.5;
 const MAX_EXTINFO_JSON_LEN: usize = 4096;
 const ADRC_MIN: f64 = 0.9;
 const ADRC_MAX: f64 = 32.0;
@@ -149,6 +151,20 @@ impl EhdrControlBlock {
             .and_then(|v| v.get("scene").and_then(|s| s.as_str()).map(|s| s == "POR"))
             .unwrap_or(false)
     }
+    /// Returns whether Honor Portrait mode selected the restrained `1.30x` (`0.378512 EV`)
+    /// profile rather than the dark-scene `1.50x` (`0.584963 EV`) profile.
+    ///
+    /// Verified against all official Portrait ground-truth exports: Honor encodes the discrete
+    /// portrait profile in `EhdrEn word[10]` low byte (`0x02` for restrained `0x00030102`,
+    /// `0x00` for dark-scene `0x00030100`), independent of `LuxIndex`. When `scene_word == 0`
+    /// (JSON-only fallback), uses `adrc_gain < 3.5`.
+    pub fn is_portrait_restrained(&self, adrc_gain: f64) -> bool {
+        if self.scene_word != 0 {
+            (self.scene_word & 0xFF) == 0x02
+        } else {
+            adrc_gain < TRACK2_PORTRAIT_ADRC_FALLBACK_THRESHOLD
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -207,6 +223,7 @@ impl EhdrMetadata {
 pub struct UltraHdrParams {
     pub track: GainMapTrack,
     pub base_gain_linear: f64,
+    pub gain_slope_linear: f64,
     pub max_content_boost_linear: f64,
     pub min_content_boost_linear: f64,
     pub gain_map_min_log2: f64,
@@ -1042,32 +1059,44 @@ pub fn unmask_obfuscated_luma_jpeg(luma: &[u8]) -> Result<Vec<u8>> {
 ///   (`3.846x`), `OffsetSDR = OffsetHDR = 0.0001`.
 /// - **Track 2 (`ToneCurveLive` / `ToneCurvePortrait`)**: no embedded luma ->
 ///   - Live / non-portrait: `G(Y_lin) = 1.267 + 0.233 * Y_lin`, `GainMapMax = log2(1.50)`.
-///   - Portrait (`scene:"POR"` or `word[10] >> 16 == 3`): smooth `Lux` interpolation between
-///     daylight (`Lux <= 250`: `1.140..1.30x`) and night (`Lux >= 400`: `1.170..1.50x`).
+///   - Portrait (`scene:"POR"` or `word[10] >> 16 == 3`): discrete profile selected by
+///     `EhdrEn word[10] & 0xFF` (`0x02` restrained `1.138 + 0.158 * Y_lin`, `GainMapMax =
+///     log2(1.30)`; `0x00` dark-scene `1.170 + 0.300 * Y_lin`, `GainMapMax = log2(1.50)`),
+///     falling back to `ADRC < 3.5` when `word[10] == 0`.
 pub fn compute_ultrahdr_params(meta: &EhdrMetadata) -> UltraHdrParams {
     let r_drc = meta.shadow_mid_boost_ratio();
-    let (track, base_gain, b_max, gain_max_log2) = if meta.embedded_luma.is_some() {
+    let (track, base_gain, gain_slope, b_max, gain_max_log2) = if meta.embedded_luma.is_some() {
         let stops = TRACK1_STOPS;
         (
             GainMapTrack::EmbeddedLuma,
             crate::engine::hdr::honor::profile::COEFFICIENTS[0].exp2(),
+            0.0,
             stops.exp2(),
             stops,
         )
     } else if meta.ehdr.is_portrait() {
-        let lux = f64::from(meta.ehdr.lux_index);
-        let t = ((lux - TRACK2_PORTRAIT_LUX_LOW)
-            / (TRACK2_PORTRAIT_LUX_HIGH - TRACK2_PORTRAIT_LUX_LOW))
-            .clamp(0.0, 1.0);
-        let base_g = TRACK2_PORTRAIT_DAY_BASE_GAIN
-            + t * (TRACK2_PORTRAIT_NIGHT_BASE_GAIN - TRACK2_PORTRAIT_DAY_BASE_GAIN);
-        let max_g = TRACK2_PORTRAIT_DAY_MAX_GAIN
-            + t * (TRACK2_PORTRAIT_NIGHT_MAX_GAIN - TRACK2_PORTRAIT_DAY_MAX_GAIN);
-        (GainMapTrack::ToneCurvePortrait, base_g, max_g, max_g.log2())
+        if meta.ehdr.is_portrait_restrained(meta.app7_adrc_gain) {
+            (
+                GainMapTrack::ToneCurvePortrait,
+                TRACK2_PORTRAIT_RESTRAINED_BASE_GAIN,
+                TRACK2_PORTRAIT_RESTRAINED_GAIN_SLOPE,
+                TRACK2_PORTRAIT_RESTRAINED_MAX_GAIN,
+                TRACK2_PORTRAIT_RESTRAINED_MAX_GAIN.log2(),
+            )
+        } else {
+            (
+                GainMapTrack::ToneCurvePortrait,
+                TRACK2_PORTRAIT_LOWLIGHT_BASE_GAIN,
+                TRACK2_PORTRAIT_LOWLIGHT_GAIN_SLOPE,
+                TRACK2_PORTRAIT_LOWLIGHT_MAX_GAIN,
+                TRACK2_PORTRAIT_LOWLIGHT_MAX_GAIN.log2(),
+            )
+        }
     } else {
         (
             GainMapTrack::ToneCurveLive,
             TRACK2_LIVE_BASE_GAIN,
+            TRACK2_LIVE_GAIN_SLOPE,
             TRACK2_LIVE_MAX_GAIN,
             TRACK2_LIVE_MAX_GAIN.log2(),
         )
@@ -1079,6 +1108,7 @@ pub fn compute_ultrahdr_params(meta: &EhdrMetadata) -> UltraHdrParams {
     UltraHdrParams {
         track,
         base_gain_linear: base_gain,
+        gain_slope_linear: gain_slope,
         max_content_boost_linear: b_max,
         min_content_boost_linear: 1.0,
         gain_map_min_log2: 0.0,

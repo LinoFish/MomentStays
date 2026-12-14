@@ -36,9 +36,11 @@ pub use parse::{
     AdrcSource, EhdrControlBlock, EhdrMetadata, EmbeddedLumaLocation, ExtInfoEntry, ExtInfoOutcome,
     GainMapTrack, JpegSegment, LiveMp4Location, Mp4BoxInfo, ParsedJpeg, UltraHdrParams,
     CALIBRATED_OFFSET, EHDREN_TAG, EHDR_CALIBRATION_MAGIC, EHDR_CALIBRATION_PREFIX,
-    EXTINFO_ENTRY_SIZE, EXTINFO_MAGIC, TRACK1_STOPS, TRACK2_LIVE_BASE_GAIN, TRACK2_LIVE_MAX_GAIN,
-    TRACK2_PORTRAIT_DAY_BASE_GAIN, TRACK2_PORTRAIT_DAY_MAX_GAIN, TRACK2_PORTRAIT_LUX_HIGH,
-    TRACK2_PORTRAIT_LUX_LOW, TRACK2_PORTRAIT_NIGHT_BASE_GAIN, TRACK2_PORTRAIT_NIGHT_MAX_GAIN,
+    EXTINFO_ENTRY_SIZE, EXTINFO_MAGIC, TRACK1_STOPS, TRACK2_LIVE_BASE_GAIN, TRACK2_LIVE_GAIN_SLOPE,
+    TRACK2_LIVE_MAX_GAIN, TRACK2_PORTRAIT_ADRC_FALLBACK_THRESHOLD,
+    TRACK2_PORTRAIT_LOWLIGHT_BASE_GAIN, TRACK2_PORTRAIT_LOWLIGHT_GAIN_SLOPE,
+    TRACK2_PORTRAIT_LOWLIGHT_MAX_GAIN, TRACK2_PORTRAIT_RESTRAINED_BASE_GAIN,
+    TRACK2_PORTRAIT_RESTRAINED_GAIN_SLOPE, TRACK2_PORTRAIT_RESTRAINED_MAX_GAIN,
 };
 
 use crate::engine::Native;
@@ -267,6 +269,7 @@ pub fn report(output: &ConversionOutput) -> Value {
         "profile": PROFILE,
         "track": output.params.track.as_str(),
         "base_gain": output.params.base_gain_linear,
+        "gain_slope": output.params.gain_slope_linear,
         "max_content_boost": output.params.max_content_boost_linear,
         "stops": output.params.gain_map_max_log2,
         "offset_sdr": output.params.offset_sdr,
