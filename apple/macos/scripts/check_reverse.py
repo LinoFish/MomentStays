@@ -67,7 +67,7 @@ with tempfile.TemporaryDirectory(prefix='motionlive-reverse-') as folder:
         original_exif = [s.payload for s in segments(pair.read_bytes()) if s.marker == 225 and s.payload.startswith(b'Exif\0\0')]
         for vendor in ['google','xiaomi','samsung','huawei','honor','oppo','vivo']:
             output = root/(vendor+str(legacy))
-            r = batch(pair,output,direction='to-android',vendor=vendor)
+            r = batch(pair,output,direction='to-android',vendor=vendor,legacy_hdr=legacy)
             assert r['counts']['converted'] == 1,r
             manifest = json.loads(next(output.rglob('manifest.json')).read_text())
             file = next(output.rglob('*.MP.jpg'))
@@ -88,21 +88,21 @@ with tempfile.TemporaryDirectory(prefix='motionlive-reverse-') as folder:
             assert (photo.hdr == "ultra-hdr") == legacy,(vendor,manifest['hdr'])
             assert len(mpf_images(photo.still)) == (2 if legacy else 0)
             if vendor == 'google':
-                resumed = batch(pair,output,direction='to-android',vendor=vendor)
+                resumed = batch(pair,output,direction='to-android',vendor=vendor,legacy_hdr=legacy)
                 assert resumed['counts']['resumed'] == 1,resumed
             if vendor == 'honor':
                 assert manifest['motion_layout'] == 'google-compatible'
                 assert raw.endswith(photo.video)  # never select the LIVE_ playback path
-                resumed = batch(pair,output,direction='to-android',vendor=vendor)
+                resumed = batch(pair,output,direction='to-android',vendor=vendor,legacy_hdr=legacy)
                 assert resumed['counts']['resumed'] == 1,resumed
                 # Old Honor manifests must not silently reuse the private layout.
                 manifest.pop('motion_layout')
                 next(output.rglob('manifest.json')).write_text(json.dumps(manifest))
-                refused = call(mode='batch',input=str(pair),output=str(output),direction='to-android',vendor=vendor)
+                refused = call(mode='batch',input=str(pair),output=str(output),direction='to-android',vendor=vendor,legacy_hdr=legacy)
                 assert refused['counts']['failed'] == 1 and refused['counts']['resumed'] == 0,refused
                 error = json.loads(Path(refused['report']).read_text())['files'][0]['error']
                 assert '旧版私有尾标' in error,error
-                upgraded = batch(pair,output,direction='to-android',vendor=vendor,existing_output='overwrite')
+                upgraded = batch(pair,output,direction='to-android',vendor=vendor,existing_output='overwrite',legacy_hdr=legacy)
                 assert upgraded['counts']['converted'] == 1,upgraded
             print('PASS reverse',vendor,'HDR' if legacy else 'SDR')
         assert hashlib.sha256(pair.read_bytes()).hexdigest() == before

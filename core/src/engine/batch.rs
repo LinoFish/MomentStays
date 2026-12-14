@@ -21,11 +21,39 @@ pub use crate::engine::output::{
 };
 
 /// Worker count of this host (`decisions::scheduling::worker_limit` with
-/// `Host::current()`): 4 for scanning, 2 for converting, at most half the
-/// CPUs and one per 2 GiB of memory. Apple hosts pass their own facts,
-/// thermal state included (request `host`).
+/// `Host::current()`): 4 for scanning or pass-through converting (2 for heavy
+/// conversions via [`scheduling::worker_limit_for`]), at most half the CPUs
+/// and one per 2 GiB of memory. Apple hosts pass their own facts, thermal
+/// state included (request `host`).
 pub fn worker_limit(scanning: bool) -> usize {
     scheduling::worker_limit(scanning, &scheduling::Host::current())
+}
+
+/// Whether `options` explicitly request heavy pixel/HDR encode-decode or
+/// video-frame decoding (cover candidates, chosen covers, legacy/private HDR
+/// conversion, or forced JPEG re-encoding) rather than pass-through remux.
+pub fn is_heavy_options(options: &ConversionOptions) -> bool {
+    options.cover_index.is_some()
+        || !options.cover_selections.is_empty()
+        || options.output_mode == "livephoto+candidates"
+        || options.legacy_hdr
+        || (options.direction == "to-android" && !options.android.preserve_jpeg)
+}
+
+/// Whether the planned batch requires heavy pixel/HDR or video-frame codecs
+/// (including HEIC → JPEG transcoding under `to-android`).
+fn is_heavy_batch(options: &ConversionOptions, entries: &[PathBuf], active: &[usize]) -> bool {
+    is_heavy_options(options)
+        || (options.direction == "to-android"
+            && options.android.container != "heic"
+            && active.iter().any(|&i| {
+                entries[i]
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| {
+                        e.eq_ignore_ascii_case("heic") || e.eq_ignore_ascii_case("heif")
+                    })
+            }))
 }
 
 /// Fixed workers with weighted admission under this host's memory budget
@@ -592,10 +620,10 @@ pub fn execute(
         std::fs::create_dir_all(destination).map_err(|e| io_error(destination, e))?;
     }
     let decision_lock = Mutex::new(());
-    let workers = ctx.concurrency.unwrap_or_else(|| worker_limit(false));
-    let heavy = options.cover_index.is_some()
-        || !options.cover_selections.is_empty()
-        || options.output_mode == "livephoto+candidates";
+    let heavy = is_heavy_batch(options, entries, active);
+    let workers = ctx.concurrency.unwrap_or_else(|| {
+        scheduling::worker_limit_for(false, heavy, &scheduling::Host::current())
+    });
     let active_files: Vec<PathBuf> = active.iter().map(|i| entries[*i].clone()).collect();
     // Frames are processed sequentially; reserve for the largest member, not
     // merely the leader's size, while retaining the shared bounded scheduler.

@@ -9,7 +9,9 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
+from testkit import require_samples
 SOURCE = Path(os.environ.get('MOTIONLIVE_SAMSUNG_SAMPLE', str(ROOT/'pictures/sample-device-motion.HEIC')))
+require_samples(SOURCE)
 
 def call(**request):
     p = subprocess.run([str(ROOT/'.build/gui/native-tests')], input=json.dumps(request),

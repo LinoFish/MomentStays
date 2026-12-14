@@ -97,13 +97,18 @@ pub fn segments(d: &[u8]) -> Result<Vec<Segment>> {
 
 /// SHA-256 over every segment except APPn and COM: the image coding itself.
 pub fn coding_hash(d: &[u8]) -> Result<String> {
+    Ok(coding_hash_from_segments(d, &segments(d)?))
+}
+
+/// [`coding_hash`] over a precomputed segment list.
+pub(crate) fn coding_hash_from_segments(d: &[u8], segs: &[Segment]) -> String {
     let mut h = Sha256::new();
-    for s in segments(d)? {
+    for s in segs {
         if !(224..=239).contains(&s.marker) && s.marker != 254 {
             h.update(&d[s.start..s.end]);
         }
     }
-    Ok(hex(&h.finalize()))
+    hex(&h.finalize())
 }
 
 /// Coding hash and full SHA-256 in a single pass over the still (perf

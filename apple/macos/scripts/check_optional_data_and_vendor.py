@@ -29,6 +29,9 @@ def snapshot(folder):
 
 
 source=Path(os.environ.get('MOTIONLIVE_MOTION_SAMPLE', str(ROOT/'pictures/sample-motion.MP.jpg')))
+auxiliary=Path(os.environ.get('MOTIONLIVE_SPARSE_SAMPLE', str(ROOT/'pictures/sample-sparse.MP.jpg')))
+from testkit import require_samples
+require_samples(source, auxiliary, ROOT/'pictures/xiaomi', ROOT/'pictures/honor')
 with tempfile.TemporaryDirectory(prefix='motionlive-data-',dir=ROOT/'.build') as directory:
     root=Path(directory);out=root/'media-only'
     r,data=batch(source,out,export_data_files=False)

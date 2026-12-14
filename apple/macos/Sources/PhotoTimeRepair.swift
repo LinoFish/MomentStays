@@ -1,8 +1,8 @@
 // Adapted from the sibling PhotoTime project's PhotoEngine.swift.
 // Second-stage support only: no UI, automatic pipeline invocation or manifest mutation.
+// Thin bridge to the shared Rust core (`photo-time-plan`, `photo-time-fallbacks`,
+// `photo-time-output`, `photo-time-write`, `photo-time-publish`, `filename-time`).
 import Foundation
-import ImageIO
-import CryptoKit
 
 struct TimeRepairError: LocalizedError {
     let message: String
@@ -37,22 +37,21 @@ enum PhotoTimeRepair {
 
     /// Run after conversion, before hashing outputs, sealing manifests and Photos import.
     /// The caller publishes the new copy only after its format-specific verification succeeds.
-    /// The rules (order, existing dates never replaced, filename times in `zone`, synthetic
-    /// order times, EXIF year range) are the shared Rust core's (`photo-time-plan`,
-    /// core/src/engine/decisions/photo_time.rs); this reads the facts they rest on.
+    /// Single-photo facts reading (IPTC/EXIF/TIFF/XMP, SHA-256) and planning rules live in
+    /// the shared Rust core (`photo-time-plan`).
     static func planSecondStep(inputs: [Input], now: Date = Date(), zone: TimeZone = .current) -> PlanningResult {
         var result = PlanningResult()
         guard !inputs.isEmpty else { return result }
         var keys: [URL: Int] = [:]
-        var facts: [PhotoFacts] = []
+        var nextKey = 0
         var request: [[String: Any]] = []
         for input in inputs {
-            // Each distinct photo (standardizedFileURL equality) is read once.
+            // Each distinct photo (standardizedFileURL equality) is read once in core.
             let url = input.photo.standardizedFileURL
             let key: Int
-            if let known = keys[url] { key = known } else { key = facts.count; keys[url] = key; facts.append(photoFacts(url)) }
-            request.append(["name": input.originalFilename, "stem": stem(input.originalFilename), "path": input.photo.path,
-                            "key": key, "facts": facts[key].json])
+            if let known = keys[url] { key = known } else { key = nextKey; nextKey += 1; keys[url] = key }
+            request.append(["name": input.originalFilename, "stem": stem(input.originalFilename),
+                            "path": input.photo.path, "file": url.path, "key": key])
         }
         let outcomes: [[String: Any]]
         do {
@@ -69,50 +68,20 @@ enum PhotoTimeRepair {
         }
         for outcome in outcomes {
             guard let index = outcome["input"] as? Int, inputs.indices.contains(index) else { continue }
-            let input = inputs[index], fact = facts[request[index]["key"] as! Int]
+            let input = inputs[index]
             switch outcome["kind"] as? String {
             case "plan":
                 guard let text = outcome["date"] as? String, let interval = Double(text),
-                      let source = (outcome["source"] as? String).flatMap(TimeSource.init(rawValue:)), let digest = fact.digest else { continue }
+                      let source = (outcome["source"] as? String).flatMap(TimeSource.init(rawValue:)),
+                      let hex = outcome["digest"] as? String, let digest = hexData(hex) else { continue }
                 result.plans.append(Plan(input: input, date: Date(timeIntervalSinceReferenceDate: interval), source: source,
                                          zone: zone, sourceDigest: digest))
             case "preserved": result.preserved.append(input)
             default:
-                let reason = outcome["facts_error"] as? Bool == true ? fact.error ?? "" : outcome["reason"] as? String ?? ""
-                result.rejected.append(Rejection(input: input, reason: reason))
+                result.rejected.append(Rejection(input: input, reason: outcome["reason"] as? String ?? ""))
             }
         }
         return result
-    }
-
-    /// What `planSecondStep` reads of one photo, in the order it reads it.
-    struct PhotoFacts {
-        var json: [String: Any]
-        var error: String? = nil
-        var digest: Data? = nil
-    }
-    static func photoFacts(_ url: URL) -> PhotoFacts {
-        do {
-            let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-            guard info.isRegularFile == true, info.isSymbolicLink != true else { return PhotoFacts(json: ["plain": false]) }
-            let data = try Data(contentsOf: url)
-            guard let image = CGImageSourceCreateWithData(data as CFData, nil),
-                  CGImageSourceGetCount(image) == 1,
-                  let properties = CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [String: Any],
-                  (properties[kCGImagePropertyPixelWidth as String] as? Int ?? 0) > 0,
-                  (properties[kCGImagePropertyPixelHeight as String] as? Int ?? 0) > 0,
-                  let type = CGImageSourceGetType(image),
-                  ["public.jpeg", "public.heic", "public.heif", "public.png", "public.tiff"].contains(type as String)
-            else { return PhotoFacts(json: ["image": false]) }
-            let exif = properties[kCGImagePropertyExifDictionary as String] as? [String: Any] ?? [:]
-            let tiff = properties[kCGImagePropertyTIFFDictionary as String] as? [String: Any] ?? [:]
-            let iptc = properties[kCGImagePropertyIPTCDictionary as String] as? [String:Any] ?? [:]
-            let times = [iptc["DateCreated"] as? String,iptc["DigitalCreationDate"] as? String,
-                         exif[kCGImagePropertyExifDateTimeOriginal as String] as? String,
-                         exif[kCGImagePropertyExifDateTimeDigitized as String] as? String,
-                         tiff[kCGImagePropertyTIFFDateTime as String] as? String, xmpDate(image)]
-            return PhotoFacts(json: ["dates": times.compactMap { $0 }], digest: Data(SHA256.hash(data: data)))
-        } catch { return PhotoFacts(json: ["error": true], error: error.localizedDescription) }
     }
 
     /// Foundation's stem of an original filename (macOS keeps a dot whose "extension" has a space).
@@ -172,99 +141,55 @@ enum PhotoTimeRepair {
         return formatter
     }
 
+    /// Writes EXIF capture time to a staged copy via Rust core (`photo-time-write`),
+    /// runs `verifyFeatures` on `(source, staged)`, and atomically publishes via
+    /// Rust core (`photo-time-publish`).
     static func write(_ photo: Plan, to destination: URL,
                       verifyFeatures: (URL, URL) throws -> Void) throws {
-        let zone = photo.zone
-        guard !FileManager.default.fileExists(atPath: destination.path) else {
-            throw TimeRepairError("输出文件已存在，未覆盖。")
+        let digestHex = photo.sourceDigest.map { String(format: "%02x", $0) }.joined()
+        let reply = try RustCore.engine([
+            "mode": "photo-time-write",
+            "source": photo.input.photo.path,
+            "destination": destination.path,
+            "date": photo.date.timeIntervalSinceReferenceDate.description,
+            "zone": photo.zone.identifier,
+            "source_digest": digestHex,
+            "publish": false
+        ])
+        guard let stagedPath = reply["staged"] as? String else {
+            throw TimeRepairError("Rust engine: invalid photo-time write response")
         }
-        guard let source = CGImageSourceCreateWithURL(photo.input.photo as CFURL, nil),
-              CGImageSourceGetCount(source) == 1,
-              let type = CGImageSourceGetType(source) else { throw TimeRepairError("无法读取单张静态照片。") }
-        if Data(SHA256.hash(data: try Data(contentsOf: photo.input.photo))) != photo.sourceDigest {
-            throw TimeRepairError("照片在计划后发生变化，请重新生成计划。")
-        }
-        let stamp = formatter(zone: zone).string(from: photo.date)
-        // Image I/O's property-to-XMP bridge requires ISO 8601, not EXIF's colon format.
-        let xmpStamp = formatter(zone: zone, format: "yyyy-MM-dd'T'HH:mm:ssXXXXX").string(from: photo.date)
-        let metadata = CGImageMetadataCreateMutable()
-        let fields: [(CFString, CFString, String)] = [
-            (kCGImagePropertyExifDictionary, kCGImagePropertyExifDateTimeOriginal, xmpStamp),
-            (kCGImagePropertyExifDictionary, kCGImagePropertyExifDateTimeDigitized, xmpStamp),
-            (kCGImagePropertyTIFFDictionary, kCGImagePropertyTIFFDateTime, xmpStamp),
-            (kCGImagePropertyExifDictionary, kCGImagePropertyExifOffsetTimeOriginal, offset(for: photo.date, zone: zone)),
-            (kCGImagePropertyExifDictionary, kCGImagePropertyExifOffsetTimeDigitized, offset(for: photo.date, zone: zone)),
-            (kCGImagePropertyExifDictionary, kCGImagePropertyExifOffsetTime, offset(for: photo.date, zone: zone))
-        ]
-        for (dictionary, property, value) in fields {
-            guard CGImageMetadataSetValueMatchingImageProperty(metadata, dictionary, property, value as CFString)
-            else { throw TimeRepairError("无法设置拍摄时间元数据。") }
-        }
-
-        let temporary = destination.deletingLastPathComponent()
-            .appendingPathComponent(".writing-\(UUID().uuidString).\(destination.pathExtension)")
-        defer { try? FileManager.default.removeItem(at: temporary) }
-        guard let writer = CGImageDestinationCreateWithURL(temporary as CFURL, type, 1, nil)
-        else { throw TimeRepairError("系统不支持写入此图片格式。") }
-        if ["public.png", "public.tiff"].contains(type as String) {
-            // On Monterey the copy API leaves existing PNG EXIF dates unchanged.
-            // PNG/TIFF instead use lossless encoding with explicit EXIF properties.
-            var properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any] ?? [:]
-            var exif = properties[kCGImagePropertyExifDictionary as String] as? [String: Any] ?? [:]
-            exif[kCGImagePropertyExifDateTimeOriginal as String] = stamp
-            exif[kCGImagePropertyExifDateTimeDigitized as String] = stamp
-            for key in [kCGImagePropertyExifOffsetTime, kCGImagePropertyExifOffsetTimeOriginal, kCGImagePropertyExifOffsetTimeDigitized] {
-                exif[key as String] = offset(for: photo.date, zone: zone)
-            }
-            properties[kCGImagePropertyExifDictionary as String] = exif
-            var tiff = properties[kCGImagePropertyTIFFDictionary as String] as? [String: Any] ?? [:]
-            tiff[kCGImagePropertyTIFFDateTime as String] = stamp
-            if type as String == "public.tiff" { tiff[kCGImagePropertyTIFFCompression as String] = 5 }
-            properties[kCGImagePropertyTIFFDictionary as String] = tiff
-            CGImageDestinationAddImageFromSource(writer, source, 0, properties as CFDictionary)
-            guard CGImageDestinationFinalize(writer) else { throw TimeRepairError("无损格式导出失败。") }
-        } else {
-            var error: Unmanaged<CFError>?
-            let options: [CFString: Any] = [kCGImageDestinationMetadata: metadata,
-                                          kCGImageDestinationMergeMetadata: true]
-            guard CGImageDestinationCopyImageSource(writer, source, options as CFDictionary, &error) else {
-                let detail = error?.takeRetainedValue().localizedDescription ?? "系统不支持此格式的无损元数据写入。"
-                throw TimeRepairError(detail)
-            }
-        }
-        // Read the actual output back before publishing it. Never silently produce an untagged copy.
-        guard let check = CGImageSourceCreateWithURL(temporary as CFURL, nil),
-              let properties = CGImageSourceCopyPropertiesAtIndex(check, 0, nil) as? [String: Any],
-              let exif = properties[kCGImagePropertyExifDictionary as String] as? [String: Any],
-              exif[kCGImagePropertyExifDateTimeOriginal as String] as? String == stamp,
-              exif[kCGImagePropertyExifDateTimeDigitized as String] as? String == stamp else {
-            throw TimeRepairError("写入后校验失败，未导出此照片。")
-        }
-        // Monterey's HEIC writer stores the offset in the XMP date, without exposing
-        // EXIF OffsetTimeOriginal. Accept that representation only after reading it back.
-        let exifOffset = exif[kCGImagePropertyExifOffsetTimeOriginal as String] as? String
-        guard exifOffset == offset(for: photo.date, zone: zone) || xmpDate(check) == xmpStamp
-        else { throw TimeRepairError("时区写入校验失败，未导出此照片。") }
-        try verifyFeatures(photo.input.photo, temporary)
-        guard Data(SHA256.hash(data: try Data(contentsOf: photo.input.photo))) == photo.sourceDigest else {
-            throw TimeRepairError("写入期间来源发生变化，请重新生成计划。")
-        }
-        try FileManager.default.moveItem(at: temporary, to: destination)
+        let staged = URL(fileURLWithPath: stagedPath)
+        defer { try? FileManager.default.removeItem(at: staged) }
+        try verifyFeatures(photo.input.photo, staged)
+        _ = try RustCore.engine([
+            "mode": "photo-time-publish",
+            "source": photo.input.photo.path,
+            "staged": staged.path,
+            "destination": destination.path,
+            "source_digest": digestHex
+        ])
     }
 
-    static func xmpDate(_ source: CGImageSource) -> String? {
-        guard let metadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil),
-              let tag = CGImageMetadataCopyTagMatchingImageProperty(metadata,
-                kCGImagePropertyExifDictionary, kCGImagePropertyExifDateTimeOriginal)
-        else { return nil }
-        return CGImageMetadataTagCopyValue(tag) as? String
+    private static func hexData(_ hex: String) -> Data? {
+        let bytes = Array(hex.utf8)
+        guard bytes.count % 2 == 0 else { return nil }
+        var out = Data(capacity: bytes.count / 2)
+        for i in stride(from: 0, to: bytes.count, by: 2) {
+            guard let hi = hexNibble(bytes[i]), let lo = hexNibble(bytes[i + 1]) else { return nil }
+            out.append((hi << 4) | lo)
+        }
+        return out
     }
 
-    static func offset(for date: Date, zone: TimeZone) -> String {
-        let seconds = zone.secondsFromGMT(for: date)
-        return String(format: "%@%02d:%02d", seconds < 0 ? "-" : "+", abs(seconds) / 3600, abs(seconds) % 3600 / 60)
+    private static func hexNibble(_ byte: UInt8) -> UInt8? {
+        switch byte {
+        case 48...57: return byte - 48
+        case 65...70: return byte - 55
+        case 97...102: return byte - 87
+        default: return nil
+        }
     }
-
 }
 
 extension PhotoTimeRepair {
@@ -294,5 +219,4 @@ extension PhotoTimeRepair {
     static func inferredTime(filename: String, zone: TimeZone) -> InferredTime? {
         inferredTimes(filenames: [filename], zone: zone)[0]
     }
-
 }
