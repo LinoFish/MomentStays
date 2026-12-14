@@ -1,18 +1,19 @@
 //! Android Motion Photo -> Apple Live Photo, cover policy and pairing assembly.
 //! HDR is delegated to engine::hdr; output integrity to engine::output.
 use crate::engine::candidates::{self, Session};
+use crate::engine::identity::SourceVersion;
 use crate::engine::movie::{self, MovieRequest};
 use crate::engine::options::ConversionOptions;
 use crate::engine::output::{
-    candidate_video_role, expected_names, names_json, publish, resume, Stage, WorkDir, MANIFEST,
-    REVISION,
+    candidate_video_role, expected_names, names_json, publish_checked, resume, SourceVersions,
+    Stage, WorkDir, MANIFEST, REVISION,
 };
 use crate::engine::paths::{self, file_name, json as s, stem};
 use crate::engine::still;
 use crate::engine::{
-    failure, hash_file, read, uuid, write, write_json, Native, StopToken, Timings,
+    failure, hash_file, read, read_mapped, uuid, write, write_json, Native, StopToken, Timings,
 };
-use crate::{format, heif, jpeg, Result};
+use crate::{format, heif, jpeg, sha256_hex, Result};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -78,8 +79,15 @@ pub fn convert(
     if !["static", "livephoto"].contains(&options.candidate_delivery.as_str()) {
         return failure("候选照片的交付格式无效");
     }
-    let source_hash = timings.measure("source_hash", || hash_file(source))?;
-    let data = timings.measure("source_read", || read(source))?;
+    let source_version = SourceVersion::read(source);
+    if !overwrite && target.exists() && options.manual_cover.is_none() {
+        let source_hash = timings.measure("source_hash", || hash_file(source))?;
+        return timings.measure("resume_verify", || {
+            resume(source, target, options, token, &source_hash)
+        });
+    }
+    let data = timings.measure("source_read", || read_mapped(source))?;
+    let source_hash = timings.measure("source_hash", || sha256_hex(&data));
     let photo = timings.measure("source_parse", || crate::engine::manual::parse(&data))?;
     let legacy = photo.format == crate::engine::manual::FORMAT;
     if legacy && native.image_decodes(&photo.still) == Some(false) {
@@ -100,7 +108,9 @@ pub fn convert(
         return failure("旧式华为人工选帧仅支持主视频与原静态照片 Live Photo；不使用辅助轨候选");
     }
     if !overwrite && target.exists() {
-        return resume(source, target, options, token, &source_hash);
+        return timings.measure("resume_verify", || {
+            resume(source, target, options, token, &source_hash)
+        });
     }
     if options.output_mode != "auxiliary-only"
         && options.cover_index.is_none()
@@ -136,6 +146,7 @@ pub fn convert(
 
     // Auxiliary track export.
     let mut auxiliary: Option<Value> = None;
+    let mut staged_hashes: BTreeMap<String, String> = BTreeMap::new();
     if let Some(aux_name) = names.get("auxiliary").cloned() {
         let aux_path = stage.path().join(&aux_name);
         let mut repair: Option<Value> = None;
@@ -153,28 +164,44 @@ pub fn convert(
             }
             info["duration_repair"] = r;
         }
-        write(&aux_path, &mov)?;
-        let _ = crate::engine::stamp_output_time(source, &aux_path, options.exif_file_times);
+        timings.measure("output_write", || -> Result<()> {
+            staged_hashes.insert(aux_name.clone(), sha256_hex(&mov));
+            write(&aux_path, &mov)?;
+            let _ = crate::engine::stamp_output_time(source, &aux_path, options.exif_file_times);
+            Ok(())
+        })?;
         auxiliary = Some(info);
     }
     if options.output_mode == "auxiliary-only" {
         let aux = auxiliary.unwrap_or(Value::Null);
         let name = names["auxiliary"].clone();
+        let aux_hash = match staged_hashes.get(&name) {
+            Some(h) => h.clone(),
+            None => hash_file(&stage.path().join(&name))?,
+        };
         let manifest = json!({
             "version": "1.1.4", "implementation": REVISION, "source": s(source),
             "source_sha256": source_hash, "original_filename": file_name(source),
             "options": options.json(), "output_files": names_json(&names),
-            "output_sha256": {name.clone(): hash_file(&stage.path().join(&name))?},
+            "output_sha256": {name: aux_hash},
             "timing": aux, "auxiliary_video": aux, "hdr": {"status": "not-applicable"}, "warnings": [],
         });
-        write_json(&manifest, &stage.path().join(MANIFEST))?;
+        timings.measure("output_write", || {
+            write_json(&manifest, &stage.path().join(MANIFEST))
+        })?;
+        drop(data);
+        let versions = SourceVersions {
+            source: source_version,
+            ..Default::default()
+        };
         timings.measure("validation_and_publish", || {
-            publish(
+            publish_checked(
                 native,
                 &stage,
                 target,
                 source,
                 &source_hash,
+                &versions,
                 token,
                 overwrite,
                 options.export_data_files,
@@ -195,65 +222,106 @@ pub fn convert(
 
     // Cover selection belongs to live-photo assembly. HDR processing accepts
     // only still bytes and independent policy, and never touches the movie.
-    let mut image: Vec<u8> = photo.still.to_vec();
-    let mut selected_candidate: Option<Value> = None;
-    if let (Some(index), Some(sess)) = (options.cover_index, &session) {
-        let selected = work.path().join("selected-cover.jpg");
-        selected_candidate = Some(sess.write_jpeg(native, index, &selected)?);
-        image = read(&selected)?;
-    }
-    let is_heic = heif::matches(&image);
-    let processed = crate::engine::hdr::process(
-        native,
-        image,
-        crate::engine::hdr::Options {
-            try_private_hdr: options.legacy_hdr && options.cover_index.is_none(),
-            already_ultra_hdr: photo.ultra && options.cover_index.is_none(),
-            allow_legacy_conversion: !legacy && options.cover_index.is_none(),
-        },
-    )?;
-    let image = processed.image;
-    let mut hdr = processed.report;
-    let mut warnings = processed.warnings;
-    let honor = processed.honor_extension;
-    if auxiliary
-        .as_ref()
-        .is_some_and(|a| a.get("duration_repair").is_some())
-    {
-        warnings.push("已按高级设置修复独立辅助视频的零时长，压缩画面与主封面时间未改变".into());
-    }
-    if options.cover_index.is_some() {
-        hdr = json!({"input": "auxiliary-video", "status": "decoded-sdr", "reason": "辅助高清帧已解码为 JPEG 封面；主运动轨保持原编码，未复制原封面的 HDR 增益图"})
-            .as_object().cloned().unwrap_or_default();
-    }
-
-    let mut hdr_value = Value::Object(hdr);
-    crate::engine::hdr::annotate(&mut hdr_value);
-    hdr = hdr_value.as_object().cloned().unwrap_or_default();
     let identifier = uuid();
-    let live = still::live_still(&image, &identifier, true)?;
-    if crate::engine::hdr::honor_private(&live)? != honor {
-        return failure("荣耀私有 HDR 静态扩展字节校验失败");
-    }
-    let static_ok = if is_heic {
-        heif::layout(&live)?
-            .boxes
-            .iter()
-            .all(|b| !b.is(b"mpvd") && !b.is(b"moov"))
-    } else {
-        jpeg::static_only(&live)? == live
-    };
-    if !static_ok {
-        return failure("导出静态图片仍包含图片范围之外的数据");
-    }
-    if format::coding_hash(&live)? != format::coding_hash(&image)?
-        || format::auxiliary_hashes(&live)? != format::auxiliary_hashes(&image)?
-    {
-        return failure("静态主图压缩数据发生变化");
-    }
+    let (
+        live,
+        live_coding_hash,
+        live_aux_hashes,
+        live_full_hash,
+        hdr,
+        mut warnings,
+        selected_candidate,
+    ) = timings.measure("still_and_hdr", || -> Result<_> {
+        let mut image: Vec<u8> = photo.still.to_vec();
+        let mut selected_candidate: Option<Value> = None;
+        if let (Some(index), Some(sess)) = (options.cover_index, &session) {
+            let selected = work.path().join("selected-cover.jpg");
+            selected_candidate = Some(sess.write_jpeg(native, index, &selected)?);
+            image = read(&selected)?;
+        }
+        let is_heic = heif::matches(&image);
+        let processed = crate::engine::hdr::process(
+            native,
+            image,
+            crate::engine::hdr::Options {
+                try_private_hdr: options.legacy_hdr && options.cover_index.is_none(),
+                already_ultra_hdr: photo.ultra && options.cover_index.is_none(),
+                allow_legacy_conversion: !legacy && options.cover_index.is_none(),
+            },
+        )?;
+        let image = processed.image;
+        let mut hdr = processed.report;
+        let mut warnings = processed.warnings;
+        let honor = processed.honor_extension;
+        if auxiliary
+            .as_ref()
+            .is_some_and(|a| a.get("duration_repair").is_some())
+        {
+            warnings
+                .push("已按高级设置修复独立辅助视频的零时长，压缩画面与主封面时间未改变".into());
+        }
+        if options.cover_index.is_some() {
+            hdr = json!({"input": "auxiliary-video", "status": "decoded-sdr", "reason": "辅助高清帧已解码为 JPEG 封面；主运动轨保持原编码，未复制原封面的 HDR 增益图"})
+                .as_object().cloned().unwrap_or_default();
+        }
+
+        let mut hdr_value = Value::Object(hdr);
+        crate::engine::hdr::annotate(&mut hdr_value);
+        let hdr = hdr_value.as_object().cloned().unwrap_or_default();
+        let live = still::live_still(&image, &identifier, true)?;
+        if crate::engine::hdr::honor_private(&live)? != honor {
+            return failure("荣耀私有 HDR 静态扩展字节校验失败");
+        }
+        let (live_coding_hash, live_full_hash, live_aux_hashes, image_coding_hash, image_aux_hashes) =
+            if is_heic {
+                let static_ok = heif::layout(&live)?
+                    .boxes
+                    .iter()
+                    .all(|b| !b.is(b"mpvd") && !b.is(b"moov"));
+                if !static_ok {
+                    return failure("导出静态图片仍包含图片范围之外的数据");
+                }
+                (
+                    format::coding_hash(&live)?,
+                    sha256_hex(&live),
+                    format::auxiliary_hashes(&live)?,
+                    format::coding_hash(&image)?,
+                    format::auxiliary_hashes(&image)?,
+                )
+            } else {
+                let live_segs = jpeg::segments(&live)?;
+                let static_ok =
+                    jpeg::static_only_cow_from_segments(&live, &live_segs)?.as_ref() == live.as_slice();
+                if !static_ok {
+                    return failure("导出静态图片仍包含图片范围之外的数据");
+                }
+                let (live_coding, live_full) =
+                    format::coding_and_full_hash_from_segments(&live, &live_segs);
+                let live_aux = format::auxiliary_hashes_from_segments(&live, &live_segs)?;
+                let image_segs = jpeg::segments(&image)?;
+                let image_coding = jpeg::coding_hash_from_segments(&image, &image_segs);
+                let image_aux = format::auxiliary_hashes_from_segments(&image, &image_segs)?;
+                (live_coding, live_full, live_aux, image_coding, image_aux)
+            };
+        if live_coding_hash != image_coding_hash || live_aux_hashes != image_aux_hashes {
+            return failure("静态主图压缩数据发生变化");
+        }
+        Ok((
+            live,
+            live_coding_hash,
+            live_aux_hashes,
+            live_full_hash,
+            hdr,
+            warnings,
+            selected_candidate,
+        ))
+    })?;
     let still_path = stage.path().join(&names["still"]);
     let mov_path = stage.path().join(&names["video"]);
-    write(&still_path, &live)?;
+    timings.measure("output_write", || -> Result<()> {
+        staged_hashes.insert(names["still"].clone(), live_full_hash);
+        write(&still_path, &live)
+    })?;
 
     let mut request = movie_request(&live, &identifier, options);
     let candidate_time;
@@ -279,11 +347,16 @@ pub fn convert(
     let (mov, mut timing) = timings.measure("media_remux_and_validation", || {
         movie::movie(video, &request)
     })?;
-    write(&mov_path, &mov)?;
+    timings.measure("output_write", || -> Result<()> {
+        staged_hashes.insert(names["video"].clone(), sha256_hex(&mov));
+        write(&mov_path, &mov)
+    })?;
     let expected_audio = timing["tracks"]
         .as_array()
         .map_or(0, |v| v.iter().filter(|t| t["type"] == "soun").count());
-    let audio_checked = native.audio_decodes(&mov_path, expected_audio)?;
+    let audio_checked = timings.measure("audio_check", || {
+        native.audio_decodes(&mov_path, expected_audio)
+    })?;
     if audio_checked == Some(false) {
         return failure("Apple 原生音频解码校验失败；未发布可能无声的实况结果");
     }
@@ -300,6 +373,7 @@ pub fn convert(
     if options.output_mode == "livephoto+candidates" {
         let source_stem = stem(source);
         let pair_candidate = |names: &mut BTreeMap<String, String>,
+                              staged_hashes: &mut BTreeMap<String, String>,
                               role: &str,
                               name: &str,
                               timestamp: Option<i64>,
@@ -315,6 +389,7 @@ pub fn convert(
             let path = stage.path().join(name);
             let id = uuid();
             let bytes = still::live_still(&read(&path)?, &id, true)?;
+            staged_hashes.insert(name.to_string(), sha256_hex(&bytes));
             write(&path, &bytes)?;
             let movie_name = format!("{}.mov", stem(Path::new(name)));
             let mut req = movie_request(&bytes, &id, options);
@@ -327,11 +402,14 @@ pub fn convert(
             }
             let (m, t) =
                 timings.measure("media_remux_and_validation", || movie::movie(video, &req))?;
+            staged_hashes.insert(movie_name.clone(), sha256_hex(&m));
             write(&stage.path().join(&movie_name), &m)?;
             let expected_audio = t["tracks"]
                 .as_array()
                 .map_or(0, |v| v.iter().filter(|t| t["type"] == "soun").count());
-            if native.audio_decodes(&stage.path().join(&movie_name), expected_audio)? == Some(false)
+            if timings.measure("audio_check", || {
+                native.audio_decodes(&stage.path().join(&movie_name), expected_audio)
+            })? == Some(false)
             {
                 return failure("Apple 原生音频解码校验失败；未发布候选实况结果");
             }
@@ -344,12 +422,14 @@ pub fn convert(
                 source.extension().and_then(|e| e.to_str()).unwrap_or("")
             );
             let original = still::live_still(&photo.still, &identifier, false)?;
+            staged_hashes.insert(name.clone(), sha256_hex(&original));
             write(&stage.path().join(&name), &original)?;
             names.insert("original".into(), name.clone());
             let mut info =
                 json!({"role": "original", "file": name, "encoding": "original-photo-preserved"});
             if let Some(t) = pair_candidate(
                 &mut names,
+                &mut staged_hashes,
                 "original",
                 &name,
                 photo.timestamp,
@@ -377,6 +457,7 @@ pub fn convert(
                 names.insert(role.clone(), name.clone());
                 if let Some(t) = pair_candidate(
                     &mut names,
+                    &mut staged_hashes,
                     &role,
                     &name,
                     Some(c.timestamp_us),
@@ -393,49 +474,62 @@ pub fn convert(
         names.extend(crate::engine::manual::archive(&data, &photo, stage.path())?);
         warnings.push("人工定位动态封面，原相机静态照片保留；原EXIF、私有块和尾标在输出目录附属数据中，相册仅接收JPEG/MOV".into());
     }
-    let _ = crate::engine::stamp_output_time(source, &still_path, options.exif_file_times);
-    let _ = crate::engine::stamp_output_time(source, &mov_path, options.exif_file_times);
-    let mut hashes = BTreeMap::new();
-    for name in names.values() {
-        hashes.insert(name.clone(), hash_file(&stage.path().join(name))?);
-    }
-    let null_or = |v: Option<Value>| v.unwrap_or(Value::Null);
-    let mut manifest = json!({
-        "version": "1.1.4", "implementation": REVISION, "source": s(source),
-        "source_sha256": source_hash, "identifier": identifier, "options": options.json(),
-        "output_files": names_json(&names), "original_filename": file_name(source),
-        "source_timestamp_us": null_or(photo.timestamp.map(Value::from)),
-        "source_timestamp_tag": null_or(photo.timestamp_tag.clone().map(Value::from)),
-        "source_cover_frame_index": null_or(photo.cover_frame.map(Value::from)),
-        "source_format": photo.format, "still_contains_embedded_media": false,
-        "timing": timing, "hdr": Value::Object(hdr.clone()), "warnings": warnings,
-        "primary_coding_sha256": format::coding_hash(&live)?,
-        "auxiliary_sha256": format::auxiliary_hashes(&live)?,
-        "output_sha256": names_json(&hashes),
-    });
-    if let Some(selection) = &options.manual_cover {
-        manifest["manual_cover"] = selection.json();
-        manifest["original_cover_status"] = json!("unknown");
-        manifest["preservation"] =
-            json!({"archive":"source-original.bin","source_sha256":source_hash,"reversible":true});
-    }
-    if let Some(a) = &auxiliary {
-        manifest["auxiliary_video"] = a.clone();
-    }
-    if let Some(c) = &selected_candidate {
-        manifest["selected_cover"] = c.clone();
-    }
-    if options.output_mode == "livephoto+candidates" {
-        manifest["candidate_photos"] = Value::from(candidate_photos.clone());
-    }
-    write_json(&manifest, &stage.path().join(MANIFEST))?;
+    let manifest = timings.measure("output_write", || -> Result<Value> {
+        let _ = crate::engine::stamp_output_time(source, &still_path, options.exif_file_times);
+        let _ = crate::engine::stamp_output_time(source, &mov_path, options.exif_file_times);
+        let mut hashes = BTreeMap::new();
+        for name in names.values() {
+            let digest = match staged_hashes.get(name) {
+                Some(h) => h.clone(),
+                None => hash_file(&stage.path().join(name))?,
+            };
+            hashes.insert(name.clone(), digest);
+        }
+        let null_or = |v: Option<Value>| v.unwrap_or(Value::Null);
+        let mut manifest = json!({
+            "version": "1.1.4", "implementation": REVISION, "source": s(source),
+            "source_sha256": source_hash, "identifier": identifier, "options": options.json(),
+            "output_files": names_json(&names), "original_filename": file_name(source),
+            "source_timestamp_us": null_or(photo.timestamp.map(Value::from)),
+            "source_timestamp_tag": null_or(photo.timestamp_tag.clone().map(Value::from)),
+            "source_cover_frame_index": null_or(photo.cover_frame.map(Value::from)),
+            "source_format": photo.format, "still_contains_embedded_media": false,
+            "timing": timing, "hdr": Value::Object(hdr.clone()), "warnings": warnings,
+            "primary_coding_sha256": live_coding_hash,
+            "auxiliary_sha256": live_aux_hashes,
+            "output_sha256": names_json(&hashes),
+        });
+        if let Some(selection) = &options.manual_cover {
+            manifest["manual_cover"] = selection.json();
+            manifest["original_cover_status"] = json!("unknown");
+            manifest["preservation"] = json!({"archive":"source-original.bin","source_sha256":source_hash,"reversible":true});
+        }
+        if let Some(a) = &auxiliary {
+            manifest["auxiliary_video"] = a.clone();
+        }
+        if let Some(c) = &selected_candidate {
+            manifest["selected_cover"] = c.clone();
+        }
+        if options.output_mode == "livephoto+candidates" {
+            manifest["candidate_photos"] = Value::from(candidate_photos.clone());
+        }
+        write_json(&manifest, &stage.path().join(MANIFEST))?;
+        Ok(manifest)
+    })?;
+    drop(photo);
+    drop(data);
+    let versions = SourceVersions {
+        source: source_version,
+        ..Default::default()
+    };
     timings.measure("validation_and_publish", || {
-        publish(
+        publish_checked(
             native,
             &stage,
             target,
             source,
             &source_hash,
+            &versions,
             token,
             overwrite,
             options.export_data_files,

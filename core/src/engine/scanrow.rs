@@ -107,13 +107,13 @@ pub fn scan_file(
             ..ScanRow::default()
         };
     }
-    let owned;
+    let mapped;
     let data: Result<&[u8], String> = match bytes {
         Some(b) => Ok(b),
-        None => match std::fs::read(file) {
+        None => match crate::engine::read_mapped_io(file) {
             Ok(b) => {
-                owned = b;
-                Ok(&owned)
+                mapped = b;
+                Ok(&mapped)
             }
             Err(e) => Err(e.to_string()),
         },
