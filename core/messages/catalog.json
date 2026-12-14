@@ -946,6 +946,66 @@
    "en": "Date rewriting for this target motion container is not supported yet. No flattened or incomplete output was published"
   },
   {
+   "code": "photo_time.output_already_exists",
+   "zh": "输出文件已存在，未覆盖。",
+   "en": "The output file already exists and was not overwritten."
+  },
+  {
+   "code": "photo_time.cannot_read_single_still",
+   "zh": "无法读取单张静态照片。",
+   "en": "Cannot read a single still photo."
+  },
+  {
+   "code": "photo_time.source_changed_after_plan",
+   "zh": "照片在计划后发生变化，请重新生成计划。",
+   "en": "The photo changed after planning. Please regenerate the plan."
+  },
+  {
+   "code": "photo_time.source_already_has_date",
+   "zh": "照片已有非空拍摄时间，未覆盖。",
+   "en": "The photo already has a nonempty capture date and was not overwritten."
+  },
+  {
+   "code": "photo_time.cannot_set_capture_date_metadata",
+   "zh": "无法设置拍摄时间元数据。",
+   "en": "Cannot set capture date metadata."
+  },
+  {
+   "code": "photo_time.unsupported_write_format",
+   "zh": "系统不支持写入此图片格式。",
+   "en": "This image format is not supported for writing."
+  },
+  {
+   "code": "photo_time.lossless_export_failed",
+   "zh": "无损格式导出失败。",
+   "en": "Lossless format export failed."
+  },
+  {
+   "code": "photo_time.lossless_metadata_write_unsupported",
+   "zh": "系统不支持此格式的无损元数据写入。",
+   "en": "Lossless metadata writing is not supported for this format."
+  },
+  {
+   "code": "photo_time.readback_verification_failed",
+   "zh": "写入后校验失败，未导出此照片。",
+   "en": "Post-write verification failed; this photo was not exported."
+  },
+  {
+   "code": "photo_time.timezone_verification_failed",
+   "zh": "时区写入校验失败，未导出此照片。",
+   "en": "Time-zone verification failed; this photo was not exported."
+  },
+  {
+   "code": "photo_time.source_changed_during_write",
+   "zh": "写入期间来源发生变化，请重新生成计划。",
+   "en": "The source changed during writing. Please regenerate the plan."
+  },
+  {
+   "code": "photo_time.invalid_file_path",
+   "zh": "文件路径无效",
+   "en": "Invalid file path"
+  },
+  {
    "code": "queue.unknown_select_frame",
    "zh": "未确定（需选帧）",
    "en": "Unknown (select a frame)"
