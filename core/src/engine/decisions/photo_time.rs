@@ -535,32 +535,66 @@ fn outcome_json(index: usize, o: &Outcome) -> Value {
 }
 
 /// `photo-time-plan`: {"zone", "now": date, "inputs": [{"name", "stem",
-/// "path", "key", "facts": {"error": true} | {"plain": false} |
-/// {"image": false} | {"dates": [string]}}]} → {"outcomes": [{"input",
-/// "kind": "plan" | "preserved" | "rejected", "date", "source", "reason",
-/// "facts_error"}]} in planning order.
+/// "path", "key", optional "file", optional "facts": {"error": true} |
+/// {"plain": false} | {"image": false} | {"dates": [string]}}]} →
+/// {"outcomes": [{"input", "kind": "plan" | "preserved" | "rejected",
+/// "date", "source", "digest", "reason", "facts_error"}]} in planning order.
+/// When an input omits `facts`, the core reads the photo facts itself once
+/// per distinct `key` (from `file` if given, else `path`) and returns each
+/// planned photo's `digest` (hex SHA-256) and any I/O error `reason`.
 pub fn plan_request(host: &dyn Host, req: &Value) -> Result<Value> {
     let zone = request_zone(host, req)?;
     let Some(now) = double(&req["now"]) else {
         return failure("Missing now");
     };
+    let mut cached: HashMap<i64, crate::engine::photo_time_io::RawFacts> = HashMap::new();
     let inputs: Vec<Input> = req["inputs"]
         .as_array()
         .map(|a| {
             a.iter()
-                .map(|v| Input {
-                    name: text(v, "name"),
-                    stem: text(v, "stem"),
-                    path: text(v, "path"),
-                    key: v["key"].as_i64().unwrap_or_default(),
-                    facts: facts(&v["facts"]),
+                .map(|v| {
+                    let key = v["key"].as_i64().unwrap_or_default();
+                    let path = text(v, "path");
+                    let input_facts = if v.get("facts").is_some_and(|f| !f.is_null()) {
+                        facts(&v["facts"])
+                    } else {
+                        let file = v["file"].as_str().unwrap_or(&path);
+                        let raw = cached.entry(key).or_insert_with(|| {
+                            crate::engine::photo_time_io::read_facts(std::path::Path::new(file))
+                        });
+                        raw.to_plan_facts()
+                    };
+                    Input {
+                        name: text(v, "name"),
+                        stem: text(v, "stem"),
+                        path,
+                        key,
+                        facts: input_facts,
+                    }
                 })
                 .collect()
         })
         .unwrap_or_default();
     let outcomes: Vec<Value> = plan(host, &inputs, now, zone.as_ref())
         .iter()
-        .map(|(i, o)| outcome_json(*i, o))
+        .map(|(i, o)| {
+            let mut val = outcome_json(*i, o);
+            if let Some(raw) = cached.get(&inputs[*i].key) {
+                match (o, raw) {
+                    (
+                        Outcome::Plan { .. },
+                        crate::engine::photo_time_io::RawFacts::Readable { digest, .. },
+                    ) => {
+                        val["digest"] = json!(digest);
+                    }
+                    (Outcome::FactsError, crate::engine::photo_time_io::RawFacts::Error(msg)) => {
+                        val["reason"] = json!(msg);
+                    }
+                    _ => {}
+                }
+            }
+            val
+        })
         .collect();
     Ok(json!({ "outcomes": outcomes }))
 }
