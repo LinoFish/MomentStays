@@ -380,7 +380,7 @@ fn respond(
                 &inputs,
                 direction,
                 token,
-                concurrency(req, true),
+                concurrency(req, true, false),
                 |rows| events.rows_ready(rows),
                 |index, total| {
                     events.progress(&Progress {
@@ -443,7 +443,7 @@ fn respond(
                     output: &output,
                     options: &options,
                     scan_rows: scan_rows.as_deref(),
-                    concurrency: concurrency(req, false),
+                    concurrency: concurrency(req, false, batch::is_heavy_options(&options)),
                 },
                 token,
                 has_decider.then_some(&decide as &(dyn Fn(&Path, &Path) -> ExistingOutput + Sync)),
@@ -771,11 +771,11 @@ fn preview_cover(req: &Value, source: &Path) -> Result<Value> {
 /// A request's worker count: its `concurrency`, else the scheduling decision
 /// for the `host` facts it carries (Apple: CPU count, physical memory,
 /// thermal state), else `None` (the engine decides for this process's host).
-fn concurrency(req: &Value, scanning: bool) -> Option<usize> {
-    use crate::engine::decisions::scheduling::{worker_limit, Host};
+fn concurrency(req: &Value, scanning: bool, heavy: bool) -> Option<usize> {
+    use crate::engine::decisions::scheduling::{worker_limit_for, Host};
     req["concurrency"].as_u64().map(|n| n as usize).or_else(|| {
         req["host"]
             .is_object()
-            .then(|| worker_limit(scanning, &Host::from_json(&req["host"])))
+            .then(|| worker_limit_for(scanning, heavy, &Host::from_json(&req["host"])))
     })
 }
