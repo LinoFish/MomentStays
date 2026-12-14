@@ -82,74 +82,69 @@ fn process_inner(native: &dyn Native, image: Vec<u8>, options: Options) -> Resul
             .insert("status".into(), json!("unsupported-preserved"));
         out.report
             .insert("private_extension_sha256".into(), json!(sha256_hex(&ext)));
-        let reason = if options.try_private_hdr {
-            if honor::preflight(&out.image).is_ok() {
-                match honor::convert(native, &out.image) {
-                    Ok(converted) => {
-                        out.image = converted;
-                        out.report
-                            .insert("status".into(), json!("converted-experimental"));
-                        out.report.insert("output".into(), json!("ultra-hdr"));
-                        out.report.insert("profile".into(), json!(honor::PROFILE));
-                        out.report.insert("stops".into(), json!(honor::STOPS));
-                        out.report.insert("offset_sdr".into(), json!(honor::OFFSET));
-                        out.report.insert("offset_hdr".into(), json!(honor::OFFSET));
-                        "荣耀 EHDR 已按实验配置转为 Ultra HDR，无需参考图；主图编码及原私有扩展均已保留。已比较四组官方编辑成片，但未证明完整原 HDR 还原，局部差异仍可能存在".to_string()
-                    }
-                    Err(e) => format!(
-                        "{}；原私有 HDR 静态扩展已保留，Apple 设备可能仅显示 SDR",
-                        e.0
-                    ),
-                }
-            } else if crate::honor_ehdr::preflight(&out.image).is_ok() {
-                match crate::honor_ehdr::convert(native, &out.image) {
-                    Ok(converted) => {
-                        let report_val = crate::honor_ehdr::report(&converted);
-                        let reason = report_val["reason"]
-                            .as_str()
-                            .unwrap_or("荣耀私有 EHDR 已转为 Ultra HDR")
-                            .to_string();
-                        out.image = converted.bytes;
-                        out.honor_extension = None;
-                        if let Some(obj) = report_val.as_object() {
-                            for (k, v) in obj {
-                                out.report.insert(k.clone(), v.clone());
-                            }
+        let (reason, warn) = if crate::honor_ehdr::preflight(&out.image).is_ok() {
+            match crate::honor_ehdr::convert(native, &out.image) {
+                Ok(converted) => {
+                    let report_val = crate::honor_ehdr::report(&converted);
+                    let reason = report_val["reason"]
+                        .as_str()
+                        .unwrap_or("荣耀私有 EHDR 已转为 Ultra HDR")
+                        .to_string();
+                    out.image = converted.bytes;
+                    out.honor_extension = None;
+                    if let Some(obj) = report_val.as_object() {
+                        for (k, v) in obj {
+                            out.report.insert(k.clone(), v.clone());
                         }
-                        for w in converted.warnings {
-                            out.warnings.push(w);
-                        }
-                        reason
                     }
-                    Err(e) => format!(
+                    for w in converted.warnings {
+                        out.warnings.push(w);
+                    }
+                    (reason, false)
+                }
+                Err(e) => (
+                    format!(
                         "{}；原私有 HDR 静态扩展已保留，Apple 设备可能仅显示 SDR",
                         e.0
                     ),
+                    true,
+                ),
+            }
+        } else if options.try_private_hdr {
+            match honor::convert(native, &out.image) {
+                Ok(converted) => {
+                    out.image = converted;
+                    out.report
+                        .insert("status".into(), json!("converted-experimental"));
+                    out.report.insert("output".into(), json!("ultra-hdr"));
+                    out.report.insert("profile".into(), json!(honor::PROFILE));
+                    out.report.insert("stops".into(), json!(honor::STOPS));
+                    out.report.insert("offset_sdr".into(), json!(honor::OFFSET));
+                    out.report.insert("offset_hdr".into(), json!(honor::OFFSET));
+                    (
+                        "荣耀 EHDR 已按实验配置转为 Ultra HDR，无需参考图；主图编码及原私有扩展均已保留。已比较四组官方编辑成片，但未证明完整原 HDR 还原，局部差异仍可能存在".to_string(),
+                        true,
+                    )
                 }
-            } else {
-                match honor::convert(native, &out.image) {
-                    Ok(converted) => {
-                        out.image = converted;
-                        out.report
-                            .insert("status".into(), json!("converted-experimental"));
-                        out.report.insert("output".into(), json!("ultra-hdr"));
-                        out.report.insert("profile".into(), json!(honor::PROFILE));
-                        out.report.insert("stops".into(), json!(honor::STOPS));
-                        out.report.insert("offset_sdr".into(), json!(honor::OFFSET));
-                        out.report.insert("offset_hdr".into(), json!(honor::OFFSET));
-                        "荣耀 EHDR 已按实验配置转为 Ultra HDR，无需参考图；主图编码及原私有扩展均已保留。已比较四组官方编辑成片，但未证明完整原 HDR 还原，局部差异仍可能存在".to_string()
-                    }
-                    Err(e) => format!(
+                Err(e) => (
+                    format!(
                         "{}；原私有 HDR 静态扩展已保留，Apple 设备可能仅显示 SDR",
                         e.0
                     ),
-                }
+                    true,
+                ),
             }
         } else {
-            "私有 HDR 尝试转换已关闭，荣耀静态扩展原样保留；Apple 设备可能仅显示 SDR".to_string()
+            (
+                "私有 HDR 尝试转换已关闭，荣耀静态扩展原样保留；Apple 设备可能仅显示 SDR"
+                    .to_string(),
+                true,
+            )
         };
         out.report.insert("reason".into(), json!(reason));
-        out.warnings.push(reason);
+        if warn {
+            out.warnings.push(reason);
+        }
         return Ok(out);
     }
     out.report.insert(

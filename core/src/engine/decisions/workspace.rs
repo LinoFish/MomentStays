@@ -149,7 +149,10 @@ pub fn blocking_reason(item: &Item, s: &Settings) -> Option<String> {
                 .into(),
             );
         }
-    } else if item.is_static_hdr() && !s.legacy_hdr {
+    } else if item.is_static_hdr()
+        && !s.legacy_hdr
+        && !(honor && item.private_hdr_supported == Some(true))
+    {
         return Some(HDR_OFF.into());
     }
     if s.legacy_hdr && honor && item.private_hdr_supported != Some(true) && single {
@@ -193,8 +196,8 @@ mod tests {
         item.private_hdr_reason = Some("配置不符".into());
         assert_eq!(blocking_reason(&item, &settings()).unwrap(), "配置不符");
         item.private_hdr_supported = Some(true);
-        // Verified, but HDR conversion not chosen.
-        assert_eq!(blocking_reason(&item, &settings()).unwrap(), HDR_OFF);
+        // Verified Honor EHDR converts automatically by default without legacy_hdr.
+        assert_eq!(blocking_reason(&item, &settings()), None);
         let legacy = Settings {
             legacy_hdr: true,
             ..settings()

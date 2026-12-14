@@ -344,8 +344,8 @@ fn respond(
                     .ok_or_else(|| Error::new("缺少来源"))?,
             );
             let bytes = crate::engine::read(path)?;
-            let check = crate::engine::hdr::honor::preflight(&bytes)
-                .or_else(|_| crate::honor_ehdr::preflight(&bytes));
+            let check = crate::honor_ehdr::preflight(&bytes)
+                .or_else(|e| crate::engine::hdr::honor::preflight(&bytes).map_err(|_| e));
             Ok(match check {
                 Ok(()) => json!({"supported":true}),
                 Err(e) => json!({"supported":false,"reason":e.0}),

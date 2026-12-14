@@ -7,8 +7,8 @@ mod engine_support;
 use engine_support::Dir;
 use momentstays_core::engine::hdr::honor::profile;
 use momentstays_core::engine::{
-    hdr as engine_hdr, live::honor_to_google, options::ConversionOptions, output, static_hdr, Gray,
-    Native, NoNative, Rgba, StopToken,
+    batch, hdr as engine_hdr, live::honor_to_google, options::ConversionOptions, output,
+    static_hdr, Gray, Native, NoNative, Rgba, StopToken,
 };
 use momentstays_core::honor_ehdr::{
     self, compute_gain_map, compute_gain_map_from_luma, compute_ultrahdr_params,
@@ -765,18 +765,18 @@ fn preserve_motion_photo_builds_valid_three_part_container() {
 }
 
 // =========================================================================
-// engine::hdr, static_hdr, and honor_to_google integration (legacy_hdr switch)
+// engine::hdr, static_hdr, and honor_to_google integration (default auto EHDR)
 // =========================================================================
 
 #[test]
-fn engine_hdr_and_static_hdr_respect_legacy_hdr_toggle() {
+fn engine_hdr_and_static_hdr_auto_convert_calibrated_honor_ehdr_by_default() {
     let src = build_synthetic_honor_ehdr(32, 24, Some(6), Some(1.304773), true, true);
     let codec = SyntheticCodec {
         emit_sof_before_dqt: true,
     };
 
-    // Default (try_private_hdr = false): untouched, private extension preserved.
-    let off = engine_hdr::process(
+    // Default (try_private_hdr = false) with NoNative: safely refuses and preserves original.
+    let no_codec = engine_hdr::process(
         &NoNative,
         src.clone(),
         engine_hdr::Options {
@@ -786,26 +786,33 @@ fn engine_hdr_and_static_hdr_respect_legacy_hdr_toggle() {
         },
     )
     .unwrap();
-    assert_eq!(off.image, src);
-    assert_eq!(off.report["status"], "unsupported-preserved");
-    assert!(off.honor_extension.is_some());
+    assert_eq!(no_codec.image, src);
+    assert_eq!(no_codec.report["status"], "unsupported-preserved");
+    assert!(no_codec.honor_extension.is_some());
 
-    // Enabled (try_private_hdr = true) with NoNative: safely refuses and preserves original.
-    let no_codec = engine_hdr::process(
-        &NoNative,
+    // Default (try_private_hdr = false) with Native codec: auto-converts via honor_ehdr!
+    let auto = engine_hdr::process(
+        &codec,
         src.clone(),
         engine_hdr::Options {
-            try_private_hdr: true,
+            try_private_hdr: false,
             already_ultra_hdr: false,
             allow_legacy_conversion: true,
         },
     )
     .unwrap();
-    assert_eq!(no_codec.image, src);
-    assert_eq!(no_codec.report["status"], "unsupported-preserved");
-    assert!(no_codec.honor_extension.is_some());
+    assert_eq!(auto.report["status"], "converted");
+    assert_eq!(auto.report["output"], "ultra-hdr+iso");
+    assert_eq!(auto.report["profile"], honor_ehdr::PROFILE);
+    assert!(auto.honor_extension.is_none());
+    assert!(auto.warnings.is_empty());
+    assert_eq!(
+        jpeg::coding_hash(&auto.image).unwrap(),
+        jpeg::coding_hash(&src).unwrap()
+    );
+    assert!(validate_ultrahdr(&auto.image, false, Some(6), 1).is_ok());
 
-    // Enabled (try_private_hdr = true) with Native codec: converts via honor_ehdr!
+    // Explicit try_private_hdr = true produces the same calibrated dual-track output.
     let on = engine_hdr::process(
         &codec,
         src.clone(),
@@ -816,55 +823,56 @@ fn engine_hdr_and_static_hdr_respect_legacy_hdr_toggle() {
         },
     )
     .unwrap();
-    assert_eq!(on.report["status"], "converted-experimental");
-    assert_eq!(on.report["output"], "ultra-hdr+iso");
+    assert_eq!(on.report["status"], "converted");
     assert_eq!(on.report["profile"], honor_ehdr::PROFILE);
-    assert!(on.honor_extension.is_none());
-    assert_eq!(
-        jpeg::coding_hash(&on.image).unwrap(),
-        jpeg::coding_hash(&src).unwrap()
-    );
-    assert!(validate_ultrahdr(&on.image, false, Some(6), 1).is_ok());
+    assert_eq!(on.image, auto.image);
 
-    // End-to-end static_hdr::convert + resume!
+    // Uncalibrated Honor EHDR (no luma, unknown magic, no APP7/APP9) stays preserved when try_private_hdr = false.
+    let uncalibrated = {
+        let mut img = synthetic_jpeg(32, 24, 3, &[], false);
+        img.extend_from_slice(&build_honor_tail_variant(
+            &[],
+            0x0101,
+            0x0000_0000,
+            Some(b"\0"),
+        ));
+        img
+    };
+    let uncal = engine_hdr::process(
+        &codec,
+        uncalibrated.clone(),
+        engine_hdr::Options {
+            try_private_hdr: false,
+            already_ultra_hdr: false,
+            allow_legacy_conversion: true,
+        },
+    )
+    .unwrap();
+    assert_eq!(uncal.image, uncalibrated);
+    assert_eq!(uncal.report["status"], "unsupported-preserved");
+    assert!(uncal.honor_extension.is_some());
+
+    // End-to-end static_hdr::convert + resume works with default options (legacy_hdr = false)!
     let dir = Dir::new("honor-ehdr-static");
     let input_path = dir.0.join("honor_ehdr.jpg");
     let target = dir.0.join("out");
     std::fs::write(&input_path, &src).unwrap();
 
-    let off_opts = ConversionOptions {
-        legacy_hdr: false,
-        ..Default::default()
-    };
-    let skipped = static_hdr::convert(
-        &codec,
-        &input_path,
-        &target,
-        &off_opts,
-        &StopToken::new(),
-        false,
-        &Default::default(),
-    )
-    .unwrap();
-    assert_eq!(skipped["status"], "skipped");
-    assert!(!target.exists());
-
-    let on_opts = ConversionOptions {
-        legacy_hdr: true,
-        ..Default::default()
-    };
+    let default_opts = ConversionOptions::default();
+    assert!(!default_opts.legacy_hdr);
     for expected in ["converted", "resumed"] {
         let r = static_hdr::convert(
             &codec,
             &input_path,
             &target,
-            &on_opts,
+            &default_opts,
             &StopToken::new(),
             false,
             &Default::default(),
         )
         .unwrap();
         assert_eq!(r["status"], expected);
+        assert_eq!(r["hdr"]["status"], "converted");
         assert_eq!(r["hdr"]["profile"], honor_ehdr::PROFILE);
         output::verify(&target).unwrap();
     }
@@ -873,7 +881,7 @@ fn engine_hdr_and_static_hdr_respect_legacy_hdr_toggle() {
 }
 
 #[test]
-fn honor_to_google_live_photo_with_ehdr_converts_when_legacy_hdr_enabled() {
+fn honor_to_google_live_photo_with_ehdr_converts_by_default() {
     let mp4 = engine_support::video();
 
     let mut live_ehdr = build_synthetic_honor_ehdr(32, 24, Some(1), Some(1.194052), true, true);
@@ -896,9 +904,9 @@ fn honor_to_google_live_photo_with_ehdr_converts_when_legacy_hdr_enabled() {
     };
     let opts = ConversionOptions {
         direction: "honor-to-google".into(),
-        legacy_hdr: true,
         ..Default::default()
     };
+    assert!(!opts.legacy_hdr);
     let r = honor_to_google::convert(
         &codec,
         &input_path,
@@ -910,7 +918,7 @@ fn honor_to_google_live_photo_with_ehdr_converts_when_legacy_hdr_enabled() {
     )
     .unwrap();
     assert_eq!(r["status"], "converted");
-    assert_eq!(r["hdr"]["status"], "converted-experimental");
+    assert_eq!(r["hdr"]["status"], "converted");
     assert_eq!(r["hdr"]["profile"], honor_ehdr::PROFILE);
 
     let m = output::verify(&out_dir).unwrap();
@@ -920,6 +928,50 @@ fn honor_to_google_live_photo_with_ehdr_converts_when_legacy_hdr_enabled() {
     assert_eq!(parsed.format, "google-compatible");
     assert!(parsed.ultra);
     assert_eq!(parsed.video(&result), mp4.as_slice());
+}
+
+#[test]
+fn to_apple_live_photo_with_ehdr_converts_by_default() {
+    let mp4 = engine_support::video();
+
+    let mut live_ehdr = build_synthetic_honor_ehdr(32, 24, Some(1), Some(1.194052), true, true);
+    live_ehdr.extend_from_slice(&mp4);
+    let footer = format!(
+        "{:<20}{:<20}{:<20}",
+        "v2_f2",
+        "33:1000",
+        format!("LIVE_{}", mp4.len() + 20)
+    );
+    live_ehdr.extend_from_slice(footer.as_bytes());
+
+    let dir = Dir::new("honor-ehdr-to-apple");
+    let input_path = dir.0.join("live_ehdr.jpg");
+    let out_dir = dir.0.join("live_ehdr.jpg.livephoto");
+    std::fs::write(&input_path, &live_ehdr).unwrap();
+
+    let codec = SyntheticCodec {
+        emit_sof_before_dqt: true,
+    };
+    let opts = ConversionOptions::default();
+    assert!(!opts.legacy_hdr);
+    let r = batch::convert(
+        &codec,
+        &input_path,
+        &out_dir,
+        &opts,
+        &StopToken::new(),
+        false,
+        &Default::default(),
+    )
+    .unwrap();
+    assert_eq!(r["status"], "converted");
+    assert_eq!(r["hdr"]["status"], "converted");
+    assert_eq!(r["hdr"]["profile"], honor_ehdr::PROFILE);
+
+    let m = output::verify(&out_dir).unwrap();
+    let still_bytes =
+        std::fs::read(out_dir.join(m["output_files"]["still"].as_str().unwrap())).unwrap();
+    assert!(validate_ultrahdr(&still_bytes, false, Some(1), 1).is_ok());
 }
 
 // =========================================================================
@@ -1025,13 +1077,13 @@ fn p0_1_portrait_json_extinfo_and_direct_ehdren_trailers_are_supported() {
         &codec,
         portrait.clone(),
         engine_hdr::Options {
-            try_private_hdr: true,
+            try_private_hdr: false,
             already_ultra_hdr: false,
             allow_legacy_conversion: true,
         },
     )
     .unwrap();
-    assert_eq!(route_p.report["status"], "converted-experimental");
+    assert_eq!(route_p.report["status"], "converted");
     assert_eq!(route_p.report["profile"], honor_ehdr::PROFILE);
     assert!(validate_ultrahdr(&route_p.image, false, Some(1), 1).is_ok());
 
@@ -1062,13 +1114,13 @@ fn p0_1_portrait_json_extinfo_and_direct_ehdren_trailers_are_supported() {
             &codec,
             direct,
             engine_hdr::Options {
-                try_private_hdr: true,
+                try_private_hdr: false,
                 already_ultra_hdr: false,
                 allow_legacy_conversion: true,
             },
         )
         .unwrap();
-        assert_eq!(route_d.report["status"], "converted-experimental");
+        assert_eq!(route_d.report["status"], "converted");
         assert_eq!(route_d.report["profile"], honor_ehdr::PROFILE);
     }
 
@@ -1114,13 +1166,13 @@ fn p0_2_and_p0_3_obfuscated_luma_and_plain_luma_112_route_to_honor_ehdr() {
         &codec,
         landscape.clone(),
         engine_hdr::Options {
-            try_private_hdr: true,
+            try_private_hdr: false,
             already_ultra_hdr: false,
             allow_legacy_conversion: true,
         },
     )
     .unwrap();
-    assert_eq!(route_d.report["status"], "converted-experimental");
+    assert_eq!(route_d.report["status"], "converted");
     assert_eq!(route_d.report["profile"], honor_ehdr::PROFILE);
     assert_eq!(
         jpeg::coding_hash(&route_d.image).unwrap(),
@@ -1164,13 +1216,13 @@ fn p0_2_and_p0_3_obfuscated_luma_and_plain_luma_112_route_to_honor_ehdr() {
         &codec,
         group_c.clone(),
         engine_hdr::Options {
-            try_private_hdr: true,
+            try_private_hdr: false,
             already_ultra_hdr: false,
             allow_legacy_conversion: true,
         },
     )
     .unwrap();
-    assert_eq!(route_c.report["status"], "converted-experimental");
+    assert_eq!(route_c.report["status"], "converted");
     assert_eq!(route_c.report["profile"], honor_ehdr::PROFILE);
     assert!(validate_ultrahdr(&route_c.image, false, Some(1), 1).is_ok());
 }
