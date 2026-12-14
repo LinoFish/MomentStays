@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory(prefix='motionlive-performance-') as temporary:
             if workers is not None:
                 request['concurrency'] = workers
             value, rss = call(request, timed=True)
-            assert value['counts'] == {'converted': 8, 'skipped': 24, 'failed': 0, 'resumed': 0}, value
+            assert value['counts'] == {'converted': 8, 'skipped': 24, 'failed': 0, 'resumed': 0, 'copied': 0}, value
             report = json.loads(Path(value['report']).read_text())
             assert report['performance']['static_skipped'] == 24, report
             manifests = [json.loads(path.read_text()) for path in sorted(output.glob('*.livephoto/manifest.json'))]

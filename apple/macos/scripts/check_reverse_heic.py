@@ -9,11 +9,13 @@ import struct
 import subprocess
 import tempfile
 ROOT = Path(__file__).resolve().parents[3]
+from testkit import require_samples
 from testkit.jpeg import exif_identifier,mpf_images,image_hash
 import testkit.jpeg as jpeg_module
 from testkit.photo import xmp_packets,HDR,values
 SOURCE=Path(os.environ.get('MOTIONLIVE_APPLE_REFERENCE', str(ROOT/'pictures/fixtures/apple-reference.HEIC')))
 PAIR=Path(os.environ.get('MOTIONLIVE_HEIC_PAIR', str(ROOT/'pictures/fixtures/apple-pair')))
+require_samples(SOURCE, PAIR)
 
 def boxes(d,a,z):
     result=[]

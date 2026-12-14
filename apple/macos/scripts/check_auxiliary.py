@@ -59,6 +59,9 @@ def manifest(report):
 
 sparse=Path(os.environ.get('MOTIONLIVE_SPARSE_SAMPLE', str(ROOT/'pictures/sample-sparse.MP.jpg')))
 original=Path(os.environ.get('MOTIONLIVE_MOTION_SAMPLE', str(ROOT/'pictures/sample-motion.MP.jpg')))
+zero=Path(os.environ.get('MOTIONLIVE_ZERO_SAMPLE', str(ROOT/'pictures/sample-zero-duration.MP.jpg')))
+from testkit import require_samples
+require_samples(sparse, original, zero)
 photo=parse(original.read_bytes())
 with tempfile.TemporaryDirectory(prefix='motionlive-aux-',dir=ROOT/'.build') as folder:
     root=Path(folder)

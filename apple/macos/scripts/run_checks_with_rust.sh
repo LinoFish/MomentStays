@@ -13,15 +13,24 @@ if [[ ${#checks[@]} -eq 0 ]]; then
     check_reverse_heic.py check_samsung_heic.py check_vendors.py check_video_metadata.py
     check_workspace.py check_xiaomi.py)
 fi
-passed=(); failed=()
+passed=(); skipped=(); failed=()
 for check in "${checks[@]}"; do
   echo "== $check"
   args=()
   [[ "$check" == check_huawei.py ]] && args=(--driver .build/gui/native-tests)
   # Bash 3.2 treats an empty array as unset under nounset; this runner does
   # not use nounset and passes zero arguments for ordinary checks.
-  if python3 "apple/macos/scripts/$check" "${args[@]}"; then passed+=("$check"); else failed+=("$check"); fi
+  python3 "apple/macos/scripts/$check" "${args[@]}"
+  status=$?
+  if [[ $status -eq 0 ]]; then
+    passed+=("$check")
+  elif [[ $status -eq 77 ]]; then
+    skipped+=("$check")
+  else
+    failed+=("$check")
+  fi
 done
 echo "passed (${#passed[@]}): ${passed[*]}"
+echo "skipped (${#skipped[@]}): ${skipped[*]}"
 echo "failed (${#failed[@]}): ${failed[*]}"
 [[ ${#failed[@]} -eq 0 ]]

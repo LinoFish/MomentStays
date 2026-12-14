@@ -48,7 +48,11 @@ def pack(primary, gain):
     return primary[:2] + app(0xe2,b'MPF\0'+t) + primary[2:] + gain
 
 
-original = parse((Path(os.environ.get('MOTIONLIVE_MOTION_SAMPLE', str(ROOT/'pictures/sample-motion.MP.jpg')))).read_bytes())
+sample = Path(os.environ.get('MOTIONLIVE_MOTION_SAMPLE', str(ROOT/'pictures/sample-motion.MP.jpg')))
+from testkit import require_first_glob, require_samples
+require_samples(sample)
+require_first_glob(ROOT/'pictures/honor', '*.jpg')
+original = parse(sample.read_bytes())
 clean = live_still(original.still,'VENDOR-TEST')
 with tempfile.TemporaryDirectory(prefix='motionlive-vendors-',dir=ROOT/'.build') as folder:
     root = Path(folder)
