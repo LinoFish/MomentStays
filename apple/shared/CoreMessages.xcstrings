@@ -121,6 +121,78 @@
         }
       }
     },
+    "APP7 @332 ADRC missing or invalid; fell back to HiHonor_EhdrEn quantized ADRC ({quant}x)": {
+      "comment": "core:honor_ehdr.fallback_app7_quantized",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APP7 @332 ADRC 缺失或无效，已安全回退至 HiHonor_EhdrEn 量化 ADRC ({quant}x)"
+          }
+        }
+      }
+    },
+    "APP7 @332 and quantized ADRC missing or invalid; fell back to 1.0x": {
+      "comment": "core:honor_ehdr.fallback_app7_default",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APP7 @332 与量化 ADRC 均缺失或无效，已安全回退至 1.0x"
+          }
+        }
+      }
+    },
+    "APP7 @332 float32 ADRC gain is missing or out of range (strict ISP mode)": {
+      "comment": "core:honor_ehdr.strict_missing_app7_adrc",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APP7 @332 float32 ADRC 增益缺失或超出范围（strict ISP 模式）"
+          }
+        }
+      }
+    },
+    "APP9 Tag 0x3a (LUT2/CCM) is missing or truncated (strict ISP mode)": {
+      "comment": "core:honor_ehdr.strict_missing_app9_tag3a",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APP9 Tag 0x3a (LUT2/CCM) 缺失或被截断（strict ISP 模式）"
+          }
+        }
+      }
+    },
+    "APP9 Tag 0x3a missing or truncated; fell back to flat LUT2 (pure Inverse-Reinhard curve)": {
+      "comment": "core:honor_ehdr.fallback_app9_flat_lut",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APP9 Tag 0x3a 缺失或被截断，已安全回退至平坦 LUT2（纯解析逆 Reinhard 曲线）"
+          }
+        }
+      }
+    },
+    "All Secondary JPEG DQT segments must precede SOF0": {
+      "comment": "core:honor_ehdr.secondary_dqt_after_sof0",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "副图 DQT 必须全部位于 SOF0 之前"
+          }
+        }
+      }
+    },
     "All original HEIC image and gain map encodings and properties kept; Android rendering of Apple private HDR is not guaranteed": {
       "comment": "core:hdr.all_original_heic_image_gain_map",
       "extractionState": "manual",
@@ -1141,6 +1213,18 @@
         }
       }
     },
+    "Container:Directory order in MotionPhoto mode must be Primary -> GainMap -> MotionPhoto": {
+      "comment": "core:honor_ehdr.motion_photo_directory_order",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MotionPhoto 模式下 Container:Directory 顺序必须为 Primary -> GainMap -> MotionPhoto"
+          }
+        }
+      }
+    },
     "Converted and verified": {
       "comment": "core:live.converted_verified",
       "extractionState": "manual",
@@ -1465,6 +1549,18 @@
         }
       }
     },
+    "Decoded embedded luma dimensions ({p1}x{p2}) do not match primary coded grid ({p3}x{p4})": {
+      "comment": "core:honor_ehdr.luma_decoded_dims_mismatch",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内嵌亮度图解码尺寸 ({p1}x{p2}) 与主图编码网格 ({p3}x{p4}) 不一致"
+          }
+        }
+      }
+    },
     "Decoded main-image or luminance-image dimensions do not match": {
       "comment": "core:honor_hdr.decoded_main_image_luminance_image_dimensions",
       "extractionState": "manual",
@@ -1473,6 +1569,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "主图或亮度图解码尺寸不一致"
+          }
+        }
+      }
+    },
+    "Decoded primary dimensions ({p1}x{p2}) do not match SOF coded grid ({p3}x{p4})": {
+      "comment": "core:honor_ehdr.decoded_dim_mismatch",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主图解码尺寸 ({p1}x{p2}) 与 SOF 编码网格 ({p3}x{p4}) 不一致"
           }
         }
       }
@@ -1549,6 +1657,18 @@
         }
       }
     },
+    "EXIF Orientation not preserved: expected {exp_ori}, actual {out_orientation}": {
+      "comment": "core:honor_ehdr.exif_orientation_not_preserved",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EXIF Orientation 未保留：期望 {exp_ori}，实际 {out_orientation}"
+          }
+        }
+      }
+    },
     "EXIF capture time is before the Unix epoch": {
       "comment": "core:engine.exif_capture_time_before_unix_epoch",
       "extractionState": "manual",
@@ -1557,6 +1677,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "EXIF 拍摄时间早于 Unix 纪元"
+          }
+        }
+      }
+    },
+    "Embedded luma map buffer overflow": {
+      "comment": "core:honor_ehdr.luma_buffer_overflow",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内嵌亮度图缓冲区溢出"
+          }
+        }
+      }
+    },
+    "Embedded luma map dimensions do not match the primary coded grid": {
+      "comment": "core:honor_ehdr.luma_grid_mismatch",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内嵌亮度图尺寸与主图编码网格不一致"
+          }
+        }
+      }
+    },
+    "Embedded luma map pixel buffer is truncated": {
+      "comment": "core:honor_ehdr.luma_buffer_truncated",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内嵌亮度图像素缓冲区被截断"
+          }
+        }
+      }
+    },
+    "Enabled Honor proprietary EHDR metadata (HiHonor_ExtInfo / HiHonor_EhdrEn) not found": {
+      "comment": "core:honor_ehdr.missing_metadata",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到已启用的荣耀私有 EHDR 元数据（HiHonor_ExtInfo / HiHonor_EhdrEn）"
           }
         }
       }
@@ -1593,6 +1761,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "候选照片编码失败"
+          }
+        }
+      }
+    },
+    "Encountered EOI (0xFFD9) before SOS": {
+      "comment": "core:honor_ehdr.jpeg_eoi_before_sos",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 SOS 之前遇到 EOI (0xFFD9)"
           }
         }
       }
@@ -1665,6 +1845,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "已有输出校验失败：{name}"
+          }
+        }
+      }
+    },
+    "Expected 0xFF marker prefix at JPEG offset {pos} (got 0x{p1})": {
+      "comment": "core:honor_ehdr.jpeg_missing_marker_prefix",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JPEG 偏移 {pos} 处缺少 0xFF 标记前缀 (实际 0x{p1})"
+          }
+        }
+      }
+    },
+    "Expected 3 MPF tags, found {tag_count}": {
+      "comment": "core:honor_ehdr.mpf_tag_count_mismatch",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MPF Tag 数量期望 3，实际 {tag_count}"
+          }
+        }
+      }
+    },
+    "Expected 61-byte secondary ISO 21496-1 payload, found {p1}": {
+      "comment": "core:honor_ehdr.iso_payload_len_mismatch",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ISO 21496-1 副图元数据期望 61 字节，实际 {p1}"
           }
         }
       }
@@ -1825,6 +2041,42 @@
         }
       }
     },
+    "Failed to decode Honor embedded luma JPEG to 8-bit grayscale pixels": {
+      "comment": "core:honor_ehdr.luma_decode_failed",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法将荣耀内嵌亮度图解码为 8-bit 灰阶像素"
+          }
+        }
+      }
+    },
+    "Failed to locate JPEG SOS/EOI": {
+      "comment": "core:honor_ehdr.jpeg_missing_sos_eoi",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能定位 JPEG SOS/EOI"
+          }
+        }
+      }
+    },
+    "File does not start with JPEG SOI (0xFFD8)": {
+      "comment": "core:honor_ehdr.jpeg_missing_soi",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件不以 JPEG SOI (0xFFD8) 开头"
+          }
+        }
+      }
+    },
     "File metadata is truncated": {
       "comment": "core:binary.file_metadata_truncated",
       "extractionState": "manual",
@@ -1921,6 +2173,102 @@
         }
       }
     },
+    "Gain Map JPEG exceeds MPF 32-bit length limit": {
+      "comment": "core:honor_ehdr.gainmap_exceeds_u32",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gain Map JPEG 超过 MPF 32 位长度上限"
+          }
+        }
+      }
+    },
+    "Gain Map JPEG quality must be in (0, 1]": {
+      "comment": "core:honor_ehdr.quality_invalid",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gain Map JPEG 质量必须在 (0, 1] 之间"
+          }
+        }
+      }
+    },
+    "Gain Map MPF offset exceeds 32-bit limit": {
+      "comment": "core:honor_ehdr.gainmap_offset_exceeds_u32",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gain Map MPF 偏移超过 32 位上限"
+          }
+        }
+      }
+    },
+    "Gain Map dimensions do not align with primary coded grid: expected {expected_gm_w}x{expected_gm_h}, actual {gm_w}x{gm_h}": {
+      "comment": "core:honor_ehdr.gainmap_grid_mismatch",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gain Map 尺寸未与主图编码网格对齐：期望 {expected_gm_w}x{expected_gm_h}，实际 {gm_w}x{gm_h}"
+          }
+        }
+      }
+    },
+    "Gain Map dimensions overflow": {
+      "comment": "core:honor_ehdr.gainmap_dim_overflow",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gain Map 尺寸溢出"
+          }
+        }
+      }
+    },
+    "Gain Map downscale divisor must be >= 1": {
+      "comment": "core:honor_ehdr.scale_div_invalid",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gain Map 降采样因子必须 >= 1"
+          }
+        }
+      }
+    },
+    "Gain Map must be 1-channel grayscale, found {gm_components} channels": {
+      "comment": "core:honor_ehdr.gainmap_not_single_channel",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gain Map 必须为单通道灰阶，实际 {gm_components} 通道"
+          }
+        }
+      }
+    },
+    "Gain Map scale_div must be >= 1": {
+      "comment": "core:honor_ehdr.option_scale_div_invalid",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gain Map scale_div 必须 >= 1"
+          }
+        }
+      }
+    },
     "Gain map byte check failed": {
       "comment": "core:still.gain_map_byte_check_failed",
       "extractionState": "manual",
@@ -1965,6 +2313,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "生成测试素材（H.264 编码）"
+          }
+        }
+      }
+    },
+    "Generated Ultra HDR MPF image count verification failed": {
+      "comment": "core:honor_ehdr.output_mpf_count_failed",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生成的 Ultra HDR MPF 图像数量校验失败"
+          }
+        }
+      }
+    },
+    "Generated Ultra HDR image failed native decode verification": {
+      "comment": "core:honor_ehdr.output_decode_failed",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生成的 Ultra HDR 图像无法通过原生解码校验"
           }
         }
       }
@@ -2977,6 +3349,186 @@
         }
       }
     },
+    "Honor EHDR conversion skipped: enabled HiHonor_EhdrEn metadata not found": {
+      "comment": "core:honor_ehdr.preflight_missing_ehdren",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "荣耀 EHDR 转换未执行：未找到已启用的 HiHonor_EhdrEn 元数据"
+          }
+        }
+      }
+    },
+    "Honor EHDR conversion skipped: missing valid calibration magic or APP7/APP9 ISP parameters": {
+      "comment": "core:honor_ehdr.preflight_missing_isp",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "荣耀 EHDR 转换未执行：缺少有效校准魔数或 APP7/APP9 ISP 参数"
+          }
+        }
+      }
+    },
+    "Honor EHDR conversion skipped: primary image already has an auxiliary image": {
+      "comment": "core:honor_ehdr.preflight_has_aux",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "荣耀 EHDR 转换未执行：主图已存在辅助图，不叠加第二组增益图"
+          }
+        }
+      }
+    },
+    "Honor embedded luma JPEG is too short": {
+      "comment": "core:honor_ehdr.luma_too_short",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "荣耀内嵌亮度图长度不足"
+          }
+        }
+      }
+    },
+    "Honor obfuscated luma JPEG contains an illegal SOI/EOI marker": {
+      "comment": "core:honor_ehdr.obf_luma_illegal_marker",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "荣耀混淆亮度图包含非法起止标记"
+          }
+        }
+      }
+    },
+    "Honor obfuscated luma JPEG has invalid start/end markers": {
+      "comment": "core:honor_ehdr.obf_luma_bad_bounds",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "荣耀混淆亮度图起止标记无效"
+          }
+        }
+      }
+    },
+    "Honor obfuscated luma JPEG is missing scan entropy data": {
+      "comment": "core:honor_ehdr.obf_luma_missing_scan",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "荣耀混淆亮度图缺少扫描数据"
+          }
+        }
+      }
+    },
+    "Honor obfuscated luma JPEG is missing the SOS segment": {
+      "comment": "core:honor_ehdr.obf_luma_missing_sos",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "荣耀混淆亮度图缺少 SOS 扫描段"
+          }
+        }
+      }
+    },
+    "Honor obfuscated luma JPEG marker is truncated": {
+      "comment": "core:honor_ehdr.obf_luma_truncated_marker",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "荣耀混淆亮度图标记被截断"
+          }
+        }
+      }
+    },
+    "Honor obfuscated luma JPEG segment length is invalid": {
+      "comment": "core:honor_ehdr.obf_luma_invalid_len",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "荣耀混淆亮度图段长度无效"
+          }
+        }
+      }
+    },
+    "Honor obfuscated luma JPEG segment length is truncated": {
+      "comment": "core:honor_ehdr.obf_luma_truncated_len",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "荣耀混淆亮度图段长度被截断"
+          }
+        }
+      }
+    },
+    "Honor obfuscated luma JPEG segment structure is corrupted": {
+      "comment": "core:honor_ehdr.obf_luma_corrupt_segment",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "荣耀混淆亮度图段结构损坏"
+          }
+        }
+      }
+    },
+    "Honor private EHDR reconstructed into universal Ultra HDR + ISO 21496-1 gain map using the dual-track ground-truth model; primary JPEG bitstream preserved losslessly, original private trailer remains in source file": {
+      "comment": "core:honor_ehdr.report_converted_dual_track",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "荣耀私有 EHDR 已按双轨真值模型重建为通用 Ultra HDR + ISO 21496-1 增益图；主图编码无损保留，原私有尾块仅保留在来源文件中"
+          }
+        }
+      }
+    },
+    "Honor proprietary EHDR converted to Ultra HDR": {
+      "comment": "core:honor_ehdr.converted_fallback",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "荣耀私有 EHDR 已转为 Ultra HDR"
+          }
+        }
+      }
+    },
+    "Honor proprietary EHDR reconstructed into universal Ultra HDR + ISO 21496-1 gain map from ISP parameters; primary codestream preserved losslessly and original private trailer remains in the source file": {
+      "comment": "core:honor_ehdr.converted_reason",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "荣耀私有 EHDR 已按 ISP 参数重建为通用 Ultra HDR + ISO 21496-1 增益图；主图编码无损保留，原私有尾块仅保留在来源文件中"
+          }
+        }
+      }
+    },
     "Huawei": {
       "comment": "core:scan.huawei",
       "extractionState": "manual",
@@ -3357,6 +3909,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "Extended XMP 标识无效"
+          }
+        }
+      }
+    },
+    "Invalid Gain Map gain parameters": {
+      "comment": "core:honor_ehdr.gainmap_params_invalid",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gain Map 增益参数无效"
+          }
+        }
+      }
+    },
+    "Invalid GainMap Item:Length in Primary XMP": {
+      "comment": "core:honor_ehdr.primary_xmp_invalid_gainmap_length",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主图 XMP GainMap Item:Length 无效"
           }
         }
       }
@@ -3745,6 +4321,18 @@
         }
       }
     },
+    "Invalid JPEG SOS segment length ({seg_len})": {
+      "comment": "core:honor_ehdr.jpeg_sos_len_invalid",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JPEG SOS 段长度无效 ({seg_len})"
+          }
+        }
+      }
+    },
     "Invalid JPEG encoding result": {
       "comment": "core:platform.invalid_jpeg_encoding_result",
       "extractionState": "manual",
@@ -3829,6 +4417,42 @@
         }
       }
     },
+    "Invalid MPF MPEntry tag": {
+      "comment": "core:honor_ehdr.mpf_entry_tag_invalid",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MPF MPEntry Tag 无效"
+          }
+        }
+      }
+    },
+    "Invalid MPF NumberOfImages tag": {
+      "comment": "core:honor_ehdr.mpf_num_images_tag_invalid",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MPF NumberOfImages Tag 无效"
+          }
+        }
+      }
+    },
+    "Invalid MPF Version tag": {
+      "comment": "core:honor_ehdr.mpf_version_tag_invalid",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MPF Version Tag 无效"
+          }
+        }
+      }
+    },
     "Invalid MPF image index": {
       "comment": "core:jpeg.invalid_mpf_image_index",
       "extractionState": "manual",
@@ -3837,6 +4461,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "MPF 图片索引无效"
+          }
+        }
+      }
+    },
+    "Invalid MPF primary image entry attributes": {
+      "comment": "core:honor_ehdr.mpf_primary_attr_invalid",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MPF 主图条目属性无效"
           }
         }
       }
@@ -3853,6 +4489,30 @@
         }
       }
     },
+    "Invalid MPF secondary image entry attributes": {
+      "comment": "core:honor_ehdr.mpf_secondary_attr_invalid",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MPF 副图条目属性无效"
+          }
+        }
+      }
+    },
+    "Invalid MPF signature": {
+      "comment": "core:honor_ehdr.mpf_invalid_signature",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MPF 签名无效"
+          }
+        }
+      }
+    },
     "Invalid MakerNote length": {
       "comment": "core:burst.invalid_makernote_length",
       "extractionState": "manual",
@@ -3861,6 +4521,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "MakerNote 长度无效"
+          }
+        }
+      }
+    },
+    "Invalid MotionPhoto Item:Length": {
+      "comment": "core:honor_ehdr.motion_photo_length_invalid",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MotionPhoto Item:Length 无效"
           }
         }
       }
@@ -4249,6 +4921,18 @@
         }
       }
     },
+    "Invalid decoded primary image dimensions": {
+      "comment": "core:honor_ehdr.primary_decode_dim_invalid",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主图解码尺寸无效"
+          }
+        }
+      }
+    },
     "Invalid delivery format for the candidate photo": {
       "comment": "core:live.invalid_delivery_format_candidate_photo",
       "extractionState": "manual",
@@ -4425,6 +5109,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "旧 MakerNote 无效"
+          }
+        }
+      }
+    },
+    "Invalid length ({seg_len}) for JPEG segment 0xFF{marker} at offset {seg_start}": {
+      "comment": "core:honor_ehdr.jpeg_seg_len_invalid",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JPEG 段 0xFF{marker} 在偏移 {seg_start} 处长度无效 ({seg_len})"
           }
         }
       }
@@ -4669,6 +5365,18 @@
         }
       }
     },
+    "JPEG data is empty": {
+      "comment": "core:honor_ehdr.jpeg_empty",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JPEG 数据为空"
+          }
+        }
+      }
+    },
     "JPEG encoding failed": {
       "comment": "core:platform.jpeg_encoding_failed",
       "extractionState": "manual",
@@ -4701,6 +5409,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "JPEG 编解码失败"
+          }
+        }
+      }
+    },
+    "JPEG is missing EOI (0xFFD9)": {
+      "comment": "core:honor_ehdr.jpeg_missing_eoi",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JPEG 缺少 EOI (0xFFD9)"
           }
         }
       }
@@ -5281,6 +6001,42 @@
         }
       }
     },
+    "MPF IFD offset out of bounds": {
+      "comment": "core:honor_ehdr.mpf_ifd_offset_oob",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MPF IFD 偏移越界"
+          }
+        }
+      }
+    },
+    "MPF IFD structure validation failed": {
+      "comment": "core:honor_ehdr.mpf_ifd_validation_failed",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MPF IFD 结构校验失败"
+          }
+        }
+      }
+    },
+    "MPF MPEntry array out of bounds": {
+      "comment": "core:honor_ehdr.mpf_entry_array_oob",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MPF MPEntry 数组越界"
+          }
+        }
+      }
+    },
     "MPF additional image out of range": {
       "comment": "core:jpeg.mpf_additional_image_out_range",
       "extractionState": "manual",
@@ -5313,6 +6069,126 @@
           "stringUnit": {
             "state": "translated",
             "value": "MPF 图片被截断"
+          }
+        }
+      }
+    },
+    "MPF must use a big-endian MM\\0* header": {
+      "comment": "core:honor_ehdr.mpf_must_be_big_endian",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MPF 必须使用大端序 MM\\0* 头"
+          }
+        }
+      }
+    },
+    "MPF next_IFD offset is truncated": {
+      "comment": "core:honor_ehdr.mpf_next_ifd_truncated",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MPF next_IFD 偏移被截断"
+          }
+        }
+      }
+    },
+    "MPF primary size mismatch: declared {p_sz}, actual {primary_eoi}": {
+      "comment": "core:honor_ehdr.mpf_primary_size_mismatch",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MPF 主图长度不匹配：声明 {p_sz}，实际 {primary_eoi}"
+          }
+        }
+      }
+    },
+    "MPF secondary image offset underflow": {
+      "comment": "core:honor_ehdr.mpf_offset_underflow",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MPF 副图偏移计算下溢"
+          }
+        }
+      }
+    },
+    "MPF secondary offset does not point immediately after primary EOI": {
+      "comment": "core:honor_ehdr.mpf_secondary_offset_mismatch",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MPF 副图偏移未指向主图 EOI 之后"
+          }
+        }
+      }
+    },
+    "MPF secondary size mismatch: declared {s_sz}, actual {secondary_len}": {
+      "comment": "core:honor_ehdr.mpf_secondary_size_mismatch",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MPF 副图长度不匹配：声明 {s_sz}，实际 {secondary_len}"
+          }
+        }
+      }
+    },
+    "MPF segment must precede DQT": {
+      "comment": "core:honor_ehdr.mpf_must_precede_dqt",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MPF 段必须位于 DQT 之前"
+          }
+        }
+      }
+    },
+    "MPF tag 0xB002 offset must be strictly 50, found {mp_entry_off}": {
+      "comment": "core:honor_ehdr.mpf_b002_offset_not_50",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MPF Tag 0xB002 偏移必须严格为 50，实际为 {mp_entry_off}"
+          }
+        }
+      }
+    },
+    "MPF tag IDs are not in ascending order": {
+      "comment": "core:honor_ehdr.mpf_tag_order_invalid",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MPF Tag ID 未按升序排列"
+          }
+        }
+      }
+    },
+    "MPF tag table is truncated": {
+      "comment": "core:honor_ehdr.mpf_tag_table_truncated",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MPF Tag 表被截断"
           }
         }
       }
@@ -5389,6 +6265,18 @@
         }
       }
     },
+    "Missing MotionPhoto item in Container:Directory": {
+      "comment": "core:honor_ehdr.missing_motion_photo_item",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少 MotionPhoto Container:Directory 项"
+          }
+        }
+      }
+    },
     "Missing record of the original resource scope": {
       "comment": "core:export.missing_record_original_resource_scope",
       "extractionState": "manual",
@@ -5457,6 +6345,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "动态视频长度缺失"
+          }
+        }
+      }
+    },
+    "MotionPhoto Item:Mime must be video/mp4": {
+      "comment": "core:honor_ehdr.motion_photo_mime_invalid",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MotionPhoto Item:Mime 必须为 video/mp4"
+          }
+        }
+      }
+    },
+    "MotionPhoto MP4 box chain is incomplete or does not reach EOF": {
+      "comment": "core:honor_ehdr.motion_photo_mp4_incomplete",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MotionPhoto MP4 box 链不完整或未闭合至 EOF"
+          }
+        }
+      }
+    },
+    "MotionPhoto byte length does not match XMP declaration": {
+      "comment": "core:honor_ehdr.motion_photo_length_mismatch",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MotionPhoto 字节长度与 XMP 声明不匹配"
+          }
+        }
+      }
+    },
+    "MotionPhoto preservation requested, but source contains no embedded MP4": {
+      "comment": "core:honor_ehdr.motion_photo_absent",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已请求保留动态照片，但源文件不含内嵌 MP4"
           }
         }
       }
@@ -6229,6 +7165,222 @@
         }
       }
     },
+    "Primary EXIF still contains an embedded JPEG thumbnail (FF D8 / FF D9)": {
+      "comment": "core:honor_ehdr.exif_still_has_thumbnail",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主图 EXIF 仍包含内嵌 JPEG 缩略图 (FF D8 / FF D9)"
+          }
+        }
+      }
+    },
+    "Primary JPEG DQT must precede SOF": {
+      "comment": "core:honor_ehdr.primary_dqt_after_sof",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主图 DQT 必须早于 SOF"
+          }
+        }
+      }
+    },
+    "Primary JPEG exceeds MPF 32-bit length limit": {
+      "comment": "core:honor_ehdr.primary_exceeds_u32",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主图 JPEG 超过 MPF 32 位长度上限"
+          }
+        }
+      }
+    },
+    "Primary JPEG first segment must be APP0 JFIF": {
+      "comment": "core:honor_ehdr.primary_first_not_jfif",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主图首段必须为 APP0 JFIF"
+          }
+        }
+      }
+    },
+    "Primary JPEG is missing DQT": {
+      "comment": "core:honor_ehdr.primary_missing_dqt",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主图缺少 DQT"
+          }
+        }
+      }
+    },
+    "Primary JPEG is missing ISO 21496-1 version header": {
+      "comment": "core:honor_ehdr.primary_missing_iso",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主图缺少 ISO 21496-1 版本头"
+          }
+        }
+      }
+    },
+    "Primary JPEG is missing MPF segment": {
+      "comment": "core:honor_ehdr.primary_missing_mpf",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主图缺少 MPF 段"
+          }
+        }
+      }
+    },
+    "Primary JPEG is missing SOF": {
+      "comment": "core:honor_ehdr.primary_missing_sof",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主图缺少 SOF"
+          }
+        }
+      }
+    },
+    "Primary JPEG is missing XMP": {
+      "comment": "core:honor_ehdr.primary_missing_xmp",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主图缺少 XMP"
+          }
+        }
+      }
+    },
+    "Primary JPEG is missing sRGB ICC Profile": {
+      "comment": "core:honor_ehdr.primary_missing_icc",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主图缺少 sRGB ICC Profile"
+          }
+        }
+      }
+    },
+    "Primary JPEG is missing valid SOF width/height": {
+      "comment": "core:honor_ehdr.primary_missing_sof_dims",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主图 JPEG 缺少有效 SOF 宽高"
+          }
+        }
+      }
+    },
+    "Primary XMP Container:Directory is missing GainMap item": {
+      "comment": "core:honor_ehdr.primary_xmp_missing_gainmap_item",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主图 XMP Container:Directory 缺少 GainMap 项"
+          }
+        }
+      }
+    },
+    "Primary XMP GainMap length mismatch: declared {xmp_gm_len}, actual {s_eoi}": {
+      "comment": "core:honor_ehdr.primary_xmp_gainmap_length_mismatch",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主图 XMP GainMap 长度不匹配：声明 {xmp_gm_len}，实际 {s_eoi}"
+          }
+        }
+      }
+    },
+    "Primary XMP is missing <?xpacket?> wrapper": {
+      "comment": "core:honor_ehdr.primary_xmp_missing_xpacket",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主图 XMP 缺少 <?xpacket?> 包装"
+          }
+        }
+      }
+    },
+    "Primary XMP is missing GCamera:MotionPhoto=\"1\" or MotionPhotoVersion=\"1\"": {
+      "comment": "core:honor_ehdr.primary_xmp_missing_gcamera",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主图 XMP 缺少 GCamera:MotionPhoto=\"1\" 或 MotionPhotoVersion=\"1\""
+          }
+        }
+      }
+    },
+    "Primary XMP is missing hdrgm:Version=\"1.0\"": {
+      "comment": "core:honor_ehdr.primary_xmp_missing_hdrgm_version",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主图 XMP 缺少 hdrgm:Version=\"1.0\""
+          }
+        }
+      }
+    },
+    "Primary XMP is missing rdf:Description": {
+      "comment": "core:honor_ehdr.primary_xmp_missing_desc",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主图 XMP 缺少 rdf:Description"
+          }
+        }
+      }
+    },
+    "Primary XMP is not valid UTF-8": {
+      "comment": "core:honor_ehdr.primary_xmp_not_utf8",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主图 XMP 不是有效 UTF-8"
+          }
+        }
+      }
+    },
     "Primary XMP missing; the original cover time was recovered from the embedded video metadata": {
       "comment": "core:live.primary_xmp_missing_original_cover_time",
       "extractionState": "manual",
@@ -6237,6 +7389,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "主 XMP 缺失；已从内嵌视频元数据恢复原始封面时间"
+          }
+        }
+      }
+    },
+    "Primary image pixel buffer overflow": {
+      "comment": "core:honor_ehdr.primary_buffer_overflow",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主图像素缓冲区溢出"
           }
         }
       }
@@ -6261,6 +7425,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "主图行跨度溢出"
+          }
+        }
+      }
+    },
+    "Primary sRGB pixel buffer is truncated": {
+      "comment": "core:honor_ehdr.primary_srgb_truncated",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主图 sRGB 像素缓冲区被截断"
           }
         }
       }
@@ -6985,6 +8161,174 @@
         }
       }
     },
+    "Secondary Gain Map does not start with JPEG SOI": {
+      "comment": "core:honor_ehdr.secondary_missing_soi",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "副图 Gain Map 未以 JPEG SOI 开头"
+          }
+        }
+      }
+    },
+    "Secondary JPEG DHT must follow SOF0": {
+      "comment": "core:honor_ehdr.secondary_dht_before_sof0",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "副图 DHT 必须位于 SOF0 之后"
+          }
+        }
+      }
+    },
+    "Secondary JPEG DRI must follow DHT": {
+      "comment": "core:honor_ehdr.secondary_dri_before_dht",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "副图 DRI 必须位于 DHT 之后"
+          }
+        }
+      }
+    },
+    "Secondary JPEG first segment must be APP0 JFIF": {
+      "comment": "core:honor_ehdr.secondary_first_not_jfif",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "副图首段必须为 APP0 JFIF"
+          }
+        }
+      }
+    },
+    "Secondary JPEG is missing DQT": {
+      "comment": "core:honor_ehdr.secondary_missing_dqt",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "副图缺少 DQT"
+          }
+        }
+      }
+    },
+    "Secondary JPEG is missing ISO 21496-1 metadata": {
+      "comment": "core:honor_ehdr.secondary_missing_iso",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "副图缺少 ISO 21496-1 元数据"
+          }
+        }
+      }
+    },
+    "Secondary JPEG is missing SOF0": {
+      "comment": "core:honor_ehdr.secondary_missing_sof0",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "副图缺少 SOF0"
+          }
+        }
+      }
+    },
+    "Secondary JPEG is missing XMP": {
+      "comment": "core:honor_ehdr.secondary_missing_xmp",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "副图缺少 XMP"
+          }
+        }
+      }
+    },
+    "Secondary XMP OffsetHDR does not match ISO 21496-1": {
+      "comment": "core:honor_ehdr.offset_hdr_mismatch",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "副图 XMP OffsetHDR 与 ISO 21496-1 不一致"
+          }
+        }
+      }
+    },
+    "Secondary XMP OffsetSDR does not match ISO 21496-1": {
+      "comment": "core:honor_ehdr.offset_sdr_mismatch",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "副图 XMP OffsetSDR 与 ISO 21496-1 不一致"
+          }
+        }
+      }
+    },
+    "Secondary XMP is missing <?xpacket?> wrapper": {
+      "comment": "core:honor_ehdr.secondary_xmp_missing_xpacket",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "副图 XMP 缺少 <?xpacket?> 包装"
+          }
+        }
+      }
+    },
+    "Secondary XMP is missing hdrgm:Version=\"1.0\"": {
+      "comment": "core:honor_ehdr.secondary_xmp_missing_hdrgm_version",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "副图 XMP 缺少 hdrgm:Version=\"1.0\""
+          }
+        }
+      }
+    },
+    "Secondary XMP is missing rdf:Description": {
+      "comment": "core:honor_ehdr.secondary_xmp_missing_desc",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "副图 XMP 缺少 rdf:Description"
+          }
+        }
+      }
+    },
+    "Secondary XMP is not valid UTF-8": {
+      "comment": "core:honor_ehdr.secondary_xmp_not_utf8",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "副图 XMP 不是有效 UTF-8"
+          }
+        }
+      }
+    },
     "Several legacy gain maps exist; their meaning was not guessed": {
       "comment": "core:apple_hdr.several_legacy_gain_maps_exist_their",
       "extractionState": "manual",
@@ -7057,6 +8401,18 @@
         }
       }
     },
+    "Source image already contains an MPF auxiliary image; refusing to add another gain map": {
+      "comment": "core:honor_ehdr.already_has_aux",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原图已包含辅助图像（MPF），不对其叠加荣耀 EHDR 增益图"
+          }
+        }
+      }
+    },
     "Static HDR does not support video track, auxiliary track or cover choices; use the original still mode": {
       "comment": "core:static_hdr.static_hdr_does_not_support_video",
       "extractionState": "manual",
@@ -7125,6 +8481,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "静态 ISO HDR 缺少唯一有效增益图"
+          }
+        }
+      }
+    },
+    "Static Ultra HDR Container:Directory must be Primary -> GainMap": {
+      "comment": "core:honor_ehdr.static_directory_order",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "静态 Ultra HDR Container:Directory 必须为 Primary -> GainMap"
           }
         }
       }
@@ -10453,6 +11821,42 @@
         }
       }
     },
+    "Truncated JPEG SOS segment length": {
+      "comment": "core:honor_ehdr.jpeg_sos_len_truncated",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JPEG SOS 段长度被截断"
+          }
+        }
+      }
+    },
+    "Truncated JPEG marker at offset {seg_start}": {
+      "comment": "core:honor_ehdr.jpeg_truncated_marker",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JPEG 标记在偏移 {seg_start} 处被截断"
+          }
+        }
+      }
+    },
+    "Truncated length for JPEG segment 0xFF{marker} at offset {seg_start}": {
+      "comment": "core:honor_ehdr.jpeg_seg_len_truncated",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JPEG 段 0xFF{marker} 在偏移 {seg_start} 处长度被截断"
+          }
+        }
+      }
+    },
     "Ultra HDR metadata added to the existing ISO gain map; neither the primary image nor the gain map was re-encoded": {
       "comment": "core:hdr.ultra_hdr_metadata_added_existing_iso",
       "extractionState": "manual",
@@ -10485,6 +11889,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ultra HDR · 保留"
+          }
+        }
+      }
+    },
+    "Unable to decode Honor primary JPEG to 8-bit sRGB pixels": {
+      "comment": "core:honor_ehdr.decode_srgb_failed",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法将荣耀主图解码为 8-bit sRGB 像素"
           }
         }
       }
@@ -10561,6 +11977,18 @@
         }
       }
     },
+    "Unexpected trailing bytes ({p1} B) after Secondary GainMap EOI": {
+      "comment": "core:honor_ehdr.unexpected_trailing_bytes",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secondary GainMap EOI 之后存在未预期尾字节 ({p1} B)"
+          }
+        }
+      }
+    },
     "Unknown": {
       "comment": "core:request.unknown",
       "extractionState": "manual",
@@ -10593,6 +12021,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "HEIC 未知 MIME 项目不受支持"
+          }
+        }
+      }
+    },
+    "Unknown MPF tag 0x{other}": {
+      "comment": "core:honor_ehdr.mpf_unknown_tag",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知 MPF Tag 0x{other}"
           }
         }
       }
@@ -11389,6 +12829,18 @@
         }
       }
     },
+    "Zero denominator in ISO 21496-1 metadata": {
+      "comment": "core:honor_ehdr.iso_zero_denominator",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ISO 21496-1 存在零分母"
+          }
+        }
+      }
+    },
     "Zero durations of the separate auxiliary video repaired per the advanced setting; compressed frames and the primary cover time unchanged": {
       "comment": "core:live.zero_durations_separate_auxiliary_video_repaired",
       "extractionState": "manual",
@@ -11421,6 +12873,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "esds 被截断"
+          }
+        }
+      }
+    },
+    "expected_scale_div must be >= 1": {
+      "comment": "core:honor_ehdr.expected_scale_div_invalid",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "expected_scale_div 必须 >= 1"
           }
         }
       }

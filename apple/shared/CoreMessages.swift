@@ -1002,6 +1002,128 @@ batch_outcome.summary	Converted {p1} · Unchanged {p2} · Existing {p3} · Still
 batch_outcome.task_stopped	Task stopped	任务已停止
 batch_outcome.finished_some_files_need_attention	Finished; some files need attention	已完成，部分文件需要检查
 batch_outcome.processing_complete	Processing complete	处理完成
+honor_ehdr.converted_fallback	Honor proprietary EHDR converted to Ultra HDR	荣耀私有 EHDR 已转为 Ultra HDR
+honor_ehdr.mpf_offset_underflow	MPF secondary image offset underflow	MPF 副图偏移计算下溢
+honor_ehdr.primary_exceeds_u32	Primary JPEG exceeds MPF 32-bit length limit	主图 JPEG 超过 MPF 32 位长度上限
+honor_ehdr.gainmap_exceeds_u32	Gain Map JPEG exceeds MPF 32-bit length limit	Gain Map JPEG 超过 MPF 32 位长度上限
+honor_ehdr.gainmap_offset_exceeds_u32	Gain Map MPF offset exceeds 32-bit limit	Gain Map MPF 偏移超过 32 位上限
+honor_ehdr.mpf_invalid_signature	Invalid MPF signature	MPF 签名无效
+honor_ehdr.mpf_must_be_big_endian	MPF must use a big-endian MM\\0* header	MPF 必须使用大端序 MM\\0* 头
+honor_ehdr.mpf_ifd_offset_oob	MPF IFD offset out of bounds	MPF IFD 偏移越界
+honor_ehdr.mpf_tag_count_mismatch	Expected 3 MPF tags, found {tag_count}	MPF Tag 数量期望 3，实际 {tag_count}
+honor_ehdr.mpf_tag_table_truncated	MPF tag table is truncated	MPF Tag 表被截断
+honor_ehdr.mpf_tag_order_invalid	MPF tag IDs are not in ascending order	MPF Tag ID 未按升序排列
+honor_ehdr.mpf_version_tag_invalid	Invalid MPF Version tag	MPF Version Tag 无效
+honor_ehdr.mpf_num_images_tag_invalid	Invalid MPF NumberOfImages tag	MPF NumberOfImages Tag 无效
+honor_ehdr.mpf_entry_tag_invalid	Invalid MPF MPEntry tag	MPF MPEntry Tag 无效
+honor_ehdr.mpf_unknown_tag	Unknown MPF tag 0x{other}	未知 MPF Tag 0x{other}
+honor_ehdr.mpf_next_ifd_truncated	MPF next_IFD offset is truncated	MPF next_IFD 偏移被截断
+honor_ehdr.mpf_ifd_validation_failed	MPF IFD structure validation failed	MPF IFD 结构校验失败
+honor_ehdr.mpf_b002_offset_not_50	MPF tag 0xB002 offset must be strictly 50, found {mp_entry_off}	MPF Tag 0xB002 偏移必须严格为 50，实际为 {mp_entry_off}
+honor_ehdr.mpf_entry_array_oob	MPF MPEntry array out of bounds	MPF MPEntry 数组越界
+honor_ehdr.mpf_primary_attr_invalid	Invalid MPF primary image entry attributes	MPF 主图条目属性无效
+honor_ehdr.mpf_secondary_attr_invalid	Invalid MPF secondary image entry attributes	MPF 副图条目属性无效
+honor_ehdr.mpf_primary_size_mismatch	MPF primary size mismatch: declared {p_sz}, actual {primary_eoi}	MPF 主图长度不匹配：声明 {p_sz}，实际 {primary_eoi}
+honor_ehdr.mpf_secondary_offset_mismatch	MPF secondary offset does not point immediately after primary EOI	MPF 副图偏移未指向主图 EOI 之后
+honor_ehdr.mpf_secondary_size_mismatch	MPF secondary size mismatch: declared {s_sz}, actual {secondary_len}	MPF 副图长度不匹配：声明 {s_sz}，实际 {secondary_len}
+honor_ehdr.expected_scale_div_invalid	expected_scale_div must be >= 1	expected_scale_div 必须 >= 1
+honor_ehdr.primary_first_not_jfif	Primary JPEG first segment must be APP0 JFIF	主图首段必须为 APP0 JFIF
+honor_ehdr.primary_missing_dqt	Primary JPEG is missing DQT	主图缺少 DQT
+honor_ehdr.primary_missing_sof	Primary JPEG is missing SOF	主图缺少 SOF
+honor_ehdr.primary_dqt_after_sof	Primary JPEG DQT must precede SOF	主图 DQT 必须早于 SOF
+honor_ehdr.secondary_missing_soi	Secondary Gain Map does not start with JPEG SOI	副图 Gain Map 未以 JPEG SOI 开头
+honor_ehdr.primary_xmp_not_utf8	Primary XMP is not valid UTF-8	主图 XMP 不是有效 UTF-8
+honor_ehdr.exif_still_has_thumbnail	Primary EXIF still contains an embedded JPEG thumbnail (FF D8 / FF D9)	主图 EXIF 仍包含内嵌 JPEG 缩略图 (FF D8 / FF D9)
+honor_ehdr.exif_orientation_not_preserved	EXIF Orientation not preserved: expected {exp_ori}, actual {out_orientation}	EXIF Orientation 未保留：期望 {exp_ori}，实际 {out_orientation}
+honor_ehdr.primary_missing_icc	Primary JPEG is missing sRGB ICC Profile	主图缺少 sRGB ICC Profile
+honor_ehdr.primary_missing_iso	Primary JPEG is missing ISO 21496-1 version header	主图缺少 ISO 21496-1 版本头
+honor_ehdr.mpf_must_precede_dqt	MPF segment must precede DQT	MPF 段必须位于 DQT 之前
+honor_ehdr.primary_missing_mpf	Primary JPEG is missing MPF segment	主图缺少 MPF 段
+honor_ehdr.primary_missing_xmp	Primary JPEG is missing XMP	主图缺少 XMP
+honor_ehdr.primary_xmp_missing_xpacket	Primary XMP is missing <?xpacket?> wrapper	主图 XMP 缺少 <?xpacket?> 包装
+honor_ehdr.primary_xmp_missing_desc	Primary XMP is missing rdf:Description	主图 XMP 缺少 rdf:Description
+honor_ehdr.primary_xmp_missing_hdrgm_version	Primary XMP is missing hdrgm:Version="1.0"	主图 XMP 缺少 hdrgm:Version="1.0"
+honor_ehdr.primary_xmp_missing_gainmap_item	Primary XMP Container:Directory is missing GainMap item	主图 XMP Container:Directory 缺少 GainMap 项
+honor_ehdr.primary_xmp_invalid_gainmap_length	Invalid GainMap Item:Length in Primary XMP	主图 XMP GainMap Item:Length 无效
+honor_ehdr.primary_xmp_gainmap_length_mismatch	Primary XMP GainMap length mismatch: declared {xmp_gm_len}, actual {s_eoi}	主图 XMP GainMap 长度不匹配：声明 {xmp_gm_len}，实际 {s_eoi}
+honor_ehdr.missing_motion_photo_item	Missing MotionPhoto item in Container:Directory	缺少 MotionPhoto Container:Directory 项
+honor_ehdr.motion_photo_directory_order	Container:Directory order in MotionPhoto mode must be Primary -> GainMap -> MotionPhoto	MotionPhoto 模式下 Container:Directory 顺序必须为 Primary -> GainMap -> MotionPhoto
+honor_ehdr.motion_photo_mime_invalid	MotionPhoto Item:Mime must be video/mp4	MotionPhoto Item:Mime 必须为 video/mp4
+honor_ehdr.motion_photo_length_invalid	Invalid MotionPhoto Item:Length	MotionPhoto Item:Length 无效
+honor_ehdr.motion_photo_length_mismatch	MotionPhoto byte length does not match XMP declaration	MotionPhoto 字节长度与 XMP 声明不匹配
+honor_ehdr.primary_xmp_missing_gcamera	Primary XMP is missing GCamera:MotionPhoto="1" or MotionPhotoVersion="1"	主图 XMP 缺少 GCamera:MotionPhoto="1" 或 MotionPhotoVersion="1"
+honor_ehdr.motion_photo_mp4_incomplete	MotionPhoto MP4 box chain is incomplete or does not reach EOF	MotionPhoto MP4 box 链不完整或未闭合至 EOF
+honor_ehdr.static_directory_order	Static Ultra HDR Container:Directory must be Primary -> GainMap	静态 Ultra HDR Container:Directory 必须为 Primary -> GainMap
+honor_ehdr.unexpected_trailing_bytes	Unexpected trailing bytes ({p1} B) after Secondary GainMap EOI	Secondary GainMap EOI 之后存在未预期尾字节 ({p1} B)
+honor_ehdr.secondary_first_not_jfif	Secondary JPEG first segment must be APP0 JFIF	副图首段必须为 APP0 JFIF
+honor_ehdr.secondary_missing_dqt	Secondary JPEG is missing DQT	副图缺少 DQT
+honor_ehdr.secondary_missing_sof0	Secondary JPEG is missing SOF0	副图缺少 SOF0
+honor_ehdr.secondary_dqt_after_sof0	All Secondary JPEG DQT segments must precede SOF0	副图 DQT 必须全部位于 SOF0 之前
+honor_ehdr.secondary_dht_before_sof0	Secondary JPEG DHT must follow SOF0	副图 DHT 必须位于 SOF0 之后
+honor_ehdr.secondary_dri_before_dht	Secondary JPEG DRI must follow DHT	副图 DRI 必须位于 DHT 之后
+honor_ehdr.secondary_xmp_not_utf8	Secondary XMP is not valid UTF-8	副图 XMP 不是有效 UTF-8
+honor_ehdr.iso_payload_len_mismatch	Expected 61-byte secondary ISO 21496-1 payload, found {p1}	ISO 21496-1 副图元数据期望 61 字节，实际 {p1}
+honor_ehdr.iso_zero_denominator	Zero denominator in ISO 21496-1 metadata	ISO 21496-1 存在零分母
+honor_ehdr.secondary_missing_xmp	Secondary JPEG is missing XMP	副图缺少 XMP
+honor_ehdr.secondary_xmp_missing_xpacket	Secondary XMP is missing <?xpacket?> wrapper	副图 XMP 缺少 <?xpacket?> 包装
+honor_ehdr.secondary_xmp_missing_desc	Secondary XMP is missing rdf:Description	副图 XMP 缺少 rdf:Description
+honor_ehdr.secondary_xmp_missing_hdrgm_version	Secondary XMP is missing hdrgm:Version="1.0"	副图 XMP 缺少 hdrgm:Version="1.0"
+honor_ehdr.secondary_missing_iso	Secondary JPEG is missing ISO 21496-1 metadata	副图缺少 ISO 21496-1 元数据
+honor_ehdr.gainmap_not_single_channel	Gain Map must be 1-channel grayscale, found {gm_components} channels	Gain Map 必须为单通道灰阶，实际 {gm_components} 通道
+honor_ehdr.gainmap_grid_mismatch	Gain Map dimensions do not align with primary coded grid: expected {expected_gm_w}x{expected_gm_h}, actual {gm_w}x{gm_h}	Gain Map 尺寸未与主图编码网格对齐：期望 {expected_gm_w}x{expected_gm_h}，实际 {gm_w}x{gm_h}
+honor_ehdr.scale_div_invalid	Gain Map downscale divisor must be >= 1	Gain Map 降采样因子必须 >= 1
+honor_ehdr.primary_decode_dim_invalid	Invalid decoded primary image dimensions	主图解码尺寸无效
+honor_ehdr.primary_buffer_overflow	Primary image pixel buffer overflow	主图像素缓冲区溢出
+honor_ehdr.primary_srgb_truncated	Primary sRGB pixel buffer is truncated	主图 sRGB 像素缓冲区被截断
+honor_ehdr.gainmap_params_invalid	Invalid Gain Map gain parameters	Gain Map 增益参数无效
+honor_ehdr.gainmap_dim_overflow	Gain Map dimensions overflow	Gain Map 尺寸溢出
+honor_ehdr.preflight_missing_ehdren	Honor EHDR conversion skipped: enabled HiHonor_EhdrEn metadata not found	荣耀 EHDR 转换未执行：未找到已启用的 HiHonor_EhdrEn 元数据
+honor_ehdr.preflight_missing_isp	Honor EHDR conversion skipped: missing valid calibration magic or APP7/APP9 ISP parameters	荣耀 EHDR 转换未执行：缺少有效校准魔数或 APP7/APP9 ISP 参数
+honor_ehdr.preflight_has_aux	Honor EHDR conversion skipped: primary image already has an auxiliary image	荣耀 EHDR 转换未执行：主图已存在辅助图，不叠加第二组增益图
+honor_ehdr.quality_invalid	Gain Map JPEG quality must be in (0, 1]	Gain Map JPEG 质量必须在 (0, 1] 之间
+honor_ehdr.option_scale_div_invalid	Gain Map scale_div must be >= 1	Gain Map scale_div 必须 >= 1
+honor_ehdr.missing_metadata	Enabled Honor proprietary EHDR metadata (HiHonor_ExtInfo / HiHonor_EhdrEn) not found	未找到已启用的荣耀私有 EHDR 元数据（HiHonor_ExtInfo / HiHonor_EhdrEn）
+honor_ehdr.already_has_aux	Source image already contains an MPF auxiliary image; refusing to add another gain map	原图已包含辅助图像（MPF），不对其叠加荣耀 EHDR 增益图
+honor_ehdr.decode_srgb_failed	Unable to decode Honor primary JPEG to 8-bit sRGB pixels	无法将荣耀主图解码为 8-bit sRGB 像素
+honor_ehdr.decoded_dim_mismatch	Decoded primary dimensions ({p1}x{p2}) do not match SOF coded grid ({p3}x{p4})	主图解码尺寸 ({p1}x{p2}) 与 SOF 编码网格 ({p3}x{p4}) 不一致
+honor_ehdr.motion_photo_absent	MotionPhoto preservation requested, but source contains no embedded MP4	已请求保留动态照片，但源文件不含内嵌 MP4
+honor_ehdr.output_decode_failed	Generated Ultra HDR image failed native decode verification	生成的 Ultra HDR 图像无法通过原生解码校验
+honor_ehdr.output_mpf_count_failed	Generated Ultra HDR MPF image count verification failed	生成的 Ultra HDR MPF 图像数量校验失败
+honor_ehdr.converted_reason	Honor proprietary EHDR reconstructed into universal Ultra HDR + ISO 21496-1 gain map from ISP parameters; primary codestream preserved losslessly and original private trailer remains in the source file	荣耀私有 EHDR 已按 ISP 参数重建为通用 Ultra HDR + ISO 21496-1 增益图；主图编码无损保留，原私有尾块仅保留在来源文件中
+honor_ehdr.jpeg_empty	JPEG data is empty	JPEG 数据为空
+honor_ehdr.jpeg_missing_soi	File does not start with JPEG SOI (0xFFD8)	文件不以 JPEG SOI (0xFFD8) 开头
+honor_ehdr.jpeg_missing_marker_prefix	Expected 0xFF marker prefix at JPEG offset {pos} (got 0x{p1})	JPEG 偏移 {pos} 处缺少 0xFF 标记前缀 (实际 0x{p1})
+honor_ehdr.jpeg_truncated_marker	Truncated JPEG marker at offset {seg_start}	JPEG 标记在偏移 {seg_start} 处被截断
+honor_ehdr.jpeg_eoi_before_sos	Encountered EOI (0xFFD9) before SOS	在 SOS 之前遇到 EOI (0xFFD9)
+honor_ehdr.jpeg_sos_len_truncated	Truncated JPEG SOS segment length	JPEG SOS 段长度被截断
+honor_ehdr.jpeg_sos_len_invalid	Invalid JPEG SOS segment length ({seg_len})	JPEG SOS 段长度无效 ({seg_len})
+honor_ehdr.jpeg_missing_eoi	JPEG is missing EOI (0xFFD9)	JPEG 缺少 EOI (0xFFD9)
+honor_ehdr.jpeg_seg_len_truncated	Truncated length for JPEG segment 0xFF{marker} at offset {seg_start}	JPEG 段 0xFF{marker} 在偏移 {seg_start} 处长度被截断
+honor_ehdr.jpeg_seg_len_invalid	Invalid length ({seg_len}) for JPEG segment 0xFF{marker} at offset {seg_start}	JPEG 段 0xFF{marker} 在偏移 {seg_start} 处长度无效 ({seg_len})
+honor_ehdr.jpeg_missing_sos_eoi	Failed to locate JPEG SOS/EOI	未能定位 JPEG SOS/EOI
+honor_ehdr.primary_missing_sof_dims	Primary JPEG is missing valid SOF width/height	主图 JPEG 缺少有效 SOF 宽高
+honor_ehdr.strict_missing_app7_adrc	APP7 @332 float32 ADRC gain is missing or out of range (strict ISP mode)	APP7 @332 float32 ADRC 增益缺失或超出范围（strict ISP 模式）
+honor_ehdr.fallback_app7_quantized	APP7 @332 ADRC missing or invalid; fell back to HiHonor_EhdrEn quantized ADRC ({quant}x)	APP7 @332 ADRC 缺失或无效，已安全回退至 HiHonor_EhdrEn 量化 ADRC ({quant}x)
+honor_ehdr.fallback_app7_default	APP7 @332 and quantized ADRC missing or invalid; fell back to 1.0x	APP7 @332 与量化 ADRC 均缺失或无效，已安全回退至 1.0x
+honor_ehdr.strict_missing_app9_tag3a	APP9 Tag 0x3a (LUT2/CCM) is missing or truncated (strict ISP mode)	APP9 Tag 0x3a (LUT2/CCM) 缺失或被截断（strict ISP 模式）
+honor_ehdr.fallback_app9_flat_lut	APP9 Tag 0x3a missing or truncated; fell back to flat LUT2 (pure Inverse-Reinhard curve)	APP9 Tag 0x3a 缺失或被截断，已安全回退至平坦 LUT2（纯解析逆 Reinhard 曲线）
+honor_ehdr.offset_sdr_mismatch	Secondary XMP OffsetSDR does not match ISO 21496-1	副图 XMP OffsetSDR 与 ISO 21496-1 不一致
+honor_ehdr.offset_hdr_mismatch	Secondary XMP OffsetHDR does not match ISO 21496-1	副图 XMP OffsetHDR 与 ISO 21496-1 不一致
+honor_ehdr.luma_grid_mismatch	Embedded luma map dimensions do not match the primary coded grid	内嵌亮度图尺寸与主图编码网格不一致
+honor_ehdr.luma_buffer_overflow	Embedded luma map buffer overflow	内嵌亮度图缓冲区溢出
+honor_ehdr.luma_buffer_truncated	Embedded luma map pixel buffer is truncated	内嵌亮度图像素缓冲区被截断
+honor_ehdr.luma_decode_failed	Failed to decode Honor embedded luma JPEG to 8-bit grayscale pixels	无法将荣耀内嵌亮度图解码为 8-bit 灰阶像素
+honor_ehdr.luma_decoded_dims_mismatch	Decoded embedded luma dimensions ({p1}x{p2}) do not match primary coded grid ({p3}x{p4})	内嵌亮度图解码尺寸 ({p1}x{p2}) 与主图编码网格 ({p3}x{p4}) 不一致
+honor_ehdr.report_converted_dual_track	Honor private EHDR reconstructed into universal Ultra HDR + ISO 21496-1 gain map using the dual-track ground-truth model; primary JPEG bitstream preserved losslessly, original private trailer remains in source file	荣耀私有 EHDR 已按双轨真值模型重建为通用 Ultra HDR + ISO 21496-1 增益图；主图编码无损保留，原私有尾块仅保留在来源文件中
+honor_ehdr.luma_too_short	Honor embedded luma JPEG is too short	荣耀内嵌亮度图长度不足
+honor_ehdr.obf_luma_bad_bounds	Honor obfuscated luma JPEG has invalid start/end markers	荣耀混淆亮度图起止标记无效
+honor_ehdr.obf_luma_corrupt_segment	Honor obfuscated luma JPEG segment structure is corrupted	荣耀混淆亮度图段结构损坏
+honor_ehdr.obf_luma_truncated_marker	Honor obfuscated luma JPEG marker is truncated	荣耀混淆亮度图标记被截断
+honor_ehdr.obf_luma_illegal_marker	Honor obfuscated luma JPEG contains an illegal SOI/EOI marker	荣耀混淆亮度图包含非法起止标记
+honor_ehdr.obf_luma_truncated_len	Honor obfuscated luma JPEG segment length is truncated	荣耀混淆亮度图段长度被截断
+honor_ehdr.obf_luma_invalid_len	Honor obfuscated luma JPEG segment length is invalid	荣耀混淆亮度图段长度无效
+honor_ehdr.obf_luma_missing_scan	Honor obfuscated luma JPEG is missing scan entropy data	荣耀混淆亮度图缺少扫描数据
+honor_ehdr.obf_luma_missing_sos	Honor obfuscated luma JPEG is missing the SOS segment	荣耀混淆亮度图缺少 SOS 扫描段
 join.newline	{first}\n{rest}	{first}\n{rest}
 join.semicolon	{first}; {rest}	{first}；{rest}
 join.middle_dot	{first} · {rest}	{first} · {rest}
