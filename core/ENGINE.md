@@ -144,12 +144,14 @@ tables. `lstat`, listing, parsing, the private snapshots, cancellation and the
 changed-during-inspection checks stay in Swift (`SourceInspectionCache`), as
 does `SourceVersion` equality (device, inode, size, mtime and ctime in ns).
 Batch scheduling (`decisions::scheduling`) decides a batch's worker count
-(1 when the host is seriously or critically hot; else 4 for a scan, 2 for a
-conversion, at most half the CPUs and one per 2 GiB of physical memory, at
+(1 when the host is seriously or critically hot; else 4 for a scan or
+pass-through remux conversion, 2 for a heavy conversion involving cover
+candidates, chosen covers, legacy/private HDR conversion, or pixel
+re-encoding, at most half the CPUs and one per 2 GiB of physical memory, at
 least 1), the memory admitted at once (physical memory / 8, at least
 256 MiB; 1 GiB when unknown), each item's reservation (its size, the whole
-budget when unreadable, capped at the budget, times 12 or 24 for cover
-candidates and chosen covers, at least 64 MiB and at most the budget) and
+budget when unreadable, capped at the budget, times 4 for pass-through remux
+or 24 for heavy work, at least 64 MiB and at most the budget) and
 admission (items start in order, each when a worker is free and its
 reservation fits beside the ones running; an idle scheduler always admits, so
 a large item runs alone). A `scan` or `batch` request without `concurrency`
@@ -157,9 +159,9 @@ but with `host` facts (`cpus`, `physical_memory`, `thermal`) gets its worker
 count from them, one decision per request; without either, the engine
 decides for its own host (`available_parallelism`, `hw.memsize` or
 `/proc/meminfo`, nominal heat). `batch-scheduling` answers lists of these
-decisions (`limits`, `budgets`, `costs`, `admits`, `workers`, and
-`simulations` that replay `perform`'s admission for given reservations and
-run times) for the parity check.
+decisions (`limits` with optional `heavy` defaulting to `false`, `budgets`,
+`costs`, `admits`, `workers`, and `simulations` that replay `perform`'s
+admission for given reservations and run times) for the parity check.
 The Apple app calls nine of them: `WorkspaceModel.actionBlockingReason`
 (one `action-blocking-reason` call per plan revision for the whole queue),
 `PhotoQueueItem` (`queue-state`: one call per scan batch for `initialState`,

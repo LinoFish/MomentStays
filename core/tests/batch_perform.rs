@@ -77,3 +77,44 @@ fn bounded_workers_overlap_and_stop_dispatching_after_cancellation() {
     assert_eq!(reserved, 128 << 20);
     assert!(finished <= 2, "no item starts after cancellation");
 }
+
+#[test]
+fn heavy_options_distinguish_passthrough_from_pixel_and_cover_work() {
+    use momentstays_core::engine::batch::is_heavy_options;
+    use momentstays_core::engine::options::ConversionOptions;
+
+    let passthrough = ConversionOptions::default();
+    assert!(!is_heavy_options(&passthrough));
+
+    let cover_idx = ConversionOptions {
+        cover_index: Some(1),
+        ..Default::default()
+    };
+    assert!(is_heavy_options(&cover_idx));
+
+    let mut cover_sel = ConversionOptions::default();
+    cover_sel.cover_selections.insert("/tmp/a.jpg".into(), 0);
+    assert!(is_heavy_options(&cover_sel));
+
+    let candidates = ConversionOptions {
+        output_mode: "livephoto+candidates".into(),
+        ..Default::default()
+    };
+    assert!(is_heavy_options(&candidates));
+
+    let legacy_hdr = ConversionOptions {
+        legacy_hdr: true,
+        ..Default::default()
+    };
+    assert!(is_heavy_options(&legacy_hdr));
+
+    let android_passthrough = ConversionOptions {
+        direction: "to-android".into(),
+        ..Default::default()
+    };
+    assert!(!is_heavy_options(&android_passthrough));
+
+    let mut android_reencode = android_passthrough.clone();
+    android_reencode.android.preserve_jpeg = false;
+    assert!(is_heavy_options(&android_reencode));
+}
