@@ -1,4 +1,4 @@
-//! Synthetic workloads for `momentstays-core bench` (ROADMAP P1).
+//! Synthetic workloads for `momentstays bench` (ROADMAP P1).
 use crate::jpeg::app;
 use crate::xmp::HEADER;
 

@@ -1,6 +1,5 @@
-//! Input side of the command-line tools, shared by `momentstays-core` and
-//! `momentstays-convert`: memory-mapped inputs, one directory walk, and an
-//! order-preserving parallel map.
+//! Input side of the command-line tools (`momentstays`): memory-mapped
+//! inputs, one directory walk, and an order-preserving parallel map.
 
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};

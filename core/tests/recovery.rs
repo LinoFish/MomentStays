@@ -57,7 +57,7 @@ fn cli_recovers_only_after_confirmation_and_never_overwrites() {
     fs::write(&input, damaged()).unwrap();
     let _ = fs::remove_file(&output);
     for answer in ["no\n", "", "yes\n"] {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_momentstays-convert"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_momentstays"))
             .arg("to-live")
             .arg(&input)
             .args([
@@ -89,7 +89,7 @@ fn cli_recovers_only_after_confirmation_and_never_overwrites() {
         assert_eq!(fs::read(&input).unwrap(), damaged());
     }
     let original = fs::read(&output).unwrap();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_momentstays-convert"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_momentstays"))
         .arg("to-live")
         .arg(&input)
         .args([

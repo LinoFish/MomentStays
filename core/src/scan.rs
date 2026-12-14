@@ -4,10 +4,8 @@
 //! A row carries the same fields the Swift side shows per file:
 //! motion flag, HDR class, cover text, detail text, vendor label with
 //! its detail, and the confirmed-static flag for non-motion files.
-//! The `momentstays scan` subcommand is intentionally untouched: it
-//! mirrors the Python CLI's Google-only scan output, while this module
-//! (used by `momentstays-convert scan`) follows the Swift app's
-//! all-vendor scan semantics.
+//! Low-level byte scan row backing `engine::scanrow::scan_file` and
+//! `momentstays scan`, aligned with the app's all-vendor scan semantics.
 //!
 //! Deliberate differences from Swift, all documented here rather than
 //! papered over:

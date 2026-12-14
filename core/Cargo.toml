@@ -11,16 +11,8 @@ name = "momentstays_core"
 crate-type = ["rlib", "staticlib"]
 
 [[bin]]
-name = "momentstays-core"
-path = "src/bin/momentstays-core.rs"
-
-[[bin]]
-name = "momentstays-convert"
-path = "src/bin/momentstays-convert.rs"
-
-[[bin]]
-name = "momentstays-driver"
-path = "src/bin/momentstays-driver.rs"
+name = "momentstays"
+path = "src/bin/momentstays/main.rs"
 
 [dependencies]
 oxideav-h265 = "=0.0.17"

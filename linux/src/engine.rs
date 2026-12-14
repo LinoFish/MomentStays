@@ -1,5 +1,5 @@
 //! Bridge to `momentstays-core`: the same JSON request layer the macOS app
-//! and `momentstays-driver` use (`engine::request::handle`). Calls block;
+//! and `momentstays driver` use (`engine::request::handle`). Calls block;
 //! the UI runs them on a worker thread (`gio::spawn_blocking`).
 
 use crate::model::summary::ProgressSnapshot;
