@@ -3877,6 +3877,18 @@
         }
       }
     },
+    "Input file is outside the selected folder: {path} / {root}": {
+      "comment": "core:inspection_cache.source_outside_selected_folder",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入文件位于所选目录之外：{path} / {root}"
+          }
+        }
+      }
+    },
     "Invalid Android target vendor or container": {
       "comment": "core:live.invalid_android_target_vendor_container",
       "extractionState": "manual",

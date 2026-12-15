@@ -194,6 +194,7 @@ pub fn msgid(code: &str) -> Option<&'static str> {
         "inspection_cache.source_changed_during_inspection" => N_("The source changed during inspection. Try again"),
         "inspection_cache.invalid_cache_state" => N_("Invalid inspection cache state; scan again"),
         "inspection_cache.cannot_verify_honor_private_hdr" => N_("Cannot verify this HONOR private HDR profile"),
+        "inspection_cache.source_outside_selected_folder" => N_("Input file is outside the selected folder: {path} / {root}"),
         "engine.selected_video_no_unique_matching_still" => N_("The selected video has no unique matching still photo"),
         "photo_time.only_ordinary_photo_files_supported" => N_("Only ordinary photo files are supported."),
         "photo_time.unsupported_damaged_multi_frame_photo" => N_("Unsupported, damaged, or multi-frame photo."),

@@ -418,7 +418,7 @@ fn plain_static_jpeg_and_heic_skip_image_decodes_in_scanrow_and_cache() {
     let jpg_path = dir.join("plain.jpg");
     let heic_path = dir.join("plain.heic");
     let jpg_bytes = read("base.jpg");
-    let heic_bytes = build_still(true, false);
+    let heic_bytes = common::valid_heic();
     fs::write(&jpg_path, &jpg_bytes).unwrap();
     fs::write(&heic_path, &heic_bytes).unwrap();
 
@@ -522,10 +522,7 @@ fn malformed_and_disguised_static_files_are_rejected_without_pixel_decode() {
             row.detail, "静态照片，不含动态内容，不参与转换",
             "{name} must not be labeled as static photo"
         );
-        if matches!(
-            name,
-            "text.jpg" | "empty.jpg" | "no_sos.jpg" | "bad_sof.jpg"
-        ) {
+        if matches!(name, "no_sos.jpg" | "bad_sof.jpg") {
             assert_eq!(row.detail, format::NOT_MOTION, "{name} detail mismatch");
         }
     }

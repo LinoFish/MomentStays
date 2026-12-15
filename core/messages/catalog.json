@@ -931,6 +931,11 @@
    "en": "Cannot verify this HONOR private HDR profile"
   },
   {
+   "code": "inspection_cache.source_outside_selected_folder",
+   "zh": "输入文件位于所选目录之外：{path} / {root}",
+   "en": "Input file is outside the selected folder: {path} / {root}"
+  },
+  {
    "code": "engine.selected_video_no_unique_matching_still",
    "zh": "所选视频缺少唯一匹配的静态照片",
    "en": "The selected video has no unique matching still photo"
