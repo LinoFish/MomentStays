@@ -6,7 +6,7 @@
 //! Live pairs; every unique panic site is collected and reported at the end
 //! instead of stopping at the first one. `FUZZ_ITERS=5000` runs deeper.
 
-mod common;
+use crate::common;
 
 use base64::Engine;
 use momentstays_core::*;

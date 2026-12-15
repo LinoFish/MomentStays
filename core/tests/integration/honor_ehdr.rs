@@ -3,7 +3,7 @@
 //! Zero private sample photos are stored in the repository; the ignored
 //! end-to-end test reads local fixtures only via `HONOR_EHDR_FIXTURE_DIR`.
 
-mod engine_support;
+use crate::engine_support;
 use engine_support::Dir;
 use momentstays_core::engine::hdr::honor::profile;
 use momentstays_core::engine::{

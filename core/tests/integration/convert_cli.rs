@@ -2,7 +2,7 @@
 //!
 //! Runs the real binary via `CARGO_BIN_EXE_momentstays`.
 
-mod common;
+use crate::common;
 
 use base64::Engine;
 use common::{valid_heic, valid_jpeg};

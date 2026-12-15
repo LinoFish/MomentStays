@@ -4,7 +4,7 @@
 //! produce. The owned path (MPF re-indexing) must stay byte-equal
 //! to `jpeg::static_only` too.
 
-mod common;
+use crate::common;
 
 use base64::Engine;
 use common::build_still;

@@ -5,7 +5,7 @@
 //! in the core, so fake `hvc1` bytes are enough for the container logic).
 //! The real-file MP4 fixture is reused as the motion video.
 
-mod common;
+use crate::common;
 
 use base64::Engine;
 use common::{build_still, bx};

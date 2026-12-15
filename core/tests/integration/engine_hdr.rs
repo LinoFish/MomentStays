@@ -1,5 +1,5 @@
 //! Existing HDR byte fixtures and real workflow/codec boundaries, moved by responsibility.
-mod engine_support;
+use crate::engine_support;
 use engine_support::{b64, files, run, video, Dir};
 use momentstays_core::engine::batch::{self, RunRequest};
 use momentstays_core::engine::options::ConversionOptions;

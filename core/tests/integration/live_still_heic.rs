@@ -4,7 +4,7 @@
 //! fields (motion keys gone, MakerNote tag 17 reads back the uuid,
 //! tag 23 kept).
 
-mod common;
+use crate::common;
 
 use base64::Engine;
 use common::{

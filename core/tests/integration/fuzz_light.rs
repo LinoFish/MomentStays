@@ -19,7 +19,7 @@
 //! rather than silently dropping a track). The test skips itself when
 //! ffprobe is unavailable.
 
-mod common;
+use crate::common;
 
 use base64::Engine;
 use common::{build_still_spec, bx, exif_item, motion_xmp, HeicItem, HeicStillSpec};

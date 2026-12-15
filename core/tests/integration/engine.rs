@@ -12,7 +12,7 @@ use momentstays_core::{format, jpeg, live, remux};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
-mod engine_support;
+use crate::engine_support;
 use engine_support::*;
 
 #[test]

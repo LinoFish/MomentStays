@@ -10,7 +10,7 @@ use std::{
 };
 fn source() -> Vec<u8> {
     base64::engine::general_purpose::STANDARD
-        .decode(include_str!("fixtures-samples/real.mp4.b64").trim())
+        .decode(include_str!("../fixtures-samples/real.mp4.b64").trim())
         .unwrap()
 }
 fn damaged() -> Vec<u8> {

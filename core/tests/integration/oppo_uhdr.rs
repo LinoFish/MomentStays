@@ -1,5 +1,5 @@
 //! Synthetic protocol/transaction tests; no upstream photo or converter code.
-mod engine_support;
+use crate::engine_support;
 use engine_support::Dir;
 use momentstays_core::{
     engine::{

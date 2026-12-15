@@ -1,5 +1,5 @@
 //! Existing output restoration collision check, through the output domain API.
-mod engine_support;
+use crate::engine_support;
 use engine_support::Dir;
 use momentstays_core::engine::{output, StopToken};
 use serde_json::json;
