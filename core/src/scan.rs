@@ -361,6 +361,65 @@ pub fn confirmed_static(data: &[u8]) -> bool {
     jpeg_dimensions(data).is_some_and(|(w, h)| w > 0 && h > 0)
 }
 
+/// Lightweight structural validation for plain non-HDR, non-burst static photos
+/// during directory scanning, avoiding full pixel decoding (`Native::image_decodes`)
+/// for ordinary static JPEG/HEIC files.
+///
+/// Returns `Some(true)` when the container header and framing are structurally valid,
+/// `Some(false)` when a recognized JPEG/HEIC container is malformed or truncated,
+/// and `None` for other formats (allowing callers to fall back to `Native::image_decodes`).
+pub fn valid_static_container(data: &[u8]) -> Option<bool> {
+    if heif::matches(data) {
+        let Ok(layout) = heif::layout(data) else {
+            return Some(false);
+        };
+        let has_dims = heif_dimensions(data).is_some_and(|(w, h)| w > 0 && h > 0);
+        let has_item = !layout.items.is_empty()
+            && layout
+                .items
+                .iter()
+                .any(|item| !heif::item_bytes(data, item).is_empty());
+        return Some(has_dims && has_item);
+    }
+    if data.starts_with(&[0xFF, 0xD8]) {
+        let Ok(segs) = pyjpeg::segments(data) else {
+            return Some(false);
+        };
+        let mut valid_sof = false;
+        let mut has_sos = false;
+        for s in &segs {
+            let m = s.marker;
+            let is_sof = (0xC0..=0xCF).contains(&m) && m != 0xC4 && m != 0xC8 && m != 0xCC;
+            if is_sof && !valid_sof {
+                let pl = s.payload(data);
+                if pl.len() < 6 {
+                    return Some(false);
+                }
+                let precision = pl[0];
+                let h = u16::from_be_bytes([pl[1], pl[2]]);
+                let w = u16::from_be_bytes([pl[3], pl[4]]);
+                let nf = pl[5] as usize;
+                if precision == 0
+                    || h == 0
+                    || w == 0
+                    || !(1..=4).contains(&nf)
+                    || pl.len() != 6 + 3 * nf
+                {
+                    return Some(false);
+                }
+                valid_sof = true;
+            } else if m == 0xDA {
+                // SOS must carry at least its header and scan payload before EOI.
+                if s.end > s.start + 4 {
+                    has_sos = true;
+                }
+            }
+        }
+        return Some(valid_sof && has_sos);
+    }
+    None
+}
+
 /// One Swift-aligned scan row. Never fails: every failure mode becomes
 /// an error row, like Swift's `scanFile` catch block.
 #[derive(Clone, Debug)]

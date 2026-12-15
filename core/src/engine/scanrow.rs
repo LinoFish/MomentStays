@@ -195,13 +195,29 @@ pub fn scan_file(
                         .into()
                 };
             }
-            // The pixel half of Swift `confirmedStatic` (ImageIO decode).
-            if row.confirmed_static && native.image_decodes(data) == Some(false) {
-                row.confirmed_static = false;
-                row.detail = format::NOT_MOTION.to_string();
-                if let Some(burst) = row.burst.as_mut() {
-                    burst["supported"] = json!(false);
-                    burst["reason"] = json!("JPEG 原图无法解码");
+            // Plain non-HDR, non-burst static photos skip full pixel decoding during scan
+            // and rely on lightweight Rust container/header validation; burst members and
+            // static HDR stills keep full `Native::image_decodes` verification.
+            if row.confirmed_static {
+                let plain_static = !row.is_motion
+                    && row.burst.is_none()
+                    && !row.is_static_hdr()
+                    && matches!(row.hdr.as_str(), "—" | "SDR");
+                let decode_failed = if plain_static {
+                    match scan::valid_static_container(data) {
+                        Some(valid) => !valid,
+                        None => native.image_decodes(data) == Some(false),
+                    }
+                } else {
+                    native.image_decodes(data) == Some(false)
+                };
+                if decode_failed {
+                    row.confirmed_static = false;
+                    row.detail = format::NOT_MOTION.to_string();
+                    if let Some(burst) = row.burst.as_mut() {
+                        burst["supported"] = json!(false);
+                        burst["reason"] = json!("JPEG 原图无法解码");
+                    }
                 }
             }
             row

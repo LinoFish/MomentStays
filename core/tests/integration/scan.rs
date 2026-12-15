@@ -388,3 +388,206 @@ fn heic_without_usable_exif_does_not_recurse() {
     assert!(!row.is_motion);
     let _ = identify(&data, ""); // must simply return
 }
+
+#[test]
+fn plain_static_jpeg_and_heic_skip_image_decodes_in_scanrow_and_cache() {
+    use momentstays_core::engine::decisions::selection::Url;
+    use momentstays_core::engine::inspection_cache::InspectionCache;
+    use momentstays_core::engine::request::NoEvents;
+    use momentstays_core::engine::scanrow;
+    use momentstays_core::engine::{Native, StopToken};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct CountingNative {
+        calls: AtomicUsize,
+        answer: Option<bool>,
+    }
+    impl Native for CountingNative {
+        fn image_decodes(&self, _data: &[u8]) -> Option<bool> {
+            self.calls.fetch_add(1, Ordering::Relaxed);
+            self.answer
+        }
+    }
+
+    let dir = std::env::temp_dir().join(format!(
+        "ms-plain-static-scan-{}-{}",
+        std::process::id(),
+        momentstays_core::engine::uuid()
+    ));
+    fs::create_dir_all(&dir).unwrap();
+    let jpg_path = dir.join("plain.jpg");
+    let heic_path = dir.join("plain.heic");
+    let jpg_bytes = read("base.jpg");
+    let heic_bytes = build_still(true, false);
+    fs::write(&jpg_path, &jpg_bytes).unwrap();
+    fs::write(&heic_path, &heic_bytes).unwrap();
+
+    // Even if `image_decodes` would return `Some(false)`, plain static JPEG/HEIC
+    // must take the lightweight Rust container check and never invoke it.
+    let native = CountingNative {
+        calls: AtomicUsize::new(0),
+        answer: Some(false),
+    };
+    let jpg_row = scanrow::scan_file(&native, &jpg_path, "plain.jpg", Some(&jpg_bytes));
+    assert!(jpg_row.confirmed_static);
+    assert!(!jpg_row.is_motion);
+    assert_eq!(jpg_row.hdr, "—");
+
+    let heic_row = scanrow::scan_file(&native, &heic_path, "plain.heic", Some(&heic_bytes));
+    assert!(heic_row.confirmed_static);
+    assert!(!heic_row.is_motion);
+    assert_eq!(heic_row.hdr, "—");
+    assert_eq!(native.calls.load(Ordering::Relaxed), 0);
+
+    // Same guarantee through `InspectionCache::rows`.
+    let cache = InspectionCache::new();
+    let token = StopToken::new();
+    let sources = [
+        Url::new(jpg_path.to_string_lossy().into_owned(), false),
+        Url::new(heic_path.to_string_lossy().into_owned(), false),
+    ];
+    let rows = cache
+        .rows(&native, &NoEvents, &token, &sources, "to-apple", false)
+        .unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(rows.iter().all(|r| r.confirmed_static && !r.is_motion));
+    assert_eq!(native.calls.load(Ordering::Relaxed), 0);
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn malformed_and_disguised_static_files_are_rejected_without_pixel_decode() {
+    use momentstays_core::engine::scanrow;
+    use momentstays_core::engine::Native;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct CountingNative(AtomicUsize);
+    impl Native for CountingNative {
+        fn image_decodes(&self, _data: &[u8]) -> Option<bool> {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            Some(true)
+        }
+    }
+
+    let dir = std::env::temp_dir().join(format!(
+        "ms-bad-static-scan-{}-{}",
+        std::process::id(),
+        momentstays_core::engine::uuid()
+    ));
+    fs::create_dir_all(&dir).unwrap();
+
+    // Bare JPEG with valid SOF0 (16x16, 1 component) but missing SOS scan data.
+    let mut no_sos = vec![0xFF, 0xD8];
+    no_sos.extend(seg(
+        0xC0,
+        &[0x08, 0x00, 0x10, 0x00, 0x10, 0x01, 0x01, 0x11, 0x00],
+    ));
+    no_sos.extend([0xFF, 0xD9]);
+
+    // JPEG with malformed SOF0 (0 components) + SOS.
+    let mut bad_sof = vec![0xFF, 0xD8];
+    bad_sof.extend(seg(0xC0, &[0x08, 0x00, 0x10, 0x00, 0x10, 0x00]));
+    bad_sof.extend(seg(0xDA, &[0x00, 0x11]));
+    bad_sof.push(0x42);
+    bad_sof.extend([0xFF, 0xD9]);
+
+    // Truncated HEIC (ftyp only, no meta/ispe).
+    let broken_heic = bx("ftyp", b"heic\0\0\0\0heicmif1");
+
+    let cases: [(&str, Vec<u8>); 6] = [
+        ("text.jpg", b"plain text disguised as jpeg".to_vec()),
+        ("empty.jpg", Vec::new()),
+        ("truncated.jpg", vec![0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10]),
+        ("no_sos.jpg", no_sos),
+        ("bad_sof.jpg", bad_sof),
+        ("broken.heic", broken_heic),
+    ];
+
+    let native = CountingNative(AtomicUsize::new(0));
+    for (name, bytes) in cases {
+        let path = dir.join(name);
+        fs::write(&path, &bytes).unwrap();
+        let row = scanrow::scan_file(&native, &path, name, Some(&bytes));
+        assert!(
+            !row.confirmed_static,
+            "{name} must not be accepted as confirmed_static"
+        );
+        assert!(!row.is_motion, "{name} must not be motion");
+        assert!(
+            !row.detail.is_empty(),
+            "{name} must carry a rejection reason"
+        );
+        assert_ne!(
+            row.detail, "静态照片，不含动态内容，不参与转换",
+            "{name} must not be labeled as static photo"
+        );
+        if matches!(
+            name,
+            "text.jpg" | "empty.jpg" | "no_sos.jpg" | "bad_sof.jpg"
+        ) {
+            assert_eq!(row.detail, format::NOT_MOTION, "{name} detail mismatch");
+        }
+    }
+    assert_eq!(native.0.load(Ordering::Relaxed), 0);
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn static_hdr_still_keeps_image_decodes_verification() {
+    use momentstays_core::engine::{hdr, scanrow, Native};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct CountingNative {
+        calls: AtomicUsize,
+        answer: Option<bool>,
+    }
+    impl Native for CountingNative {
+        fn image_decodes(&self, _data: &[u8]) -> Option<bool> {
+            self.calls.fetch_add(1, Ordering::Relaxed);
+            self.answer
+        }
+    }
+
+    let dir = std::env::temp_dir().join(format!(
+        "ms-static-hdr-scan-{}-{}",
+        std::process::id(),
+        momentstays_core::engine::uuid()
+    ));
+    fs::create_dir_all(&dir).unwrap();
+    let hdr_path = dir.join("static-ultra-hdr.jpg");
+    let base = read("base.jpg");
+    let hdr_bytes = hdr::ultra(&base, &base, 2.0).unwrap();
+    fs::write(&hdr_path, &hdr_bytes).unwrap();
+
+    let reject_native = CountingNative {
+        calls: AtomicUsize::new(0),
+        answer: Some(false),
+    };
+    let rejected = scanrow::scan_file(
+        &reject_native,
+        &hdr_path,
+        "static-ultra-hdr.jpg",
+        Some(&hdr_bytes),
+    );
+    assert!(reject_native.calls.load(Ordering::Relaxed) > 0);
+    assert!(!rejected.confirmed_static);
+    assert!(!rejected.is_static_hdr());
+
+    let accept_native = CountingNative {
+        calls: AtomicUsize::new(0),
+        answer: Some(true),
+    };
+    let accepted = scanrow::scan_file(
+        &accept_native,
+        &hdr_path,
+        "static-ultra-hdr.jpg",
+        Some(&hdr_bytes),
+    );
+    assert!(accept_native.calls.load(Ordering::Relaxed) > 0);
+    assert!(accepted.confirmed_static);
+    assert!(accepted.is_static_hdr());
+
+    let _ = fs::remove_dir_all(&dir);
+}
