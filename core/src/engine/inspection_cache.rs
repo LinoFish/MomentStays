@@ -521,11 +521,13 @@ impl InspectionCache {
                 entry.time_checked = true;
             }
             if fin.preflight_hdr {
+                let preflight_bytes = |b: &[u8]| {
+                    crate::honor_ehdr::preflight(b)
+                        .or_else(|e| hdr::honor::preflight(b).map_err(|_| e))
+                };
                 let preflight_res = match mapped_bytes.as_deref() {
-                    Some(b) => Some(hdr::honor::preflight(b)),
-                    None => read_mapped(file_path)
-                        .ok()
-                        .map(|b| hdr::honor::preflight(&b)),
+                    Some(b) => Some(preflight_bytes(b)),
+                    None => read_mapped(file_path).ok().map(|b| preflight_bytes(&b)),
                 };
                 match preflight_res {
                     Some(Ok(())) => {
