@@ -86,6 +86,23 @@ pub fn read_facts(path: &Path) -> RawFacts {
     }
 }
 
+/// Fast check whether a single-frame image lacks any non-empty capture date
+/// (Swift `SourcePhotoTimeFacts.missing(at:)`). Returns `None` when the file
+/// is not a readable single-frame image.
+pub fn capture_time_missing(path: &Path) -> Option<bool> {
+    #[cfg(target_vendor = "apple")]
+    {
+        crate::platform::apple_photo_time::capture_time_missing(path)
+    }
+    #[cfg(not(target_vendor = "apple"))]
+    {
+        match read_facts_portable(path) {
+            RawFacts::Readable { dates, .. } => Some(!dates.iter().any(|s| !s.trim().is_empty())),
+            _ => None,
+        }
+    }
+}
+
 /// Format EXIF stamp (`YYYY:MM:DD HH:MM:SS`), XMP ISO-8601 stamp
 /// (`YYYY-MM-DDTHH:MM:SSXXXXX`), and EXIF offset (`±HH:MM`) in `zone`.
 pub fn format_stamps(reference: f64, zone: &dyn Zone) -> Result<(String, String, String)> {

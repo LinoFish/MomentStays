@@ -87,6 +87,15 @@ pub fn row_json(row: &ScanRow) -> Value {
             "changed_ns": ver.changed_ns.to_string(),
         });
     }
+    if let Some(missing) = row.capture_time_missing {
+        v["capture_time_missing"] = json!(missing);
+    }
+    if let Some(supported) = row.private_hdr_supported {
+        v["private_hdr_supported"] = json!(supported);
+    }
+    if let Some(reason) = &row.private_hdr_reason {
+        v["private_hdr_reason"] = json!(reason);
+    }
     v
 }
 
@@ -112,6 +121,12 @@ pub(crate) fn row_from_json(v: &Value) -> Option<ScanRow> {
         confirmed_static: v["static"].as_bool().unwrap_or(false),
         version,
         burst: v.get("burst").filter(|v| v.is_object()).cloned(),
+        capture_time_missing: v.get("capture_time_missing").and_then(Value::as_bool),
+        private_hdr_supported: v.get("private_hdr_supported").and_then(Value::as_bool),
+        private_hdr_reason: v
+            .get("private_hdr_reason")
+            .and_then(Value::as_str)
+            .map(str::to_string),
     })
 }
 

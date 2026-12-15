@@ -203,6 +203,11 @@ inspection_cache.unknown_neutral_parse_state	Unknown neutral parse state	未知�
 inspection_cache.unreachable_inspection_state	Unreachable inspection state	不可达的检查状态
 inspection_cache.missing_version_list	Missing version list	缺少版本列表
 inspection_cache.unknown_inspection_stage	Unknown inspection stage	未知检查阶段
+inspection_cache.source_folder_missing_or_unreadable	The source folder was deleted or is unreadable	来源文件夹已删除或不可读取
+inspection_cache.folder_changed_during_reading	The folder changed during reading. Try again	读取期间文件夹发生变化，请重试
+inspection_cache.source_changed_during_inspection	The source changed during inspection. Try again	检查期间来源发生变化，请重试
+inspection_cache.invalid_cache_state	Invalid inspection cache state; scan again	检查缓存状态无效，请重新扫描
+inspection_cache.cannot_verify_honor_private_hdr	Cannot verify this HONOR private HDR profile	无法验证荣耀私有 HDR 标定配置
 engine.selected_video_no_unique_matching_still	The selected video has no unique matching still photo	所选视频缺少唯一匹配的静态照片
 photo_time.only_ordinary_photo_files_supported	Only ordinary photo files are supported.	仅支持普通照片文件。
 photo_time.unsupported_damaged_multi_frame_photo	Unsupported, damaged, or multi-frame photo.	不支持的格式、损坏或多帧照片。

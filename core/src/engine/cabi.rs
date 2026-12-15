@@ -12,6 +12,8 @@
 //! by one worker at a time and may block (it waits for the user).
 
 use crate::engine::batch::{ExistingOutput, Progress};
+use crate::engine::decisions::selection::Url;
+use crate::engine::inspection_cache::InspectionCache;
 use crate::engine::request::{self, row_json, Events};
 use crate::engine::scanrow::ScanRow;
 use crate::engine::{needs_native, Gray, HeicGain, Native, Rgba, StopToken};
@@ -498,6 +500,184 @@ pub unsafe extern "C" fn ms_core_engine(
         }
         let host = Host(native, req["messages"] == true);
         request::handle(&host, &host, token, &req)
+    }));
+    let value = match result {
+        Ok(Ok(v)) => v,
+        Ok(Err(e)) => {
+            json!({"error": e.0, "error_kind": e.kind().code(), "error_message": crate::messages::encode(&e.0)})
+        }
+        Err(_) => json!({"error": "Rust core panic; request rejected"}),
+    };
+    Box::into_raw(Box::new(crate::ffi::Response::json(value)))
+}
+
+/// Telemetry counters of an [`InspectionCache`].
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MsInspectionCacheStats {
+    pub enumeration_count: u64,
+    pub parse_count: u64,
+    pub pair_validation_count: u64,
+    pub transfer_validation_count: u64,
+    pub source_read_count: u64,
+    pub projection_hit_count: u64,
+}
+
+/// Create a stateful incremental source-inspection cache.
+/// Release with [`ms_inspection_cache_free`].
+#[no_mangle]
+pub extern "C" fn ms_inspection_cache_new() -> *mut InspectionCache {
+    Box::into_raw(Box::new(InspectionCache::new()))
+}
+
+/// Release a cache created by [`ms_inspection_cache_new`]; removes its private
+/// temporary snapshot folder. Null is a no-op.
+///
+/// # Safety
+/// Call once per cache pointer after all in-flight calls on it have returned.
+#[no_mangle]
+pub unsafe extern "C" fn ms_inspection_cache_free(cache: *mut InspectionCache) {
+    if !cache.is_null() {
+        drop(Box::from_raw(cache));
+    }
+}
+
+/// Clear all cached entries, folder inventories, directory listings, movie
+/// selections, and remove the private temporary snapshot folder.
+///
+/// # Safety
+/// `cache` is null or a live pointer from [`ms_inspection_cache_new`].
+#[no_mangle]
+pub unsafe extern "C" fn ms_inspection_cache_clear(cache: *mut InspectionCache) {
+    if let Some(c) = cache.as_ref() {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| c.clear()));
+    }
+}
+
+/// Synchronously remove the cache's private temporary snapshot folder without
+/// acquiring the cache mutex (safe from any thread during app termination).
+///
+/// # Safety
+/// `cache` is null or a live pointer from [`ms_inspection_cache_new`].
+#[no_mangle]
+pub unsafe extern "C" fn ms_inspection_cache_remove_folder(cache: *const InspectionCache) {
+    if let Some(c) = cache.as_ref() {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| c.remove_folder()));
+    }
+}
+
+/// Return the cache's private temporary snapshot folder path as JSON
+/// `{"folder": "..."}` (slot 0; release with [`crate::ffi::ms_core_free`]).
+///
+/// # Safety
+/// `cache` is null or a live pointer from [`ms_inspection_cache_new`].
+#[no_mangle]
+pub unsafe extern "C" fn ms_inspection_cache_folder(
+    cache: *const InspectionCache,
+) -> *mut crate::ffi::Response {
+    let value = match cache.as_ref() {
+        Some(c) => json!({"folder": c.folder().to_string_lossy()}),
+        None => json!({"error": "Rust bridge: missing inspection cache"}),
+    };
+    Box::into_raw(Box::new(crate::ffi::Response::json(value)))
+}
+
+/// Read lock-free telemetry counters into `out`. Returns `MS_OK` (0) or `MS_ERROR` (-1).
+///
+/// # Safety
+/// `cache` is a live pointer from [`ms_inspection_cache_new`] and `out` is writable.
+#[no_mangle]
+pub unsafe extern "C" fn ms_inspection_cache_stats(
+    cache: *const InspectionCache,
+    out: *mut MsInspectionCacheStats,
+) -> i32 {
+    let (Some(c), Some(dst)) = (cache.as_ref(), out.as_mut()) else {
+        return MS_ERROR;
+    };
+    let s = c.stats();
+    *dst = MsInspectionCacheStats {
+        enumeration_count: s.enumeration_count,
+        parse_count: s.parse_count,
+        pair_validation_count: s.pair_validation_count,
+        transfer_validation_count: s.transfer_validation_count,
+        source_read_count: s.source_read_count,
+        projection_hit_count: s.projection_hit_count,
+    };
+    MS_OK
+}
+
+/// Incrementally inspect sources using `cache`.
+///
+/// Request JSON:
+/// `{"sources": [path | {"path": ..., "dir": bool}], "direction": "to-apple" | ...,
+///   "stream_only": bool (optional), "messages": bool (optional)}`.
+///
+/// Reply JSON (slot 0, freed with [`crate::ffi::ms_core_free`]):
+/// `{"count": N}` when `stream_only` is true, else `{"rows": [...], "count": N}`,
+/// or `{"error": ..., "error_kind": ..., "error_message": ...}`.
+///
+/// # Safety
+/// `cache` is a live pointer from [`ms_inspection_cache_new`]. `native` is null
+/// or points to a table valid for the duration of the call. `request` points to
+/// `len` readable bytes. `token` is null or a live pointer from [`ms_stop_new`].
+#[no_mangle]
+pub unsafe extern "C" fn ms_inspection_cache_rows(
+    cache: *mut InspectionCache,
+    native: *const MsNative,
+    request: *const u8,
+    len: usize,
+    token: *const StopToken,
+) -> *mut crate::ffi::Response {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<Value> {
+        let Some(cache) = cache.as_ref() else {
+            return Err(Error::new("Rust bridge: missing inspection cache"));
+        };
+        if len > isize::MAX as usize || (request.is_null() && len != 0) {
+            return Err(Error::new("Rust bridge: invalid input buffer"));
+        }
+        let bytes = if len == 0 {
+            &[][..]
+        } else {
+            std::slice::from_raw_parts(request, len)
+        };
+        let req: Value =
+            serde_json::from_slice(bytes).map_err(|_| Error::new("Missing request"))?;
+        let sources: Vec<Url> = req["sources"]
+            .as_array()
+            .map(|a| a.iter().filter_map(Url::from_json).collect())
+            .unwrap_or_default();
+        let direction = req["direction"].as_str().unwrap_or("to-apple");
+        let stream_only = req["stream_only"].as_bool().unwrap_or(false);
+        let annotate_messages = req["messages"] == true;
+        let own = StopToken::new();
+        let token = token.as_ref().unwrap_or(&own);
+
+        let (rows, count) = if native.is_null() {
+            cache.scan_rows(
+                &crate::platform::SystemNative,
+                &request::NoEvents,
+                token,
+                &sources,
+                direction,
+                stream_only,
+            )?
+        } else {
+            let host = Host(native, annotate_messages);
+            cache.scan_rows(&host, &host, token, &sources, direction, stream_only)?
+        };
+
+        let mut reply = if stream_only {
+            json!({"count": count})
+        } else {
+            json!({
+                "rows": rows.iter().map(row_json).collect::<Vec<_>>(),
+                "count": count,
+            })
+        };
+        if annotate_messages {
+            crate::messages::annotate(&mut reply);
+        }
+        Ok(reply)
     }));
     let value = match result {
         Ok(Ok(v)) => v,

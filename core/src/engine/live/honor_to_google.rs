@@ -57,19 +57,35 @@ pub fn scan_file(
     source: &Path,
     relative: &str,
 ) -> crate::engine::scanrow::ScanRow {
+    scan_file_with_bytes(native, source, relative, None)
+}
+
+pub fn scan_file_with_bytes(
+    native: &dyn Native,
+    source: &Path,
+    relative: &str,
+    bytes: Option<&[u8]>,
+) -> crate::engine::scanrow::ScanRow {
     let before = crate::engine::scanrow::SourceVersion::read(source);
-    let mut row = crate::engine::scanrow::scan_file(native, source, relative, None);
+    let mut row = crate::engine::scanrow::scan_file(native, source, relative, bytes);
     let result = (|| {
-        let data = read_mapped(source)?;
+        let mapped;
+        let data = match bytes {
+            Some(b) => b,
+            None => {
+                mapped = read_mapped(source)?;
+                &mapped
+            }
+        };
         // Standalone HDR uses the same domain and stays a single image.
-        let (make, _) = crate::vendor::make_model(&data);
+        let (make, _) = crate::vendor::make_model(data);
         if row.is_static_hdr()
             && make.trim().eq_ignore_ascii_case("HONOR")
             && data.starts_with(&[255, 216])
         {
             return Ok(());
         }
-        inspect(native, &data).map(|_| ())
+        inspect(native, data).map(|_| ())
     })();
     if let Err(e) = result {
         row.is_motion = false;

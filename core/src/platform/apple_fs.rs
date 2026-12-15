@@ -221,12 +221,20 @@ impl Fs for AppleFs {
     }
 
     fn walk(&self, root: &Url) -> Option<Walk> {
+        self.walk_cancellable(root, &crate::engine::StopToken::new())
+    }
+
+    fn walk_cancellable(&self, root: &Url, token: &crate::engine::StopToken) -> Option<Walk> {
         let url = file_url(&root.path, root.dir);
         if url.0.is_null() {
             return None;
         }
         unsafe {
-            let keys = [kCFURLIsRegularFileKey, kCFURLIsSymbolicLinkKey];
+            let keys = [
+                kCFURLIsRegularFileKey,
+                kCFURLIsDirectoryKey,
+                kCFURLIsSymbolicLinkKey,
+            ];
             let keys = Owned(CFArrayCreate(
                 ptr::null(),
                 keys.as_ptr(),
@@ -244,6 +252,9 @@ impl Fs for AppleFs {
             }
             let mut walk = Walk::default();
             loop {
+                if token.is_cancelled() {
+                    break;
+                }
                 let mut next: Ref = ptr::null();
                 let mut error: Ref = ptr::null();
                 match CFURLEnumeratorGetNextURL(e.0, &mut next, &mut error) {
@@ -256,6 +267,7 @@ impl Fs for AppleFs {
                             Ok(Entry {
                                 path,
                                 is_regular,
+                                is_dir: flag(next, kCFURLIsDirectoryKey)?,
                                 is_symlink: flag(next, kCFURLIsSymbolicLinkKey)?,
                             })
                         });

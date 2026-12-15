@@ -74,6 +74,7 @@ pub struct Facts {
 pub struct Entry {
     pub path: String,
     pub is_regular: bool,
+    pub is_dir: bool,
     pub is_symlink: bool,
 }
 
@@ -94,6 +95,10 @@ pub trait Fs {
     /// Recursive listing of a folder, hidden entries and package contents
     /// skipped; None when no enumerator could be made.
     fn walk(&self, root: &Url) -> Option<Walk>;
+    /// Cancellable variant of [`Fs::walk`]; stops early when `token` is cancelled.
+    fn walk_cancellable(&self, root: &Url, _token: &crate::engine::StopToken) -> Option<Walk> {
+        self.walk(root)
+    }
     /// Finder ordering (`localizedStandardCompare`).
     fn compare(&self, a: &str, b: &str) -> Ordering;
     /// URLs in [`Fs::compare`] order of their paths.
@@ -697,9 +702,15 @@ impl Fs for PortableFs {
         }
     }
     fn walk(&self, root: &Url) -> Option<Walk> {
+        self.walk_cancellable(root, &crate::engine::StopToken::new())
+    }
+    fn walk_cancellable(&self, root: &Url, token: &crate::engine::StopToken) -> Option<Walk> {
         let mut walk = Walk::default();
         let mut stack = vec![root.path.clone()];
         while let Some(dir) = stack.pop() {
+            if token.is_cancelled() {
+                return Some(walk);
+            }
             let entries = match std::fs::read_dir(&dir) {
                 Ok(e) => e,
                 Err(e) => {
@@ -710,6 +721,9 @@ impl Fs for PortableFs {
             let mut names: Vec<_> = entries.flatten().collect();
             names.sort_by_key(|e| e.file_name());
             for entry in names {
+                if token.is_cancelled() {
+                    return Some(walk);
+                }
                 let name = entry.file_name().to_string_lossy().into_owned();
                 if name.starts_with('.') {
                     continue;
@@ -726,6 +740,7 @@ impl Fs for PortableFs {
                 walk.entries.push(Ok(Entry {
                     path,
                     is_regular: ty.is_file(),
+                    is_dir: ty.is_dir(),
                     is_symlink: ty.is_symlink(),
                 }));
             }
@@ -914,6 +929,7 @@ mod tests {
                 walk.entries.push(Ok(Entry {
                     path: k.clone(),
                     is_regular: f.is_regular,
+                    is_dir: f.is_dir,
                     is_symlink: false,
                 }));
             }

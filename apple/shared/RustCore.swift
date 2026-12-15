@@ -158,6 +158,9 @@ extension RustCore {
             hdr:v["hdr"] as? String ?? "—",cover:v["cover"] as? String ?? "—",detail:v["detail"] as? String ?? "",
             manufacturer:v["manufacturer"] as? String ?? "未知",manufacturerDetail:v["manufacturer_detail"] as? String ?? "",confirmedStatic:v["static"] as? Bool ?? false)
         row.hdrKind = v["hdr_kind"] as? String
+        row.captureTimeMissing = v["capture_time_missing"] as? Bool
+        row.privateHDRSupported = v["private_hdr_supported"] as? Bool
+        row.privateHDRReason = v["private_hdr_reason"] as? String
         if let burst = v["burst"] as? [String:Any], let data = try? JSONSerialization.data(withJSONObject:burst) { row.burst = try? JSONDecoder().decode(BurstFrame.self,from:data) }
         if let ver = v["version"] as? [String:Any], let modified = (ver["modified_ns"] as? String).flatMap(Int64.init),
            let changed = (ver["changed_ns"] as? String).flatMap(Int64.init), let dev = ver["device"] as? NSNumber,
@@ -172,6 +175,9 @@ extension RustCore {
         var v: [String:Any] = ["source":r.source.path,"relative":r.relative,"motion":r.isMotion,"hdr":r.hdr,"cover":r.cover,"detail":r.detail,
             "manufacturer":r.manufacturer,"manufacturer_detail":r.manufacturerDetail,"static":r.confirmedStatic]
         if let kind = r.hdrKind { v["hdr_kind"] = kind }
+        if let missing = r.captureTimeMissing { v["capture_time_missing"] = missing }
+        if let supported = r.privateHDRSupported { v["private_hdr_supported"] = supported }
+        if let reason = r.privateHDRReason { v["private_hdr_reason"] = reason }
         if let burst = r.burst { v["burst"] = transportJSON(burst) }
         if let ver = r.version {
             v["version"] = ["device":UInt32(bitPattern:ver.device),"inode":ver.inode,"size":ver.size,
@@ -228,6 +234,91 @@ extension RustCore {
         return BatchOutcome(counts:v["counts"] as? [String:Int] ?? [:],report:(v["report"] as? String).map { URL(fileURLWithPath:$0) },
             reportData:v["report_data"] as? [String:Any] ?? [:],cancelled:v["cancelled"] as? Bool ?? false,
             outcome:v["outcome"] as? [String:Any])
+    }
+
+    /// Stateful Rust-owned incremental source-inspection cache (`ms_inspection_cache_*`).
+    final class InspectionCache {
+        private let handle: UnsafeMutableRawPointer
+        let folder: URL
+
+        init() {
+            guard let ptr = ms_inspection_cache_new() else {
+                fatalError("Rust bridge: failed to create inspection cache")
+            }
+            handle = ptr
+            if let reply = ms_inspection_cache_folder(ptr) {
+                defer { ms_core_free(reply) }
+                if let payload = try? RustCore.bytes(reply, 0),
+                   let parsed = try? JSONSerialization.jsonObject(with: Data(payload)) as? [String:Any],
+                   let path = parsed["folder"] as? String {
+                    folder = URL(fileURLWithPath: path, isDirectory: true)
+                    return
+                }
+            }
+            folder = FileManager.default.temporaryDirectory.appendingPathComponent("MomentStays-inspections-" + UUID().uuidString, isDirectory: true)
+        }
+
+        deinit { ms_inspection_cache_free(handle) }
+
+        func removeFolder() { ms_inspection_cache_remove_folder(handle) }
+        func clear() { ms_inspection_cache_clear(handle) }
+
+        func stats() -> MsInspectionCacheStats {
+            var out = MsInspectionCacheStats()
+            _ = ms_inspection_cache_stats(handle, &out)
+            return out
+        }
+
+        func rows(sources: [URL], direction: String, token: StopToken,
+                  rowsReady: ([ScanRow]) -> Void, progress: (Int, Int) -> Void) throws -> [ScanRow] {
+            let request: [String:Any] = [
+                "sources": sources.map { CoreInputSelection.json($0) },
+                "direction": direction,
+                "stream_only": true,
+                "messages": true,
+            ]
+            let input = try JSONSerialization.data(withJSONObject: request, options: [.sortedKeys])
+            var collected: [ScanRow] = []
+            try withoutActuallyEscaping(rowsReady) { escapingRows in
+                try withoutActuallyEscaping(progress) { escapingProgress in
+                    let context = RustEngineContext()
+                    context.rows = { batch in
+                        collected.append(contentsOf: batch)
+                        escapingRows(batch)
+                    }
+                    context.progress = { update in
+                        escapingProgress(update.index, update.total)
+                    }
+                    var host = MsNative()
+                    host.context = Unmanaged.passUnretained(context).toOpaque()
+                    host.rows_ready = { ctx, p, n in
+                        guard let a = rustJSON(p, n).map(CoreText.take) as? [[String:Any]] else { return }
+                        rustContext(ctx).rows?(a.compactMap(RustCore.scanRow))
+                    }
+                    host.progress = { ctx, p, n in
+                        guard let v = rustJSON(p, n).map(CoreText.take) as? [String:Any] else { return }
+                        rustContext(ctx).progress?(BatchProgress(
+                            index: v["index"] as? Int ?? 0, total: v["total"] as? Int ?? 0,
+                            relative: v["relative"] as? String ?? "", status: v["status"] as? String ?? "",
+                            detail: v["detail"] as? String ?? ""))
+                    }
+                    try withExtendedLifetime((context, token)) {
+                        guard let reply = input.withUnsafeBytes({ raw in
+                            ms_inspection_cache_rows(handle, &host, raw.bindMemory(to: UInt8.self).baseAddress, raw.count, token.rustToken)
+                        }) else { throw Failure("Rust inspection cache: missing response") }
+                        defer { ms_core_free(reply) }
+                        let payload = try RustCore.bytes(reply, 0)
+                        let data = Data(payload)
+                        let parsed = try JSONSerialization.jsonObject(with: data)
+                        guard let value = (CoreText.carries(data) ? CoreText.take(parsed) : parsed) as? [String:Any] else {
+                            throw Failure("Rust inspection cache: invalid response")
+                        }
+                        if let error = value["error"] as? String { throw Failure(error) }
+                    }
+                }
+            }
+            return collected
+        }
     }
 }
 

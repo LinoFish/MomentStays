@@ -20,6 +20,9 @@ pub struct ScanRow {
     pub confirmed_static: bool,
     pub version: Option<SourceVersion>,
     pub burst: Option<Value>,
+    pub capture_time_missing: Option<bool>,
+    pub private_hdr_supported: Option<bool>,
+    pub private_hdr_reason: Option<String>,
 }
 
 impl Default for ScanRow {
@@ -36,6 +39,9 @@ impl Default for ScanRow {
             confirmed_static: false,
             version: None,
             burst: None,
+            capture_time_missing: None,
+            private_hdr_supported: None,
+            private_hdr_reason: None,
         }
     }
 }
@@ -147,6 +153,7 @@ pub fn scan_file(
                 confirmed_static: r.confirmed_static,
                 version: None,
                 burst: None,
+                ..ScanRow::default()
             };
             if !row.is_motion {
                 match crate::engine::static_hdr::inspect(native, data) {

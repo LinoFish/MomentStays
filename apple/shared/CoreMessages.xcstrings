@@ -1069,6 +1069,18 @@
         }
       }
     },
+    "Cannot verify this HONOR private HDR profile": {
+      "comment": "core:inspection_cache.cannot_verify_honor_private_hdr",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法验证荣耀私有 HDR 标定配置"
+          }
+        }
+      }
+    },
     "Checking the original exceeds the 256 MiB safety limit": {
       "comment": "core:export.checking_original_exceeds_256_mib_safety",
       "extractionState": "manual",
@@ -5085,6 +5097,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "图像尺寸或行跨度无效"
+          }
+        }
+      }
+    },
+    "Invalid inspection cache state; scan again": {
+      "comment": "core:inspection_cache.invalid_cache_state",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查缓存状态无效，请重新扫描"
           }
         }
       }
@@ -10009,6 +10033,18 @@
         }
       }
     },
+    "The folder changed during reading. Try again": {
+      "comment": "core:inspection_cache.folder_changed_during_reading",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读取期间文件夹发生变化，请重试"
+          }
+        }
+      }
+    },
     "The gain map lacks pixels": {
       "comment": "core:platform.gain_map_lacks_pixels",
       "extractionState": "manual",
@@ -10777,6 +10813,18 @@
         }
       }
     },
+    "The source changed during inspection. Try again": {
+      "comment": "core:inspection_cache.source_changed_during_inspection",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查期间来源发生变化，请重试"
+          }
+        }
+      }
+    },
     "The source changed during the scan; scan again": {
       "comment": "core:scan.source_changed_during_scan_scan_again",
       "extractionState": "manual",
@@ -10881,6 +10929,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "来源目录超过安全枚举上限"
+          }
+        }
+      }
+    },
+    "The source folder was deleted or is unreadable": {
+      "comment": "core:inspection_cache.source_folder_missing_or_unreadable",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来源文件夹已删除或不可读取"
           }
         }
       }
