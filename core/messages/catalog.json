@@ -906,6 +906,31 @@
    "en": "Unknown inspection stage"
   },
   {
+   "code": "inspection_cache.source_folder_missing_or_unreadable",
+   "zh": "来源文件夹已删除或不可读取",
+   "en": "The source folder was deleted or is unreadable"
+  },
+  {
+   "code": "inspection_cache.folder_changed_during_reading",
+   "zh": "读取期间文件夹发生变化，请重试",
+   "en": "The folder changed during reading. Try again"
+  },
+  {
+   "code": "inspection_cache.source_changed_during_inspection",
+   "zh": "检查期间来源发生变化，请重试",
+   "en": "The source changed during inspection. Try again"
+  },
+  {
+   "code": "inspection_cache.invalid_cache_state",
+   "zh": "检查缓存状态无效，请重新扫描",
+   "en": "Invalid inspection cache state; scan again"
+  },
+  {
+   "code": "inspection_cache.cannot_verify_honor_private_hdr",
+   "zh": "无法验证荣耀私有 HDR 标定配置",
+   "en": "Cannot verify this HONOR private HDR profile"
+  },
+  {
    "code": "engine.selected_video_no_unique_matching_still",
    "zh": "所选视频缺少唯一匹配的静态照片",
    "en": "The selected video has no unique matching still photo"

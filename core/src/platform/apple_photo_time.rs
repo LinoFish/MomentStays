@@ -350,6 +350,53 @@ pub fn read_facts(path: &Path) -> RawFacts {
     }
 }
 
+/// Fast single-photo capture-time presence check via ImageIO (`CGImageSourceCreateWithURL`),
+/// matching Swift `SourcePhotoTimeFacts.missing(at:)` without hashing or copying the file.
+/// Returns `None` when the file is not a readable single-frame image with positive dimensions.
+pub fn capture_time_missing(path: &Path) -> Option<bool> {
+    let _pool = Pool::new();
+    let url = file_url(path);
+    if url.0.is_null() {
+        return None;
+    }
+    unsafe {
+        let src = Owned(CGImageSourceCreateWithURL(url.0, ptr::null()));
+        if src.0.is_null() || CGImageSourceGetCount(src.0) != 1 {
+            return None;
+        }
+        let props = Owned(CGImageSourceCopyPropertiesAtIndex(src.0, 0, ptr::null()));
+        if props.0.is_null() {
+            return None;
+        }
+        let width = dict_i64(props.0, kCGImagePropertyPixelWidth).unwrap_or(0);
+        let height = dict_i64(props.0, kCGImagePropertyPixelHeight).unwrap_or(0);
+        if width <= 0 || height <= 0 {
+            return None;
+        }
+        let exif = dict_subdict(props.0, kCGImagePropertyExifDictionary);
+        let tiff = dict_subdict(props.0, kCGImagePropertyTIFFDictionary);
+        let iptc = dict_subdict(props.0, kCGImagePropertyIPTCDictionary);
+
+        let k_date_created = cf_string("DateCreated");
+        let k_digital_created = cf_string("DigitalCreationDate");
+
+        let candidates = [
+            dict_string(iptc, k_date_created.0),
+            dict_string(iptc, k_digital_created.0),
+            dict_string(exif, kCGImagePropertyExifDateTimeOriginal),
+            dict_string(exif, kCGImagePropertyExifDateTimeDigitized),
+            dict_string(tiff, kCGImagePropertyTIFFDateTime),
+            xmp_date(src.0),
+        ];
+        Some(
+            !candidates
+                .into_iter()
+                .flatten()
+                .any(|s| !s.trim().is_empty()),
+        )
+    }
+}
+
 /// Write capture time metadata from `source` to `temporary` via ImageIO
 /// (lossless metadata copy for JPEG/HEIC/HEIF; lossless re-wrap with explicit
 /// EXIF/TIFF properties for PNG/TIFF to avoid Monterey's PNG copy bug).

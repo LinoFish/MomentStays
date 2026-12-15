@@ -29,6 +29,7 @@ pub mod export;
 pub mod hdr;
 pub mod honor;
 pub mod identity;
+pub mod inspection_cache;
 pub mod live;
 pub mod manual;
 pub mod movie;

@@ -150,9 +150,12 @@ private HDR preflight once per entry and only for an Honor private HDR row.
 Stored folder inventories and listings are reused only while every stamp had
 a version and is unchanged; movie selections and pair versions compare whole
 stamp lists (two missing versions are equal). Extension lists come from the
-tables. `lstat`, listing, parsing, the private snapshots, cancellation and the
-changed-during-inspection checks stay in Swift (`SourceInspectionCache`), as
-does `SourceVersion` equality (device, inode, size, mtime and ctime in ns).
+tables. The stateful incremental cache itself (`engine::inspection_cache::InspectionCache`)
+now lives in Rust `core` and owns the per-file `lstat` version tracking,
+directory inventories/listings, sibling stamps, compact private temporary
+snapshots, capture-time/HDR preflight facts, cancellation, and
+changed-during-inspection checks; Swift `SourceInspectionCache` is a thin
+wrapper over `ms_inspection_cache_*`.
 Batch scheduling (`decisions::scheduling`) decides a batch's worker count
 (1 when the host is seriously or critically hot; else 4 for a scan or
 pass-through remux conversion, 2 for a heavy conversion involving cover
@@ -193,7 +196,8 @@ titles, `summary`, `coverIndex(for:)` and the Codable form stay in Swift)) and t
 `MacPlatformServices` sets, `LibraryImportPolicy.shouldCreate` and
 `BurstLibraryFacts.recognized`; `DeliveryStore.key`, `collect`, `stageShare`
 and the `DeliveryTask` summaries stay in Swift) and `SourceInspectionCache`
-(`CoreInspectionCache`: `inspection-cache-tables` once per process) and
+(thin wrapper around Rust `ms_inspection_cache_*`; `inspection-cache-tables`
+stays tested by `CoreDecisionParityTests`) and
 `BatchScheduling` (`CoreScheduling` sends the host facts with each `scan` /
 `batch` request; reading `ProcessInfo` stays in Swift).
 Parity with the removed Swift code is checked by
@@ -292,8 +296,9 @@ Objective-C autorelease pools belong to each Rust invocation.
 
 Production macOS calls `ms_core_engine` for batch/convert, all scan projections,
 Apple pairing, preview cover resolution, candidate preparation/export and the
-Photos still-data guard. The UI retains its incremental source/version cache,
-preview rendering, settings, Photos/system sharing services and report model.
+Photos still-data guard, and `ms_inspection_cache_*` for incremental source
+scanning. The UI retains preview rendering, settings, Photos/system sharing
+services and report model.
 The replaced Swift parser, writers, batch implementation and reference switch
 have been removed. Swift fixture generation is compiled only into test drivers.
 
@@ -303,6 +308,13 @@ have been removed. Swift fixture generation is compiled only into test drivers.
 void *ms_core_engine(const MsNative *native, const uint8_t *request, size_t len, void *token);
 void *ms_stop_new(void); void ms_stop_cancel(const void *); void ms_stop_free(void *);
 void  ms_buffer_append(void *buffer, const uint8_t *data, size_t len);
+void *ms_inspection_cache_new(void);
+void  ms_inspection_cache_free(void *cache);
+void  ms_inspection_cache_clear(void *cache);
+void  ms_inspection_cache_remove_folder(const void *cache);
+void *ms_inspection_cache_folder(const void *cache);
+int32_t ms_inspection_cache_stats(const void *cache, MsInspectionCacheStats *out);
+void *ms_inspection_cache_rows(void *cache, const MsNative *native, const uint8_t *request, size_t len, const void *token);
 ```
 
 The request is the driver JSON (`{"mode":"batch", …}`); the reply is read

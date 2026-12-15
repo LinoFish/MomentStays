@@ -1285,6 +1285,83 @@ struct CoreDecisionParityTests {
 
     // MARK: inspection-cache
 
+    /// Test-only client for `inspection-cache-tables` (the production cache now lives
+    /// in Rust `core/src/engine/inspection_cache.rs` behind `ms_inspection_cache_*`).
+    enum CoreInspectionCache {
+        enum EntryAction: String { case missing, limited, inspect }
+        struct EntryFacts: Hashable { let direction: ConversionDirection; let versionPresent, entryMatches, overLimit, burstCandidate: Bool }
+        struct EntryPlan: Equatable { let action: EntryAction; let replace: Bool; let checkPair: Bool }
+        enum Neutral: String { case none, error, snapshot }
+        struct ProjectionFacts: Hashable { let direction: ConversionDirection; let checkPair, pairChanged, cached: Bool; let neutral: Neutral }
+        enum Source: String { case cached, pairValidation = "pair-validation", read }
+        enum NeutralUse: String { case parse, storedError = "stored-error", snapshotElseParse = "snapshot-else-parse" }
+        enum RowFrom: String { case cached, pairValidation = "pair-validation", neutralRow = "neutral-row", transferValidation = "transfer-validation" }
+        struct ProjectionPlan: Equatable { let resetPair: Bool; let source: Source; let neutral: NeutralUse?; let row: RowFrom }
+        struct FinishFacts: Hashable { let timeChecked, honorPrivateHDR, hdrChecked: Bool }
+        struct FinishPlan: Equatable { let checkTime, preflightHDR: Bool }
+        enum Stamps: String { case inventory, listing, siblings }
+        enum Extensions: String { case inventory, movieSource = "movie_source", pairSiblings = "pair_siblings", selectionSiblings = "selection_siblings" }
+        struct Tables {
+            let maxImage: Int64
+            let entries: [EntryFacts:EntryPlan]
+            let projections: [ProjectionFacts:ProjectionPlan]
+            let finishes: [FinishFacts:FinishPlan]
+            let evictCompleted: Bool, evictCancelled: Bool
+            let requirePresent: [Stamps:Bool]
+            let extensions: [Extensions:Set<String>]
+        }
+        static let tables: Tables = {
+            let v: [String:Any]
+            do { v = try RustCore.engine(["mode":"inspection-cache-tables"]) }
+            catch { fatalError("Rust core inspection-cache-tables: \(error.localizedDescription)") }
+            func rows(_ key: String) -> [[String:Any]] { v[key] as! [[String:Any]] }
+            func flag(_ row: [String:Any], _ key: String) -> Bool { row[key] as! Bool }
+            func direction(_ row: [String:Any]) -> ConversionDirection { CoreConversionSettings.choice(row["direction"]) }
+            func raw<T: RawRepresentable>(_ value: Any?) -> T where T.RawValue == String {
+                guard let raw = value as? String, let choice = T(rawValue: raw) else { fatalError("Rust core: unknown \(T.self) \(String(describing: value))") }
+                return choice
+            }
+            var entries: [EntryFacts:EntryPlan] = [:], projections: [ProjectionFacts:ProjectionPlan] = [:], finishes: [FinishFacts:FinishPlan] = [:]
+            for row in rows("entry") {
+                let plan = row["plan"] as! [String:Any]
+                entries[EntryFacts(direction: direction(row), versionPresent: flag(row, "version_present"), entryMatches: flag(row, "entry_matches"),
+                                   overLimit: flag(row, "over_limit"), burstCandidate: flag(row, "burst_candidate"))] =
+                    EntryPlan(action: raw(plan["action"]), replace: flag(plan, "replace"), checkPair: flag(plan, "check_pair"))
+            }
+            for row in rows("projection") {
+                let plan = row["plan"] as! [String:Any]
+                projections[ProjectionFacts(direction: direction(row), checkPair: flag(row, "check_pair"), pairChanged: flag(row, "pair_changed"),
+                                            cached: flag(row, "cached"), neutral: raw(row["neutral"]))] =
+                    ProjectionPlan(resetPair: flag(plan, "reset_pair"), source: raw(plan["source"]),
+                                   neutral: plan["neutral"] is NSNull ? nil : raw(plan["neutral"]) as NeutralUse, row: raw(plan["row"]))
+            }
+            for row in rows("finish") {
+                let plan = row["plan"] as! [String:Any]
+                finishes[FinishFacts(timeChecked: flag(row, "time_checked"), honorPrivateHDR: flag(row, "honor_private_hdr"), hdrChecked: flag(row, "hdr_checked"))] =
+                    FinishPlan(checkTime: flag(plan, "check_time"), preflightHDR: flag(plan, "preflight_hdr"))
+            }
+            let evict = v["evict_unselected"] as! [String:Bool]
+            let stamps = (v["stamps"] as! [String:[String:Bool]]).reduce(into: [Stamps:Bool]()) { $0[raw($1.key)] = $1.value["require_present"]! }
+            let extensions = (v["extensions"] as! [String:[String]]).reduce(into: [Extensions:Set<String>]()) { $0[raw($1.key)] = Set($1.value) }
+            return Tables(maxImage: (v["max_image"] as! NSNumber).int64Value, entries: entries, projections: projections, finishes: finishes,
+                          evictCompleted: evict["completed"]!, evictCancelled: evict["cancelled"]!, requirePresent: stamps, extensions: extensions)
+        }()
+        static func entry(_ facts: EntryFacts) -> EntryPlan { tables.entries[facts]! }
+        static func projection(_ facts: ProjectionFacts) -> ProjectionPlan? { tables.projections[facts] }
+        static func finish(_ facts: FinishFacts) -> FinishPlan { tables.finishes[facts]! }
+        static func evictsUnselected(cancelled: Bool) -> Bool { cancelled ? tables.evictCancelled : tables.evictCompleted }
+        static func matches(_ kind: Extensions, _ url: URL) -> Bool { tables.extensions[kind]!.contains(url.pathExtension.lowercased()) }
+        static func stampsValid<T: Equatable>(_ kind: Stamps, recorded: [T]?, count: Int, present: (T) -> Bool, current: (Int) -> T) -> Bool {
+            guard let recorded = recorded, recorded.count == count else { return false }
+            let require = tables.requirePresent[kind]!
+            for (index, stamp) in recorded.enumerated() {
+                if require && !present(stamp) { return false }
+                if current(index) != stamp { return false }
+            }
+            return true
+        }
+    }
+
     typealias ICache = CoreInspectionCache
 
     /// The rules a simulated scan follows (the core's tables).

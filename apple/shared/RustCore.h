@@ -32,4 +32,22 @@ void *ms_stop_new(void);
 void ms_stop_cancel(const void *token);
 void ms_stop_free(void *token);
 void *ms_core_engine(const MsNative *native, const uint8_t *request, size_t len, const void *token);
+
+// Stateful incremental source-inspection cache (owned by caller; thread-safe).
+typedef struct {
+    uint64_t enumeration_count;
+    uint64_t parse_count;
+    uint64_t pair_validation_count;
+    uint64_t transfer_validation_count;
+    uint64_t source_read_count;
+    uint64_t projection_hit_count;
+} MsInspectionCacheStats;
+void *ms_inspection_cache_new(void);
+void ms_inspection_cache_free(void *cache);
+void ms_inspection_cache_clear(void *cache);
+void ms_inspection_cache_remove_folder(const void *cache);
+void *ms_inspection_cache_folder(const void *cache);
+int32_t ms_inspection_cache_stats(const void *cache, MsInspectionCacheStats *out);
+void *ms_inspection_cache_rows(void *cache, const MsNative *native,
+    const uint8_t *request, size_t len, const void *token);
 #endif
