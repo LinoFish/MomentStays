@@ -9,7 +9,7 @@
 //! Forms covered: Google mpvd, Samsung mpvd+SEF, Samsung sefd input,
 //! and the `live_still_heic` clean still as an assembly input.
 
-mod common;
+use crate::common;
 
 use base64::Engine;
 use common::{

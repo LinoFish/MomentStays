@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 use common::{build_still, bx};
 use momentstays_core::{format, heifwrite};
 

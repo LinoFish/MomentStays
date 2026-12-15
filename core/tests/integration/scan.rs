@@ -2,7 +2,7 @@
 //! `NativeDriver` scan alignment — identify labels, HDR order, cover
 //! text, detail text, confirmed-static.
 
-mod common;
+use crate::common;
 
 use base64::Engine;
 use common::{build_still, bx, full, u16b, u32b};

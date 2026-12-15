@@ -3,7 +3,7 @@
 //! 10-bit / PQ / HLG). The HEIC files here are synthetic: they carry the
 //! boxes the reader looks at, with made-up payload bytes.
 
-mod common;
+use crate::common;
 
 use base64::Engine;
 use common::{bx, full};

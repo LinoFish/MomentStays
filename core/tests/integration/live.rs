@@ -5,7 +5,7 @@
 //! 0.4 s therefore means frame 0 on the media timeline and frame 2 on the
 //! presentation timeline: the case the converter must refuse to guess.
 
-mod common;
+use crate::common;
 
 use base64::Engine;
 use momentstays_core::format;

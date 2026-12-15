@@ -1,7 +1,7 @@
 //! iOS per-item batches: `batch-plan` with `layout: per-item` and a target
 //! `preset`, `scan` with `skip_unsupported`, and `batch` with `outcome`
 //! (one call per item answers what the finished row means).
-mod engine_support;
+use crate::engine_support;
 use engine_support::{b64, motion, Dir};
 use momentstays_core::engine::request;
 use momentstays_core::engine::{NoNative, StopToken};

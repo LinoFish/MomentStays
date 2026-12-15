@@ -8,7 +8,7 @@
 //! `tests/SOURCES.md` (MIT); its parser support lands in milestone 2,
 //! so the sefd test here pins the shape and the current rejection.
 
-mod common;
+use crate::common;
 
 use base64::Engine;
 use common::{

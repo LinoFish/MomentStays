@@ -1,5 +1,5 @@
 //! Request mode `batch-plan` and the plan half of `batch::run`.
-mod engine_support;
+use crate::engine_support;
 use engine_support::{b64, motion, Dir};
 use momentstays_core::engine::batch::{self, Kind, RunRequest};
 use momentstays_core::engine::options::ConversionOptions;

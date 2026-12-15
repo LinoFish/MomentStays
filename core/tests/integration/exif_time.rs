@@ -1,6 +1,6 @@
 //! EXIF capture time lookup used for output file timestamps.
 
-mod common;
+use crate::common;
 
 use common::{build_still_spec, bx, motion_xmp, HeicItem, HeicStillSpec};
 use momentstays_core::exif_time::capture_time_from_bytes;

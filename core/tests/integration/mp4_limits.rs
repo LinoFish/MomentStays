@@ -1,7 +1,7 @@
 //! Resource limits of the sample-table reader: hostile counts are refused
 //! before they size any allocation.
 
-mod common;
+use crate::common;
 
 use common::{bx, full};
 use momentstays_core::mp4;

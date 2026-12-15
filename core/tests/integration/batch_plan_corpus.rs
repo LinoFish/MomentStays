@@ -9,7 +9,7 @@
 //! every policy, every direction, cancellation) and records the outcome with
 //! timings and temp paths stripped. `MOMENTSTAYS_CORPUS_DUMP=<file>` writes
 //! the full snapshot for diffing.
-mod engine_support;
+use crate::engine_support;
 use engine_support::{b64, motion};
 use momentstays_core::engine::batch::{self, ExistingOutput, Progress, RunRequest};
 use momentstays_core::engine::options::ConversionOptions;
