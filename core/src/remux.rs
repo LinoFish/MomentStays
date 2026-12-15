@@ -874,7 +874,7 @@ fn remux_mov_policy(
     for track in tracks.iter_mut().filter(|t| t.handler == "soun") {
         for table in &mut track.stbl_ordered {
             if &table[4..8] == b"stsd" {
-                *table = audio::quicktime_descriptions(table)?;
+                *table = audio::quicktime_descriptions(table, track.timescale)?;
             }
         }
     }
