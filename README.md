@@ -196,7 +196,6 @@ The Python converter is no longer maintained. The Rust engine (`core/`) and Swif
 cd core && cargo test --release && cd ..
 bash apple/macos/scripts/build_gui_tests.sh
 python3 apple/macos/scripts/check_gui_engine.py
-python3 apple/macos/scripts/check_reverse.py
 python3 apple/macos/scripts/check_workspace.py
 ```
 

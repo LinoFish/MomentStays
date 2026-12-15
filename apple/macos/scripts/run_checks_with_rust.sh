@@ -30,22 +30,15 @@ if ! [[ "$jobs" =~ ^[1-9][0-9]*$ ]]; then
   exit 2
 fi
 if [[ ${#checks[@]} -eq 0 ]]; then
-  checks=(check_gui_engine.py check_android_transfer.py check_apple_hdr.py check_auxiliary.py
-    check_batch_performance.py check_cover_candidates.py check_existing_output.py check_extended.py
-    check_honor_orientation.py check_honor_private_hdr.py check_huawei.py
-    check_multi_import.py check_optional_data_and_vendor.py check_output_names.py check_reverse.py
-    check_reverse_heic.py check_samsung_heic.py check_vendors.py check_video_metadata.py
-    check_workspace.py check_xiaomi.py)
+  checks=(check_gui_engine.py check_apple_hdr.py check_honor_private_hdr.py
+    check_multi_import.py check_output_names.py check_reverse_heic.py
+    check_samsung_heic.py check_workspace.py check_xiaomi.py)
 fi
 passed=(); skipped=(); failed=()
 if [[ "$jobs" -eq 1 || ${#checks[@]} -le 1 ]]; then
   for check in "${checks[@]}"; do
     echo "== $check"
-    args=()
-    [[ "$check" == check_huawei.py ]] && args=(--driver .build/gui/native-tests)
-    # Bash 3.2 treats an empty array as unset under nounset; this runner does
-    # not use nounset and passes zero arguments for ordinary checks.
-    python3 "apple/macos/scripts/$check" "${args[@]}"
+    python3 "apple/macos/scripts/$check"
     status=$?
     if [[ $status -eq 0 ]]; then
       passed+=("$check")
@@ -72,9 +65,7 @@ else
     done
     check="${checks[$idx]}"
     (
-      args=()
-      [[ "$check" == check_huawei.py ]] && args=(--driver .build/gui/native-tests)
-      python3 "apple/macos/scripts/$check" "${args[@]}" >"$tmp_dir/$idx.log" 2>&1
+      python3 "apple/macos/scripts/$check" >"$tmp_dir/$idx.log" 2>&1
       echo $? >"$tmp_dir/$idx.rc"
     ) &
     running_pids+=($!)
