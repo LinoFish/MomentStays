@@ -103,7 +103,7 @@ pub fn read_with_options(data: &[u8], options: &Options) -> Result<Option<EhdrMe
 
 /// Returns whether a parsed `EhdrMetadata` carries calibrated Honor EHDR evidence
 /// (matching calibration magic `0x1E322CD6` or explicit `APP7 @332` / `APP9 Tag 0x3a`
-/// ISP records) suitable for default automatic `engine::hdr` conversion.
+/// ISP records) suitable for opt-in experimental `engine::hdr` conversion.
 pub fn has_calibrated_evidence(meta: &EhdrMetadata) -> bool {
     meta.ehdr.enabled
         && (meta.embedded_luma.is_some()
@@ -265,7 +265,7 @@ pub fn report(output: &ConversionOutput) -> Value {
     json!({
         "input": "honor-private-ehdr",
         "output": "ultra-hdr+iso",
-        "status": "converted",
+        "status": "converted-experimental",
         "profile": PROFILE,
         "track": output.params.track.as_str(),
         "base_gain": output.params.base_gain_linear,

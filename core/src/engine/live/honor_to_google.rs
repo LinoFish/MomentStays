@@ -119,6 +119,7 @@ pub fn convert(
         photo.still.to_vec(),
         hdr::Options {
             try_private_hdr: options.legacy_hdr,
+            try_honor_ehdr: options.honor_ehdr,
             already_ultra_hdr: photo.ultra,
             allow_legacy_conversion: true,
         },

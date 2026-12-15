@@ -479,6 +479,35 @@ pub fn convert_with_time_policy(
     exif_file_times: bool,
     photo_time: Option<&Value>,
 ) -> Result<Value> {
+    convert_with_hdr_and_time_policy(
+        native,
+        plan,
+        selected,
+        choice,
+        target,
+        token,
+        overwrite,
+        legacy_hdr,
+        false,
+        exif_file_times,
+        photo_time,
+    )
+}
+
+#[allow(clippy::too_many_arguments)] // Keep the existing conversion boundary with independent Honor EHDR policy.
+pub fn convert_with_hdr_and_time_policy(
+    native: &dyn Native,
+    plan: &Value,
+    selected: &[PathBuf],
+    choice: Choice<'_>,
+    target: &Path,
+    token: &StopToken,
+    overwrite: bool,
+    legacy_hdr: bool,
+    honor_ehdr: bool,
+    exif_file_times: bool,
+    photo_time: Option<&Value>,
+) -> Result<Value> {
     let google = plan["source_format"] == "google-burst";
     let format = source_format(plan);
     let revision = revision(format)?;
@@ -568,6 +597,9 @@ pub fn convert_with_time_policy(
         "burst-marker-conversion"
     };
     let mut identity = json!({"group":plan["id"],"members":hashes,"selected":selected,"representative":representative,"independent":independent,"hdr_policy":super::hdr::POLICY,"legacy_hdr":legacy_hdr});
+    if honor_ehdr {
+        identity["honor_ehdr"] = json!(true);
+    }
     if let Some(time) = photo_time {
         identity["photo_time"] = time.clone();
     }
@@ -622,6 +654,7 @@ pub fn convert_with_time_policy(
                 data.clone(),
                 super::hdr::Options {
                     try_private_hdr: legacy_hdr,
+                    try_honor_ehdr: honor_ehdr,
                     already_ultra_hdr: super::hdr::is_ultra(&data)?,
                     allow_legacy_conversion: true,
                 },

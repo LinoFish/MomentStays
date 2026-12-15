@@ -156,9 +156,13 @@ struct ConversionSettings: Equatable, Codable {
     var burstConversion: Bool?
     var timeOptionsEnabled: Bool?
     var legacyHDR: Bool = CoreConversionSettings.defaultValue("legacy_hdr")
+    // Independent experimental switch for Honor dual-track EHDR -> Ultra HDR (default off).
+    // Optional for compatibility with task histories saved before this switch.
+    var honorEHDR: Bool?
     // Presentation only: retain the stored preference even when this output cannot use it.
     var privateHDRExperimentAvailable: Bool { CoreConversionSettings.decide(self).privateHDRAvailable }
     var privateHDRExperimentEnabled: Bool { CoreConversionSettings.decide(self).privateHDREnabled }
+    var honorEHDREnabled: Bool { (honorEHDR ?? false) && privateHDRExperimentAvailable }
     var exportDataFiles: Bool = CoreConversionSettings.defaultValue("export_data_files")
     var track: VideoTrack = CoreConversionSettings.defaultChoice("track")
     var exportMode: ExportMode = CoreConversionSettings.defaultChoice("export_mode")
@@ -195,6 +199,7 @@ struct ConversionSettings: Equatable, Codable {
         var result = ConversionOptions()
         result.direction = d["direction"] as! String
         result.legacyHDR = d["legacy_hdr"] as! Bool
+        result.honorEHDR = honorEHDREnabled
         result.missingTime = d["missing_time"] as! String
         result.timeDomain = d["time_domain"] as! String
         result.videoTrack = d["video_track"] as! String

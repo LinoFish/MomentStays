@@ -383,6 +383,7 @@ fn hdr_processing_is_independent_of_live_photo_assembly() {
     let input = source();
     let on = processing::Options {
         try_private_hdr: true,
+        try_honor_ehdr: false,
         already_ultra_hdr: false,
         allow_legacy_conversion: true,
     };

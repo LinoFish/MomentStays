@@ -194,6 +194,7 @@ extension RustCore {
         req["burst_choices"] = transportJSON(options.burstChoices)
         req["direction"] = options.direction
         req["legacy_hdr"] = options.legacyHDR
+        req["honor_ehdr"] = options.honorEHDR
         req["missing_time"] = options.missingTime
         req["time_domain"] = options.timeDomain
         req["video_track"] = options.videoTrack

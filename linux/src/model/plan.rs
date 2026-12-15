@@ -173,6 +173,13 @@ impl<'a> Plan<'a> {
                 .iter()
                 .any(|i| i.burst.as_ref().is_some_and(|b| b.supported))
     }
+    pub fn available_honor_ehdr(&self) -> bool {
+        self.scope().iter().any(|i| {
+            i.category.convertible()
+                && i.hdr == HONOR_PRIVATE_HDR
+                && i.private_hdr_supported == Some(true)
+        })
+    }
     pub fn available_hdr(&self) -> bool {
         self.scope().iter().any(|i| {
             i.category.convertible()
@@ -251,9 +258,10 @@ impl<'a> Plan<'a> {
         {
             return Some(N_("Target JPEG requires HDR reconstruction. HDR cannot be safely preserved while its action is off; change the format or selected features").into());
         }
+        let hdr_enabled = if honor { s.honor_ehdr } else { s.legacy_hdr };
         if i.burst.is_some() {
             if !s.burst_conversion {
-                return Some(if s.legacy_hdr {
+                return Some(if hdr_enabled {
                     N_("HDR-only processing cannot safely preserve the original burst container yet. Enable burst conversion or export unchanged resources")
                 } else {
                     N_("Burst conversion is not selected; original burst resources are preserved")
@@ -261,21 +269,18 @@ impl<'a> Plan<'a> {
             }
         } else if i.is_motion {
             if !s.live_conversion {
-                return Some(if s.legacy_hdr {
+                return Some(if hdr_enabled {
                     N_("HDR-only processing cannot safely preserve this motion container yet. Enable Live Photo conversion or export unchanged resources")
                 } else {
                     N_("Live Photo conversion is not selected; original motion resources are preserved")
                 }.into());
             }
-        } else if i.is_static_hdr
-            && !s.legacy_hdr
-            && !(honor && i.private_hdr_supported == Some(true))
-        {
+        } else if i.is_static_hdr && !hdr_enabled {
             return Some(
                 N_("HDR conversion is not selected; original HDR resources are preserved").into(),
             );
         }
-        if !s.legacy_hdr
+        if !hdr_enabled
             && i.hdr.contains("HDR")
             && s.cover_selections
                 .contains_key(i.source.to_string_lossy().as_ref())
@@ -327,7 +332,8 @@ impl<'a> Plan<'a> {
         self.is_ready(i)
             && (self.settings.photo_time_repair
                 || self.settings.legacy_hdr && i.hdr.contains("HDR") && i.hdr != HONOR_PRIVATE_HDR
-                || i.hdr == HONOR_PRIVATE_HDR && i.private_hdr_supported != Some(true))
+                || i.hdr == HONOR_PRIVATE_HDR
+                    && (self.settings.honor_ehdr || i.private_hdr_supported != Some(true)))
     }
     pub fn bucket(&self, i: &PhotoItem) -> Bucket {
         if !self.is_ready(i) {
@@ -441,10 +447,16 @@ impl<'a> Plan<'a> {
             .into(),
             N_("Preserve motion, audio, and a trusted cover").into(),
         ];
-        if i.hdr == HONOR_PRIVATE_HDR && i.private_hdr_supported == Some(true) {
-            parts.push(
-                N_("Honor EHDR is automatically converted losslessly to standard Ultra HDR").into(),
-            );
+        if i.hdr == HONOR_PRIVATE_HDR {
+            if i.private_hdr_supported == Some(true) {
+                parts.push(if self.settings.honor_ehdr {
+                    N_("Honor EHDR (experimental) is enabled: will convert losslessly to standard Ultra HDR")
+                } else {
+                    N_("Honor EHDR (experimental) is off: packages Live Photo only and preserves the private EHDR extension")
+                }.into());
+            } else {
+                parts.push(N_("Honor private HDR is outside calibrated profiles: preserves the private extension without blocking Live Photo conversion").into());
+            }
         } else if i.hdr.to_lowercase().contains("hdr") {
             parts.push(if self.settings.legacy_hdr {
                 N_("HDR follows available capabilities. Legacy and experimental private HDR conversion is enabled; unsupported HDR is reported and ignored without blocking other supported actions")

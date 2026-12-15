@@ -597,7 +597,7 @@ pub(crate) fn resume(
     if !same {
         return failure("同名输出已存在且内容或设置不同；未覆盖，请选择新的输出目录");
     }
-    if options.legacy_hdr
+    if (options.legacy_hdr || options.honor_ehdr)
         && manifest["hdr"]["status"].as_str() == Some("converted-experimental")
         && !matches!(
             manifest["hdr"]["profile"].as_str(),
@@ -626,7 +626,7 @@ pub(crate) fn resume(
                     "旧版本输出未保留荣耀私有 HDR 静态扩展，请在界面选择覆盖后重新转换",
                 );
             }
-            if options.legacy_hdr
+            if (options.legacy_hdr || options.honor_ehdr)
                 && options.cover_index.is_none()
                 && crate::hdr::honor_ehdr(&original.still, jpeg::image_end(&original.still)?)?
                     .is_some_and(|h| !h.luma.is_empty())

@@ -228,6 +228,8 @@ pub struct ExportSettings {
     pub gain_quality: f64,
     /// HDR feature of step 3 (core `legacy_hdr`). Off by default.
     pub legacy_hdr: bool,
+    /// Independent experimental switch for Honor dual-track EHDR -> Ultra HDR. Off by default.
+    pub honor_ehdr: bool,
     /// Write the manifest / report JSON next to the results.
     pub export_data_files: bool,
     /// Stamp output files with the EXIF capture time. Off by default.
@@ -263,6 +265,7 @@ impl Default for ExportSettings {
             image_quality: 0.95,
             gain_quality: 0.95,
             legacy_hdr: false,
+            honor_ehdr: false,
             export_data_files: true,
             exif_file_times: false,
             existing_output: ExistingOutput::Resume,
@@ -395,6 +398,7 @@ pub fn batch_request(
         "scan_rows": rows,
         "direction": settings.direction.engine(),
         "legacy_hdr": settings.legacy_hdr,
+        "honor_ehdr": settings.honor_ehdr,
         "export_data_files": settings.export_data_files,
         "exif_file_times": settings.exif_file_times,
         "existing_output": settings.existing_output.engine(),

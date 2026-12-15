@@ -37,6 +37,7 @@ pub fn is_heavy_options(options: &ConversionOptions) -> bool {
         || !options.cover_selections.is_empty()
         || options.output_mode == "livephoto+candidates"
         || options.legacy_hdr
+        || options.honor_ehdr
         || (options.direction == "to-android" && !options.android.preserve_jpeg)
 }
 
@@ -687,7 +688,7 @@ pub fn execute(
                 } else if invalid_choice {
                     failure("连拍成员版本变化，代表帧或独立导出确认已失效")
                 } else {
-                    crate::engine::burst::convert_with_time_policy(
+                    crate::engine::burst::convert_with_hdr_and_time_policy(
                         native,
                         bplan,
                         &selected,
@@ -699,6 +700,7 @@ pub fn execute(
                         token,
                         overwrite,
                         options.legacy_hdr,
+                        options.honor_ehdr,
                         options.exif_file_times,
                         options.photo_time.as_ref(),
                     )

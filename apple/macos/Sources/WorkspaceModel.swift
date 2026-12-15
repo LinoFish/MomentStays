@@ -1221,6 +1221,7 @@ extension WorkspaceModel {
         return value
     }
     var availableBurst: Bool { settings.direction == .toApple && migrationScopeItems.contains { $0.row.burst?.supported == true } }
+    var availableHonorEHDR: Bool { settings.privateHDRExperimentAvailable && migrationScopeItems.contains { $0.isConvertible && $0.hdr == "荣耀私有 HDR" && $0.row.privateHDRSupported == true } }
     var availableHDR: Bool { settings.privateHDRExperimentAvailable && migrationScopeItems.contains { $0.isConvertible && ($0.isStaticHDR || $0.hdr.contains("HDR")) && $0.hdr != "荣耀私有 HDR" } }
     var availableTime: Bool { migrationScopeItems.contains { ($0.row.confirmedStatic && !$0.isStaticHDR && !$0.isMotion && $0.row.burst == nil) || isMigrationReady($0) } }
     var availableMetadataTime: Bool { settings.direction == .toApple || migrationScopeItems.contains { !$0.isMotion && $0.row.burst == nil } }
@@ -1236,7 +1237,7 @@ extension WorkspaceModel {
     /// core/src/engine/decisions/workspace.rs), one bridge call for all items.
     static func coreActionBlockingReasons(_ items: [PhotoQueueItem], settings: ConversionSettings, availableLive: Bool) -> [String?] {
         guard !items.isEmpty else { return [] }
-        var options: [String:Any] = ["legacy_hdr":settings.legacyHDR,"direction":settings.direction.rawValue,
+        var options: [String:Any] = ["legacy_hdr":settings.legacyHDR,"honor_ehdr":settings.honorEHDR ?? false,"direction":settings.direction.rawValue,
             "container":settings.container.rawValue,"export_mode":settings.exportMode.rawValue,
             "track":settings.track.rawValue,"available_live":availableLive]
         if let value = settings.burstConversion { options["burst_conversion"] = value }
@@ -1259,7 +1260,9 @@ extension WorkspaceModel {
         }
     }
     func previewRisk(_ item: PhotoQueueItem) -> Bool {
-        isMigrationReady(item) && (settings.photoTimeRepair == true || settings.legacyHDR && item.hdr.contains("HDR") && item.hdr != "荣耀私有 HDR" || item.hdr == "荣耀私有 HDR" && item.row.privateHDRSupported != true)
+        isMigrationReady(item) && (settings.photoTimeRepair == true
+            || settings.legacyHDR && item.hdr.contains("HDR") && item.hdr != "荣耀私有 HDR"
+            || item.hdr == "荣耀私有 HDR" && (settings.honorEHDREnabled || item.row.privateHDRSupported != true))
     }
     func anticipatedStatus(_ item: PhotoQueueItem) -> String {
         if let reason = actionBlockingReason(item) { return "不会转换：" + reason }
@@ -1334,8 +1337,14 @@ extension WorkspaceModel {
         if !item.isConvertible || category(item) == .inspect { return item.detail.isEmpty ? "当前不能转换；可选择原样导出，不承诺目标兼容" : item.detail }
         if !item.isMotion { return "静态 HDR：独立单图处理；没有视频、封面或实况配对" }
         var parts = [settings.direction == .toApple ? "实况转换为 Apple 配对资源" : "实况转换为目标动态格式", "保留动态、声音与可信封面"]
-        if item.hdr == "荣耀私有 HDR" && item.row.privateHDRSupported == true {
-            parts.append("荣耀 EHDR 将自动无损转换为标准 Ultra HDR")
+        if item.hdr == "荣耀私有 HDR" {
+            if item.row.privateHDRSupported == true {
+                parts.append(settings.honorEHDREnabled
+                    ? "荣耀 EHDR（实验性）已启用：将按双轨道无损转为标准 Ultra HDR"
+                    : "荣耀 EHDR（实验性）未启用：仅执行实况封装，原样保留私有 EHDR 扩展")
+            } else {
+                parts.append("荣耀私有 HDR 不在已标定配置内：原样保留私有扩展，不阻断实况转换")
+            }
         } else if item.hdr.localizedCaseInsensitiveContains("HDR") {
             parts.append(settings.privateHDRExperimentEnabled
                 ? "HDR 按实际能力处理；旧版及实验性私有 HDR 转换已启用，无法处理时记录忽略原因，不阻断其他已支持步骤"
