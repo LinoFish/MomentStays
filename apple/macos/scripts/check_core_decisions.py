@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Parity of the Swift UI decisions with the shared Rust core.
+"""Live parity of the shared Rust core against Apple system APIs on macOS.
 
 Builds apple/macos/tests/CoreDecisionParityTests.swift with the production
-Swift sources and the Rust bridge, then runs it on deterministic synthetic
-corpora (filename capture time, action blocking reason, queue state, Live Photo still
-selection, input selection and output validation, conversion settings,
-photo-time planning, the file-export record, the scan-inspection cache rules, batch scheduling, per-track sample facts). macOS
-only; no photo-library access.
+Swift sources and the Rust bridge, then checks Foundation path normalization
+and Finder ordering, live CryptoKit SHA-256 photo-time digests, Apple String
+Catalog / CoreMessages parity, and AVFoundation track-info parity. macOS only;
+no photo-library access.
 
 Usage: python3 apple/macos/scripts/check_core_decisions.py [--skip-build]
 """
