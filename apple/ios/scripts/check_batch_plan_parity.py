@@ -13,7 +13,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[3]
-native = ["RustCore", "CoreMessages", "MotionLive", "PhotoFormat", "BatchEngine", "CoverCandidates", "AndroidExport", "AndroidTransfer"]
+native = ["RustCore", "CoreMessages", "BatchEngine"]
 sources = [str(ROOT / "apple" / "shared" / (name + ".swift")) for name in native]
 sources += [str(ROOT / "apple/shared/tests/TestFixtures.swift")]
 sources += [str(ROOT / "apple/ios" / p) for p in

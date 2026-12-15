@@ -1,5 +1,8 @@
 import Foundation
+import AVFoundation
 import CryptoKit
+import ImageIO
+import CoreGraphics
 import Darwin
 
 struct ManualCoverChoice: Codable, Equatable {
@@ -292,5 +295,201 @@ extension SourceVersion {
         let modifiedNS = Int64(modified.tv_sec) * 1_000_000_000 + Int64(modified.tv_nsec)
         let changedNS = Int64(changed.tv_sec) * 1_000_000_000 + Int64(changed.tv_nsec)
         return "\(UInt32(bitPattern:device)):\(inode):\(size):\(modifiedNS):\(changedNS)"
+    }
+}
+
+// MARK: - Shared error, hashing and native preview sample inspection (formerly MotionLive.swift)
+
+struct Failure: LocalizedError {
+    let message: String
+    init(_ message: String) { self.message = message }
+    var errorDescription: String? { message }
+}
+
+func emit(_ value: [String: Any]) throws {
+    let data = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
+    print(String(decoding: data, as: UTF8.self))
+}
+
+func hex(_ digest: SHA256.Digest) -> String {
+    let digits = Array("0123456789abcdef".utf8)
+    var chars = [UInt8](repeating: 0, count: SHA256.Digest.byteCount * 2)
+    for (i, byte) in digest.enumerated() {
+        chars[i * 2] = digits[Int(byte >> 4)]
+        chars[i * 2 + 1] = digits[Int(byte & 0x0f)]
+    }
+    return String(decoding: chars, as: UTF8.self)
+}
+
+func sha(_ data: Data) -> String { hex(SHA256.hash(data: data)) }
+
+func seconds(_ t: CMTime) -> Double { CMTimeGetSeconds(t) }
+
+struct TrackInfo {
+    let track: AVAssetTrack
+    let pts: [CMTime]
+    let durations: [CMTime]
+    let sizes: [Int]
+    let hash: String
+}
+
+func isMediaSample(_ sample: CMSampleBuffer) -> Bool {
+    // AVAssetReader also emits zero-sample edit/discontinuity markers with invalid PTS.
+    guard CMSampleBufferGetNumSamples(sample) > 0,
+          let block = CMSampleBufferGetDataBuffer(sample) else { return false }
+    return CMBlockBufferGetDataLength(block) > 0
+}
+
+func trackInfo(_ asset: AVAsset, _ track: AVAssetTrack) throws -> TrackInfo {
+    let reader = try AVAssetReader(asset: asset)
+    let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+    reader.add(output)
+    guard reader.startReading() else { throw Failure("Cannot read source samples") }
+    var pts: [CMTime] = [], durations: [CMTime] = [], sizes: [Int] = []
+    var hash = SHA256()
+    while let sample = output.copyNextSampleBuffer() {
+        guard isMediaSample(sample) else { continue }
+        // Readers may regroup AAC packets when MP4 is remuxed into MOV. Buffer
+        // boundaries are not media packet boundaries: compare each sample's
+        // own timestamp, duration and size, independent of reader batching.
+        for index in 0..<CMSampleBufferGetNumSamples(sample) {
+            var timing = CMSampleTimingInfo()
+            guard CMSampleBufferGetSampleTimingInfo(sample,at:index,timingInfoOut:&timing) == noErr,
+                  timing.presentationTimeStamp.isNumeric else {
+                throw Failure("Compressed packet has no numeric presentation timestamp")
+            }
+            pts.append(timing.presentationTimeStamp)
+            durations.append(timing.duration)
+            sizes.append(CMSampleBufferGetSampleSize(sample,at:index))
+        }
+        if let block = CMSampleBufferGetDataBuffer(sample) {
+            let count = CMBlockBufferGetDataLength(block)
+            var bytes = [UInt8](repeating: 0, count: count)
+            guard CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: count, destination: &bytes) == noErr else {
+                throw Failure("Cannot read compressed packet")
+            }
+            // Hash the copied bytes directly; wrapping them in Data would copy every sample again.
+            bytes.withUnsafeBytes { hash.update(bufferPointer: $0) }
+        }
+    }
+    guard reader.status == .completed else { throw Failure(reader.error?.localizedDescription ?? "Sample reading failed") }
+    return TrackInfo(track: track, pts: pts, durations: durations, sizes: sizes,
+                     hash: hex(hash.finalize()))
+}
+
+// MARK: - PhotoFormat (formerly PhotoFormat.swift)
+
+struct NativeMotionPhoto {
+    let still: [UInt8]
+    let video: [UInt8]
+    let timestamp: Int?
+    let timestampTag: String?
+    let ultra: Bool
+    var coverFrame: Int? = nil
+    var format: String = "google"
+}
+
+enum PhotoFormat {
+    static let notMotion = "不是受支持的动态照片"
+    static func parse(_ data: [UInt8]) throws -> NativeMotionPhoto { try RustCore.parse(data) }
+    static func codingHash(_ data: [UInt8]) throws -> String { try RustCore.codingHash(data) }
+    static func auxiliaryHashes(_ data: [UInt8]) throws -> [String] { try RustCore.auxiliaryHashes(data) }
+}
+
+// MARK: - AndroidExport & AndroidTransfer (formerly AndroidExport.swift / AndroidTransfer.swift)
+
+struct AndroidOptions {
+    var vendor = "google"
+    var container = "jpeg"
+    var hdr = "ultra"
+    var imageQuality = 0.95
+    var gainQuality = 0.95
+    var preserveJPEG = true
+    var json: [String:Any] { ["vendor":vendor,"container":container,"hdr":hdr,"image_quality":imageQuality,"gain_quality":gainQuality,"preserve_jpeg":preserveJPEG] }
+}
+
+enum AndroidExport {
+    struct Pair { let still: URL; let movie: URL; let identifier: String; let cover: CMTime; let frame: Int }
+    static func pair(_ still: URL, domain: String = "auto") throws -> Pair {
+        let v = try RustCore.engine(["mode":"android-pair","input":still.path,"time_domain":domain])
+        guard let movie = v["movie"] as? String, let id = v["identifier"] as? String,
+              let cover = v["cover_seconds"] as? Double, let frame = v["frame"] as? Int else { throw Failure("Rust engine: invalid pair") }
+        return Pair(still:still,movie:URL(fileURLWithPath:movie),identifier:id,cover:CMTime(seconds:cover,preferredTimescale:1_000_000_000),frame:frame)
+    }
+
+    /// The one sibling still whose Apple content identifier equals the movie's,
+    /// decided by the shared Rust core (`live-selection`).
+    static func liveStill(_ movie: URL) throws -> URL {
+        let v = try RustCore.engine(["mode":"live-selection","input":movie.path])
+        guard let still = v["still"] as? String else { throw Failure("Rust engine: invalid live selection") }
+        return URL(fileURLWithPath:still)
+    }
+
+    static func scanFile(_ url:URL, relative:String) -> ScanRow {
+        return RustCore.scanFile(url,relative:relative,direction:"to-android")
+    }
+}
+
+// Direction projection only; admission and conversion are owned by Rust.
+enum AndroidTransfer {
+    static let revision = "google-to-honor-a-modern-1"
+    static func scanFile(_ source:URL, relative:String, bytes:[UInt8]? = nil, parsed:Result<NativeMotionPhoto,Error>? = nil, direction:String = "android-to-android") -> ScanRow {
+        return RustCore.scanFile(source,relative:relative,direction:direction)
+    }
+}
+
+// MARK: - CoverCandidateSession (formerly CoverCandidates.swift)
+
+struct CoverCandidate {
+    let index: Int
+    let timestampUs: Int
+    let timeSource: String
+    var json: [String:Any] { ["index":index,"timestamp_us":timestampUs,"time_source":timeSource] }
+}
+
+// Owns only a temporary decode copy. Google's image-substitution metadata can
+// carry the real frame time even when every sample in the sparse track has PTS 0.
+final class CoverCandidateSession {
+    let candidates: [CoverCandidate]
+    private let source: URL
+    private let folder: URL
+    private init(source: URL, folder: URL, value: [String:Any]) {
+        self.source = source; self.folder = folder
+        candidates = (value["candidates"] as? [[String:Any]] ?? []).compactMap { v in
+            guard let i = v["index"] as? Int, let us = v["timestamp_us"] as? Int, let ts = v["time_source"] as? String else { return nil }
+            return CoverCandidate(index:i,timestampUs:us,timeSource:ts)
+        }
+    }
+    static func prepare(video: [UInt8], folder: URL) throws -> CoverCandidateSession? {
+        let source = folder.appendingPathComponent("candidate-original.mp4")
+        try Data(video).write(to:source,options:.atomic)
+        let value = try RustCore.engine(["mode":"candidates-video","input":source.path,"output":folder.path])
+        guard value["present"] as? Bool == true else { return nil }
+        return CoverCandidateSession(source:source,folder:folder,value:value)
+    }
+    func candidate(_ index: Int) throws -> CoverCandidate {
+        guard let value = candidates.first(where: { $0.index == index }) else { throw Failure("所选高清候选不存在；请重新选择封面") }
+        return value
+    }
+    // The preview may request a candidate while another thumbnail is loading.
+    private let lock = NSLock()
+    func writeJPEG(_ index: Int, to url: URL) throws -> [String:Any] {
+        lock.lock(); defer { lock.unlock() }
+        _ = try candidate(index)
+        let value = try RustCore.engine(["mode":"candidates-video","input":source.path,"output":folder.path,"index":index])
+        let encoded = folder.appendingPathComponent("candidate.jpg")
+        if encoded.standardizedFileURL != url.standardizedFileURL { try Data(contentsOf:encoded).write(to:url,options:.atomic) }
+        guard let result = value["image"] as? [String:Any] else { throw Failure("Rust engine: candidate image missing") }
+        return result
+    }
+    func image(_ index: Int, maximumSize: CGFloat = 0) throws -> CGImage {
+        let output = folder.appendingPathComponent("candidate-preview-" + UUID().uuidString + ".jpg")
+        defer { try? FileManager.default.removeItem(at:output) }
+        _ = try writeJPEG(index,to:output)
+        guard let source = CGImageSourceCreateWithURL(output as CFURL,nil) else { throw Failure("无法读取候选画面") }
+        if maximumSize > 0, let image = CGImageSourceCreateThumbnailAtIndex(source,0,
+            [kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceThumbnailMaxPixelSize:maximumSize] as CFDictionary) { return image }
+        guard let image = CGImageSourceCreateImageAtIndex(source,0,nil) else { throw Failure("无法读取候选画面") }
+        return image
     }
 }
