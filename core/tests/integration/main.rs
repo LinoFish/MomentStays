@@ -37,6 +37,7 @@ mod heic_matrix;
 mod heif_fixtures;
 mod honor_ehdr;
 mod honor_hdr;
+mod inspection_cache;
 mod live;
 mod live2motion;
 mod live_still_heic;
