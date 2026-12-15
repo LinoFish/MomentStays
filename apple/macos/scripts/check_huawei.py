@@ -14,7 +14,7 @@ from testkit.fixtures import jpeg, video
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--driver', type=Path, default=ROOT / '.build/backend/native-tests')
+    parser.add_argument('--driver', type=Path, default=ROOT / '.build/gui/native-tests')
     parser.add_argument('--samples', type=Path, default=ROOT / 'pictures/huawei')
     args = parser.parse_args()
 

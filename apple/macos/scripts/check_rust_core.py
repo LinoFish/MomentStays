@@ -4,10 +4,10 @@
 Diffs `momentstays inspect` against the bridge's `format` command
 (accept/reject, error text, timestamp_us, ultra, coding_hash) on generated
 fixtures and on any real sample folder passed with `--samples`. macOS only: build
-the bridge driver first with apple/macos/scripts/build_backend.sh.
+the bridge driver first with apple/macos/scripts/build_gui_tests.sh.
 
 Usage:
-  python3 apple/macos/scripts/check_rust_core.py --swift .build/backend/native-tests [--samples DIR]
+  python3 apple/macos/scripts/check_rust_core.py --swift .build/gui/native-tests [--samples DIR]
 """
 import argparse, json, os, struct, subprocess, sys, tempfile
 from pathlib import Path
