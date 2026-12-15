@@ -5,6 +5,9 @@ mkdir -p .build/gui dist
 architectures=(x86_64 arm64)
 definitions=(-D MOTIONLIVE_LIBRARY)
 optimization=(-O -whole-module-optimization)
+rust_profile="${MOTIONLIVE_RUST_PROFILE:-release}"
+fast_mode=0
+diagnostics_mode=0
 app="dist/MomentStays.app"
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -12,11 +15,17 @@ while [[ $# -gt 0 ]]; do
     --arm64) architectures=(arm64); shift ;;
     --x86_64) architectures=(x86_64); shift ;;
     --host) architectures=("$(uname -m)"); shift ;;
-    --diagnostics) definitions+=(-D UI_DIAGNOSTICS); optimization=(-Onone); app=".build/gui/preview/MomentStays.app"; shift ;;
-    --help) echo "Usage: $0 [--universal | --arm64 | --x86_64 | --host] [--diagnostics] (default: Universal .app)"; exit 0 ;;
+    --fast) fast_mode=1; rust_profile="release-test"; shift ;;
+    --diagnostics) diagnostics_mode=1; definitions+=(-D UI_DIAGNOSTICS); app=".build/gui/preview/MomentStays.app"; shift ;;
+    --help) echo "Usage: $0 [--universal | --arm64 | --x86_64 | --host] [--fast] [--diagnostics] (default: Universal .app)"; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
 done
+if [[ $diagnostics_mode -eq 1 ]]; then
+  optimization=(-Onone)
+elif [[ $fast_mode -eq 1 ]]; then
+  optimization=(-O)
+fi
 sources=(apple/shared/RustCore.swift apple/shared/CoreMessages.swift apple/shared/MotionLive.swift apple/shared/PhotoFormat.swift apple/shared/BatchEngine.swift apple/shared/CoverCandidates.swift apple/shared/AndroidExport.swift apple/shared/AndroidTransfer.swift
   apple/macos/Sources/ConversionSettings.swift apple/macos/Sources/PhotoTimeRepair.swift apple/macos/Sources/ConversionService.swift apple/macos/Sources/WorkspaceModel.swift apple/macos/Sources/DeliveryModels.swift apple/macos/Sources/PhotoLibraryService.swift apple/macos/Sources/SystemSharingService.swift
   apple/macos/Sources/InterfaceSupport.swift apple/macos/Sources/ExportSettingsView.swift apple/macos/Sources/MotionPreview.swift apple/macos/Sources/PhotoTimelineView.swift apple/macos/Sources/PhotoQueueView.swift apple/macos/Sources/WorkspaceView.swift apple/macos/Sources/ReportView.swift
@@ -27,8 +36,8 @@ if [[ ${#architectures[@]} -gt 1 ]]; then
 fi
 binaries=()
 for arch in "${architectures[@]}"; do
-  source apple/macos/scripts/rust_bridge.sh "$arch"
-  echo "Building macOS 12 app: $arch"
+  source apple/macos/scripts/rust_bridge.sh "$arch" "$rust_profile"
+  echo "Building macOS 12 app: $arch (rust=$rust_profile, swift=${optimization[*]})"
   xcrun swiftc -parse-as-library "${definitions[@]}" "${optimization[@]}" -target "$arch-apple-macosx12.0" \
     -module-cache-path "/private/tmp/motionlive-gui-swift-cache-$arch" "${sources[@]}" "${rust_bridge_flags[@]}" \
     -o ".build/gui/MomentStays-$arch"
@@ -49,11 +58,18 @@ done
 cp apple/macos/packaging/UPGRADING.txt "$app/Contents/Resources/UPGRADING.txt"
 cp apple/macos/packaging/使用说明.txt "$app/Contents/Resources/使用说明.txt"
 cp LICENSE COPYRIGHT THIRD_PARTY_NOTICES.md "$app/Contents/Resources/"
-xcrun swiftc -module-cache-path /private/tmp/motionlive-swift-cache apple/macos/packaging/Icon.swift -o .build/gui/make-icon
-.build/gui/make-icon .build/gui/AppIcon.iconset light
-.build/gui/make-icon .build/gui/AppIconDark.iconset dark
-iconutil -c icns .build/gui/AppIcon.iconset -o "$app/Contents/Resources/AppIcon.icns"
-iconutil -c icns .build/gui/AppIconDark.iconset -o "$app/Contents/Resources/AppIconDark.icns"
+icon_src="apple/macos/packaging/Icon.swift"
+icon_light=".build/gui/AppIcon.icns"
+icon_dark=".build/gui/AppIconDark.icns"
+if [[ ! -f "$icon_light" || ! -f "$icon_dark" || "$icon_src" -nt "$icon_light" || "$icon_src" -nt "$icon_dark" ]]; then
+  xcrun swiftc -module-cache-path /private/tmp/motionlive-swift-cache "$icon_src" -o .build/gui/make-icon
+  .build/gui/make-icon .build/gui/AppIcon.iconset light
+  .build/gui/make-icon .build/gui/AppIconDark.iconset dark
+  iconutil -c icns .build/gui/AppIcon.iconset -o "$icon_light"
+  iconutil -c icns .build/gui/AppIconDark.iconset -o "$icon_dark"
+fi
+cp "$icon_light" "$app/Contents/Resources/AppIcon.icns"
+cp "$icon_dark" "$app/Contents/Resources/AppIconDark.icns"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 echo "Created $app (${architectures[*]}); no ZIP or DMG generated."
