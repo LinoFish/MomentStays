@@ -37,6 +37,7 @@ pub struct Item {
 #[derive(Clone, Debug, Default)]
 pub struct Settings {
     pub legacy_hdr: bool,
+    pub honor_ehdr: bool,
     /// "to-apple" | "to-android" | …
     pub direction: String,
     /// "jpeg" | "heic" …
@@ -86,8 +87,12 @@ impl Item {
 
 impl Settings {
     pub fn from_json(v: &Value) -> Settings {
+        let legacy_hdr = v["legacy_hdr"].as_bool().unwrap_or(false);
         Settings {
-            legacy_hdr: v["legacy_hdr"].as_bool().unwrap_or(false),
+            legacy_hdr,
+            // When callers omit `honor_ehdr` (legacy parity suites), fall back to `legacy_hdr`.
+            // Modern UI callers always pass both booleans explicitly.
+            honor_ehdr: v["honor_ehdr"].as_bool().unwrap_or(legacy_hdr),
             direction: v["direction"].as_str().unwrap_or("").into(),
             container: v["container"].as_str().unwrap_or("").into(),
             burst_conversion: v["burst_conversion"].as_bool(),
@@ -127,10 +132,11 @@ pub fn blocking_reason(item: &Item, s: &Settings) -> Option<String> {
     {
         return Some(JPEG_REBUILD.into());
     }
+    let hdr_enabled = if honor { s.honor_ehdr } else { s.legacy_hdr };
     if item.has_burst {
         if s.burst_conversion == Some(false) {
             return Some(
-                if s.legacy_hdr {
+                if hdr_enabled {
                     BURST_HDR_ONLY
                 } else {
                     BURST_OFF
@@ -140,29 +146,19 @@ pub fn blocking_reason(item: &Item, s: &Settings) -> Option<String> {
         }
     } else if item.is_motion {
         if s.live_conversion == Some(false) {
-            return Some(
-                if s.legacy_hdr {
-                    LIVE_HDR_ONLY
-                } else {
-                    LIVE_OFF
-                }
-                .into(),
-            );
+            return Some(if hdr_enabled { LIVE_HDR_ONLY } else { LIVE_OFF }.into());
         }
-    } else if item.is_static_hdr()
-        && !s.legacy_hdr
-        && !(honor && item.private_hdr_supported == Some(true))
-    {
+    } else if item.is_static_hdr() && !hdr_enabled {
         return Some(HDR_OFF.into());
     }
-    if s.legacy_hdr && honor && item.private_hdr_supported != Some(true) && single {
+    if hdr_enabled && honor && item.private_hdr_supported != Some(true) && single {
         return Some(
             item.private_hdr_reason
                 .clone()
                 .unwrap_or_else(|| HONOR_UNVERIFIED.into()),
         );
     }
-    if !s.legacy_hdr && item.mentions_hdr() && item.custom_cover {
+    if !hdr_enabled && item.mentions_hdr() && item.custom_cover {
         return Some(COVER_HDR.into());
     }
     None
@@ -196,17 +192,24 @@ mod tests {
         item.private_hdr_reason = Some("配置不符".into());
         assert_eq!(blocking_reason(&item, &settings()).unwrap(), "配置不符");
         item.private_hdr_supported = Some(true);
-        // Verified Honor EHDR converts automatically by default without legacy_hdr.
-        assert_eq!(blocking_reason(&item, &settings()), None);
-        let legacy = Settings {
+        // Verified Honor EHDR is off by default until `honor_ehdr` is enabled.
+        assert_eq!(blocking_reason(&item, &settings()).unwrap(), HDR_OFF);
+        // `legacy_hdr` alone does not enable Honor EHDR when `honor_ehdr` is false.
+        let legacy_only = Settings {
             legacy_hdr: true,
+            honor_ehdr: false,
             ..settings()
         };
-        assert_eq!(blocking_reason(&item, &legacy), None);
+        assert_eq!(blocking_reason(&item, &legacy_only).unwrap(), HDR_OFF);
+        let honor_on = Settings {
+            honor_ehdr: true,
+            ..settings()
+        };
+        assert_eq!(blocking_reason(&item, &honor_on), None);
         // Motion Honor items are decided by the live switch, not the profile.
         item.is_motion = true;
         item.private_hdr_supported = None;
-        assert_eq!(blocking_reason(&item, &legacy), None);
+        assert_eq!(blocking_reason(&item, &honor_on), None);
     }
 
     #[test]

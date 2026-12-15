@@ -84,10 +84,21 @@ struct ExportSettingsView: View {
             note("仅在相册中的照片时间错乱时开启。原片不改写。")
             if model.settings.timeOptionsEnabled ?? (model.settings.photoTimeRepair == true || model.settings.exifFileTimes == true) { timeOptions.padding(.leading,16) }
             }
+            if model.availableHonorEHDR {
+                Divider()
+                Toggle(AppText.text("荣耀 EHDR 转通用 Ultra HDR（实验性，默认关闭）"), isOn: Binding(
+                    get: { model.settings.honorEHDR ?? false },
+                    set: { value in model.updateSettings { $0.honorEHDR = value } }))
+                    .toggleStyle(.checkbox)
+                    .accessibilityIdentifier("experimental-honor-ehdr-toggle")
+                if model.settings.honorEHDR == true {
+                    note("独立于实况转换开关；开启后将已标定的静态与动态荣耀 EHDR 按双轨道无损转为标准 Ultra HDR，关闭时仅做正常实况封装并原样保留私有扩展。")
+                }
+            }
             if model.availableHDR {
                 Divider()
                 Toggle(AppText.text("其他 HDR 转换（旧版 / 实验性，默认关闭）"),isOn:binding(\.legacyHDR)).toggleStyle(.checkbox)
-                if model.settings.legacyHDR { note("用于旧版 Apple HDR、OPPO UHDR 等实验性路径；已标定的荣耀 EHDR 默认自动转换，无需手动开启。不支持项会在预览列出。") }
+                if model.settings.legacyHDR { note("用于旧版 Apple HDR、OPPO UHDR 等实验性路径；与荣耀 EHDR 开关独立。不支持项会在预览列出，不保证还原原厂显示效果。") }
             }
         }.font(.callout)
     }
@@ -137,11 +148,18 @@ struct ExportSettingsView: View {
                 .accessibilityIdentifier("experimental-options").recordLayout("experimental-options")
             if model.experimentalExpanded {
                 VStack(alignment:.leading,spacing:8) {
+                    Toggle(AppText.text("荣耀 EHDR 转通用 Ultra HDR（实验性）"), isOn: Binding(
+                        get: { model.settings.honorEHDR ?? false },
+                        set: { value in model.updateSettings { $0.honorEHDR = value } }))
+                        .toggleStyle(.checkbox)
+                        .disabled(!model.settings.privateHDRExperimentAvailable)
+                        .accessibilityIdentifier("experimental-honor-ehdr-toggle")
+                    note("独立于实况转换与其他旧版 HDR 开关，默认关闭；开启后将已标定的静态与动态荣耀 EHDR 按双轨道无损转为标准 Ultra HDR。")
                     Toggle(AppText.text("尝试转换其他旧版 / 实验性私有 HDR"),isOn:binding(\.legacyHDR)).toggleStyle(.checkbox)
                         .disabled(!model.settings.privateHDRExperimentAvailable)
                         .accessibilityIdentifier("experimental-private-hdr-toggle")
                         .recordLayout("experimental-private-hdr-toggle")
-                    note("用于旧版 Apple HDR、OPPO UHDR 等实验性路径，不保证原厂显示效果；已标定的荣耀 EHDR 默认自动无损转换。不能处理的 HDR 会忽略，不阻断其他已支持步骤。")
+                    note("用于旧版 Apple HDR、OPPO UHDR 等实验性路径，默认关闭，不保证原厂显示效果。不能处理的 HDR 会忽略，不阻断其他已支持步骤。")
                     if !model.settings.privateHDRExperimentAvailable {
                         note("当前转换方向或输出内容不使用此功能；保留你的开关偏好。")
                     }

@@ -59,6 +59,9 @@ fn settings(options: &ConversionOptions) -> Value {
     let mut value = json!({"direction":options.direction,"legacy_hdr":options.legacy_hdr,
         "android":options.android.json(),"hdr_policy":hdr::POLICY,"export_data_files":options.export_data_files,
         "oppo_uhdr_profile":crate::oppo_uhdr::PROFILE});
+    if options.honor_ehdr {
+        value["honor_ehdr"] = json!(true);
+    }
     if let Some(ref time) = options.photo_time {
         value["photo_time"] = time.clone();
     }
@@ -155,6 +158,7 @@ pub fn convert(
             original.to_vec(),
             hdr::Options {
                 try_private_hdr: options.legacy_hdr,
+                try_honor_ehdr: options.honor_ehdr,
                 already_ultra_hdr: kind == "Ultra HDR",
                 allow_legacy_conversion: true,
             },
@@ -165,7 +169,7 @@ pub fn convert(
     // Reuse the existing HEIC/JPEG exporter when its actual encoding options apply.
     // Private extensions stay on the independent HDR path, never a lossy generic re-encode.
     if options.direction == "to-android" {
-        let (exported, exported_report) = hdr::prepare_with_policy(
+        let (exported, exported_report) = hdr::prepare_with_hdr_policy(
             native,
             source,
             &hdr::ExportOptions {
@@ -175,6 +179,7 @@ pub fn convert(
                 gain_quality: options.android.gain_quality,
             },
             options.legacy_hdr,
+            options.honor_ehdr,
         )?;
         image = exported;
         report = exported_report;

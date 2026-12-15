@@ -53,6 +53,10 @@ pub struct ConversionOptions {
     pub direction: String,
     pub android: AndroidOptions,
     pub legacy_hdr: bool,
+    /// Independent experimental switch for Honor dual-track EHDR -> Ultra HDR
+    /// conversion (off by default). Recorded in options JSON only when enabled,
+    /// so existing outputs keep resuming unchanged while the switch is off.
+    pub honor_ehdr: bool,
     pub missing_time: String,
     pub time_domain: String,
     pub video_track: String,
@@ -81,6 +85,7 @@ impl Default for ConversionOptions {
             direction: "to-apple".into(),
             android: AndroidOptions::default(),
             legacy_hdr: false,
+            honor_ehdr: false,
             missing_time: "error".into(),
             time_domain: "auto".into(),
             video_track: "primary".into(),
@@ -111,6 +116,9 @@ impl ConversionOptions {
     fn base_json(&self) -> Value {
         if self.direction == "honor-to-google" {
             let mut v = json!({"direction":self.direction,"legacy_hdr":self.legacy_hdr,"hdr_policy":super::hdr::POLICY,"export_data_files":self.export_data_files});
+            if self.honor_ehdr {
+                v["honor_ehdr"] = json!(true);
+            }
             if self.exif_file_times {
                 v["exif_file_times"] = json!(true);
             }
@@ -138,6 +146,9 @@ impl ConversionOptions {
                 "time_domain": self.time_domain,
                 "export_data_files": self.export_data_files,
             });
+            if self.honor_ehdr {
+                v["honor_ehdr"] = json!(true);
+            }
             if self.exif_file_times {
                 v["exif_file_times"] = json!(true);
             }
@@ -163,6 +174,9 @@ impl ConversionOptions {
             "export_data_files".into(),
             Value::from(self.export_data_files),
         );
+        if self.honor_ehdr {
+            m.insert("honor_ehdr".into(), Value::from(true));
+        }
         if self.exif_file_times {
             m.insert("exif_file_times".into(), Value::from(true));
         }
@@ -211,6 +225,7 @@ impl ConversionOptions {
                 preserve_jpeg: b("preserve_jpeg", true),
             },
             legacy_hdr: b("legacy_hdr", false),
+            honor_ehdr: b("honor_ehdr", false),
             missing_time: s("missing_time", "error"),
             time_domain: s("time_domain", "auto"),
             video_track: s("video_track", "primary"),

@@ -331,13 +331,14 @@ fn panel_key(app: &Shared, step: Step) -> String {
                 (
                     p.available_live(),
                     p.available_burst(),
+                    p.available_honor_ehdr(),
                     p.available_hdr(),
                     p.available_time(),
                     p.available_metadata_time(),
                 )
             });
             format!(
-                "3|{:?}|{:?}|{:?}|{:?}|{}|{}|{:?}|{:?}|{:?}|{}|{:?}|{}|{}|{}|{}|{}|{}|{}",
+                "3|{:?}|{:?}|{:?}|{:?}|{}|{}|{:?}|{:?}|{:?}|{}|{:?}|{}|{}|{}|{}|{}|{}|{}|{}",
                 avail,
                 s.direction,
                 s.vendor,
@@ -353,6 +354,7 @@ fn panel_key(app: &Shared, step: Step) -> String {
                 s.photo_time_repair,
                 s.photo_time_synthetic,
                 s.exif_file_times,
+                s.honor_ehdr,
                 s.legacy_hdr,
                 s.preserve_jpeg,
                 running
@@ -682,10 +684,11 @@ fn now() -> f64 {
 fn features_panel(app: &Shared) -> gtk::Widget {
     let b = panel_box();
     b.set_spacing(18);
-    let (live, burst, hdr, time, metadata_time) = app.with_plan(|p| {
+    let (live, burst, honor_ehdr, hdr, time, metadata_time) = app.with_plan(|p| {
         (
             p.available_live(),
             p.available_burst(),
+            p.available_honor_ehdr(),
             p.available_hdr(),
             p.available_time(),
             p.available_metadata_time(),
@@ -823,12 +826,23 @@ fn features_panel(app: &Shared) -> gtk::Widget {
         g.add(&exp);
         b.append(&g);
     }
+    if honor_ehdr {
+        let g = group(None);
+        g.add(&switch_row(
+            app,
+            &gettext("Honor EHDR to Ultra HDR (experimental, off by default)"),
+            s.honor_ehdr.then(|| gettext("Independent of Live Photo conversion; converts calibrated static and live Honor EHDR losslessly to standard Ultra HDR. When off, Live Photos are packaged normally with the private extension preserved.")).as_deref(),
+            s.honor_ehdr,
+            |a, v| a.settings.borrow_mut().honor_ehdr = v,
+        ));
+        b.append(&g);
+    }
     if hdr {
         let g = group(None);
         g.add(&switch_row(
             app,
             &gettext("Other HDR conversion (legacy / experimental, off by default)"),
-            s.legacy_hdr.then(|| gettext("Covers legacy Apple HDR, experimental OPPO UHDR, and similar paths; calibrated Honor EHDR converts automatically by default. Unsupported items are listed in preview.")).as_deref(),
+            s.legacy_hdr.then(|| gettext("Covers legacy Apple HDR, experimental OPPO UHDR, and similar paths, independent of the Honor EHDR switch. Unsupported items are listed in preview.")).as_deref(),
             s.legacy_hdr,
             |a, v| a.settings.borrow_mut().legacy_hdr = v,
         ));

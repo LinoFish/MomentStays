@@ -23,6 +23,7 @@ use serde_json::{json, Map, Value};
 #[derive(Clone, Copy, Debug)]
 pub struct Options {
     pub try_private_hdr: bool,
+    pub try_honor_ehdr: bool,
     pub already_ultra_hdr: bool,
     pub allow_legacy_conversion: bool,
 }
@@ -82,35 +83,69 @@ fn process_inner(native: &dyn Native, image: Vec<u8>, options: Options) -> Resul
             .insert("status".into(), json!("unsupported-preserved"));
         out.report
             .insert("private_extension_sha256".into(), json!(sha256_hex(&ext)));
-        let (reason, warn) = if crate::honor_ehdr::preflight(&out.image).is_ok() {
-            match crate::honor_ehdr::convert(native, &out.image) {
-                Ok(converted) => {
-                    let report_val = crate::honor_ehdr::report(&converted);
-                    let reason = report_val["reason"]
-                        .as_str()
-                        .unwrap_or("荣耀私有 EHDR 已转为 Ultra HDR")
-                        .to_string();
-                    out.image = converted.bytes;
-                    out.honor_extension = None;
-                    if let Some(obj) = report_val.as_object() {
-                        for (k, v) in obj {
-                            out.report.insert(k.clone(), v.clone());
+        let (reason, warn) = if options.try_honor_ehdr {
+            match crate::honor_ehdr::preflight(&out.image) {
+                Ok(()) => match crate::honor_ehdr::convert(native, &out.image) {
+                    Ok(converted) => {
+                        let report_val = crate::honor_ehdr::report(&converted);
+                        let reason = report_val["reason"]
+                            .as_str()
+                            .unwrap_or("荣耀私有 EHDR 已转为 Ultra HDR")
+                            .to_string();
+                        out.image = converted.bytes;
+                        out.honor_extension = None;
+                        if let Some(obj) = report_val.as_object() {
+                            for (k, v) in obj {
+                                out.report.insert(k.clone(), v.clone());
+                            }
                         }
+                        for w in converted.warnings {
+                            out.warnings.push(w);
+                        }
+                        (reason, true)
                     }
-                    for w in converted.warnings {
-                        out.warnings.push(w);
+                    Err(e) => (
+                        format!(
+                            "{}；原私有 HDR 静态扩展已保留，Apple 设备可能仅显示 SDR",
+                            e.0
+                        ),
+                        true,
+                    ),
+                },
+                Err(_) if honor::preflight(&out.image).is_ok() => {
+                    match honor::convert(native, &out.image) {
+                        Ok(converted) => {
+                            out.image = converted;
+                            out.report
+                                .insert("status".into(), json!("converted-experimental"));
+                            out.report.insert("output".into(), json!("ultra-hdr"));
+                            out.report.insert("profile".into(), json!(honor::PROFILE));
+                            out.report.insert("stops".into(), json!(honor::STOPS));
+                            out.report.insert("offset_sdr".into(), json!(honor::OFFSET));
+                            out.report.insert("offset_hdr".into(), json!(honor::OFFSET));
+                            (
+                                "荣耀 EHDR 已按实验配置转为 Ultra HDR，无需参考图；主图编码及原私有扩展均已保留。已比较四组官方编辑成片，但未证明完整原 HDR 还原，局部差异仍可能存在".to_string(),
+                                true,
+                            )
+                        }
+                        Err(e) => (
+                            format!(
+                                "{}；原私有 HDR 静态扩展已保留，Apple 设备可能仅显示 SDR",
+                                e.0
+                            ),
+                            true,
+                        ),
                     }
-                    (reason, false)
                 }
-                Err(e) => (
+                Err(preflight_err) => (
                     format!(
                         "{}；原私有 HDR 静态扩展已保留，Apple 设备可能仅显示 SDR",
-                        e.0
+                        preflight_err.0
                     ),
                     true,
                 ),
             }
-        } else if options.try_private_hdr {
+        } else if options.try_private_hdr && honor::preflight(&out.image).is_ok() {
             match honor::convert(native, &out.image) {
                 Ok(converted) => {
                     out.image = converted;
@@ -290,6 +325,17 @@ pub fn prepare_with_policy(
     options: &ExportOptions,
     enabled: bool,
 ) -> Result<(Vec<u8>, Value)> {
+    prepare_with_hdr_policy(native, path, options, enabled, false)
+}
+
+/// Same as [`prepare_with_policy`], with an independent Honor EHDR toggle.
+pub fn prepare_with_hdr_policy(
+    native: &dyn Native,
+    path: &std::path::Path,
+    options: &ExportOptions,
+    enabled: bool,
+    honor_ehdr: bool,
+) -> Result<(Vec<u8>, Value)> {
     if ![options.image_quality, options.gain_quality]
         .iter()
         .all(|q| q.is_finite() && *q > 0.0 && *q <= 1.0)
@@ -313,6 +359,7 @@ pub fn prepare_with_policy(
             jpeg::static_only(&original)?,
             Options {
                 try_private_hdr: enabled,
+                try_honor_ehdr: honor_ehdr,
                 already_ultra_hdr: is_ultra(&original)?,
                 allow_legacy_conversion: true,
             },

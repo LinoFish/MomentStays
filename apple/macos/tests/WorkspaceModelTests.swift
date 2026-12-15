@@ -621,9 +621,13 @@ struct WorkspaceModelTests {
         denied.chooseSources([urls[1]]); unsupportedService.scans[0].completion(.success([unsupported]))
         check(denied.migrationReadyItems.isEmpty && denied.anticipatedStatus(denied.items[0]).contains("未命中"),"unsupported Honor HDR is explicitly excluded from predicted conversion")
         let supportedHonor = ScanRow(source:urls[1],relative:"hdr.jpg",isMotion:false,hdr:"荣耀私有 HDR",cover:"不适用",detail:"",confirmedStatic:true,version:SourceVersion.read(urls[1]),privateHDRSupported:true)
-        let honorAutoService=ControlledService(), honorAuto=WorkspaceModel(service:honorAutoService)
-        honorAuto.selectMigrationTarget(.apple); honorAuto.chooseSources([urls[1]]); honorAutoService.scans[0].completion(.success([supportedHonor]))
-        check(!honorAuto.settings.legacyHDR && honorAuto.migrationReadyItems.map(\.source) == [urls[1]] && !honorAuto.previewRisk(honorAuto.items[0]) && !honorAuto.availableHDR,"calibrated Honor EHDR is ready by default without enabling legacyHDR")
+        let honorOptInService=ControlledService(), honorOptIn=WorkspaceModel(service:honorOptInService)
+        honorOptIn.selectMigrationTarget(.apple); honorOptIn.chooseSources([urls[1]]); honorOptInService.scans[0].completion(.success([supportedHonor]))
+        check(!honorOptIn.settings.honorEHDREnabled && honorOptIn.migrationReadyItems.isEmpty && honorOptIn.availableHonorEHDR && !honorOptIn.availableHDR,"calibrated Honor EHDR defaults off behind its independent experimental switch")
+        honorOptIn.updateSettings { $0.legacyHDR = true }
+        check(honorOptIn.migrationReadyItems.isEmpty,"enabling legacyHDR alone does not enable Honor EHDR")
+        honorOptIn.updateSettings { $0.legacyHDR = false; $0.honorEHDR = true }
+        check(honorOptIn.settings.honorEHDREnabled && honorOptIn.settings.options.honorEHDR && !honorOptIn.settings.options.legacyHDR && honorOptIn.migrationReadyItems.map(\.source) == [urls[1]] && honorOptIn.previewRisk(honorOptIn.items[0]),"enabling independent honorEHDR readies calibrated Honor EHDR without enabling legacyHDR")
         let output = root.appendingPathComponent("migration-workbench-output")
         try FileManager.default.createDirectory(at:output,withIntermediateDirectories:true)
         m.setOutput(output)

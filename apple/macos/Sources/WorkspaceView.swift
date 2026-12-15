@@ -220,7 +220,7 @@ struct WorkspaceView: View {
             VStack(alignment:.leading,spacing:22) {
                 Text(AppText.text("转换会修改输出副本的格式或元数据；建议保留原图存档备份。源文件保持只读。"))
                     .font(.callout).foregroundColor(.secondary)
-                Text(AppText.text("仅支持下列已验证路线。实况、HDR、连拍的实际可执行范围以扫描和预览为准；已标定的荣耀 EHDR 默认自动转换为标准 Ultra HDR，其他私有 HDR 仍为实验功能且默认关闭，不支持任意安卓互转。"))
+                Text(AppText.text("仅支持下列已验证路线。实况、HDR、连拍的实际可执行范围以扫描和预览为准；荣耀 EHDR 与其他私有 HDR 均为实验功能，默认关闭且独立开关控制，不支持任意安卓互转。"))
                     .font(.caption).foregroundColor(.secondary)
                 directionGroup("安卓到苹果",presets:[.apple])
                 directionGroup("苹果到安卓",presets:[.google,.xiaomi,.samsung,.huawei,.honor,.oppo,.vivo])
@@ -261,7 +261,7 @@ struct WorkspaceView: View {
             .recordLayout("direction-card-" + preset.rawValue)
     }
     private func directionSupportSummary(_ preset: MigrationTargetPreset) -> String {
-        if preset == .apple { return "实况；本地静态 HDR（含荣耀 EHDR 自动转换）；荣耀/华为 JPEG 连拍。Google/三星连拍与其他私有 HDR 为实验支持。" }
+        if preset == .apple { return "实况；本地静态 HDR；荣耀/华为 JPEG 连拍。Google/三星连拍、荣耀 EHDR 与其他私有 HDR 为实验支持（默认关闭）。" }
         if preset == .googleToHonor { return "仅 Google 实况 JPEG → 荣耀；不支持 HEIC、相册来源或连拍。" }
         if preset == .honorToGoogle { return "仅已识别荣耀实况 JPEG → Google；不支持 HEIC、相册来源或连拍。" }
         return "Apple 实况 · " + (preset.vendor.supportsHEIC ? "JPEG / HEIC" : "JPEG") + "；静态 HDR 仅本地已支持类型；不支持连拍转换。"

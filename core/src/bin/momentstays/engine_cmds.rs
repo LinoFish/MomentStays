@@ -242,6 +242,7 @@ pub(crate) fn cmd_batch(args: &[String]) -> ExitCode {
         };
         let jobs = parse_jobs(o.take_any(&["--jobs", "-j"])?)?;
         let legacy_hdr = o.has("--legacy-hdr");
+        let honor_ehdr = o.has("--honor-ehdr");
         let export_data_files = !(o.has("--no-manifest") || o.has("--no-data-files"));
         let exif_file_times = o.has("--exif-file-times");
         o.reject_unknown_flags()?;
@@ -257,6 +258,7 @@ pub(crate) fn cmd_batch(args: &[String]) -> ExitCode {
                 ..AndroidOptions::default()
             },
             legacy_hdr,
+            honor_ehdr,
             missing_time: missing_time.into(),
             time_domain: time_domain.into(),
             video_track: video_track.into(),
@@ -341,6 +343,7 @@ pub(crate) fn cmd_motion_to_live(args: &[String]) -> Result<()> {
         }
     };
     let legacy_hdr = o.has("--legacy-hdr");
+    let honor_ehdr = o.has("--honor-ehdr");
     o.reject_unknown_flags()?;
     if o.rest.len() != 1 {
         return Err(usage_err("motion-to-live 需要 <动态照片>"));
@@ -366,6 +369,7 @@ pub(crate) fn cmd_motion_to_live(args: &[String]) -> Result<()> {
         photo.still.to_vec(),
         hdr::Options {
             try_private_hdr: legacy_hdr,
+            try_honor_ehdr: honor_ehdr,
             already_ultra_hdr: photo.ultra,
             allow_legacy_conversion: true,
         },
@@ -639,6 +643,7 @@ pub(crate) fn cmd_vendor(args: &[String]) -> Result<()> {
     let (_, target) = parse_vendor(&to)?;
     let (_, domain) = parse_domain(o.take("--time-domain")?)?;
     let legacy_hdr = o.has("--legacy-hdr");
+    let honor_ehdr = o.has("--honor-ehdr");
     let cover = match (o.take("--cover-time")?, o.take("--cover-frame")?) {
         (Some(t), None) => Some(Cover::Time(
             t.parse::<i64>()
@@ -671,6 +676,7 @@ pub(crate) fn cmd_vendor(args: &[String]) -> Result<()> {
         parsed.still.to_vec(),
         hdr::Options {
             try_private_hdr: legacy_hdr,
+            try_honor_ehdr: honor_ehdr,
             already_ultra_hdr: parsed.ultra,
             allow_legacy_conversion: true,
         },

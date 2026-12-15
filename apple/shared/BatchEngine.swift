@@ -16,6 +16,7 @@ struct ConversionOptions {
     var direction = "to-apple"
     var android = AndroidOptions()
     var legacyHDR = false
+    var honorEHDR = false
     var missingTime = "error"
     var timeDomain = "auto"
     var videoTrack = "primary"
@@ -38,11 +39,12 @@ struct ConversionOptions {
         return value
     }
     private var baseJSON: [String:Any] {
-        if direction == "honor-to-google" { var r: [String:Any] = ["direction":direction,"legacy_hdr":legacyHDR,"hdr_policy":"supported-private-hdr-2","export_data_files":exportDataFiles]; if exifFileTimes { r["exif_file_times"] = true }; return r }
+        if direction == "honor-to-google" { var r: [String:Any] = ["direction":direction,"legacy_hdr":legacyHDR,"hdr_policy":"supported-private-hdr-2","export_data_files":exportDataFiles]; if honorEHDR { r["honor_ehdr"] = true }; if exifFileTimes { r["exif_file_times"] = true }; return r }
         if direction == "android-to-android" { var r: [String:Any] = ["direction":direction,"target":"honor","layout":AndroidTransfer.revision,"vendor":"google","container":"jpeg","export_data_files":exportDataFiles]; if exifFileTimes { r["exif_file_times"] = true }; return r }
-        if direction == "to-android" { var r: [String:Any] = ["direction":direction,"android":android.json,"legacy_hdr":legacyHDR,"hdr_policy":"supported-private-hdr-2","time_domain":timeDomain,"export_data_files":exportDataFiles]; if exifFileTimes { r["exif_file_times"] = true }; return r }
+        if direction == "to-android" { var r: [String:Any] = ["direction":direction,"android":android.json,"legacy_hdr":legacyHDR,"hdr_policy":"supported-private-hdr-2","time_domain":timeDomain,"export_data_files":exportDataFiles]; if honorEHDR { r["honor_ehdr"] = true }; if exifFileTimes { r["exif_file_times"] = true }; return r }
         var result: [String:Any] = ["legacy_hdr": legacyHDR ? "auto" : "preserve", "missing_time": missingTime, "time_domain": timeDomain,
             "video_track":videoTrack,"output_mode":outputMode,"repair_auxiliary_duration":outputMode != "livephoto" && repairAuxiliaryDuration,"export_data_files":exportDataFiles]
+        if honorEHDR { result["honor_ehdr"] = true }
         if exifFileTimes { result["exif_file_times"] = true }
         if let index = coverIndex { result["cover_candidate_index"] = index }
         if outputMode == "livephoto+candidates" && candidateDelivery != "static" { result["candidate_delivery"] = candidateDelivery }

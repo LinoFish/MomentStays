@@ -242,6 +242,7 @@ fn unsupported_hdr_codec_is_ignored_without_mutating_live_resources() {
         clean.clone(),
         hdr::Options {
             try_private_hdr: true,
+            try_honor_ehdr: false,
             already_ultra_hdr: false,
             allow_legacy_conversion: true,
         },
@@ -255,6 +256,7 @@ fn unsupported_hdr_codec_is_ignored_without_mutating_live_resources() {
         vec![255, 216],
         hdr::Options {
             try_private_hdr: true,
+            try_honor_ehdr: false,
             already_ultra_hdr: false,
             allow_legacy_conversion: true
         }
@@ -393,6 +395,7 @@ fn hdr_codec_refusal_is_separate_from_primary_corruption() {
     let host = RefuseGain(image[maps[1].clone()].to_vec());
     let opts = hdr::Options {
         try_private_hdr: true,
+        try_honor_ehdr: false,
         already_ultra_hdr: true,
         allow_legacy_conversion: true,
     };
@@ -450,6 +453,7 @@ fn ignored_hdr_is_not_relabelled_as_standard_by_production_motion_writer() {
         unknown.clone(),
         hdr::Options {
             try_private_hdr: true,
+            try_honor_ehdr: false,
             already_ultra_hdr: true,
             allow_legacy_conversion: true,
         },

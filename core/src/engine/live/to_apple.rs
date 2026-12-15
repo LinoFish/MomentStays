@@ -245,6 +245,7 @@ pub fn convert(
             image,
             crate::engine::hdr::Options {
                 try_private_hdr: options.legacy_hdr && options.cover_index.is_none(),
+                try_honor_ehdr: options.honor_ehdr && options.cover_index.is_none(),
                 already_ultra_hdr: photo.ultra && options.cover_index.is_none(),
                 allow_legacy_conversion: !legacy && options.cover_index.is_none(),
             },
