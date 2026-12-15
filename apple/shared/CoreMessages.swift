@@ -208,6 +208,7 @@ inspection_cache.folder_changed_during_reading	The folder changed during reading
 inspection_cache.source_changed_during_inspection	The source changed during inspection. Try again	检查期间来源发生变化，请重试
 inspection_cache.invalid_cache_state	Invalid inspection cache state; scan again	检查缓存状态无效，请重新扫描
 inspection_cache.cannot_verify_honor_private_hdr	Cannot verify this HONOR private HDR profile	无法验证荣耀私有 HDR 标定配置
+inspection_cache.source_outside_selected_folder	Input file is outside the selected folder: {path} / {root}	输入文件位于所选目录之外：{path} / {root}
 engine.selected_video_no_unique_matching_still	The selected video has no unique matching still photo	所选视频缺少唯一匹配的静态照片
 photo_time.only_ordinary_photo_files_supported	Only ordinary photo files are supported.	仅支持普通照片文件。
 photo_time.unsupported_damaged_multi_frame_photo	Unsupported, damaged, or multi-frame photo.	不支持的格式、损坏或多帧照片。

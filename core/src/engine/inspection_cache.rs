@@ -892,10 +892,9 @@ fn relative_under(fs: &dyn Fs, source: &Url, root_path: &str, root_prefix: &str)
     if selection::has_prefix(fs, &norm.path, root_prefix) {
         Ok(norm.path[root_prefix.len()..].to_string())
     } else {
-        failure(format!(
-            "输入文件位于所选目录之外：{} / {root_path}",
-            norm.path
-        ))
+        let path = &norm.path;
+        let root = root_path;
+        failure(format!("输入文件位于所选目录之外：{path} / {root}"))
     }
 }
 
