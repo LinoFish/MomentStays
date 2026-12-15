@@ -7,18 +7,8 @@
 	objects = {
         F20000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Engine/NativeConversionAdapter.swift"; sourceTree = "<group>"; };
         F30000000000000000000001 = {isa = PBXBuildFile; fileRef = F20000000000000000000001; };
-        F20000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../shared/AndroidExport.swift"; sourceTree = "<group>"; };
-        F30000000000000000000003 = {isa = PBXBuildFile; fileRef = F20000000000000000000003; };
-        F20000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../shared/AndroidTransfer.swift"; sourceTree = "<group>"; };
-        F30000000000000000000005 = {isa = PBXBuildFile; fileRef = F20000000000000000000005; };
         F20000000000000000000006 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../shared/BatchEngine.swift"; sourceTree = "<group>"; };
         F30000000000000000000006 = {isa = PBXBuildFile; fileRef = F20000000000000000000006; };
-        F20000000000000000000007 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../shared/CoverCandidates.swift"; sourceTree = "<group>"; };
-        F30000000000000000000007 = {isa = PBXBuildFile; fileRef = F20000000000000000000007; };
-        F20000000000000000000009 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../shared/MotionLive.swift"; sourceTree = "<group>"; };
-        F30000000000000000000009 = {isa = PBXBuildFile; fileRef = F20000000000000000000009; };
-        F2000000000000000000000A = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../shared/PhotoFormat.swift"; sourceTree = "<group>"; };
-        F3000000000000000000000A = {isa = PBXBuildFile; fileRef = F2000000000000000000000A; };
         F2000000000000000000000D = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../shared/RustCore.swift"; sourceTree = "<group>"; };
         F3000000000000000000000D = {isa = PBXBuildFile; fileRef = F2000000000000000000000D; };
         F2000000000000000000000E = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../shared/CoreMessages.swift"; sourceTree = "<group>"; };
@@ -91,12 +81,7 @@
 			children = (
 				32FA6C0B59B4A7B42DDCEA33 /* MomentStays */,
                 F20000000000000000000001,
-                F20000000000000000000003,
-                F20000000000000000000005,
                 F20000000000000000000006,
-                F20000000000000000000007,
-                F20000000000000000000009,
-                F2000000000000000000000A,
                 F2000000000000000000000D,
                 F2000000000000000000000E,
                 F00000000000000000000002,
@@ -220,12 +205,7 @@
 			buildActionMask = 2147483647;
 			files = (
                 F30000000000000000000001,
-                F30000000000000000000003,
-                F30000000000000000000005,
                 F30000000000000000000006,
-                F30000000000000000000007,
-                F30000000000000000000009,
-                F3000000000000000000000A,
                 F3000000000000000000000D,
                 F3000000000000000000000E,
                 F00000000000000000000001,
