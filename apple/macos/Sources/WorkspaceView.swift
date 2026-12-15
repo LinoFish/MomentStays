@@ -114,7 +114,7 @@ struct WorkspaceView: View {
         }
     }
     private var taskFeedback: some View {
-        WorkspaceTaskFeedback(model:model,actions:actions,showError:{ showingError = true })
+        WorkspaceTaskFeedback(model:model,progressState:model.progressState,actions:actions,showError:{ showingError = true })
     }
 
     private func workflowSidebar(compact: Bool) -> some View {
@@ -295,7 +295,7 @@ struct WorkspaceView: View {
         ScrollView {
             VStack(alignment:.leading,spacing:12) {
                 Text(AppText.text(executionActive ? "正在执行" : "本轮结果")).font(.headline)
-                Text(AppText.text(model.status)).font(.callout).fixedSize(horizontal:false,vertical:true)
+                ResultStatusText(progressState:model.progressState)
                 if let report = model.report {
                     Text(AppText.text(report.summary)).font(.caption).foregroundColor(.secondary)
                 }
@@ -554,8 +554,16 @@ extension EnvironmentValues {
     }
 }
 
+private struct ResultStatusText: View {
+    @ObservedObject var progressState: WorkspaceProgressState
+    var body: some View {
+        Text(AppText.text(progressState.status)).font(.callout).fixedSize(horizontal:false,vertical:true)
+    }
+}
+
 private struct WorkspaceTaskFeedback: View {
     @ObservedObject var model: WorkspaceModel
+    @ObservedObject var progressState: WorkspaceProgressState
     let actions: WorkspaceActions
     let showError: () -> Void
     @State private var completionVisible = false
@@ -571,18 +579,18 @@ private struct WorkspaceTaskFeedback: View {
     private var busy: Bool { model.isBusy || model.sharing }
     private var message: String {
         if hasError { return model.errorMessage ?? "任务未完成" }
-        if busy { return model.sharing ? "正在共享…" : model.status }
+        if busy { return model.sharing ? "正在共享…" : progressState.status }
         if let notice = model.notice { return notice }
         if hasFailures { return "已完成，部分照片需要检查" }
         if !model.deliverySummary.isEmpty { return model.deliverySummary }
-        if model.phase == .stopped || model.phase == .failed { return model.status }
-        if completionVisible { return model.report?.summary ?? model.status }
+        if model.phase == .stopped || model.phase == .failed { return progressState.status }
+        if completionVisible { return model.report?.summary ?? progressState.status }
         if model.libraryMonitoring { return "正在监测图库" }
         return model.librarySummary
     }
     private var secondaryMessage: String {
         if model.sharing { return "正在处理共享内容" }
-        if !model.currentFile.isEmpty { return model.currentFile }
+        if !progressState.currentFile.isEmpty { return progressState.currentFile }
         switch model.phase {
         case .scanning: return "正在识别照片"
         case .stopping: return "正在结束当前处理"
@@ -613,7 +621,7 @@ private struct WorkspaceTaskFeedback: View {
                         }.lineLimit(1).help(AppText.text(message))
                             .id(model.phase).transition(.opacity).subtleAnimation(model.phase)
                         Spacer(minLength:8)
-                        if busy, let progress = model.progress {
+                        if busy, let progress = progressState.progress {
                             Text(AppText.text("\(Int((min(1,max(0,progress)) * 100).rounded()))%"))
                                 .monospacedDigit().foregroundColor(.secondary)
                         }
@@ -649,7 +657,7 @@ private struct WorkspaceTaskFeedback: View {
 
     private var taskProgress: some View {
         Group {
-            if let progress = model.progress {
+            if let progress = progressState.progress {
                 ProgressView(value:min(1,max(0,progress))).progressViewStyle(.linear)
                     .subtleAnimation(progress,duration:0.10)
             } else { ProgressView().progressViewStyle(.linear) }

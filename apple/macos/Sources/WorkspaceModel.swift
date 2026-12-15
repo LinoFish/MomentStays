@@ -284,7 +284,67 @@ enum PhotoQueueScope: String, CaseIterable, Identifiable {
     }
 }
 
+/// Isolated observable state for high-frequency scan/conversion/delivery progress.
+/// Keeping these fields off `WorkspaceModel` prevents progress ticks from broadcasting
+/// `WorkspaceModel.objectWillChange` across the entire photo grid view tree.
+final class WorkspaceProgressState: ObservableObject {
+    @Published private(set) var status = "选择照片或文件夹，开始转换"
+    @Published private(set) var currentFile = ""
+    @Published private(set) var progress: Double?
+
+    private var pendingStatus: String?
+    private var pendingCurrentFile: String?
+    private var pendingProgress: Double??
+    private var lastPublishUptime: UInt64 = 0
+    private var flushWorkItem: DispatchWorkItem?
+    private let throttleIntervalNS: UInt64 = 90_000_000 // 90 ms
+
+    func updateImmediate(status: String? = nil, currentFile: String? = nil, progress: Double?? = nil) {
+        flushWorkItem?.cancel()
+        flushWorkItem = nil
+        pendingStatus = nil
+        pendingCurrentFile = nil
+        pendingProgress = nil
+        if let s = status, self.status != s { self.status = s }
+        if let f = currentFile, self.currentFile != f { self.currentFile = f }
+        if let p = progress, self.progress != p { self.progress = p }
+        lastPublishUptime = DispatchTime.now().uptimeNanoseconds
+    }
+
+    func updateThrottled(status: String? = nil, currentFile: String? = nil, progress: Double?? = nil) {
+        if let s = status { pendingStatus = s }
+        if let f = currentFile { pendingCurrentFile = f }
+        if let p = progress { pendingProgress = p }
+        let now = DispatchTime.now().uptimeNanoseconds
+        let elapsed = now >= lastPublishUptime ? now - lastPublishUptime : throttleIntervalNS
+        if elapsed >= throttleIntervalNS {
+            flushPending()
+            return
+        }
+        guard flushWorkItem == nil else { return }
+        let remainingNS = throttleIntervalNS - elapsed
+        let item = DispatchWorkItem { [weak self] in
+            self?.flushPending()
+        }
+        flushWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + .nanoseconds(Int(remainingNS)), execute: item)
+    }
+
+    func flushPending() {
+        flushWorkItem?.cancel()
+        flushWorkItem = nil
+        let s = pendingStatus; pendingStatus = nil
+        let f = pendingCurrentFile; pendingCurrentFile = nil
+        let p = pendingProgress; pendingProgress = nil
+        if let s = s, self.status != s { self.status = s }
+        if let f = f, self.currentFile != f { self.currentFile = f }
+        if let p = p, self.progress != p { self.progress = p }
+        lastPublishUptime = DispatchTime.now().uptimeNanoseconds
+    }
+}
+
 final class WorkspaceModel: ObservableObject {
+    let progressState = WorkspaceProgressState()
     @Published private(set) var settings = ConversionSettings() { didSet { derivedRevision &+= 1 } }
     @Published private(set) var phase: TaskPhase = .idle
     @Published private(set) var sources: [URL] = []
@@ -584,12 +644,21 @@ final class WorkspaceModel: ObservableObject {
         // Unconfirmed items are skipped for this run only.
         launchConversion(outputOverride:pendingOutput, following:followsConversionResults)
     }
-    @Published private(set) var status = "选择照片或文件夹，开始转换"
+    var status: String {
+        get { progressState.status }
+        set { progressState.updateImmediate(status: newValue) }
+    }
     @Published private(set) var notice: String?
     // Shown once the rescan that a stale plan triggers has finished (begin() clears notice).
     private var noticeAfterScan: String?
-    @Published private(set) var currentFile = ""
-    @Published private(set) var progress: Double?
+    var currentFile: String {
+        get { progressState.currentFile }
+        set { progressState.updateImmediate(currentFile: newValue) }
+    }
+    var progress: Double? {
+        get { progressState.progress }
+        set { progressState.updateImmediate(progress: .some(newValue)) }
+    }
     @Published private(set) var report: ConversionReport?
     @Published var errorMessage: String?
     @Published var deliverySummary = ""
@@ -888,8 +957,13 @@ final class WorkspaceModel: ObservableObject {
             self.items = merge(rows)
         }, { [weak self] index, total in
             guard let self = self, self.operation == id, self.phase == phase else { return }
-            self.status = projection ? "正在检查来源变化 \(index) / \(total)" : "正在检查 \(index) / \(total)"
-            self.progress = total > 0 ? Double(index) / Double(total) : nil
+            let text = projection ? "正在检查来源变化 \(index) / \(total)" : "正在检查 \(index) / \(total)"
+            let value: Double? = total > 0 ? Double(index) / Double(total) : nil
+            if total > 0 && index >= total {
+                self.progressState.updateImmediate(status: text, progress: .some(value))
+            } else {
+                self.progressState.updateThrottled(status: text, progress: .some(value))
+            }
         }, { [weak self] result in
             guard let self = self, self.operation == id else { return }
             self.inspectionActive = false
@@ -994,6 +1068,7 @@ final class WorkspaceModel: ObservableObject {
         let job = ConversionJob(sources: targets.map(\.source), output: destination, options: options, scanRows: targets.map(\.row))
         if resultScopeIDs == nil { resultScopeIDs = Set(targets.map(\.id)) }
         let id = begin(.converting, message: "正在准备转换…"), currentToken = token
+        let staticCount = items.filter { $0.state == .static }.count
         report = nil; progress = 0
         for index in items.indices where targetSet.contains(items[index].id) { items[index].resultState = nil; items[index].resultDetail = nil }
         service.run(job: job, token: currentToken, existingOutput: { [weak self] source, target, reply in
@@ -1007,11 +1082,20 @@ final class WorkspaceModel: ObservableObject {
             }
         }, progress: { [weak self] update in
             guard let self = self, self.operation == id else { return }
+            let value = Double(update.index) / Double(max(update.total, 1))
+            let isTerminal = update.total > 0 && update.index >= update.total
             if self.phase != .stopping && self.phase != .awaitingDecision {
-                self.status = "处理 \(update.index) / \(update.total)；\(self.items.filter { $0.state == .static }.count) 张静态已跳过"
-                self.currentFile = update.relative
+                let text = "处理 \(update.index) / \(update.total)；\(staticCount) 张静态已跳过"
+                if isTerminal {
+                    self.progressState.updateImmediate(status: text, currentFile: update.relative, progress: .some(value))
+                } else {
+                    self.progressState.updateThrottled(status: text, currentFile: update.relative, progress: .some(value))
+                }
+            } else if isTerminal {
+                self.progressState.updateImmediate(progress: .some(value))
+            } else {
+                self.progressState.updateThrottled(progress: .some(value))
             }
-            self.progress = Double(update.index) / Double(max(update.total, 1))
             if let index = self.rowIndices[update.relative], self.items.indices.contains(index) {
                 self.items[index].resultState = PhotoState(rawValue: update.status) ?? .failed
                 self.items[index].resultDetail = update.detail
@@ -1071,7 +1155,7 @@ final class WorkspaceModel: ObservableObject {
         phase = .delivering; token = StopToken(); status = message; progress = nil; currentFile = ""; errorMessage = nil; notice = nil
         return token
     }
-    func deliveryProgress(_ message: String) { if phase == .delivering { status = message } }
+    func deliveryProgress(_ message: String) { if phase == .delivering { progressState.updateThrottled(status: message) } }
     func finishDelivery(_ message: String, error: Error? = nil) {
         deliverySummary = message; status = token.isCancelled ? "任务已停止，已完成结果保留" : (report?.counts["failed", default: 0] ?? 0) > 0 ? "已完成，部分文件需要检查" : "转换及交付处理完成"
         phase = token.isCancelled ? .stopped : .completed; progress = nil
