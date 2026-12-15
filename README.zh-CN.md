@@ -196,7 +196,6 @@ Python 版转换器已不再维护。转换由 Rust 引擎（`core/`）承担，
 cd core && cargo test --release && cd ..
 bash apple/macos/scripts/build_gui_tests.sh
 python3 apple/macos/scripts/check_gui_engine.py
-python3 apple/macos/scripts/check_reverse.py
 python3 apple/macos/scripts/check_workspace.py
 ```
 
