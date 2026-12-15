@@ -16,6 +16,9 @@ use crate::engine::{Gray, Rgba};
 use crate::{fail, Result};
 
 const MAX_DIM: usize = 16384;
+/// Number of intervals in the Track 2 linear-interpolation LUT (`Y_lin -> u * 255.0`).
+/// 4096 intervals keep piecewise-linear interpolation error well below `1e-4` LSB.
+const TRACK2_LUT_STEPS: usize = 4096;
 /// Normalized luma threshold (`141 / 255`) above which the `C¹` highlight shoulder begins.
 pub const TRACK1_SHOULDER_START: f64 = profile::MAX_CODE as f64 / 255.0;
 /// Quadratic shoulder coefficient for `L > 141` verified against Honor official night exports.
@@ -41,10 +44,11 @@ fn srgb_to_linear(c: f64) -> f64 {
     }
 }
 
-/// Jiménez Interleaved Gradient Noise in `[-0.5, 0.5]` for banding-free 8-bit quantization.
+/// Jiménez Interleaved Gradient Noise in `[-0.5, 0.5]` for banding-free 8-bit quantization,
+/// with the row term `0.005_837_15 * y` precomputed outside the inner pixel loop.
 #[inline]
-pub(crate) fn interleaved_gradient_noise(x: usize, y: usize) -> f64 {
-    let v = 0.067_110_56_f64 * (x as f64) + 0.005_837_15_f64 * (y as f64);
+fn interleaved_gradient_noise_row(x: usize, row_term: f64) -> f64 {
+    let v = 0.067_110_56_f64 * (x as f64) + row_term;
     let f1 = v - v.floor();
     let f2 = 52.982_918_f64 * f1;
     (f2 - f2.floor()) - 0.5
@@ -128,24 +132,47 @@ pub fn compute_gain_map_from_luma(
         return fail("Gain Map 增益参数无效");
     }
 
+    let [c0, c1, c2, c3] = profile::COEFFICIENTS;
+    let mut luma_ev_lut = [0.0f64; 256];
+    for (i, slot) in luma_ev_lut.iter_mut().enumerate() {
+        let l = i as f64 / 255.0;
+        let mut ev = c0 + c1 * l + c2 * l * l;
+        if l > TRACK1_SHOULDER_START {
+            let d = l - TRACK1_SHOULDER_START;
+            ev += TRACK1_SHOULDER_K * d * d;
+        }
+        *slot = ev;
+    }
+    let inv_255 = 1.0 / 255.0;
+    let c3_r = (c3 * inv_255) * 0.2126;
+    let c3_g = (c3 * inv_255) * 0.7152;
+    let c3_b = (c3 * inv_255) * 0.0722;
+    let scale_255 = 255.0 / max_ev;
+
     let mut gm_gray = vec![0u8; total_px];
     let mut sum_g: u64 = 0;
     let mut max_g: u8 = 0;
     let mut non_zero: usize = 0;
 
     for gy in 0..gm_h {
-        let out_row = gy * gm_w;
+        let out_row = &mut gm_gray[gy * gm_w..(gy + 1) * gm_w];
         if scale_div == 1 {
             let srgb_row = &rgba.pixels[gy * rgba.stride..gy * rgba.stride + full_w * 4];
             let luma_row = &luma.pixels[gy * luma.stride..gy * luma.stride + full_w];
-            for gx in 0..gm_w {
-                let off = gx * 4;
-                let y_srgb = 0.2126 * f64::from(srgb_row[off])
-                    + 0.7152 * f64::from(srgb_row[off + 1])
-                    + 0.0722 * f64::from(srgb_row[off + 2]);
-                let ev = track1_log_gain(f64::from(luma_row[gx]) / 255.0, y_srgb / 255.0);
-                let q = ((ev / max_ev) * 255.0).round().clamp(0.0, 255.0) as u8;
-                gm_gray[out_row + gx] = q;
+            for ((px, &lv), dst) in srgb_row
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(luma_row.iter())
+                .zip(out_row.iter_mut())
+            {
+                let ev = (luma_ev_lut[lv as usize]
+                    + c3_r * f64::from(px[0])
+                    + c3_g * f64::from(px[1])
+                    + c3_b * f64::from(px[2]))
+                .clamp(0.0, profile::STOPS);
+                let q = (ev * scale_255).round().clamp(0.0, 255.0) as u8;
+                *dst = q;
                 sum_g += u64::from(q);
                 if q > max_g {
                     max_g = q;
@@ -157,10 +184,10 @@ pub fn compute_gain_map_from_luma(
         } else {
             let y0 = (gy * full_h) / gm_h;
             let y1 = (((gy + 1) * full_h) / gm_h).min(full_h);
-            for gx in 0..gm_w {
+            for (gx, dst) in out_row.iter_mut().enumerate() {
                 let x0 = (gx * full_w) / gm_w;
                 let x1 = (((gx + 1) * full_w) / gm_w).min(full_w);
-                let cnt = ((y1 - y0) * (x1 - x0)) as f64;
+                let inv_cnt_255 = inv_255 / ((y1 - y0) * (x1 - x0)) as f64;
                 let mut l_sum = 0u32;
                 let mut y_sum = 0.0f64;
                 for y in y0..y1 {
@@ -173,9 +200,9 @@ pub fn compute_gain_map_from_luma(
                             + 0.0722 * f64::from(px[2]);
                     }
                 }
-                let ev = track1_log_gain(f64::from(l_sum) / (cnt * 255.0), y_sum / (cnt * 255.0));
-                let q = ((ev / max_ev) * 255.0).round().clamp(0.0, 255.0) as u8;
-                gm_gray[out_row + gx] = q;
+                let ev = track1_log_gain(f64::from(l_sum) * inv_cnt_255, y_sum * inv_cnt_255);
+                let q = (ev * scale_255).round().clamp(0.0, 255.0) as u8;
+                *dst = q;
                 sum_g += u64::from(q);
                 if q > max_g {
                     max_g = q;
@@ -237,31 +264,58 @@ pub fn compute_gain_map(
         return fail("Gain Map 增益参数无效");
     }
 
-    let mut srgb_lut = [0.0f64; 256];
-    for (i, slot) in srgb_lut.iter_mut().enumerate() {
-        *slot = srgb_to_linear(i as f64 / 255.0);
+    let mut srgb_r = [0.0f64; 256];
+    let mut srgb_g = [0.0f64; 256];
+    let mut srgb_b = [0.0f64; 256];
+    for i in 0..256 {
+        let lin = srgb_to_linear(i as f64 / 255.0);
+        srgb_r[i] = 0.2126 * lin;
+        srgb_g[i] = 0.7152 * lin;
+        srgb_b[i] = 0.0722 * lin;
+    }
+
+    // Precompute 4096-interval linear-interpolation LUT mapping `Y_lin in [0, 1]`
+    // directly to `u * 255.0 = (log2(G(Y_lin)) / max_ev).clamp(0, 1) * 255.0`.
+    let scale_255 = 255.0 / max_ev;
+    let inv_steps = 1.0 / (TRACK2_LUT_STEPS as f64);
+    let mut gain_lut = [0.0f64; TRACK2_LUT_STEPS + 1];
+    for (i, slot) in gain_lut.iter_mut().enumerate() {
+        let y = (i as f64) * inv_steps;
+        let g = track2_linear_gain(y, base_gain, gain_slope, max_gain);
+        *slot = (g.log2() * scale_255).clamp(0.0, 255.0);
+    }
+
+    #[inline]
+    fn lookup_u255(gain_lut: &[f64; TRACK2_LUT_STEPS + 1], y_lin: f64) -> f64 {
+        let scaled = y_lin.clamp(0.0, 1.0) * (TRACK2_LUT_STEPS as f64);
+        let idx = (scaled as usize).min(TRACK2_LUT_STEPS - 1);
+        let frac = scaled - (idx as f64);
+        gain_lut[idx] + frac * (gain_lut[idx + 1] - gain_lut[idx])
     }
 
     let mut gm_gray = vec![0u8; total_px];
-    let inv_max_ev = 1.0 / max_ev;
     let mut sum_g: u64 = 0;
     let mut max_g: u8 = 0;
     let mut non_zero: usize = 0;
 
     for gy in 0..gm_h {
-        let out_row = gy * gm_w;
+        let out_row = &mut gm_gray[gy * gm_w..(gy + 1) * gm_w];
+        let row_ign = 0.005_837_15_f64 * (gy as f64);
         if scale_div == 1 {
             let src_row = &rgba.pixels[gy * rgba.stride..gy * rgba.stride + full_w * 4];
-            for gx in 0..gm_w {
-                let off = gx * 4;
-                let y_lin = 0.2126 * srgb_lut[src_row[off] as usize]
-                    + 0.7152 * srgb_lut[src_row[off + 1] as usize]
-                    + 0.0722 * srgb_lut[src_row[off + 2] as usize];
-                let g = track2_linear_gain(y_lin, base_gain, gain_slope, max_gain);
-                let u = (g.log2() * inv_max_ev).clamp(0.0, 1.0);
-                let dither = 0.70 * interleaved_gradient_noise(gx, gy);
-                let q = (u * 255.0 + dither).round().clamp(0.0, 255.0) as u8;
-                gm_gray[out_row + gx] = q;
+            for (gx, (px, dst)) in src_row
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(out_row.iter_mut())
+                .enumerate()
+            {
+                let y_lin =
+                    srgb_r[px[0] as usize] + srgb_g[px[1] as usize] + srgb_b[px[2] as usize];
+                let u255 = lookup_u255(&gain_lut, y_lin);
+                let dither = 0.70 * interleaved_gradient_noise_row(gx, row_ign);
+                let q = (u255 + dither).round().clamp(0.0, 255.0) as u8;
+                *dst = q;
                 sum_g += u64::from(q);
                 if q > max_g {
                     max_g = q;
@@ -273,7 +327,7 @@ pub fn compute_gain_map(
         } else {
             let y0 = (gy * full_h) / gm_h;
             let y1 = (((gy + 1) * full_h) / gm_h).min(full_h);
-            for gx in 0..gm_w {
+            for (gx, dst) in out_row.iter_mut().enumerate() {
                 let x0 = (gx * full_w) / gm_w;
                 let x1 = (((gx + 1) * full_w) / gm_w).min(full_w);
                 let inv_cnt = 1.0 / ((y1 - y0) * (x1 - x0)) as f64;
@@ -281,16 +335,15 @@ pub fn compute_gain_map(
                 for y in y0..y1 {
                     let row = &rgba.pixels[y * rgba.stride + x0 * 4..y * rgba.stride + x1 * 4];
                     for px in row.as_chunks::<4>().0 {
-                        y_sum += 0.2126 * srgb_lut[px[0] as usize]
-                            + 0.7152 * srgb_lut[px[1] as usize]
-                            + 0.0722 * srgb_lut[px[2] as usize];
+                        y_sum += srgb_r[px[0] as usize]
+                            + srgb_g[px[1] as usize]
+                            + srgb_b[px[2] as usize];
                     }
                 }
-                let g = track2_linear_gain(y_sum * inv_cnt, base_gain, gain_slope, max_gain);
-                let u = (g.log2() * inv_max_ev).clamp(0.0, 1.0);
-                let dither = 0.70 * interleaved_gradient_noise(gx, gy);
-                let q = (u * 255.0 + dither).round().clamp(0.0, 255.0) as u8;
-                gm_gray[out_row + gx] = q;
+                let u255 = lookup_u255(&gain_lut, y_sum * inv_cnt);
+                let dither = 0.70 * interleaved_gradient_noise_row(gx, row_ign);
+                let q = (u255 + dither).round().clamp(0.0, 255.0) as u8;
+                *dst = q;
                 sum_g += u64::from(q);
                 if q > max_g {
                     max_g = q;

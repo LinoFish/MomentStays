@@ -1589,3 +1589,148 @@ fn real_honor_ehdr_samples_match_prototype_and_validate() {
         }
     }
 }
+
+#[test]
+fn gainmap_lut_matches_exact_formula_within_one_lsb_both_tracks() {
+    use momentstays_core::engine::{Gray, Rgba};
+    use momentstays_core::honor_ehdr::gainmap::{
+        compute_gain_map, compute_gain_map_from_luma, track1_log_gain, track2_linear_gain,
+    };
+    use momentstays_core::honor_ehdr::parse::UltraHdrParams;
+
+    fn srgb_to_linear(c: f64) -> f64 {
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    }
+    fn ign(x: usize, y: usize) -> f64 {
+        let v = 0.067_110_56_f64 * (x as f64) + 0.005_837_15_f64 * (y as f64);
+        let f1 = v - v.floor();
+        let f2 = 52.982_918_f64 * f1;
+        (f2 - f2.floor()) - 0.5
+    }
+
+    // 256 x 64 grid exercising all 256 luma codes (including L <= 141 and L > 141 shoulder)
+    // and diverse sRGB triplets across the entire [0, 1] luminance range.
+    let (w, h) = (256usize, 64usize);
+    let mut rgba_px = Vec::with_capacity(w * h * 4);
+    let mut luma_px = Vec::with_capacity(w * h);
+    for y in 0..h {
+        for x in 0..w {
+            let r = x as u8;
+            let g = ((x.wrapping_mul(3) + y.wrapping_mul(7)) & 0xFF) as u8;
+            let b = ((255 - x).wrapping_add(y.wrapping_mul(5)) & 0xFF) as u8;
+            rgba_px.extend_from_slice(&[r, g, b, 255]);
+            luma_px.push(((x + y * 4) & 0xFF) as u8);
+        }
+    }
+    let rgba = Rgba {
+        width: w,
+        height: h,
+        stride: w * 4,
+        pixels: rgba_px,
+    };
+    let luma = Gray {
+        width: w,
+        height: h,
+        stride: w,
+        pixels: luma_px,
+    };
+
+    // Track 1: precomputed luma LUT vs direct `track1_log_gain`.
+    let t1_max_ev = 1.943416_f64;
+    let t1_params = UltraHdrParams {
+        track: GainMapTrack::EmbeddedLuma,
+        base_gain_linear: 1.0,
+        gain_slope_linear: 0.0,
+        max_content_boost_linear: 2.0_f64.powf(t1_max_ev),
+        min_content_boost_linear: 1.0,
+        gain_map_min_log2: 0.0,
+        gain_map_max_log2: t1_max_ev,
+        gamma: 1.0,
+        offset_sdr: 0.0001,
+        offset_hdr: 0.0001,
+        hdr_capacity_min_log2: 0.0,
+        hdr_capacity_max_log2: t1_max_ev,
+        r_drc_weight: 0.0,
+    };
+    let (t1_out, _) = compute_gain_map_from_luma(&luma, &rgba, &t1_params, 1).unwrap();
+    let mut t1_max_diff = 0u8;
+    let mut t1_nonzero_diff = 0usize;
+    for y in 0..h {
+        for x in 0..w {
+            let off = (y * w + x) * 4;
+            let y_srgb = 0.2126 * f64::from(rgba.pixels[off])
+                + 0.7152 * f64::from(rgba.pixels[off + 1])
+                + 0.0722 * f64::from(rgba.pixels[off + 2]);
+            let ev = track1_log_gain(f64::from(luma.pixels[y * w + x]) / 255.0, y_srgb / 255.0);
+            let exact = ((ev / t1_params.gain_map_max_log2) * 255.0)
+                .round()
+                .clamp(0.0, 255.0) as u8;
+            let got = t1_out.pixels[y * w + x];
+            let diff = got.abs_diff(exact);
+            if diff > 0 {
+                t1_nonzero_diff += 1;
+            }
+            t1_max_diff = t1_max_diff.max(diff);
+        }
+    }
+    assert!(t1_max_diff <= 1, "Track 1 max diff {t1_max_diff} > 1 LSB");
+    assert!(
+        t1_nonzero_diff <= 4,
+        "Track 1 unexpected rounding diffs: {t1_nonzero_diff}"
+    );
+
+    // Track 2: 4096-entry LUT vs exact per-pixel `f64::log2` formula.
+    let t2_max_gain = 1.85_f64;
+    let t2_max_ev = t2_max_gain.log2();
+    let t2_params = UltraHdrParams {
+        track: GainMapTrack::ToneCurvePortrait,
+        base_gain_linear: 1.05,
+        gain_slope_linear: 0.90,
+        max_content_boost_linear: t2_max_gain,
+        min_content_boost_linear: 1.0,
+        gain_map_min_log2: 0.0,
+        gain_map_max_log2: t2_max_ev,
+        gamma: 1.0,
+        offset_sdr: 0.0001,
+        offset_hdr: 0.0001,
+        hdr_capacity_min_log2: 0.0,
+        hdr_capacity_max_log2: t2_max_ev,
+        r_drc_weight: 0.0,
+    };
+    let dummy_lut = [0u32; 256];
+    let (t2_out, _) = compute_gain_map(&rgba, &dummy_lut, &t2_params, 1).unwrap();
+    let mut t2_max_diff = 0u8;
+    let mut t2_nonzero_diff = 0usize;
+    for y in 0..h {
+        for x in 0..w {
+            let off = (y * w + x) * 4;
+            let y_lin = 0.2126 * srgb_to_linear(f64::from(rgba.pixels[off]) / 255.0)
+                + 0.7152 * srgb_to_linear(f64::from(rgba.pixels[off + 1]) / 255.0)
+                + 0.0722 * srgb_to_linear(f64::from(rgba.pixels[off + 2]) / 255.0);
+            let g = track2_linear_gain(
+                y_lin,
+                t2_params.base_gain_linear,
+                t2_params.gain_slope_linear,
+                t2_params.max_content_boost_linear,
+            );
+            let u = (g.log2() / t2_params.gain_map_max_log2).clamp(0.0, 1.0);
+            let exact = (u * 255.0 + 0.70 * ign(x, y)).round().clamp(0.0, 255.0) as u8;
+            let got = t2_out.pixels[y * w + x];
+            let diff = got.abs_diff(exact);
+            if diff > 0 {
+                t2_nonzero_diff += 1;
+            }
+            t2_max_diff = t2_max_diff.max(diff);
+        }
+    }
+    assert!(t2_max_diff <= 1, "Track 2 max diff {t2_max_diff} > 1 LSB");
+    assert!(
+        t2_nonzero_diff < (w * h) / 500,
+        "Track 2 LUT diff rate too high: {t2_nonzero_diff}/{}",
+        w * h
+    );
+}
