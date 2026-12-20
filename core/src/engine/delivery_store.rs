@@ -1,0 +1,1569 @@
+//! Cross-platform delivery store, task persistence, deduplication ledger,
+//! delivery collection, share staging, and safe cache cleanup.
+//!
+//! Migrates the core data models and persistence/state-machine rules from
+//! `apple/macos/Sources/DeliveryModels.swift` into the shared Rust core so
+//! macOS, iOS, and Linux share one implementation with 100% JSON compatibility
+//! for existing `task.json`, `imports.json`, and `inspected.json` histories.
+
+use crate::engine::decisions::{batch_outcome, file_export, settings as settings_decisions};
+use crate::engine::{batch, failure, hash_file, output, paths, sorted, uuid, StopToken};
+use crate::{Error, Result};
+use base64::Engine;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
+
+pub const DEFAULT_SHARE_STATE: &str = "待共享";
+pub const DEFAULT_EXPORT_STATE: &str = "待处理";
+
+pub const IMPORT_STATE_PENDING: &str = "pending";
+pub const IMPORT_STATE_SUBMITTING: &str = "submitting";
+pub const IMPORT_STATE_CREATED: &str = "created";
+pub const IMPORT_STATE_COMPLETED: &str = "completed";
+pub const IMPORT_STATE_NEEDS_REVIEW: &str = "needs-review";
+
+fn default_share_state() -> String {
+    DEFAULT_SHARE_STATE.to_string()
+}
+
+fn default_export_state() -> String {
+    DEFAULT_EXPORT_STATE.to_string()
+}
+
+static STORE_LOCKS: OnceLock<Mutex<HashMap<PathBuf, std::sync::Arc<Mutex<()>>>>> = OnceLock::new();
+static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+fn lock_for_root(root: &Path) -> std::sync::Arc<Mutex<()>> {
+    let key = paths::normalized(root);
+    let table = STORE_LOCKS.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut map = table.lock().unwrap_or_else(|p| p.into_inner());
+    map.entry(key)
+        .or_insert_with(|| std::sync::Arc::new(Mutex::new(())))
+        .clone()
+}
+
+/// Validates a canonical 8-4-4-4-12 UUID string (matching Swift `UUID(uuidString:)`).
+pub fn is_valid_uuid(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    if bytes.len() != 36 {
+        return false;
+    }
+    for (i, &b) in bytes.iter().enumerate() {
+        if matches!(i, 8 | 13 | 18 | 23) {
+            if b != b'-' {
+                return false;
+            }
+        } else if !b.is_ascii_hexdigit() {
+            return false;
+        }
+    }
+    true
+}
+
+/// Atomically writes pretty, key-sorted JSON to `path`, creating parent dirs if needed.
+fn write_json_atomic(value: &Value, path: &Path) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| crate::engine::io_error(parent, e))?;
+    }
+    let mut text = serde_json::to_vec_pretty(&sorted(value))
+        .map_err(|e| Error::new(format!("JSON 编码失败：{e}")))?;
+    text.push(b'\n');
+    let dir = path.parent().unwrap_or(Path::new("."));
+    let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let tmp = dir.join(format!(
+        ".{}.tmp-{}-{seq}",
+        path.file_name().and_then(|n| n.to_str()).unwrap_or("json"),
+        std::process::id()
+    ));
+    crate::engine::write(&tmp, &text)?;
+    std::fs::rename(&tmp, path).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        crate::engine::io_error(path, e)
+    })
+}
+
+fn canonical_compact_json(value: &Value) -> Result<Vec<u8>> {
+    serde_json::to_vec(&sorted(value)).map_err(|e| Error::new(format!("JSON 编码失败：{e}")))
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LibraryOrigin {
+    #[serde(rename = "assetID")]
+    pub asset_id: String,
+    pub version: String,
+    pub edited: bool,
+    pub filename: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latitude: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub longitude: Option<f64>,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DeliveredBurstMember {
+    pub source: String,
+    pub file: String,
+    pub index: i64,
+    pub source_cover: bool,
+    pub representative: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo_identifier: Option<String>,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DeliveredBurst {
+    pub group_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uuid: Option<String>,
+    pub independent: bool,
+    pub members: Vec<DeliveredBurstMember>,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DeliveredFile {
+    pub source: String,
+    pub folder: String,
+    pub files: Vec<String>,
+    pub key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<LibraryOrigin>,
+    #[serde(default)]
+    pub hashes: BTreeMap<String, String>,
+    #[serde(
+        rename = "standaloneHDR",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub standalone_hdr: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub burst: Option<DeliveredBurst>,
+    /// Opaque engine verification JSON encoded as base64 (matching Swift `Data`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verification: Option<String>,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
+}
+
+impl DeliveredFile {
+    /// Verifies every file in `files ∪ hashes.keys` matches its recorded SHA-256 hash.
+    pub fn verify(&self) -> Result<()> {
+        let mut all_paths: BTreeSet<&str> = self.files.iter().map(String::as_str).collect();
+        for path in self.hashes.keys() {
+            all_paths.insert(path.as_str());
+        }
+        for file in all_paths {
+            let file_name = Path::new(file)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| file.to_string());
+            let Some(expected) = self.hashes.get(file) else {
+                return failure(format!(
+                    "输出文件已改变或缺少校验记录，请重新转换：{file_name}"
+                ));
+            };
+            match hash_file(Path::new(file)) {
+                Ok(actual) if actual == *expected => {}
+                _ => {
+                    return failure(format!(
+                        "输出文件已改变或缺少校验记录，请重新转换：{file_name}"
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FileExportRecord {
+    pub kind: String,
+    pub output: String,
+    /// Base64-encoded JSON request bytes (matching Swift `Data`).
+    pub request: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plans: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<String>,
+    #[serde(default)]
+    pub counts: BTreeMap<String, i64>,
+    #[serde(default = "default_export_state")]
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DeliveryTask {
+    #[serde(default = "uuid")]
+    pub id: String,
+    /// Seconds since Apple reference date (2001-01-01T00:00:00Z), matching Swift `Date` Codable.
+    #[serde(default)]
+    pub created: f64,
+    pub settings: Value,
+    pub output: String,
+    #[serde(default)]
+    pub results: Vec<DeliveredFile>,
+    #[serde(rename = "shareFiles", default)]
+    pub share_files: Vec<String>,
+    #[serde(rename = "shareState", default = "default_share_state")]
+    pub share_state: String,
+    #[serde(rename = "importSummary", default)]
+    pub import_summary: String,
+    #[serde(default)]
+    pub cancelled: bool,
+    #[serde(
+        rename = "processingCounts",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub processing_counts: Option<BTreeMap<String, i64>>,
+    #[serde(
+        rename = "originalExport",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub original_export: Option<FileExportRecord>,
+    #[serde(
+        rename = "resultExport",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub result_export: Option<FileExportRecord>,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
+}
+
+impl DeliveryTask {
+    pub fn result_summary(&self) -> String {
+        let photos: usize = self
+            .results
+            .iter()
+            .map(|r| r.burst.as_ref().map_or(1, |b| b.members.len()))
+            .sum();
+        let groups = self
+            .results
+            .iter()
+            .filter(|r| r.burst.as_ref().and_then(|b| b.uuid.as_ref()).is_some())
+            .count();
+        if groups > 0 {
+            format!("{photos} 张 · {groups} 组连拍")
+        } else {
+            format!("{photos} 张")
+        }
+    }
+
+    pub fn processing_summary(&self) -> String {
+        let Some(counts) = &self.processing_counts else {
+            return String::new();
+        };
+        let n = |k: &str| counts.get(k).copied().unwrap_or(0);
+        format!(
+            "转换 {} · 原样输出 {} · 已有 {} · 跳过 {} · 失败 {}",
+            n("converted"),
+            n("copied"),
+            n("resumed"),
+            n("skipped"),
+            n("failed")
+        )
+    }
+
+    pub fn can_share(&self) -> bool {
+        if self.results.is_empty() {
+            return false;
+        }
+        let direction = self
+            .settings
+            .get("direction")
+            .and_then(Value::as_str)
+            .unwrap_or("to-apple");
+        settings_decisions::exports_android(direction)
+            || self.results.iter().any(|r| r.burst.is_some())
+    }
+
+    pub fn has_record(&self) -> bool {
+        !self.results.is_empty() || self.original_export.is_some()
+    }
+
+    pub fn view_json(&self) -> Value {
+        json!({
+            "result_summary": self.result_summary(),
+            "processing_summary": self.processing_summary(),
+            "can_share": self.can_share(),
+            "has_record": self.has_record(),
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LibraryImportRecord {
+    pub key: String,
+    #[serde(rename = "assetID", default, skip_serializing_if = "Option::is_none")]
+    pub asset_id: Option<String>,
+    #[serde(rename = "albumID", default, skip_serializing_if = "Option::is_none")]
+    pub album_id: Option<String>,
+    pub state: String,
+    #[serde(default)]
+    pub message: String,
+    #[serde(rename = "assetIDs", default, skip_serializing_if = "Option::is_none")]
+    pub asset_ids: Option<Vec<String>>,
+    #[serde(
+        rename = "burstIdentifier",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub burst_identifier: Option<String>,
+    #[serde(
+        rename = "representativeAssetID",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub representative_asset_id: Option<String>,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String, Value>,
+}
+
+impl LibraryImportRecord {
+    pub fn pending(key: impl Into<String>) -> Self {
+        Self {
+            key: key.into(),
+            asset_id: None,
+            album_id: None,
+            state: IMPORT_STATE_PENDING.to_string(),
+            message: String::new(),
+            asset_ids: None,
+            burst_identifier: None,
+            representative_asset_id: None,
+            extra: BTreeMap::new(),
+        }
+    }
+
+    /// Transitions a record into `submitting` for a single asset placeholder.
+    pub fn mark_submitting(&mut self, asset_id: impl Into<String>) {
+        self.asset_id = Some(asset_id.into());
+        self.state = IMPORT_STATE_SUBMITTING.to_string();
+    }
+
+    /// Transitions a record into `submitting` for a burst's placeholder IDs.
+    pub fn mark_burst_submitting(&mut self, asset_ids: Vec<String>) {
+        self.asset_ids = Some(asset_ids);
+        self.state = IMPORT_STATE_SUBMITTING.to_string();
+    }
+
+    /// Safe failure recovery when PhotoKit submission itself failed before commit:
+    /// resets state to `pending` and clears uncreated placeholder IDs so retry can proceed.
+    pub fn mark_submission_failed(&mut self, message: impl Into<String>) {
+        self.state = IMPORT_STATE_PENDING.to_string();
+        self.asset_id = None;
+        self.asset_ids = None;
+        self.message = message.into();
+    }
+
+    /// Marks an uncertain post-submission state; subsequent retries refuse to recreate.
+    pub fn mark_needs_review(&mut self, message: impl Into<String>) {
+        self.state = IMPORT_STATE_NEEDS_REVIEW.to_string();
+        self.message = message.into();
+    }
+
+    /// Marks asset(s) as created and readable in the library.
+    pub fn mark_created(&mut self, message: Option<String>) {
+        self.state = IMPORT_STATE_CREATED.to_string();
+        if let Some(msg) = message {
+            self.message = msg;
+        }
+    }
+
+    /// Marks asset(s) as created and confirmed in the destination album.
+    pub fn mark_completed(&mut self, album_id: impl Into<String>, message: Option<String>) {
+        self.album_id = Some(album_id.into());
+        self.state = IMPORT_STATE_COMPLETED.to_string();
+        if let Some(msg) = message {
+            self.message = msg;
+        }
+    }
+}
+
+/// Persistent delivery store rooted at an app-owned directory.
+/// Reading history never creates directories; writes are atomic and validated.
+pub struct DeliveryStore {
+    root: PathBuf,
+}
+
+impl DeliveryStore {
+    pub fn new(root: impl Into<PathBuf>) -> Self {
+        Self { root: root.into() }
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn tasks_dir(&self) -> PathBuf {
+        self.root.join("Tasks")
+    }
+
+    pub fn task_folder(&self, id: &str) -> PathBuf {
+        self.tasks_dir().join(id)
+    }
+
+    fn imports_path(&self) -> PathBuf {
+        self.root.join("imports.json")
+    }
+
+    fn inspected_path(&self) -> PathBuf {
+        self.root.join("inspected.json")
+    }
+
+    fn validated_task_folder(&self, id: &str) -> Result<PathBuf> {
+        if !is_valid_uuid(id) {
+            return failure("任务标识无效");
+        }
+        let tasks_dir = self.tasks_dir();
+        let folder = tasks_dir.join(id);
+        let expected_parent = paths::normalized(&tasks_dir);
+        let actual_parent = folder.parent().map(paths::normalized).unwrap_or_default();
+        if actual_parent != expected_parent {
+            return failure("任务路径无效");
+        }
+        Ok(folder)
+    }
+
+    pub fn save_task(&self, task: &DeliveryTask) -> Result<()> {
+        let mutex = lock_for_root(&self.root);
+        let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
+        let folder = self.validated_task_folder(&task.id)?;
+        let value =
+            serde_json::to_value(task).map_err(|e| Error::new(format!("JSON 编码失败：{e}")))?;
+        write_json_atomic(&value, &folder.join("task.json"))
+    }
+
+    pub fn tasks(&self) -> Vec<DeliveryTask> {
+        let mutex = lock_for_root(&self.root);
+        let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
+        let Ok(entries) = std::fs::read_dir(self.tasks_dir()) else {
+            return Vec::new();
+        };
+        let mut tasks = Vec::new();
+        for entry in entries.flatten() {
+            let dir_path = entry.path();
+            let Some(dir_name) = dir_path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            let Ok(data) = std::fs::read(dir_path.join("task.json")) else {
+                continue;
+            };
+            let Ok(task) = serde_json::from_slice::<DeliveryTask>(&data) else {
+                continue;
+            };
+            if is_valid_uuid(&task.id) && task.id == dir_name {
+                tasks.push(task);
+            }
+        }
+        tasks.sort_by(|a, b| b.created.total_cmp(&a.created));
+        tasks
+    }
+
+    pub fn validate_imports(&self) -> Result<()> {
+        let path = self.imports_path();
+        if path.exists() {
+            let data = std::fs::read(&path).map_err(|_| {
+                Error::new("图库去重记录不可读，已停止写入以避免重复导入；请保留记录并检查。")
+            })?;
+            serde_json::from_slice::<BTreeMap<String, LibraryImportRecord>>(&data).map_err(
+                |_| Error::new("图库去重记录不可读，已停止写入以避免重复导入；请保留记录并检查。"),
+            )?;
+        }
+        Ok(())
+    }
+
+    pub fn records(&self) -> BTreeMap<String, LibraryImportRecord> {
+        let mutex = lock_for_root(&self.root);
+        let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
+        self.read_records_unlocked()
+    }
+
+    fn read_records_unlocked(&self) -> BTreeMap<String, LibraryImportRecord> {
+        let Ok(data) = std::fs::read(self.imports_path()) else {
+            return BTreeMap::new();
+        };
+        serde_json::from_slice(&data).unwrap_or_default()
+    }
+
+    pub fn save_record(&self, record: &LibraryImportRecord) -> Result<()> {
+        let mutex = lock_for_root(&self.root);
+        let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
+        self.validate_imports()?;
+        let mut values = self.read_records_unlocked();
+        values.insert(record.key.clone(), record.clone());
+        let json_val =
+            serde_json::to_value(&values).map_err(|e| Error::new(format!("JSON 编码失败：{e}")))?;
+        write_json_atomic(&json_val, &self.imports_path())
+    }
+
+    pub fn generated_asset_ids(&self) -> BTreeSet<String> {
+        self.records()
+            .into_values()
+            .filter_map(|r| r.asset_id)
+            .collect()
+    }
+
+    pub fn inspection_version(&self, id: &str, scope: &str) -> Option<String> {
+        let mutex = lock_for_root(&self.root);
+        let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
+        let data = std::fs::read(self.inspected_path()).ok()?;
+        let map: BTreeMap<String, String> = serde_json::from_slice(&data).ok()?;
+        map.get(&format!("{scope}|{id}")).cloned()
+    }
+
+    pub fn mark_inspected(&self, id: &str, version: &str, scope: &str) -> Result<()> {
+        let mutex = lock_for_root(&self.root);
+        let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
+        let path = self.inspected_path();
+        let mut map: BTreeMap<String, String> = std::fs::read(&path)
+            .ok()
+            .and_then(|d| serde_json::from_slice(&d).ok())
+            .unwrap_or_default();
+        map.insert(format!("{scope}|{id}"), version.to_string());
+        let json_val =
+            serde_json::to_value(&map).map_err(|e| Error::new(format!("JSON 编码失败：{e}")))?;
+        write_json_atomic(&json_val, &path)
+    }
+
+    /// Removes only the app-owned task cache directory (`Tasks/{task_id}`).
+    /// Never removes active tasks, invalid/traversal task IDs, or user-selected output paths.
+    pub fn remove_task(&self, task_id: &str, active: &HashSet<String>) -> Result<()> {
+        let mutex = lock_for_root(&self.root);
+        let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
+        let folder = self.validated_task_folder(task_id)?;
+        if active.contains(task_id) {
+            return failure("任务仍在读取或共享，暂不能清理");
+        }
+        if folder.exists() {
+            std::fs::remove_dir_all(&folder).map_err(|e| crate::engine::io_error(&folder, e))?;
+        }
+        Ok(())
+    }
+
+    /// Stages verified files into `Tasks/{id}/Shared Files` for system sharing.
+    /// Archived items (bursts and legacy manual-cover backups) are zipped with
+    /// collision-safe names; normal items preserve the `.MP` Motion Photo suffix
+    /// on collision and reuse hash-verified cached copies on retry.
+    pub fn stage_share(&self, task: &mut DeliveryTask, token: &StopToken) -> Result<Vec<String>> {
+        let task_dir = self.validated_task_folder(&task.id)?;
+        let shared_dir = task_dir.join("Shared Files");
+        std::fs::create_dir_all(&shared_dir)
+            .map_err(|e| crate::engine::io_error(&shared_dir, e))?;
+
+        for item in &task.results {
+            if token.is_cancelled() {
+                return failure("共享准备已停止；文件保留");
+            }
+            item.verify()?;
+        }
+
+        let mut names: HashSet<String> = HashSet::new();
+        let mut staged: Vec<String> = Vec::new();
+
+        let archived: Vec<&DeliveredFile> = task
+            .results
+            .iter()
+            .filter(|item| {
+                item.burst.is_some()
+                    || item.hashes.keys().any(|p| {
+                        Path::new(p).file_name().and_then(|n| n.to_str())
+                            == Some("source-original.bin")
+                    })
+            })
+            .collect();
+
+        for item in &archived {
+            if token.is_cancelled() {
+                return failure("共享准备已停止；文件保留");
+            }
+            let work = task_dir.join(format!("Share-{}", uuid()));
+            let stem = Path::new(&item.source)
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let bundle_name = format!(
+                "{stem}{}",
+                if item.burst.is_none() {
+                    ".livephoto"
+                } else {
+                    ".burst"
+                }
+            );
+            let bundle = work.join(&bundle_name);
+            std::fs::create_dir_all(&bundle).map_err(|e| crate::engine::io_error(&bundle, e))?;
+            let _cleanup = TempDirGuard(work.clone());
+
+            let expected_folder = paths::normalized(Path::new(&item.folder));
+            for (path, expected_hash) in &item.hashes {
+                let source = Path::new(path);
+                let actual_parent = source.parent().map(paths::normalized).unwrap_or_default();
+                if actual_parent != expected_folder {
+                    return failure("附属数据路径无效");
+                }
+                let Some(file_name) = source.file_name() else {
+                    return failure("附属数据路径无效");
+                };
+                let target = bundle.join(file_name);
+                std::fs::copy(source, &target).map_err(|e| crate::engine::io_error(&target, e))?;
+                if hash_file(&target)? != *expected_hash {
+                    return failure("附属数据共享副本校验失败");
+                }
+            }
+
+            let mut name = format!("{bundle_name}.zip");
+            let mut index = 1usize;
+            while names.contains(&name.to_lowercase()) {
+                index += 1;
+                name = format!("{bundle_name} ({index}).zip");
+            }
+            names.insert(name.to_lowercase());
+
+            let temporary = work.join("result.zip");
+            create_zip_archive(&bundle, &temporary)?;
+            if token.is_cancelled() {
+                return failure("完整结果共享准备未完成；原输出保留");
+            }
+            let target = shared_dir.join(&name);
+            if target.exists() {
+                std::fs::remove_file(&target).map_err(|e| crate::engine::io_error(&target, e))?;
+            }
+            std::fs::rename(&temporary, &target)
+                .map_err(|e| crate::engine::io_error(&target, e))?;
+            staged.push(target.to_string_lossy().into_owned());
+        }
+
+        let archived_keys: HashSet<&str> = archived.iter().map(|i| i.key.as_str()).collect();
+        for item in &task.results {
+            if archived_keys.contains(item.key.as_str()) {
+                continue;
+            }
+            for file in &item.files {
+                if token.is_cancelled() {
+                    return failure("共享准备已停止；文件保留");
+                }
+                let source = Path::new(file);
+                let ext = source
+                    .extension()
+                    .map(|e| e.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let mut stem = source
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let motion_marker = stem.ends_with(".MP");
+                if motion_marker {
+                    stem.truncate(stem.len() - 3);
+                }
+                let base_name = source
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let mut name = base_name;
+                let mut index = 1usize;
+                while names.contains(&name.to_lowercase()) {
+                    index += 1;
+                    name = format!(
+                        "{stem} ({index}){}{ext}",
+                        if motion_marker { ".MP." } else { "." }
+                    );
+                }
+                names.insert(name.to_lowercase());
+
+                let target = shared_dir.join(&name);
+                let expected = hash_file(source)?;
+                if target.exists() {
+                    if hash_file(&target)? != expected {
+                        return failure("共享缓存与输出不一致，请创建新任务");
+                    }
+                } else {
+                    std::fs::copy(source, &target)
+                        .map_err(|e| crate::engine::io_error(&target, e))?;
+                }
+                if hash_file(&target)? != expected {
+                    return failure("共享副本校验失败");
+                }
+                staged.push(target.to_string_lossy().into_owned());
+            }
+        }
+
+        task.share_files = staged.clone();
+        self.save_task(task)?;
+        Ok(staged)
+    }
+}
+
+struct TempDirGuard(PathBuf);
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn create_zip_archive(bundle: &Path, archive: &Path) -> Result<()> {
+    #[cfg(target_os = "macos")]
+    {
+        let status = std::process::Command::new("/usr/bin/ditto")
+            .arg("-c")
+            .arg("-k")
+            .arg("--keepParent")
+            .arg(bundle)
+            .arg(archive)
+            .status()
+            .map_err(|e| crate::engine::io_error(archive, e))?;
+        if !status.success() {
+            return failure("完整结果共享准备未完成；原输出保留");
+        }
+        Ok(())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let parent = bundle.parent().unwrap_or(Path::new("."));
+        let name = bundle
+            .file_name()
+            .ok_or_else(|| Error::new("完整结果共享准备未完成；原输出保留"))?;
+        let status = std::process::Command::new("zip")
+            .arg("-r")
+            .arg("-q")
+            .arg(archive)
+            .arg(name)
+            .current_dir(parent)
+            .status()
+            .map_err(|e| crate::engine::io_error(archive, e))?;
+        if !status.success() {
+            return failure("完整结果共享准备未完成；原输出保留");
+        }
+        Ok(())
+    }
+}
+
+/// Computes dedupe keys for items. Each item may supply either `origin`,
+/// `source_sha256`, or `source_path` (which Rust hashes directly).
+pub fn compute_keys(items: &[Value]) -> Result<Vec<String>> {
+    let mut keys = Vec::with_capacity(items.len());
+    for item in items {
+        if item.get("origin").is_some_and(Value::is_object)
+            || item.get("source_sha256").is_some_and(Value::is_string)
+        {
+            keys.push(file_export::delivery_key(item)?);
+        } else if let Some(source_path) = item.get("source_path").and_then(Value::as_str) {
+            let mut hydrated = item.clone();
+            if let Some(obj) = hydrated.as_object_mut() {
+                obj.insert(
+                    "source_sha256".to_string(),
+                    json!(hash_file(Path::new(source_path))?),
+                );
+            }
+            keys.push(file_export::delivery_key(&hydrated)?);
+        } else {
+            return failure("delivery key: neither origin nor source_sha256");
+        }
+    }
+    Ok(keys)
+}
+
+fn verify_output(folder: &Path, verification: Option<&Value>) -> Result<Value> {
+    if let Some(v) = verification.filter(|v| v.is_object()) {
+        output::verify_manifest(folder, v)?;
+        Ok(v.clone())
+    } else {
+        batch::verify(folder)
+    }
+}
+
+/// Collects verified `DeliveredFile` entries from a completed batch report.
+/// Mirrors Swift `DeliveryStore.collect(_:settings:origins:)`.
+pub fn collect(req: &Value) -> Result<Vec<DeliveredFile>> {
+    let report_data = &req["report_data"];
+    let entries = batch_outcome::files(&report_data["files"]);
+    let settings = &req["settings"];
+    let direction = settings["direction"].as_str().unwrap_or("to-apple");
+    let exports_android = settings_decisions::exports_android(direction);
+    let container = settings["container"].as_str().unwrap_or("jpeg");
+    let export_mode = settings["export_mode"].as_str().unwrap_or("livephoto");
+    let output_mode = settings["output_mode"].as_str().unwrap_or("livephoto");
+    let base_options = settings["options"].as_object().cloned().unwrap_or_default();
+
+    let cover_selections: HashMap<String, i64> = settings["cover_selections"]
+        .as_object()
+        .map(|m| {
+            m.iter()
+                .filter_map(|(k, v)| v.as_i64().map(|n| (k.clone(), n)))
+                .collect()
+        })
+        .unwrap_or_default();
+    let manual_covers: HashMap<String, Value> = settings["manual_covers"]
+        .as_object()
+        .map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+        .unwrap_or_default();
+
+    let mut origins_by_source: HashMap<String, LibraryOrigin> = HashMap::new();
+    if let Some(map) = req["origins"].as_object() {
+        for (raw_path, val) in map {
+            if let Ok(origin) = serde_json::from_value::<LibraryOrigin>(val.clone()) {
+                let norm = paths::normalized(Path::new(raw_path))
+                    .to_string_lossy()
+                    .into_owned();
+                origins_by_source.entry(norm).or_insert(origin);
+            }
+        }
+    }
+
+    // Batch-compute dedupe keys for all non-burst entries that will be delivered.
+    let mut keyed: Vec<(usize, Value)> = Vec::new();
+    for (index, entry) in entries.iter().enumerate() {
+        let status = entry["status"].as_str().unwrap_or("");
+        if !matches!(status, "converted" | "resumed") {
+            continue;
+        }
+        let Some(source) = entry["source"].as_str() else {
+            continue;
+        };
+        if entry["output"].as_str().is_none() || entry["burst"].is_object() {
+            continue;
+        }
+        let standalone = entry["output_files"]
+            .as_object()
+            .and_then(|m| m.get("static"))
+            .and_then(Value::as_str)
+            .is_some();
+        if !standalone && !exports_android && export_mode == "auxiliary-only" {
+            continue;
+        }
+        let norm_source = paths::normalized(Path::new(source))
+            .to_string_lossy()
+            .into_owned();
+        let mut opts = base_options.clone();
+        if direction == "to-apple" {
+            if let Some(&cover_idx) = cover_selections.get(&norm_source) {
+                opts.insert("cover_candidate_index".to_string(), json!(cover_idx));
+            }
+        }
+        if let Some(manual) = manual_covers.get(&norm_source) {
+            opts.insert("manual_cover".to_string(), manual.clone());
+        }
+        let mut item = Map::new();
+        item.insert("direction".to_string(), json!(direction));
+        item.insert("options".to_string(), Value::Object(opts));
+        if let Some(origin) = origins_by_source.get(&norm_source) {
+            item.insert(
+                "origin".to_string(),
+                json!({
+                    "asset_id": origin.asset_id,
+                    "version": origin.version,
+                    "edited": origin.edited,
+                }),
+            );
+        } else {
+            item.insert("source_path".to_string(), json!(source));
+        }
+        keyed.push((index, Value::Object(item)));
+    }
+    let key_inputs: Vec<Value> = keyed.iter().map(|(_, v)| v.clone()).collect();
+    let key_values = compute_keys(&key_inputs)?;
+    let key_by_index: HashMap<usize, String> =
+        keyed.into_iter().map(|(i, _)| i).zip(key_values).collect();
+
+    // Compute batch outcome result files & candidates in one call.
+    let cover_sources: Vec<String> = entries
+        .iter()
+        .filter_map(|e| e["source"].as_str())
+        .filter(|s| {
+            direction == "to-apple"
+                && cover_selections.contains_key(
+                    &paths::normalized(Path::new(s))
+                        .to_string_lossy()
+                        .into_owned(),
+                )
+        })
+        .map(str::to_string)
+        .collect();
+    let outcome_reply = batch_outcome::request(&json!({
+        "files": report_data["files"],
+        "counts": req["counts"],
+        "cancelled": req["cancelled"].as_bool().unwrap_or(false),
+        "output_mode": output_mode,
+        "cover_sources": cover_sources,
+    }));
+    let outcome_items = outcome_reply["items"]
+        .as_array()
+        .ok_or_else(|| Error::new("Rust engine: invalid batch outcome"))?;
+    if outcome_items.len() != entries.len() {
+        return failure("Rust engine: invalid batch outcome");
+    }
+
+    let mut burst_outputs: HashSet<String> = HashSet::new();
+    let mut delivered: Vec<DeliveredFile> = Vec::new();
+
+    for (index, entry) in entries.iter().enumerate() {
+        let status = entry["status"].as_str().unwrap_or("");
+        if !matches!(status, "converted" | "resumed") {
+            continue;
+        }
+        let (Some(source), Some(out_path)) = (entry["source"].as_str(), entry["output"].as_str())
+        else {
+            continue;
+        };
+        let input = Path::new(source);
+        let folder = Path::new(out_path);
+        let verification_val = entry.get("verification").filter(|v| !v.is_null());
+        let verification_b64 = match verification_val {
+            Some(v) => {
+                let bytes = canonical_compact_json(v)?;
+                Some(base64::engine::general_purpose::STANDARD.encode(bytes))
+            }
+            None => None,
+        };
+
+        if let Some(burst_val) = entry.get("burst").filter(|v| v.is_object()) {
+            if !burst_outputs.insert(out_path.to_string()) {
+                continue;
+            }
+            let verified_manifest = verify_output(folder, verification_val)?;
+            let burst: DeliveredBurst = serde_json::from_value(burst_val.clone())
+                .map_err(|e| Error::new(format!("连拍交付记录无效：{e}")))?;
+            let resources: Vec<String> = burst
+                .members
+                .iter()
+                .map(|m| folder.join(&m.file).to_string_lossy().into_owned())
+                .collect();
+            let mut verified_paths: Vec<PathBuf> = entry["output_files"]
+                .as_object()
+                .map(|m| {
+                    m.values()
+                        .filter_map(Value::as_str)
+                        .map(|n| folder.join(n))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let manifest = folder.join("manifest.json");
+            if manifest.exists() {
+                verified_paths.push(manifest);
+            }
+            let identity_val = json!({
+                "identity": burst_val.get("identity").filter(|v| !v.is_null()).unwrap_or(burst_val),
+                "implementation": verified_manifest.get("implementation").cloned().unwrap_or_else(|| json!("")),
+                "outputs": verified_manifest.get("output_sha256").cloned().unwrap_or_else(|| json!({})),
+            });
+            let identity_bytes = canonical_compact_json(&identity_val)?;
+            let mut hashes = BTreeMap::new();
+            for p in verified_paths {
+                hashes.insert(p.to_string_lossy().into_owned(), hash_file(&p)?);
+            }
+            delivered.push(DeliveredFile {
+                source: source.to_string(),
+                folder: out_path.to_string(),
+                files: resources,
+                key: crate::sha256_hex(&identity_bytes),
+                origin: None,
+                hashes,
+                standalone_hdr: None,
+                burst: Some(burst),
+                verification: verification_b64,
+                extra: BTreeMap::new(),
+            });
+            continue;
+        }
+
+        let static_photo = entry["output_files"]
+            .as_object()
+            .and_then(|m| m.get("static"))
+            .and_then(Value::as_str);
+
+        let files: Vec<PathBuf> = if let Some(photo) = static_photo {
+            verify_output(folder, verification_val)?;
+            vec![folder.join(photo)]
+        } else if exports_android {
+            let ext = if direction == "to-android" && container == "heic" {
+                "heic"
+            } else {
+                "jpg"
+            };
+            let stem = input
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            vec![folder.join(format!("{stem}.MP.{ext}"))]
+        } else {
+            if export_mode == "auxiliary-only" {
+                continue;
+            }
+            let names = outcome_items[index]["files"].as_object();
+            let still = names.and_then(|m| m.get("still")).and_then(Value::as_str);
+            let movie = names.and_then(|m| m.get("video")).and_then(Value::as_str);
+            let (Some(still), Some(movie)) = (still, movie) else {
+                return failure("缺少实况照片输出信息");
+            };
+            vec![folder.join(still), folder.join(movie)]
+        };
+
+        if !files.iter().all(|f| f.exists()) {
+            let name = input
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| source.to_string());
+            return failure(format!("转换输出不完整，未交付：{name}"));
+        }
+
+        let norm_source = paths::normalized(input).to_string_lossy().into_owned();
+        let origin = origins_by_source.get(&norm_source).cloned();
+        let Some(base_key) = key_by_index.get(&index).cloned() else {
+            return failure("交付记录标识无效");
+        };
+
+        let mut verified_files = files.clone();
+        if manual_covers.contains_key(&norm_source) {
+            verify_output(folder, verification_val)?;
+            if let Some(out_files) = entry["output_files"].as_object() {
+                for (k, v) in out_files {
+                    if k.starts_with("legacy_") {
+                        if let Some(name) = v.as_str() {
+                            verified_files.push(folder.join(name));
+                        }
+                    }
+                }
+            }
+            verified_files.push(folder.join("manifest.json"));
+        }
+
+        let mut hashes = BTreeMap::new();
+        for p in &verified_files {
+            hashes.insert(p.to_string_lossy().into_owned(), hash_file(p)?);
+        }
+        delivered.push(DeliveredFile {
+            source: source.to_string(),
+            folder: out_path.to_string(),
+            files: files
+                .iter()
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect(),
+            key: base_key.clone(),
+            origin: origin.clone(),
+            hashes,
+            standalone_hdr: Some(static_photo.is_some()),
+            burst: None,
+            verification: verification_b64.clone(),
+            extra: BTreeMap::new(),
+        });
+
+        if direction == "to-apple" && export_mode == "livephoto+candidates" {
+            if let Some(candidates) = outcome_items[index]["candidates"].as_array() {
+                for candidate in candidates {
+                    let (Some(role), Some(photo)) =
+                        (candidate["role"].as_str(), candidate["photo"].as_str())
+                    else {
+                        continue;
+                    };
+                    let mut resources = vec![folder.join(photo)];
+                    if let Some(video) = candidate["video"].as_str() {
+                        resources.push(folder.join(video));
+                    }
+                    let mut cand_hashes = BTreeMap::new();
+                    for p in &resources {
+                        cand_hashes.insert(p.to_string_lossy().into_owned(), hash_file(p)?);
+                    }
+                    let cand_key = crate::sha256_hex(format!("{base_key}|{role}").as_bytes());
+                    delivered.push(DeliveredFile {
+                        source: source.to_string(),
+                        folder: out_path.to_string(),
+                        files: resources
+                            .iter()
+                            .map(|p| p.to_string_lossy().into_owned())
+                            .collect(),
+                        key: cand_key,
+                        origin: origin.clone(),
+                        hashes: cand_hashes,
+                        standalone_hdr: None,
+                        burst: None,
+                        verification: verification_b64.clone(),
+                        extra: BTreeMap::new(),
+                    });
+                }
+            }
+        }
+    }
+
+    Ok(delivered)
+}
+
+fn require_str<'a>(req: &'a Value, key: &str) -> Result<&'a str> {
+    req[key]
+        .as_str()
+        .ok_or_else(|| Error::new(format!("Missing {key}")))
+}
+
+/// Dispatches JSON requests for the delivery store (used by `ms_delivery_store_call`
+/// and engine `mode: "delivery-store"`).
+pub fn handle_request(token: &StopToken, req: &Value) -> Result<Value> {
+    let action = require_str(req, "action")?;
+    match action {
+        "task-view" => {
+            let task: DeliveryTask = serde_json::from_value(req["task"].clone())
+                .map_err(|e| Error::new(format!("任务记录无效：{e}")))?;
+            Ok(task.view_json())
+        }
+        "verify-file" => {
+            let file: DeliveredFile = serde_json::from_value(req["file"].clone())
+                .map_err(|e| Error::new(format!("交付文件记录无效：{e}")))?;
+            file.verify()?;
+            Ok(json!({ "ok": true }))
+        }
+        "save-task" => {
+            let store = DeliveryStore::new(require_str(req, "root")?);
+            let task: DeliveryTask = serde_json::from_value(req["task"].clone())
+                .map_err(|e| Error::new(format!("任务记录无效：{e}")))?;
+            store.save_task(&task)?;
+            Ok(json!({ "ok": true }))
+        }
+        "tasks" => {
+            let store = DeliveryStore::new(require_str(req, "root")?);
+            let tasks = store.tasks();
+            Ok(json!({ "tasks": tasks }))
+        }
+        "validate-imports" => {
+            let store = DeliveryStore::new(require_str(req, "root")?);
+            store.validate_imports()?;
+            Ok(json!({ "ok": true }))
+        }
+        "records" => {
+            let store = DeliveryStore::new(require_str(req, "root")?);
+            let records = store.records();
+            Ok(json!({ "records": records }))
+        }
+        "save-record" => {
+            let store = DeliveryStore::new(require_str(req, "root")?);
+            let record: LibraryImportRecord = serde_json::from_value(req["record"].clone())
+                .map_err(|e| Error::new(format!("图库去重记录无效：{e}")))?;
+            store.save_record(&record)?;
+            Ok(json!({ "ok": true }))
+        }
+        "generated-asset-ids" => {
+            let store = DeliveryStore::new(require_str(req, "root")?);
+            let ids: Vec<String> = store.generated_asset_ids().into_iter().collect();
+            Ok(json!({ "ids": ids }))
+        }
+        "inspection-version" => {
+            let store = DeliveryStore::new(require_str(req, "root")?);
+            let id = require_str(req, "id")?;
+            let scope = require_str(req, "scope")?;
+            Ok(json!({ "version": store.inspection_version(id, scope) }))
+        }
+        "inspected" => {
+            let store = DeliveryStore::new(require_str(req, "root")?);
+            let id = require_str(req, "id")?;
+            let version = require_str(req, "version")?;
+            let scope = require_str(req, "scope")?;
+            store.mark_inspected(id, version, scope)?;
+            Ok(json!({ "ok": true }))
+        }
+        "remove-task" => {
+            let store = DeliveryStore::new(require_str(req, "root")?);
+            let task_id = require_str(req, "task_id")?;
+            let active: HashSet<String> = req["active"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+            store.remove_task(task_id, &active)?;
+            Ok(json!({ "ok": true }))
+        }
+        "keys" => {
+            let Some(items) = req["items"].as_array() else {
+                return failure("delivery keys: items missing");
+            };
+            let keys = compute_keys(items)?;
+            Ok(json!({ "keys": keys }))
+        }
+        "collect" => {
+            let results = collect(req)?;
+            Ok(json!({ "results": results }))
+        }
+        "stage-share" => {
+            let store = DeliveryStore::new(require_str(req, "root")?);
+            let mut task: DeliveryTask = serde_json::from_value(req["task"].clone())
+                .map_err(|e| Error::new(format!("任务记录无效：{e}")))?;
+            let files = store.stage_share(&mut task, token)?;
+            Ok(json!({ "files": files, "task": task }))
+        }
+        "import-transition" => {
+            let event = require_str(req, "event")?;
+            let mut record: LibraryImportRecord = if req["record"].is_object() {
+                serde_json::from_value(req["record"].clone())
+                    .map_err(|e| Error::new(format!("图库去重记录无效：{e}")))?
+            } else {
+                LibraryImportRecord::pending(require_str(req, "key")?)
+            };
+            match event {
+                "pending" => {
+                    record = LibraryImportRecord::pending(record.key);
+                }
+                "submitting" => {
+                    if let Some(ids) = req["asset_ids"].as_array() {
+                        let list: Vec<String> = ids
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .map(str::to_string)
+                            .collect();
+                        record.mark_burst_submitting(list);
+                    } else {
+                        record.mark_submitting(require_str(req, "asset_id")?);
+                    }
+                }
+                "submission-failed" => {
+                    record.mark_submission_failed(req["message"].as_str().unwrap_or(""));
+                }
+                "needs-review" => {
+                    record.mark_needs_review(req["message"].as_str().unwrap_or(""));
+                }
+                "created" => {
+                    record.mark_created(req["message"].as_str().map(str::to_string));
+                }
+                "completed" => {
+                    record.mark_completed(
+                        require_str(req, "album_id")?,
+                        req["message"].as_str().map(str::to_string),
+                    );
+                }
+                _ => return failure("未知入库状态流转事件"),
+            }
+            Ok(json!({ "record": record }))
+        }
+        _ => failure(format!("未知交付存储操作：{action}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_root(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "momentstays-delivery-store-{tag}-{}-{}",
+            std::process::id(),
+            TEMP_COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir
+    }
+
+    fn sample_task(output: &str, direction: &str) -> DeliveryTask {
+        DeliveryTask {
+            id: uuid(),
+            created: 700_000_000.0,
+            settings: json!({
+                "direction": direction,
+                "destination": "folder",
+                "vendor": "google",
+                "container": "jpeg",
+                "exportMode": "livephoto"
+            }),
+            output: output.to_string(),
+            results: vec![],
+            share_files: vec![],
+            share_state: DEFAULT_SHARE_STATE.to_string(),
+            import_summary: String::new(),
+            cancelled: false,
+            processing_counts: None,
+            original_export: None,
+            result_export: None,
+            extra: BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn reading_empty_store_does_not_create_files() {
+        let root = temp_root("empty");
+        let store = DeliveryStore::new(&root);
+        assert!(store.tasks().is_empty());
+        assert!(store.records().is_empty());
+        assert!(store.generated_asset_ids().is_empty());
+        assert_eq!(store.inspection_version("a", "scope"), None);
+        assert!(!root.exists());
+    }
+
+    #[test]
+    fn task_persistence_roundtrip_ordering_and_legacy_json() {
+        let root = temp_root("roundtrip");
+        let _cleanup = TempDirGuard(root.clone());
+        let store = DeliveryStore::new(&root);
+
+        let mut older = sample_task("/out/old", "to-apple");
+        older.created = 100.0;
+        let mut newer = sample_task("/out/new", "to-android");
+        newer.created = 200.0;
+        newer.processing_counts = Some(BTreeMap::from([
+            ("converted".to_string(), 3),
+            ("copied".to_string(), 1),
+            ("resumed".to_string(), 2),
+            ("skipped".to_string(), 4),
+            ("failed".to_string(), 5),
+        ]));
+
+        store.save_task(&older).unwrap();
+        store.save_task(&newer).unwrap();
+
+        let listed = store.tasks();
+        assert_eq!(listed.len(), 2);
+        assert_eq!(listed[0].id, newer.id);
+        assert_eq!(listed[1].id, older.id);
+        assert_eq!(
+            listed[0].processing_summary(),
+            "转换 3 · 原样输出 1 · 已有 2 · 跳过 4 · 失败 5"
+        );
+
+        // Legacy task.json missing optional fields and containing an unknown field.
+        let legacy_id = uuid();
+        let legacy_dir = store.task_folder(&legacy_id);
+        std::fs::create_dir_all(&legacy_dir).unwrap();
+        let legacy_json = json!({
+            "id": legacy_id,
+            "created": 300.0,
+            "settings": { "direction": "to-apple" },
+            "output": "/legacy",
+            "results": [{
+                "source": "/src/a.jpg",
+                "folder": "/legacy",
+                "files": ["/legacy/a.jpg", "/legacy/a.mov"],
+                "key": "k1"
+            }],
+            "legacyExtraField": "keep-me"
+        });
+        std::fs::write(
+            legacy_dir.join("task.json"),
+            serde_json::to_vec_pretty(&legacy_json).unwrap(),
+        )
+        .unwrap();
+
+        let listed = store.tasks();
+        assert_eq!(listed.len(), 3);
+        assert_eq!(listed[0].id, legacy_id);
+        assert_eq!(listed[0].share_state, DEFAULT_SHARE_STATE);
+        assert!(listed[0].original_export.is_none());
+        assert!(listed[0].processing_counts.is_none());
+        assert_eq!(listed[0].result_summary(), "1 张");
+        assert!(listed[0].has_record());
+        assert!(!listed[0].can_share());
+        assert_eq!(
+            listed[0].extra.get("legacyExtraField"),
+            Some(&json!("keep-me"))
+        );
+
+        // Mismatched folder name vs task.id is ignored.
+        let mismatch_dir = store.task_folder(&uuid());
+        std::fs::create_dir_all(&mismatch_dir).unwrap();
+        std::fs::write(
+            mismatch_dir.join("task.json"),
+            serde_json::to_vec(&older).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(store.tasks().len(), 3);
+    }
+
+    #[test]
+    fn invalid_task_id_and_active_cleanup_boundaries() {
+        let root = temp_root("cleanup");
+        let _cleanup = TempDirGuard(root.clone());
+        let store = DeliveryStore::new(&root);
+
+        let mut bad = sample_task("/out", "to-apple");
+        bad.id = "../escape".to_string();
+        assert!(store.save_task(&bad).is_err());
+        assert!(store.remove_task("../escape", &HashSet::new()).is_err());
+
+        let user_out = root.join("user-output");
+        std::fs::create_dir_all(&user_out).unwrap();
+        let user_file = user_out.join("keep.jpg");
+        std::fs::write(&user_file, b"important-user-data").unwrap();
+
+        let task = sample_task(&user_out.to_string_lossy(), "to-apple");
+        store.save_task(&task).unwrap();
+        assert!(store.task_folder(&task.id).exists());
+
+        // Active task cannot be removed.
+        let active = HashSet::from([task.id.clone()]);
+        assert!(store.remove_task(&task.id, &active).is_err());
+        assert!(store.task_folder(&task.id).exists());
+
+        // Inactive task cache is removed while user output stays untouched.
+        store.remove_task(&task.id, &HashSet::new()).unwrap();
+        assert!(!store.task_folder(&task.id).exists());
+        assert!(user_file.exists());
+    }
+
+    #[test]
+    fn import_ledger_corrupt_protection_and_state_machine() {
+        let root = temp_root("imports");
+        let _cleanup = TempDirGuard(root.clone());
+        let store = DeliveryStore::new(&root);
+
+        let mut rec = LibraryImportRecord::pending("key-1");
+        store.save_record(&rec).unwrap();
+        assert!(store.generated_asset_ids().is_empty());
+
+        rec.mark_submitting("asset-1");
+        store.save_record(&rec).unwrap();
+        assert!(store.generated_asset_ids().contains("asset-1"));
+
+        // Safe failure recovery resets to pending and clears placeholder ID.
+        rec.mark_submission_failed("network error");
+        assert_eq!(rec.state, IMPORT_STATE_PENDING);
+        assert!(rec.asset_id.is_none());
+        store.save_record(&rec).unwrap();
+
+        rec.mark_submitting("asset-2");
+        rec.mark_created(None);
+        rec.mark_completed("album-1", Some(String::new()));
+        store.save_record(&rec).unwrap();
+        assert_eq!(store.records()["key-1"].state, IMPORT_STATE_COMPLETED);
+        assert_eq!(
+            store.records()["key-1"].album_id.as_deref(),
+            Some("album-1")
+        );
+
+        // Inspection scope isolation.
+        store.mark_inspected("src-1", "v1", "album-a").unwrap();
+        assert_eq!(
+            store.inspection_version("src-1", "album-a").as_deref(),
+            Some("v1")
+        );
+        assert_eq!(store.inspection_version("src-1", "album-b"), None);
+
+        // Corrupt imports.json must stop writes rather than resetting dedup.
+        std::fs::write(root.join("imports.json"), b"not-valid-json").unwrap();
+        assert!(store.validate_imports().is_err());
+        assert!(store
+            .save_record(&LibraryImportRecord::pending("key-2"))
+            .is_err());
+    }
+
+    #[test]
+    fn stage_share_collisions_retry_cancellation_and_tamper_detection() {
+        let root = temp_root("share");
+        let _cleanup = TempDirGuard(root.clone());
+        let store = DeliveryStore::new(root.join("history"));
+
+        let out = root.join("user-output");
+        let mut results = Vec::new();
+        for idx in 0..2u8 {
+            let folder = out.join(idx.to_string());
+            std::fs::create_dir_all(&folder).unwrap();
+            let photo = folder.join("same.MP.jpg");
+            std::fs::write(&photo, [idx, 2, 3]).unwrap();
+            let photo_str = photo.to_string_lossy().into_owned();
+            let digest = hash_file(&photo).unwrap();
+            results.push(DeliveredFile {
+                source: photo_str.clone(),
+                folder: folder.to_string_lossy().into_owned(),
+                files: vec![photo_str.clone()],
+                key: idx.to_string(),
+                origin: None,
+                hashes: BTreeMap::from([(photo_str, digest)]),
+                standalone_hdr: None,
+                burst: None,
+                verification: None,
+                extra: BTreeMap::new(),
+            });
+        }
+
+        let mut task = sample_task(&out.to_string_lossy(), "to-android");
+        task.results = results;
+        assert!(task.can_share());
+
+        let token = StopToken::new();
+        let staged = store.stage_share(&mut task, &token).unwrap();
+        let names: Vec<String> = staged
+            .iter()
+            .map(|p| {
+                Path::new(p)
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        assert_eq!(names, vec!["same.MP.jpg", "same (2).MP.jpg"]);
+        assert_eq!(task.share_files, staged);
+        assert_eq!(store.tasks()[0].share_files, staged);
+
+        // Cancelled token refuses to proceed.
+        let cancelled = StopToken::new();
+        cancelled.cancel();
+        assert!(store.stage_share(&mut task, &cancelled).is_err());
+
+        // Retry succeeds and reuses verified cache.
+        let retried = store.stage_share(&mut task, &token).unwrap();
+        assert_eq!(retried, staged);
+
+        // Tampered cached copy is rejected.
+        let orig_bytes = std::fs::read(&staged[0]).unwrap();
+        std::fs::write(&staged[0], b"corrupt").unwrap();
+        assert!(store.stage_share(&mut task, &token).is_err());
+        std::fs::write(&staged[0], orig_bytes).unwrap();
+        assert!(store.stage_share(&mut task, &token).is_ok());
+
+        // Tampered source output is rejected by DeliveredFile::verify.
+        let src_path = Path::new(&task.results[0].files[0]);
+        std::fs::write(src_path, b"mutated").unwrap();
+        assert!(task.results[0].verify().is_err());
+    }
+
+    #[test]
+    fn compute_keys_hashes_source_path_and_preserves_origin_stability() {
+        let root = temp_root("keys");
+        let _cleanup = TempDirGuard(root.clone());
+        std::fs::create_dir_all(&root).unwrap();
+        let p1 = root.join("a.jpg");
+        let p2 = root.join("b.jpg");
+        std::fs::write(&p1, b"photo-one").unwrap();
+        std::fs::write(&p2, b"photo-two").unwrap();
+
+        let keys = compute_keys(&[
+            json!({
+                "direction": "to-apple",
+                "options": { "output_mode": "livephoto" },
+                "source_path": p1.to_string_lossy(),
+            }),
+            json!({
+                "direction": "to-apple",
+                "options": { "output_mode": "livephoto" },
+                "source_sha256": crate::sha256_hex(b"photo-one"),
+            }),
+            json!({
+                "direction": "to-apple",
+                "options": { "output_mode": "livephoto" },
+                "origin": { "asset_id": "A1", "version": "v1", "edited": false },
+                "source_path": p1.to_string_lossy(),
+            }),
+            json!({
+                "direction": "to-apple",
+                "options": { "output_mode": "livephoto" },
+                "origin": { "asset_id": "A1", "version": "v1", "edited": false },
+                "source_path": p2.to_string_lossy(),
+            }),
+        ])
+        .unwrap();
+        assert_eq!(keys[0], keys[1]);
+        assert_eq!(keys[2], keys[3]);
+        assert_ne!(keys[0], keys[2]);
+    }
+}

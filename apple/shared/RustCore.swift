@@ -152,6 +152,24 @@ extension RustCore {
             return value
         }
     }
+    static func deliveryStore(_ request: [String:Any], token: StopToken? = nil) throws -> [String:Any] {
+        var request = request
+        request["messages"] = true
+        let input = try JSONSerialization.data(withJSONObject:request,options:[.sortedKeys])
+        return try withExtendedLifetime(token) {
+            guard let reply = input.withUnsafeBytes({ raw in
+                ms_delivery_store_call(raw.bindMemory(to:UInt8.self).baseAddress,raw.count,token?.rustToken)
+            }) else { throw Failure("Rust delivery store: missing response") }
+            defer { ms_core_free(reply) }
+            let payload = try bytes(reply,0)
+            let data = Data(payload), parsed = try JSONSerialization.jsonObject(with:data)
+            guard let value = (CoreText.carries(data) ? CoreText.take(parsed) : parsed) as? [String:Any] else {
+                throw Failure("Rust delivery store: invalid response")
+            }
+            if let error = value["error"] as? String { throw Failure(error) }
+            return value
+        }
+    }
     static func scanRow(_ v: [String:Any]) -> ScanRow? {
         guard let source = v["source"] as? String else { return nil }
         var row = ScanRow(source:URL(fileURLWithPath:source),relative:v["relative"] as? String ?? "",isMotion:v["motion"] as? Bool ?? false,

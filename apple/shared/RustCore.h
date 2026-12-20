@@ -50,4 +50,7 @@ void *ms_inspection_cache_folder(const void *cache);
 int32_t ms_inspection_cache_stats(const void *cache, MsInspectionCacheStats *out);
 void *ms_inspection_cache_rows(void *cache, const MsNative *native,
     const uint8_t *request, size_t len, const void *token);
+
+// Persistent delivery store, task history, dedup ledger, collection & share staging.
+void *ms_delivery_store_call(const uint8_t *request, size_t len, const void *token);
 #endif

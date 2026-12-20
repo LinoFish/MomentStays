@@ -129,8 +129,9 @@ by byte order, compact) of the conversion `options` plus `delivery_revision`
 (`asset`, `version`, `edited`) or `source_sha256`. It replaced Swift's
 `DeliveryStore.key`; keys of records from older app versions are not
 translated, so such an item may be imported once more. The record's storage
-(`DeliveryStore`, Codable), the export request it freezes, hashing the source
-file and the engine calls stay in Swift.
+(`DeliveryStore` persistence, `DeliveryTask` summaries, `DeliveredFile.verify`,
+dedup keys, `collect`, `stageShare` and safe cache cleanup now live in
+`engine::delivery_store`, exposed over `ms_delivery_store_call`).
 The scan-inspection cache (`decisions::inspection_cache`) answers
 `inspection-cache-tables` (every decision over every combination of facts, so
 the app asks once per process and looks decisions up locally; a scan never
@@ -306,6 +307,7 @@ have been removed. Swift fixture generation is compiled only into test drivers.
 
 ```c
 void *ms_core_engine(const MsNative *native, const uint8_t *request, size_t len, void *token);
+void *ms_delivery_store_call(const uint8_t *request, size_t len, const void *token);
 void *ms_stop_new(void); void ms_stop_cancel(const void *); void ms_stop_free(void *);
 void  ms_buffer_append(void *buffer, const uint8_t *data, size_t len);
 void *ms_inspection_cache_new(void);
