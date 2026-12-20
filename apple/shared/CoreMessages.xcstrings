@@ -433,6 +433,18 @@
         }
       }
     },
+    "Auxiliary data share copy verification failed": {
+      "comment": "core:delivery_store.auxiliary_share_copy_verify_failed",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附属数据共享副本校验失败"
+          }
+        }
+      }
+    },
     "Auxiliary image data changed": {
       "comment": "core:model.auxiliary_image_data_changed",
       "extractionState": "manual",
@@ -1237,6 +1249,18 @@
         }
       }
     },
+    "Conversion output is incomplete and not delivered: {name}": {
+      "comment": "core:delivery_store.incomplete_conversion_output",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转换输出不完整，未交付：{name}"
+          }
+        }
+      }
+    },
     "Converted and verified": {
       "comment": "core:live.converted_verified",
       "extractionState": "manual",
@@ -1245,6 +1269,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "已转换并校验"
+          }
+        }
+      }
+    },
+    "Converted {p1} · Original {p2} · Existing {p3} · Skipped {p4} · Failed {p5}": {
+      "comment": "core:delivery_store.processing_summary",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转换 {p1} · 原样输出 {p2} · 已有 {p3} · 跳过 {p4} · 失败 {p5}"
           }
         }
       }
@@ -2169,6 +2205,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "原片冻结资源缺失"
+          }
+        }
+      }
+    },
+    "Full result sharing preparation did not finish; original output is preserved": {
+      "comment": "core:delivery_store.archive_share_prep_incomplete",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完整结果共享准备未完成；原输出保留"
           }
         }
       }
@@ -4765,6 +4813,30 @@
         }
       }
     },
+    "Invalid auxiliary data path": {
+      "comment": "core:delivery_store.invalid_auxiliary_path",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附属数据路径无效"
+          }
+        }
+      }
+    },
+    "Invalid burst delivery record: {e}": {
+      "comment": "core:delivery_store.invalid_burst_record",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连拍交付记录无效：{e}"
+          }
+        }
+      }
+    },
     "Invalid burst filename": {
       "comment": "core:burst.invalid_burst_filename",
       "extractionState": "manual",
@@ -4953,6 +5025,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "主图解码尺寸无效"
+          }
+        }
+      }
+    },
+    "Invalid delivered file record: {e}": {
+      "comment": "core:delivery_store.invalid_delivered_file_record",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "交付文件记录无效：{e}"
           }
         }
       }
@@ -5161,6 +5245,18 @@
         }
       }
     },
+    "Invalid library deduplication record: {e}": {
+      "comment": "core:delivery_store.invalid_import_record",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图库去重记录无效：{e}"
+          }
+        }
+      }
+    },
     "Invalid old-style Huawei trailer field": {
       "comment": "core:manual.invalid_old_style_huawei_trailer_field",
       "extractionState": "manual",
@@ -5313,6 +5409,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "still-image-time 轨道时间尺度无效"
+          }
+        }
+      }
+    },
+    "Invalid task identifier": {
+      "comment": "core:delivery_store.invalid_task_id",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务标识无效"
+          }
+        }
+      }
+    },
+    "Invalid task path": {
+      "comment": "core:delivery_store.invalid_task_path",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务路径无效"
+          }
+        }
+      }
+    },
+    "Invalid task record: {e}": {
+      "comment": "core:delivery_store.invalid_task_record",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务记录无效：{e}"
           }
         }
       }
@@ -6301,6 +6433,18 @@
         }
       }
     },
+    "Missing Live Photo output information": {
+      "comment": "core:delivery_store.missing_live_photo_output",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少实况照片输出信息"
+          }
+        }
+      }
+    },
     "Missing MotionPhoto item in Container:Directory": {
       "comment": "core:honor_ehdr.missing_motion_photo_item",
       "extractionState": "manual",
@@ -7093,6 +7237,18 @@
         }
       }
     },
+    "Output files changed or lack verification records. Convert again: {file_name}": {
+      "comment": "core:delivery_store.output_changed_or_unverified",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输出文件已改变或缺少校验记录，请重新转换：{file_name}"
+          }
+        }
+      }
+    },
     "PCM format": {
       "comment": "core:platform.pcm_format",
       "extractionState": "manual",
@@ -7129,6 +7285,18 @@
         }
       }
     },
+    "Pending": {
+      "comment": "core:delivery_store.export_pending",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待处理"
+          }
+        }
+      }
+    },
     "Pending continuation (stopped in this run)": {
       "comment": "core:file_export.pending_continuation_stopped_run",
       "extractionState": "manual",
@@ -7137,6 +7305,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "待继续（本轮已停止）"
+          }
+        }
+      }
+    },
+    "Pending share": {
+      "comment": "core:delivery_store.share_pending",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待共享"
           }
         }
       }
@@ -8421,6 +8601,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "多个视频使用同一内容标识，请将正确配对单独放入文件夹"
+          }
+        }
+      }
+    },
+    "Share copy verification failed": {
+      "comment": "core:delivery_store.share_copy_verify_failed",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共享副本校验失败"
+          }
+        }
+      }
+    },
+    "Sharing preparation stopped; files are preserved": {
+      "comment": "core:delivery_store.share_prep_stopped",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共享准备已停止；文件保留"
           }
         }
       }
@@ -9721,6 +9925,18 @@
         }
       }
     },
+    "The delivery record key is invalid": {
+      "comment": "core:delivery_store.invalid_delivery_key",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "交付记录标识无效"
+          }
+        }
+      }
+    },
     "The edit timeline cannot be normalized safely": {
       "comment": "core:remux.edit_timeline_cannot_normalized_safely",
       "extractionState": "manual",
@@ -10173,6 +10389,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "旧版增益图版本尚不支持，已保留原始数据"
+          }
+        }
+      }
+    },
+    "The library deduplication record is unreadable. Writes stopped to avoid duplicate imports. Preserve the record and investigate.": {
+      "comment": "core:delivery_store.unreadable_import_ledger",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图库去重记录不可读，已停止写入以避免重复导入；请保留记录并检查。"
           }
         }
       }
@@ -10801,6 +11029,18 @@
         }
       }
     },
+    "The sharing cache does not match the output. Create a new task": {
+      "comment": "core:delivery_store.share_cache_mismatch",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共享缓存与输出不一致，请创建新任务"
+          }
+        }
+      }
+    },
     "The source carries an Apple Live Photo pairing identifier; use Apple Live Photo → Google and provide the complete paired resources": {
       "comment": "core:live.source_carries_apple_live_photo_pairing",
       "extractionState": "manual",
@@ -11337,6 +11577,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "同名目标不是普通目录，未覆盖"
+          }
+        }
+      }
+    },
+    "The task is still reading or sharing resources and cannot be cleared yet": {
+      "comment": "core:delivery_store.task_active_cannot_remove",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务仍在读取或共享，暂不能清理"
           }
         }
       }
@@ -12133,6 +12385,18 @@
         }
       }
     },
+    "Unknown delivery store action: {action}": {
+      "comment": "core:delivery_store.unknown_action",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知交付存储操作：{action}"
+          }
+        }
+      }
+    },
     "Unknown export record stage": {
       "comment": "core:file_export.unknown_export_record_stage",
       "extractionState": "manual",
@@ -12165,6 +12429,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "未知检查阶段"
+          }
+        }
+      }
+    },
+    "Unknown library import transition event": {
+      "comment": "core:delivery_store.unknown_import_transition",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知入库状态流转事件"
           }
         }
       }
@@ -13329,6 +13605,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "{p1}；本帧 {p2}"
+          }
+        }
+      }
+    },
+    "{photos} photos": {
+      "comment": "core:delivery_store.result_summary_photos",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{photos} 张"
+          }
+        }
+      }
+    },
+    "{photos} photos · {groups} bursts": {
+      "comment": "core:delivery_store.result_summary_with_bursts",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{photos} 张 · {groups} 组连拍"
           }
         }
       }

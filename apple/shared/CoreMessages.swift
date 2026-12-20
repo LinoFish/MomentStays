@@ -1130,6 +1130,31 @@ honor_ehdr.obf_luma_truncated_len	Honor obfuscated luma JPEG segment length is t
 honor_ehdr.obf_luma_invalid_len	Honor obfuscated luma JPEG segment length is invalid	荣耀混淆亮度图段长度无效
 honor_ehdr.obf_luma_missing_scan	Honor obfuscated luma JPEG is missing scan entropy data	荣耀混淆亮度图缺少扫描数据
 honor_ehdr.obf_luma_missing_sos	Honor obfuscated luma JPEG is missing the SOS segment	荣耀混淆亮度图缺少 SOS 扫描段
+delivery_store.share_pending	Pending share	待共享
+delivery_store.export_pending	Pending	待处理
+delivery_store.output_changed_or_unverified	Output files changed or lack verification records. Convert again: {file_name}	输出文件已改变或缺少校验记录，请重新转换：{file_name}
+delivery_store.result_summary_with_bursts	{photos} photos · {groups} bursts	{photos} 张 · {groups} 组连拍
+delivery_store.result_summary_photos	{photos} photos	{photos} 张
+delivery_store.processing_summary	Converted {p1} · Original {p2} · Existing {p3} · Skipped {p4} · Failed {p5}	转换 {p1} · 原样输出 {p2} · 已有 {p3} · 跳过 {p4} · 失败 {p5}
+delivery_store.invalid_task_id	Invalid task identifier	任务标识无效
+delivery_store.invalid_task_path	Invalid task path	任务路径无效
+delivery_store.unreadable_import_ledger	The library deduplication record is unreadable. Writes stopped to avoid duplicate imports. Preserve the record and investigate.	图库去重记录不可读，已停止写入以避免重复导入；请保留记录并检查。
+delivery_store.task_active_cannot_remove	The task is still reading or sharing resources and cannot be cleared yet	任务仍在读取或共享，暂不能清理
+delivery_store.share_prep_stopped	Sharing preparation stopped; files are preserved	共享准备已停止；文件保留
+delivery_store.invalid_auxiliary_path	Invalid auxiliary data path	附属数据路径无效
+delivery_store.auxiliary_share_copy_verify_failed	Auxiliary data share copy verification failed	附属数据共享副本校验失败
+delivery_store.archive_share_prep_incomplete	Full result sharing preparation did not finish; original output is preserved	完整结果共享准备未完成；原输出保留
+delivery_store.share_cache_mismatch	The sharing cache does not match the output. Create a new task	共享缓存与输出不一致，请创建新任务
+delivery_store.share_copy_verify_failed	Share copy verification failed	共享副本校验失败
+delivery_store.invalid_burst_record	Invalid burst delivery record: {e}	连拍交付记录无效：{e}
+delivery_store.missing_live_photo_output	Missing Live Photo output information	缺少实况照片输出信息
+delivery_store.incomplete_conversion_output	Conversion output is incomplete and not delivered: {name}	转换输出不完整，未交付：{name}
+delivery_store.invalid_delivery_key	The delivery record key is invalid	交付记录标识无效
+delivery_store.invalid_task_record	Invalid task record: {e}	任务记录无效：{e}
+delivery_store.invalid_delivered_file_record	Invalid delivered file record: {e}	交付文件记录无效：{e}
+delivery_store.invalid_import_record	Invalid library deduplication record: {e}	图库去重记录无效：{e}
+delivery_store.unknown_import_transition	Unknown library import transition event	未知入库状态流转事件
+delivery_store.unknown_action	Unknown delivery store action: {action}	未知交付存储操作：{action}
 join.newline	{first}\n{rest}	{first}\n{rest}
 join.semicolon	{first}; {rest}	{first}；{rest}
 join.middle_dot	{first} · {rest}	{first} · {rest}

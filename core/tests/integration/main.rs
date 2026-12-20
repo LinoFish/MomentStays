@@ -20,6 +20,7 @@ mod batch_plan_corpus;
 mod burst;
 mod convert_cli;
 mod cover;
+mod delivery_store;
 mod engine;
 mod engine_hdr;
 mod engine_output;

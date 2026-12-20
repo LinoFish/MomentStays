@@ -5539,6 +5539,131 @@
    "code": "honor_ehdr.obf_luma_missing_sos",
    "zh": "荣耀混淆亮度图缺少 SOS 扫描段",
    "en": "Honor obfuscated luma JPEG is missing the SOS segment"
+  },
+  {
+   "code": "delivery_store.share_pending",
+   "zh": "待共享",
+   "en": "Pending share"
+  },
+  {
+   "code": "delivery_store.export_pending",
+   "zh": "待处理",
+   "en": "Pending"
+  },
+  {
+   "code": "delivery_store.output_changed_or_unverified",
+   "zh": "输出文件已改变或缺少校验记录，请重新转换：{file_name}",
+   "en": "Output files changed or lack verification records. Convert again: {file_name}"
+  },
+  {
+   "code": "delivery_store.result_summary_with_bursts",
+   "zh": "{photos} 张 · {groups} 组连拍",
+   "en": "{photos} photos · {groups} bursts"
+  },
+  {
+   "code": "delivery_store.result_summary_photos",
+   "zh": "{photos} 张",
+   "en": "{photos} photos"
+  },
+  {
+   "code": "delivery_store.processing_summary",
+   "zh": "转换 {p1} · 原样输出 {p2} · 已有 {p3} · 跳过 {p4} · 失败 {p5}",
+   "en": "Converted {p1} · Original {p2} · Existing {p3} · Skipped {p4} · Failed {p5}"
+  },
+  {
+   "code": "delivery_store.invalid_task_id",
+   "zh": "任务标识无效",
+   "en": "Invalid task identifier"
+  },
+  {
+   "code": "delivery_store.invalid_task_path",
+   "zh": "任务路径无效",
+   "en": "Invalid task path"
+  },
+  {
+   "code": "delivery_store.unreadable_import_ledger",
+   "zh": "图库去重记录不可读，已停止写入以避免重复导入；请保留记录并检查。",
+   "en": "The library deduplication record is unreadable. Writes stopped to avoid duplicate imports. Preserve the record and investigate."
+  },
+  {
+   "code": "delivery_store.task_active_cannot_remove",
+   "zh": "任务仍在读取或共享，暂不能清理",
+   "en": "The task is still reading or sharing resources and cannot be cleared yet"
+  },
+  {
+   "code": "delivery_store.share_prep_stopped",
+   "zh": "共享准备已停止；文件保留",
+   "en": "Sharing preparation stopped; files are preserved"
+  },
+  {
+   "code": "delivery_store.invalid_auxiliary_path",
+   "zh": "附属数据路径无效",
+   "en": "Invalid auxiliary data path"
+  },
+  {
+   "code": "delivery_store.auxiliary_share_copy_verify_failed",
+   "zh": "附属数据共享副本校验失败",
+   "en": "Auxiliary data share copy verification failed"
+  },
+  {
+   "code": "delivery_store.archive_share_prep_incomplete",
+   "zh": "完整结果共享准备未完成；原输出保留",
+   "en": "Full result sharing preparation did not finish; original output is preserved"
+  },
+  {
+   "code": "delivery_store.share_cache_mismatch",
+   "zh": "共享缓存与输出不一致，请创建新任务",
+   "en": "The sharing cache does not match the output. Create a new task"
+  },
+  {
+   "code": "delivery_store.share_copy_verify_failed",
+   "zh": "共享副本校验失败",
+   "en": "Share copy verification failed"
+  },
+  {
+   "code": "delivery_store.invalid_burst_record",
+   "zh": "连拍交付记录无效：{e}",
+   "en": "Invalid burst delivery record: {e}"
+  },
+  {
+   "code": "delivery_store.missing_live_photo_output",
+   "zh": "缺少实况照片输出信息",
+   "en": "Missing Live Photo output information"
+  },
+  {
+   "code": "delivery_store.incomplete_conversion_output",
+   "zh": "转换输出不完整，未交付：{name}",
+   "en": "Conversion output is incomplete and not delivered: {name}"
+  },
+  {
+   "code": "delivery_store.invalid_delivery_key",
+   "zh": "交付记录标识无效",
+   "en": "The delivery record key is invalid"
+  },
+  {
+   "code": "delivery_store.invalid_task_record",
+   "zh": "任务记录无效：{e}",
+   "en": "Invalid task record: {e}"
+  },
+  {
+   "code": "delivery_store.invalid_delivered_file_record",
+   "zh": "交付文件记录无效：{e}",
+   "en": "Invalid delivered file record: {e}"
+  },
+  {
+   "code": "delivery_store.invalid_import_record",
+   "zh": "图库去重记录无效：{e}",
+   "en": "Invalid library deduplication record: {e}"
+  },
+  {
+   "code": "delivery_store.unknown_import_transition",
+   "zh": "未知入库状态流转事件",
+   "en": "Unknown library import transition event"
+  },
+  {
+   "code": "delivery_store.unknown_action",
+   "zh": "未知交付存储操作：{action}",
+   "en": "Unknown delivery store action: {action}"
   }
  ],
  "joins": [
