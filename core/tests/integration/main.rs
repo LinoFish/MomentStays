@@ -56,6 +56,7 @@ mod samples;
 mod scan;
 mod static_hdr;
 mod strict_boundaries;
+mod track_info;
 mod vendor_burst;
 mod vendors;
 mod xmp_parser;
