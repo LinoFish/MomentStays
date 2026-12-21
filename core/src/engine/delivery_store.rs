@@ -503,11 +503,20 @@ impl DeliveryStore {
     }
 
     pub fn save_record(&self, record: &LibraryImportRecord) -> Result<()> {
+        self.save_records_batch(std::slice::from_ref(record))
+    }
+
+    pub fn save_records_batch(&self, records: &[LibraryImportRecord]) -> Result<()> {
+        if records.is_empty() {
+            return Ok(());
+        }
         let mutex = lock_for_root(&self.root);
         let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
         self.validate_imports()?;
         let mut values = self.read_records_unlocked();
-        values.insert(record.key.clone(), record.clone());
+        for record in records {
+            values.insert(record.key.clone(), record.clone());
+        }
         let json_val =
             serde_json::to_value(&values).map_err(|e| Error::new(format!("JSON 编码失败：{e}")))?;
         write_json_atomic(&json_val, &self.imports_path())
@@ -529,6 +538,17 @@ impl DeliveryStore {
     }
 
     pub fn mark_inspected(&self, id: &str, version: &str, scope: &str) -> Result<()> {
+        self.record_inspected_batch(&[(id, version)], scope)
+    }
+
+    pub fn record_inspected_batch<S1: AsRef<str>, S2: AsRef<str>>(
+        &self,
+        entries: &[(S1, S2)],
+        scope: &str,
+    ) -> Result<()> {
+        if entries.is_empty() {
+            return Ok(());
+        }
         let mutex = lock_for_root(&self.root);
         let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
         let path = self.inspected_path();
@@ -536,7 +556,12 @@ impl DeliveryStore {
             .ok()
             .and_then(|d| serde_json::from_slice(&d).ok())
             .unwrap_or_default();
-        map.insert(format!("{scope}|{id}"), version.to_string());
+        for (id, version) in entries {
+            map.insert(
+                format!("{scope}|{}", id.as_ref()),
+                version.as_ref().to_string(),
+            );
+        }
         let json_val =
             serde_json::to_value(&map).map_err(|e| Error::new(format!("JSON 编码失败：{e}")))?;
         write_json_atomic(&json_val, &path)
@@ -1153,6 +1178,13 @@ pub fn handle_request(token: &StopToken, req: &Value) -> Result<Value> {
             store.save_record(&record)?;
             Ok(json!({ "ok": true }))
         }
+        "save-records-batch" => {
+            let store = DeliveryStore::new(require_str(req, "root")?);
+            let records: Vec<LibraryImportRecord> = serde_json::from_value(req["records"].clone())
+                .map_err(|e| Error::new(format!("图库去重记录无效：{e}")))?;
+            store.save_records_batch(&records)?;
+            Ok(json!({ "ok": true }))
+        }
         "generated-asset-ids" => {
             let store = DeliveryStore::new(require_str(req, "root")?);
             let ids: Vec<String> = store.generated_asset_ids().into_iter().collect();
@@ -1170,6 +1202,22 @@ pub fn handle_request(token: &StopToken, req: &Value) -> Result<Value> {
             let version = require_str(req, "version")?;
             let scope = require_str(req, "scope")?;
             store.mark_inspected(id, version, scope)?;
+            Ok(json!({ "ok": true }))
+        }
+        "inspected-batch" => {
+            let store = DeliveryStore::new(require_str(req, "root")?);
+            let scope = require_str(req, "scope")?;
+            let entries: Vec<(String, String)> = req["entries"]
+                .as_array()
+                .ok_or_else(|| Error::new("Missing entries"))?
+                .iter()
+                .map(|entry| {
+                    let id = require_str(entry, "id")?.to_string();
+                    let version = require_str(entry, "version")?.to_string();
+                    Ok((id, version))
+                })
+                .collect::<Result<Vec<_>>>()?;
+            store.record_inspected_batch(&entries, scope)?;
             Ok(json!({ "ok": true }))
         }
         "remove-task" => {
@@ -1440,6 +1488,20 @@ mod tests {
             Some("album-1")
         );
 
+        // Batch record save persists multiple records atomically.
+        let mut rec_b = LibraryImportRecord::pending("key-b");
+        rec_b.mark_submitting("asset-b");
+        rec_b.mark_completed("album-1", Some(String::new()));
+        let mut rec_c = LibraryImportRecord::pending("key-c");
+        rec_c.mark_submitting("asset-c");
+        rec_c.mark_completed("album-1", Some(String::new()));
+        store.save_records_batch(&[]).unwrap();
+        store.save_records_batch(&[rec_b, rec_c]).unwrap();
+        let all_records = store.records();
+        assert_eq!(all_records["key-b"].state, IMPORT_STATE_COMPLETED);
+        assert_eq!(all_records["key-c"].state, IMPORT_STATE_COMPLETED);
+        assert_eq!(all_records["key-1"].state, IMPORT_STATE_COMPLETED);
+
         // Inspection scope isolation.
         store.mark_inspected("src-1", "v1", "album-a").unwrap();
         assert_eq!(
@@ -1447,6 +1509,54 @@ mod tests {
             Some("v1")
         );
         assert_eq!(store.inspection_version("src-1", "album-b"), None);
+
+        // Batch inspected writes persist atomically and preserve existing entries.
+        store
+            .record_inspected_batch::<&str, &str>(&[], "album-a")
+            .unwrap();
+        store
+            .record_inspected_batch(
+                &[("src-2", "v2"), ("src-3", "v3"), ("src-1", "v1b")],
+                "album-a",
+            )
+            .unwrap();
+        assert_eq!(
+            store.inspection_version("src-1", "album-a").as_deref(),
+            Some("v1b")
+        );
+        assert_eq!(
+            store.inspection_version("src-2", "album-a").as_deref(),
+            Some("v2")
+        );
+        assert_eq!(
+            store.inspection_version("src-3", "album-a").as_deref(),
+            Some("v3")
+        );
+        assert_eq!(store.inspection_version("src-2", "album-b"), None);
+
+        // JSON request dispatch for inspected-batch.
+        let token = StopToken::new();
+        handle_request(
+            &token,
+            &json!({
+                "action": "inspected-batch",
+                "root": root.to_string_lossy(),
+                "scope": "album-b",
+                "entries": [
+                    { "id": "src-4", "version": "v4" },
+                    { "id": "src-5", "version": "v5" }
+                ]
+            }),
+        )
+        .unwrap();
+        assert_eq!(
+            store.inspection_version("src-4", "album-b").as_deref(),
+            Some("v4")
+        );
+        assert_eq!(
+            store.inspection_version("src-5", "album-b").as_deref(),
+            Some("v5")
+        );
 
         // Corrupt imports.json must stop writes rather than resetting dedup.
         std::fs::write(root.join("imports.json"), b"not-valid-json").unwrap();
