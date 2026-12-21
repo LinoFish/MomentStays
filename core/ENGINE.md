@@ -202,13 +202,15 @@ stays tested by `CoreDecisionParityTests`) and
 `BatchScheduling` (`CoreScheduling` sends the host facts with each `scan` /
 `batch` request; reading `ProcessInfo` stays in Swift).
 Parity with the removed Swift code is checked by
-`apple/macos/scripts/check_core_decisions.py`. `track-info` is not used by
-the Apple app: on that corpus video tracks match AVAssetReader plus
-`AVAssetTrack.segments`, but AAC tracks (AVFoundation maps them through a
-2112-sample priming segment that the core's edit-list mapping does not
-reproduce) and timed-metadata tracks behind an empty edit that is not a whole
-number of track ticks (the core truncates to ticks, CoreMedia keeps the exact
-time) differ, so `MotionPreview` keeps AVAssetReader.
+`apple/macos/scripts/check_core_decisions.py`. `MotionPreview` calls
+`track-info` (`RustCore.trackInfo`) instead of `AVAssetReader` +
+`AVAssetTrack.segments` for sample timestamps and edit-list presentation
+timelines; `track-info` exposes `presented_timescale` (minimal common
+timescale with edit-list movie-timescale offsets) so AAC priming edit-lists
+and timed-metadata tracks behind non-integer-tick empty edits match CoreMedia
+exactly (`24/24` identical in `check_core_decisions.py`). Preview playback
+and frame decoding (`AVMutableComposition` / `AVAssetImageGenerator`) stay in
+Swift.
 
 ### Batch plan (`batch-plan`)
 

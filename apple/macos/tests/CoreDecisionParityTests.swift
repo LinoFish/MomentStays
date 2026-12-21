@@ -361,8 +361,8 @@ struct CoreDecisionParityTests {
         for (name, url) in movies {
             let asset = AVURLAsset(url: url)
             let tracks = asset.tracks
-            let core: [CoreTrackInfo]
-            do { core = try coreTrackInfo(url) } catch {
+            let core: [RustCore.TrackInfo]
+            do { core = try RustCore.trackInfo(url) } catch {
                 print("TRACK-INFO \(name): core error \(error.localizedDescription)"); cases += 1; continue
             }
             if tracks.count != core.count {
@@ -375,28 +375,29 @@ struct CoreDecisionParityTests {
                     print("TRACK-INFO \(label): AVAssetReader cannot read this track"); continue
                 }
                 let ts = rust.timescale
-                func ticks(_ t: CMTime) -> Int64? {
+                let ptsScale = rust.presentedTimescale
+                func ticks(_ t: CMTime, scale: Int32) -> Int64? {
                     guard t.isNumeric else { return nil }
-                    let v = CMTimeConvertScale(t, timescale: ts, method: .default)
-                    return CMTimeCompare(CMTime(value: v.value, timescale: ts), t) == 0 ? v.value : nil
+                    let v = CMTimeConvertScale(t, timescale: scale, method: .default)
+                    return CMTimeCompare(CMTime(value: v.value, timescale: scale), t) == 0 ? v.value : nil
                 }
-                let pts = swift.pts.map(ticks), durations = swift.durations.map(ticks)
+                let pts = swift.pts.map { ticks($0, scale: ts) }, durations = swift.durations.map { ticks($0, scale: ts) }
                 let n = swift.pts.count
                 func agree<T: Equatable>(_ a: [T], _ b: [T]) -> Int { zip(a, b).filter { $0 == $1 }.count }
                 let media = agree(pts, rust.mediaPTS.map { Optional($0) })
-                let presentedByReader = agree(pts, rust.presentedPTS)
+                let presentedByReader = agree(swift.pts.map { ticks($0, scale: ptsScale) }, rust.presentedPTS)
                 let mapped: [Int64?] = swift.pts.map { point in
-                    if track.segments.isEmpty { return ticks(point) }
+                    if track.segments.isEmpty { return ticks(point, scale: ptsScale) }
                     let hits = track.segments.filter { !$0.isEmpty && CMTimeRangeContainsTime($0.timeMapping.source, time: point) }
                     guard hits.count == 1 else { return nil }
-                    return ticks(CMTimeMapTimeFromRangeToRange(point, fromRange: hits[0].timeMapping.source, toRange: hits[0].timeMapping.target))
+                    return ticks(CMTimeMapTimeFromRangeToRange(point, fromRange: hits[0].timeMapping.source, toRange: hits[0].timeMapping.target), scale: ptsScale)
                 }
                 let presentedMapping = agree(mapped, rust.presentedPTS)
                 let duration = agree(durations, rust.durations.map { Optional($0) })
                 let sizes = agree(swift.sizes, rust.sizes)
                 let same = n == rust.mediaPTS.count && media == n && presentedMapping == n && duration == n && sizes == n && swift.hash == rust.hash
-                if same { equal += 1 }
-                print("\(same ? "track-info" : "TRACK-INFO") \(label): samples swift=\(n) core=\(rust.mediaPTS.count) ts=\(ts) segments=\(track.segments.count) " +
+                if same { equal += 1 } else { mismatch("track-info", "\(label): segmentMapped==presentedPTS \(presentedMapping)/\(n)") }
+                print("\(same ? "track-info" : "TRACK-INFO") \(label): samples swift=\(n) core=\(rust.mediaPTS.count) ts=\(ts) pts_ts=\(ptsScale) segments=\(track.segments.count) " +
                       "readerPTS==mediaPTS \(media)/\(n) readerPTS==presentedPTS \(presentedByReader)/\(n) segmentMapped==presentedPTS \(presentedMapping)/\(n) " +
                       "durations \(duration)/\(n) sizes \(sizes)/\(n) hash \(swift.hash == rust.hash ? "equal" : "differs")")
                 if !same {
@@ -439,31 +440,5 @@ struct CoreDecisionParityTests {
         } catch {
             fputs("FAIL: \(error.localizedDescription)\n", stderr); exit(1)
         }
-    }
-}
-
-/// Per-track sample facts read from the MP4/MOV sample tables by the shared
-/// Rust core (`track-info`, core/src/engine/decisions/track_info.rs).
-struct CoreTrackInfo {
-    let handler: String
-    let timescale: Int32
-    let mediaPTS: [Int64]
-    let presentedPTS: [Int64?]
-    let durations: [Int64]
-    let sizes: [Int]
-    let hash: String
-}
-
-func coreTrackInfo(_ url: URL) throws -> [CoreTrackInfo] {
-    let v = try RustCore.engine(["mode":"track-info","input":url.path])
-    guard let tracks = v["tracks"] as? [[String:Any]] else { throw Failure("Rust engine: invalid track info") }
-    return try tracks.map { t in
-        guard let handler = t["handler"] as? String, let timescale = (t["timescale"] as? NSNumber)?.int32Value,
-              let media = t["media_pts"] as? [NSNumber], let presented = t["presented_pts"] as? [Any],
-              let durations = t["durations"] as? [NSNumber], let sizes = t["sizes"] as? [NSNumber],
-              let hash = t["sha256"] as? String else { throw Failure("Rust engine: invalid track info") }
-        return CoreTrackInfo(handler:handler,timescale:timescale,mediaPTS:media.map(\.int64Value),
-            presentedPTS:presented.map { ($0 as? NSNumber)?.int64Value },durations:durations.map(\.int64Value),
-            sizes:sizes.map(\.intValue),hash:hash)
     }
 }
