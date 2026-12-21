@@ -15,6 +15,7 @@ use crate::engine::decisions::{photo_time, queue, settings as core_settings, wor
 use crate::{Error, Result};
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
+use std::sync::Mutex;
 
 const BURST_APPLE_ONLY: &str = "连拍目前仅支持 Apple 目标";
 const BURST_PARTIAL: &str = "只选择了部分成员；请选择全组，或显式按独立照片导出";
@@ -390,10 +391,188 @@ fn feature_matches(feature: &str, item: &PlanItemInput) -> bool {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ComputedItem {
+    id: String,
+    static_hdr: bool,
+    convertible: bool,
+    initial_state: &'static str,
+    category: &'static str,
+    display_state: &'static str,
+    blocking_reason: Option<String>,
+    is_time_repair_candidate: bool,
+    is_migration_ready: bool,
+    preview_risk: bool,
+    anticipated_status: String,
+    expected_resources: &'static str,
+    anticipated_time: Option<String>,
+    plan_summary: String,
+}
+
+impl ComputedItem {
+    fn to_json(&self, index: Option<usize>) -> Value {
+        let mut obj = Map::with_capacity(15);
+        if let Some(idx) = index {
+            obj.insert("index".to_string(), json!(idx));
+        }
+        obj.insert("id".to_string(), json!(self.id));
+        obj.insert("static_hdr".to_string(), json!(self.static_hdr));
+        obj.insert("convertible".to_string(), json!(self.convertible));
+        obj.insert("initial_state".to_string(), json!(self.initial_state));
+        obj.insert("category".to_string(), json!(self.category));
+        obj.insert("display_state".to_string(), json!(self.display_state));
+        obj.insert("blocking_reason".to_string(), json!(self.blocking_reason));
+        obj.insert(
+            "is_time_repair_candidate".to_string(),
+            json!(self.is_time_repair_candidate),
+        );
+        obj.insert(
+            "is_migration_ready".to_string(),
+            json!(self.is_migration_ready),
+        );
+        obj.insert("preview_risk".to_string(), json!(self.preview_risk));
+        obj.insert(
+            "anticipated_status".to_string(),
+            json!(self.anticipated_status),
+        );
+        obj.insert(
+            "expected_resources".to_string(),
+            json!(self.expected_resources),
+        );
+        obj.insert("anticipated_time".to_string(), json!(self.anticipated_time));
+        obj.insert("plan_summary".to_string(), json!(self.plan_summary));
+        Value::Object(obj)
+    }
+}
+
+struct WorkspaceSessionInner {
+    items: Vec<PlanItemInput>,
+    burst_groups: Vec<BurstGroupInput>,
+    burst_membership: HashMap<String, usize>,
+    search_haystacks: Vec<String>,
+    last_items: Vec<ComputedItem>,
+    items_generation: u64,
+}
+
+/// Stateful workspace session holding the scanned item table and burst groups
+/// across interactive UI updates (selection toggles, search keystrokes, scope
+/// switches, settings changes) so callers only send lightweight dynamic state.
+pub struct WorkspaceSession {
+    inner: Mutex<WorkspaceSessionInner>,
+}
+
+impl Default for WorkspaceSession {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl WorkspaceSession {
+    pub fn new() -> Self {
+        Self {
+            inner: Mutex::new(WorkspaceSessionInner {
+                items: Vec::new(),
+                burst_groups: Vec::new(),
+                burst_membership: HashMap::new(),
+                search_haystacks: Vec::new(),
+                last_items: Vec::new(),
+                items_generation: 0,
+            }),
+        }
+    }
+
+    pub fn handle_request(&self, req: &Value) -> Result<Value> {
+        let op = req["op"]
+            .as_str()
+            .ok_or_else(|| Error::new("Missing workspace op"))?;
+        match op {
+            "sync_items" => {
+                let items_json = req["items"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+                let items: Vec<PlanItemInput> =
+                    items_json.iter().map(PlanItemInput::from_json).collect();
+                let search_haystacks: Vec<String> = items
+                    .iter()
+                    .map(|item| {
+                        format!("{} {} {}", item.name, item.relative, item.manufacturer)
+                            .to_lowercase()
+                    })
+                    .collect();
+                let burst_groups: Vec<BurstGroupInput> = req["burst_groups"]
+                    .as_array()
+                    .map(|a| a.iter().map(BurstGroupInput::from_json).collect())
+                    .unwrap_or_default();
+                let mut burst_membership: HashMap<String, usize> = HashMap::new();
+                for (g_idx, g) in burst_groups.iter().enumerate() {
+                    for member in &g.members {
+                        burst_membership.entry(member.clone()).or_insert(g_idx);
+                    }
+                }
+                let items_count = items.len();
+                let burst_groups_count = burst_groups.len();
+                let mut inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+                inner.items = items;
+                inner.burst_groups = burst_groups;
+                inner.burst_membership = burst_membership;
+                inner.search_haystacks = search_haystacks;
+                inner.last_items.clear();
+                inner.items_generation = inner.items_generation.wrapping_add(1);
+                let generation = inner.items_generation;
+                Ok(json!({
+                    "ok": true,
+                    "items_count": items_count,
+                    "burst_groups_count": burst_groups_count,
+                    "generation": generation,
+                }))
+            }
+            "plan" => {
+                let mut inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+                let diff_items = req["diff_items"].as_bool() == Some(true)
+                    && inner.last_items.len() == inner.items.len();
+                let (reply, computed) = compute_plan_core(
+                    &inner.items,
+                    &inner.burst_groups,
+                    &inner.burst_membership,
+                    Some(&inner.search_haystacks),
+                    req,
+                    if diff_items {
+                        Some(&inner.last_items)
+                    } else {
+                        None
+                    },
+                )?;
+                inner.last_items = computed;
+                Ok(reply)
+            }
+            _ => handle_request(req),
+        }
+    }
+}
+
 fn compute_plan(req: &Value) -> Result<Value> {
     let items_json = req["items"].as_array().map(Vec::as_slice).unwrap_or(&[]);
     let items: Vec<PlanItemInput> = items_json.iter().map(PlanItemInput::from_json).collect();
+    let burst_groups: Vec<BurstGroupInput> = req["burst_groups"]
+        .as_array()
+        .map(|a| a.iter().map(BurstGroupInput::from_json).collect())
+        .unwrap_or_default();
+    let mut burst_membership: HashMap<String, usize> = HashMap::new();
+    for (g_idx, g) in burst_groups.iter().enumerate() {
+        for member in &g.members {
+            burst_membership.entry(member.clone()).or_insert(g_idx);
+        }
+    }
+    let (reply, _) = compute_plan_core(&items, &burst_groups, &burst_membership, None, req, None)?;
+    Ok(reply)
+}
 
+fn compute_plan_core(
+    items: &[PlanItemInput],
+    burst_groups: &[BurstGroupInput],
+    burst_membership: &HashMap<String, usize>,
+    search_haystacks: Option<&[String]>,
+    req: &Value,
+    prev_items: Option<&[ComputedItem]>,
+) -> Result<(Value, Vec<ComputedItem>)> {
     let s = &req["settings"];
     let queue_settings = queue::Settings::from_json(s);
     let direction = s["direction"].as_str().unwrap_or("to-apple");
@@ -432,10 +611,48 @@ fn compute_plan(req: &Value) -> Result<Value> {
     let manual_preparation = req["manual_preparation"].as_bool().unwrap_or(false);
     let manual_prompt_presented = req["manual_prompt_presented"].as_bool().unwrap_or(false);
 
+    let override_flags = req.get("manual_cover_ids").is_some()
+        || req.get("custom_cover_ids").is_some()
+        || req.get("manual_midpoint_ids").is_some();
+    let manual_cover_ids: HashSet<&str> = req["manual_cover_ids"]
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    let custom_cover_ids: HashSet<&str> = req["custom_cover_ids"]
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    let manual_midpoint_ids: HashSet<&str> = req["manual_midpoint_ids"]
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    let any_flag_override = override_flags
+        && (!manual_cover_ids.is_empty()
+            || !custom_cover_ids.is_empty()
+            || !manual_midpoint_ids.is_empty());
+
     // 1. Queue state decisions for every item.
     let queue_decisions: Vec<queue::Decision> = items
         .iter()
-        .map(|i| queue::decide(&i.queue_item, &queue_settings))
+        .map(|i| {
+            if any_flag_override {
+                let id = i.id.as_str();
+                let mc = manual_cover_ids.contains(id);
+                let cc = custom_cover_ids.contains(id);
+                let mm = manual_midpoint_ids.contains(id);
+                if mc != i.queue_item.manual_cover
+                    || cc != i.queue_item.custom_cover
+                    || mm != i.queue_item.manual_midpoint
+                {
+                    let mut q = i.queue_item.clone();
+                    q.manual_cover = mc;
+                    q.custom_cover = cc;
+                    q.manual_midpoint = mm;
+                    return queue::decide(&q, &queue_settings);
+                }
+            }
+            queue::decide(&i.queue_item, &queue_settings)
+        })
         .collect();
 
     // 2. Display state for every item.
@@ -476,21 +693,21 @@ fn compute_plan(req: &Value) -> Result<Value> {
     ws_settings.available_live = available_live;
     let blocking_reasons: Vec<Option<String>> = items
         .iter()
-        .map(|item| workspace::blocking_reason(&item.workspace_item, &ws_settings))
+        .map(|item| {
+            if override_flags && !custom_cover_ids.is_empty() {
+                let cc = custom_cover_ids.contains(item.id.as_str());
+                if cc != item.workspace_item.custom_cover {
+                    let mut wi = item.workspace_item.clone();
+                    wi.custom_cover = cc;
+                    return workspace::blocking_reason(&wi, &ws_settings);
+                }
+            }
+            workspace::blocking_reason(&item.workspace_item, &ws_settings)
+        })
         .collect();
 
-    // 6. Burst groups, membership, choices, and blocking reasons.
-    let burst_groups: Vec<BurstGroupInput> = req["burst_groups"]
-        .as_array()
-        .map(|a| a.iter().map(BurstGroupInput::from_json).collect())
-        .unwrap_or_default();
+    // 6. Burst groups, choices, and blocking reasons.
     let burst_choices = parse_burst_choices(&req["burst_choices"]);
-    let mut burst_membership: HashMap<&str, usize> = HashMap::new();
-    for (g_idx, g) in burst_groups.iter().enumerate() {
-        for member in &g.members {
-            burst_membership.entry(member.as_str()).or_insert(g_idx);
-        }
-    }
     struct BurstComputed {
         selected_count: usize,
         choice: BurstChoiceState,
@@ -525,7 +742,7 @@ fn compute_plan(req: &Value) -> Result<Value> {
     let mut inferred_cache: HashMap<&str, Option<(f64, photo_time::TimeSource)>> = HashMap::new();
     let mut item_inferred: Vec<Option<(f64, photo_time::TimeSource)>> =
         Vec::with_capacity(items.len());
-    for item in &items {
+    for item in items {
         if photo_time_repair && item.capture_time_missing == Some(true) {
             let val = *inferred_cache
                 .entry(item.original_stem.as_str())
@@ -695,16 +912,29 @@ fn compute_plan(req: &Value) -> Result<Value> {
             format!("{p}/")
         }
     });
+    let search_lower = if search.is_empty() {
+        String::new()
+    } else {
+        search.to_lowercase()
+    };
     let base_filter_match: Vec<bool> = items
         .iter()
-        .map(|item| {
+        .enumerate()
+        .map(|(idx, item)| {
             if !feature_filters.iter().all(|f| feature_matches(f, item)) {
                 return false;
             }
-            if !search.is_empty() {
-                let hay = format!("{} {} {}", item.name, item.relative, item.manufacturer);
-                if !contains_ci(&hay, search) {
-                    return false;
+            if !search_lower.is_empty() {
+                if let Some(haystacks) = search_haystacks {
+                    if !haystacks[idx].contains(&search_lower) {
+                        return false;
+                    }
+                } else {
+                    let hay = format!("{} {} {}", item.name, item.relative, item.manufacturer)
+                        .to_lowercase();
+                    if !hay.contains(&search_lower) {
+                        return false;
+                    }
                 }
             }
             if let (Some(exact), Some(prefix)) = (source_filter, source_prefix.as_deref()) {
@@ -740,7 +970,7 @@ fn compute_plan(req: &Value) -> Result<Value> {
         .count();
 
     // 13. Per-item preview / plan summaries.
-    let item_results: Vec<Value> = items
+    let computed_items: Vec<ComputedItem> = items
         .iter()
         .enumerate()
         .map(|(idx, item)| {
@@ -749,6 +979,11 @@ fn compute_plan(req: &Value) -> Result<Value> {
             let ready = migration_ready[idx];
             let time_cand = time_repair_candidates[idx];
             let blocking = blocking_reasons[idx].as_deref();
+            let item_custom_cover = if override_flags {
+                custom_cover_ids.contains(item.id.as_str())
+            } else {
+                item.custom_cover
+            };
 
             let preview_risk = ready
                 && (photo_time_repair
@@ -778,7 +1013,7 @@ fn compute_plan(req: &Value) -> Result<Value> {
                 STATUS_NOT_CONVERTED.into()
             };
 
-            let expected_resources: &str = if !ready {
+            let expected_resources: &'static str = if !ready {
                 if unconverted_export != "none" {
                     RES_ORIGINAL_COPY
                 } else {
@@ -814,6 +1049,7 @@ fn compute_plan(req: &Value) -> Result<Value> {
 
             let plan_summary = compute_plan_summary(
                 item,
+                item_custom_cover,
                 dec,
                 display,
                 blocking,
@@ -830,22 +1066,22 @@ fn compute_plan(req: &Value) -> Result<Value> {
                 }),
             );
 
-            json!({
-                "id": item.id,
-                "static_hdr": dec.static_hdr,
-                "convertible": dec.convertible,
-                "initial_state": dec.initial_state.code(),
-                "category": dec.category.code(),
-                "display_state": display.code(),
-                "blocking_reason": blocking,
-                "is_time_repair_candidate": time_cand,
-                "is_migration_ready": ready,
-                "preview_risk": preview_risk,
-                "anticipated_status": anticipated_status,
-                "expected_resources": expected_resources,
-                "anticipated_time": anticipated_time,
-                "plan_summary": plan_summary,
-            })
+            ComputedItem {
+                id: item.id.clone(),
+                static_hdr: dec.static_hdr,
+                convertible: dec.convertible,
+                initial_state: dec.initial_state.code(),
+                category: dec.category.code(),
+                display_state: display.code(),
+                blocking_reason: blocking.map(str::to_string),
+                is_time_repair_candidate: time_cand,
+                is_migration_ready: ready,
+                preview_risk,
+                anticipated_status,
+                expected_resources,
+                anticipated_time,
+                plan_summary,
+            }
         })
         .collect();
 
@@ -871,8 +1107,7 @@ fn compute_plan(req: &Value) -> Result<Value> {
         .map(|(idx, _)| idx)
         .collect();
 
-    Ok(json!({
-        "items": item_results,
+    let mut reply = json!({
         "bursts": burst_results,
         "selected_burst_indices": selected_burst_indices,
         "migration_scope_indices": migration_scope_indices,
@@ -894,12 +1129,30 @@ fn compute_plan(req: &Value) -> Result<Value> {
         "can_review_migration": can_review_migration,
         "can_approve_migration": can_approve_migration,
         "can_start": can_start,
-    }))
+    });
+
+    if let Some(prev) = prev_items {
+        let changed: Vec<Value> = computed_items
+            .iter()
+            .enumerate()
+            .filter(|(idx, cur)| cur != &prev[*idx])
+            .map(|(idx, cur)| cur.to_json(Some(idx)))
+            .collect();
+        reply["items_mode"] = json!("delta");
+        reply["changed_items"] = Value::Array(changed);
+    } else {
+        let full: Vec<Value> = computed_items.iter().map(|c| c.to_json(None)).collect();
+        reply["items_mode"] = json!("full");
+        reply["items"] = Value::Array(full);
+    }
+
+    Ok((reply, computed_items))
 }
 
 #[allow(clippy::too_many_arguments)]
 fn compute_plan_summary(
     item: &PlanItemInput,
+    custom_cover: bool,
     dec: queue::Decision,
     display: queue::State,
     blocking: Option<&str>,
@@ -985,7 +1238,7 @@ fn compute_plan_summary(
             PLAN_HDR_STANDARD
         });
     }
-    if item.custom_cover {
+    if custom_cover {
         parts.push(PLAN_CUSTOM_COVER_NO_HDR);
     }
     parts.join("；")
@@ -1780,5 +2033,206 @@ mod tests {
             out["items"][0]["anticipated_time"],
             "预计时间：2024:01:02 03:04:05 · 文件名候选，待核对 · UTC"
         );
+    }
+
+    #[test]
+    fn workspace_session_matches_stateless_and_emits_deltas() {
+        let items = json!([
+            {
+                "id": "/a/live_01.jpg",
+                "name": "live_01.jpg",
+                "relative": "live_01.jpg",
+                "manufacturer": "Google",
+                "detail": "",
+                "hdr": "Ultra HDR",
+                "hdr_kind": "ultra-hdr",
+                "motion": true,
+                "static": false,
+                "allows_static_hdr": true,
+                "cover": "0.4s",
+                "extension": "jpg",
+                "has_origin": false,
+                "original_stem": "live_01",
+            },
+            {
+                "id": "/a/manual_02.jpg",
+                "name": "manual_02.jpg",
+                "relative": "manual_02.jpg",
+                "manufacturer": "华为",
+                "detail": "",
+                "hdr": "SDR",
+                "hdr_kind": "sdr",
+                "motion": true,
+                "static": false,
+                "allows_static_hdr": true,
+                "cover": "未确定（需选帧）",
+                "extension": "jpg",
+                "has_origin": false,
+                "original_stem": "manual_02",
+            },
+            {
+                "id": "/a/still_03.jpg",
+                "name": "still_03.jpg",
+                "relative": "still_03.jpg",
+                "manufacturer": "小米",
+                "detail": "",
+                "hdr": "SDR",
+                "hdr_kind": "sdr",
+                "motion": false,
+                "static": true,
+                "allows_static_hdr": true,
+                "cover": "—",
+                "extension": "jpg",
+                "has_origin": false,
+                "original_stem": "still_03",
+            }
+        ]);
+
+        let session = WorkspaceSession::new();
+        let sync = session
+            .handle_request(&json!({
+                "op": "sync_items",
+                "items": items,
+                "burst_groups": [],
+            }))
+            .unwrap();
+        assert_eq!(sync["ok"], true);
+        assert_eq!(sync["items_count"], 3);
+        assert_eq!(sync["generation"], 1);
+
+        // First plan returns full items and matches stateless handle_request.
+        let mut plan_req = base_plan_req(json!([]));
+        plan_req.as_object_mut().unwrap().remove("items");
+        plan_req["diff_items"] = json!(true);
+        plan_req["manual_cover_ids"] = json!([]);
+        plan_req["custom_cover_ids"] = json!([]);
+        plan_req["manual_midpoint_ids"] = json!([]);
+
+        let full = session.handle_request(&plan_req).unwrap();
+        assert_eq!(full["items_mode"], "full");
+        assert_eq!(full["items"].as_array().unwrap().len(), 3);
+
+        let stateless = handle_request(&base_plan_req(items.clone())).unwrap();
+        assert_eq!(full["items"], stateless["items"]);
+        assert_eq!(full["visible_indices"], stateless["visible_indices"]);
+        assert_eq!(full["motion_count"], stateless["motion_count"]);
+
+        // Search keystroke emits delta with 0 changed items, updated visible_indices.
+        let mut search_req = plan_req.clone();
+        search_req["search"] = json!("live_01");
+        let delta_search = session.handle_request(&search_req).unwrap();
+        assert_eq!(delta_search["items_mode"], "delta");
+        assert!(delta_search["changed_items"].as_array().unwrap().is_empty());
+        assert_eq!(delta_search["visible_indices"]["all"], json!([0]));
+
+        // Setting manual_cover_ids flips item 1 from manual -> ready and emits only index 1.
+        let mut cover_req = plan_req.clone();
+        cover_req["manual_cover_ids"] = json!(["/a/manual_02.jpg"]);
+        let delta_cover = session.handle_request(&cover_req).unwrap();
+        assert_eq!(delta_cover["items_mode"], "delta");
+        let changed = delta_cover["changed_items"].as_array().unwrap();
+        assert_eq!(changed.len(), 1);
+        assert_eq!(changed[0]["index"], 1);
+        assert_eq!(changed[0]["category"], "ready");
+    }
+
+    #[test]
+    fn bench_workspace_session_vs_stateless_plan_5000_items() {
+        let count = 5_000usize;
+        let items: Vec<Value> = (0..count)
+            .map(|i| {
+                let is_motion = i % 3 != 0;
+                let hdr = if i % 5 == 0 { "Ultra HDR" } else { "SDR" };
+                let name = format!("IMG_{i:05}.jpg");
+                json!({
+                    "id": format!("/photos/album/{name}"),
+                    "name": name,
+                    "relative": format!("album/IMG_{i:05}.jpg"),
+                    "manufacturer": ["Google", "小米", "三星", "荣耀"][i % 4],
+                    "detail": "",
+                    "hdr": hdr,
+                    "hdr_kind": if hdr == "Ultra HDR" { "ultra-hdr" } else { "sdr" },
+                    "motion": is_motion,
+                    "static": !is_motion,
+                    "allows_static_hdr": true,
+                    "cover": if is_motion { "0.400000 秒" } else { "—" },
+                    "extension": "jpg",
+                    "capture_time_missing": i % 7 == 0,
+                    "manual_cover": false,
+                    "custom_cover": false,
+                    "manual_midpoint": false,
+                    "has_origin": false,
+                    "original_stem": format!("IMG_{i:05}"),
+                })
+            })
+            .collect();
+
+        // Warm up & sync session.
+        let session = WorkspaceSession::new();
+        let sync_bytes = serde_json::to_vec(&json!({
+            "op": "sync_items",
+            "items": items,
+            "burst_groups": [],
+        }))
+        .unwrap();
+        let sync_val: Value = serde_json::from_slice(&sync_bytes).unwrap();
+        session.handle_request(&sync_val).unwrap();
+
+        let mut base_dyn = base_plan_req(json!([]));
+        base_dyn.as_object_mut().unwrap().remove("items");
+        base_dyn["diff_items"] = json!(true);
+        base_dyn["manual_cover_ids"] = json!([]);
+        base_dyn["custom_cover_ids"] = json!([]);
+        base_dyn["manual_midpoint_ids"] = json!([]);
+        let _ = session.handle_request(&base_dyn).unwrap();
+
+        let iterations = 10u32;
+
+        // Measure stateless full JSON round-trip (serialize req -> parse req -> compute -> serialize resp).
+        let mut stateless_req = base_plan_req(Value::Array(items));
+        stateless_req["has_explicit_selection"] = json!(true);
+        stateless_req["selected_ids"] = json!(["/photos/album/IMG_00001.jpg"]);
+        stateless_req["search"] = json!("IMG_012");
+
+        let t0 = std::time::Instant::now();
+        let mut stateless_req_bytes = 0usize;
+        let mut stateless_resp_bytes = 0usize;
+        for _ in 0..iterations {
+            let req_bytes = serde_json::to_vec(&stateless_req).unwrap();
+            stateless_req_bytes = req_bytes.len();
+            let req_val: Value = serde_json::from_slice(&req_bytes).unwrap();
+            let resp = handle_request(&req_val).unwrap();
+            let resp_bytes = serde_json::to_vec(&resp).unwrap();
+            stateless_resp_bytes = resp_bytes.len();
+        }
+        let stateless_ms = t0.elapsed().as_secs_f64() * 1000.0 / f64::from(iterations);
+
+        // Measure stateful WorkspaceSession delta round-trip (serialize req -> parse req -> compute -> serialize resp).
+        let mut session_req = base_dyn;
+        session_req["has_explicit_selection"] = json!(true);
+        session_req["selected_ids"] = json!(["/photos/album/IMG_00001.jpg"]);
+        session_req["search"] = json!("IMG_012");
+
+        let t1 = std::time::Instant::now();
+        let mut session_req_bytes = 0usize;
+        let mut session_resp_bytes = 0usize;
+        for _ in 0..iterations {
+            let req_bytes = serde_json::to_vec(&session_req).unwrap();
+            session_req_bytes = req_bytes.len();
+            let req_val: Value = serde_json::from_slice(&req_bytes).unwrap();
+            let resp = session.handle_request(&req_val).unwrap();
+            assert_eq!(resp["items_mode"], "delta");
+            assert_eq!(resp["visible_indices"]["all"].as_array().unwrap().len(), 100);
+            let resp_bytes = serde_json::to_vec(&resp).unwrap();
+            session_resp_bytes = resp_bytes.len();
+        }
+        let session_ms = t1.elapsed().as_secs_f64() * 1000.0 / f64::from(iterations);
+
+        eprintln!(
+            "[bench 5000 items] stateless={stateless_ms:.2}ms (req={stateless_req_bytes}B, resp={stateless_resp_bytes}B) vs session={session_ms:.2}ms (req={session_req_bytes}B, resp={session_resp_bytes}B) speedup={:.1}x",
+            stateless_ms / session_ms.max(0.001)
+        );
+        assert!(session_req_bytes < stateless_req_bytes / 100);
+        assert!(session_resp_bytes < stateless_resp_bytes / 10);
     }
 }

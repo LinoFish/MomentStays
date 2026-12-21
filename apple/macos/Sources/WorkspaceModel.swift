@@ -317,9 +317,13 @@ private final class CoreWorkspacePlan {
     var availableTime = false; var availableMetadataTime = false; var isTimeOnlyWorkspace = false
     var canReviewMigration = false; var canApproveMigration = false; var canStart = false; var sourceSignature: Int?
 
-    func reset(_ rev: Int) {
-        revision = rev; sourceSignature = nil
-        byID = [:]; burstsByID = [:]; selectedBurstGroups = []
+    func reset(_ rev: Int, clearItems: Bool = true) {
+        revision = rev
+        if clearItems {
+            sourceSignature = nil
+            byID = [:]
+        }
+        burstsByID = [:]; selectedBurstGroups = []
         migrationScopeItems = []; migrationReadyItems = []; migrationUnconvertedItems = []
         manualItems = []; conversionItems = []; visible = [:]
         hiddenSelectionCount = 0; motionCount = 0; issueCount = 0
@@ -336,9 +340,9 @@ final class WorkspaceModel: ObservableObject {
     @Published private(set) var sources: [URL] = []
     @Published private(set) var sourceLabel = "尚未选择原片"
     @Published private(set) var output: URL? { didSet { derivedRevision &+= 1 } }
-    @Published private(set) var items: [PhotoQueueItem] = [] { didSet { derivedRevision &+= 1 } }
+    @Published private(set) var items: [PhotoQueueItem] = [] { didSet { itemsRevision &+= 1; derivedRevision &+= 1 } }
     @Published private(set) var burstGroups: [BurstGroup] = [] {
-        didSet { burstMembership = Self.membership(burstGroups); derivedRevision &+= 1 }
+        didSet { burstMembership = Self.membership(burstGroups); itemsRevision &+= 1; derivedRevision &+= 1 }
     }
     @Published var burstReviewPresented = false
     @Published private(set) var queueScope: PhotoQueueScope = .ready { didSet { derivedRevision &+= 1 } }
@@ -381,6 +385,9 @@ final class WorkspaceModel: ObservableObject {
     private(set) var isPreview = false
 
     private var derivedRevision = 0
+    private var itemsRevision = 0
+    private var syncedItemsRevision = -1
+    private let workspaceSession = RustCore.WorkspaceSession()
     private let corePlan = CoreWorkspacePlan()
     private var burstMembership: [String:Int] = [:]
     private var burstApproved = false; private var burstOutput: URL?; private var followsConversionResults = false
@@ -402,7 +409,7 @@ final class WorkspaceModel: ObservableObject {
     private var token = StopToken(); private var operation = UUID()
     private var scanComplete = false { didSet { derivedRevision &+= 1 } }
     private var inspectionActive = false; private var rowIndices: [String: Int] = [:]
-    private var sourceOrigins: [String: LibraryOrigin] = [:] { didSet { derivedRevision &+= 1 } }
+    private var sourceOrigins: [String: LibraryOrigin] = [:] { didSet { itemsRevision &+= 1; derivedRevision &+= 1 } }
     private var coverVersions: [String:SourceVersion] = [:]
     private struct OutputChoice { let destination: OutputDestination; let confirmed: Bool?; let folder: URL?; let albumID: String?; let albumTitle: String }
     private var outputChoices: [ConversionDirection:OutputChoice] = [:]
@@ -435,25 +442,47 @@ final class WorkspaceModel: ObservableObject {
         return BurstChoice(signature: sig, representative: raw["representative"] as? String, independent: raw["independent"] as? Bool ?? false)
     }
 
+    private func decodePlanItem(_ item: PhotoQueueItem, _ r: [String: Any]) -> CoreWorkspacePlan.Item {
+        CoreWorkspacePlan.Item(item: item,
+            category: (r["category"] as? String).flatMap(PhotoState.init(rawValue:)) ?? .inspect,
+            displayState: (r["display_state"] as? String).flatMap(PhotoState.init(rawValue:)) ?? .inspect,
+            blockingReason: r["blocking_reason"] as? String, isTimeRepairCandidate: r["is_time_repair_candidate"] as? Bool ?? false,
+            isMigrationReady: r["is_migration_ready"] as? Bool ?? false, previewRisk: r["preview_risk"] as? Bool ?? false,
+            anticipatedStatus: r["anticipated_status"] as? String ?? "", expectedResources: r["expected_resources"] as? String ?? "",
+            anticipatedTime: r["anticipated_time"] as? String, planSummary: r["plan_summary"] as? String ?? "")
+    }
+
     private func rebuildCorePlan() {
-        corePlan.reset(derivedRevision)
-        let customCovers = settings.direction == .toApple && settings.coverSelections?.isEmpty == false
-        let itemsPayload: [[String: Any]] = items.map { item in
-            let id = item.id
-            var v: [String: Any] = ["id": id, "name": item.name, "relative": item.relative, "manufacturer": item.manufacturer,
-                "detail": item.detail, "hdr": item.hdr, "motion": item.isMotion, "static": item.row.confirmedStatic,
-                "allows_static_hdr": item.allowsStaticHDR, "cover": item.cover, "extension": item.source.pathExtension.lowercased(),
-                "manual_cover": settings.manualCovers?[id] != nil, "custom_cover": customCovers && settings.coverIndex(for: item.source) != nil,
-                "manual_midpoint": settings.manualMidpoints?[id] == true, "has_origin": sourceOrigins[id] != nil,
-                "original_stem": PhotoTimeRepair.stem(sourceOrigins[id]?.filename ?? item.name)]
-            if let k = item.row.hdrKind { v["hdr_kind"] = k }
-            if let b = item.row.burst { v["burst"] = ["supported": b.supported, "reason": b.reason] }
-            if let m = item.row.captureTimeMissing { v["capture_time_missing"] = m }
-            if let s = item.row.privateHDRSupported { v["private_hdr_supported"] = s }
-            if let r = item.row.privateHDRReason { v["private_hdr_reason"] = r }
-            if let st = item.resultState { v["result_state"] = st.rawValue }
-            return v
+        let needsItemSync = itemsRevision != syncedItemsRevision
+        corePlan.reset(derivedRevision, clearItems: needsItemSync)
+        if needsItemSync {
+            let itemsPayload: [[String: Any]] = items.map { item in
+                let id = item.id
+                var v: [String: Any] = ["id": id, "name": item.name, "relative": item.relative, "manufacturer": item.manufacturer,
+                    "detail": item.detail, "hdr": item.hdr, "motion": item.isMotion, "static": item.row.confirmedStatic,
+                    "allows_static_hdr": item.allowsStaticHDR, "cover": item.cover, "extension": item.source.pathExtension.lowercased(),
+                    "has_origin": sourceOrigins[id] != nil,
+                    "original_stem": PhotoTimeRepair.stem(sourceOrigins[id]?.filename ?? item.name)]
+                if let k = item.row.hdrKind { v["hdr_kind"] = k }
+                if let b = item.row.burst { v["burst"] = ["supported": b.supported, "reason": b.reason] }
+                if let m = item.row.captureTimeMissing { v["capture_time_missing"] = m }
+                if let s = item.row.privateHDRSupported { v["private_hdr_supported"] = s }
+                if let r = item.row.privateHDRReason { v["private_hdr_reason"] = r }
+                if let st = item.resultState { v["result_state"] = st.rawValue }
+                return v
+            }
+            guard (try? workspaceSession.call(["op": "sync_items", "items": itemsPayload,
+                "burst_groups": burstGroups.map(burstGroupJSON)], annotateMessages: false)) != nil else { return }
+            syncedItemsRevision = itemsRevision
         }
+        let customCoverIDs: [String]
+        if settings.direction == .toApple, let selections = settings.coverSelections, !selections.isEmpty {
+            customCoverIDs = items.compactMap { settings.coverIndex(for: $0.source) != nil ? $0.id : nil }
+        } else {
+            customCoverIDs = []
+        }
+        let manualCoverIDs = settings.manualCovers.map { Array($0.keys) } ?? []
+        let manualMidpointIDs = settings.manualMidpoints?.compactMap { $0.value ? $0.key : nil } ?? []
         var sp: [String: Any] = ["direction": settings.direction.rawValue, "destination": settings.destination.rawValue,
             "output_confirmed": settings.outputConfirmed == true, "export_mode": settings.exportMode.rawValue,
             "track": settings.track.rawValue, "missing_time": settings.missingTime.rawValue, "container": settings.container.rawValue,
@@ -464,8 +493,9 @@ final class WorkspaceModel: ObservableObject {
         if let v = settings.photoTimeRepair { sp["photo_time_repair"] = v }
         if let v = settings.photoTimeSynthetic { sp["photo_time_synthetic"] = v }
         if let v = settings.photoTimeZone { sp["photo_time_zone"] = v }
-        var req: [String: Any] = ["op": "plan", "items": itemsPayload, "settings": sp,
-            "burst_groups": burstGroups.map(burstGroupJSON), "burst_choices": burstChoiceJSON(settings.burstChoices),
+        var req: [String: Any] = ["op": "plan", "diff_items": true, "settings": sp,
+            "burst_choices": burstChoiceJSON(settings.burstChoices),
+            "manual_cover_ids": manualCoverIDs, "custom_cover_ids": customCoverIDs, "manual_midpoint_ids": manualMidpointIDs,
             "selected_ids": Array(selectedIDs), "has_explicit_selection": hasExplicitSelection,
             "queue_scope": queueScope.rawValue, "feature_filters": migrationFeatureFilters.map(\.rawValue), "search": migrationSearch,
             "unconverted_export": unconvertedExport.rawValue, "unconverted_output_set": unconvertedOutput != nil,
@@ -473,18 +503,20 @@ final class WorkspaceModel: ObservableObject {
             "output_is_chosen": outputIsChosen, "manual_plan_active": manualPlan != nil,
             "manual_preparation": manualPreparation, "manual_prompt_presented": manualPromptPresented, "default_time_zone": TimeZone.current.identifier]
         if let src = migrationSource { req["source_filter"] = src }
-        guard let reply = try? RustCore.workspace(req) else { return }
+        guard let reply = try? workspaceSession.call(req) else { return }
 
         func pick(_ key: String) -> [PhotoQueueItem] { (reply[key] as? [Int] ?? []).compactMap { items.indices.contains($0) ? items[$0] : nil } }
-        if let rawItems = reply["items"] as? [[String: Any]], rawItems.count == items.count {
+        if reply["items_mode"] as? String == "delta", let changedItems = reply["changed_items"] as? [[String: Any]] {
+            for r in changedItems {
+                if let idx = r["index"] as? Int, items.indices.contains(idx) {
+                    let item = items[idx]
+                    corePlan.byID[item.id] = decodePlanItem(item, r)
+                }
+            }
+        } else if let rawItems = reply["items"] as? [[String: Any]], rawItems.count == items.count {
+            corePlan.byID.removeAll(keepingCapacity: true)
             for (item, r) in zip(items, rawItems) where corePlan.byID[item.id] == nil {
-                corePlan.byID[item.id] = CoreWorkspacePlan.Item(item: item,
-                    category: (r["category"] as? String).flatMap(PhotoState.init(rawValue:)) ?? .inspect,
-                    displayState: (r["display_state"] as? String).flatMap(PhotoState.init(rawValue:)) ?? .inspect,
-                    blockingReason: r["blocking_reason"] as? String, isTimeRepairCandidate: r["is_time_repair_candidate"] as? Bool ?? false,
-                    isMigrationReady: r["is_migration_ready"] as? Bool ?? false, previewRisk: r["preview_risk"] as? Bool ?? false,
-                    anticipatedStatus: r["anticipated_status"] as? String ?? "", expectedResources: r["expected_resources"] as? String ?? "",
-                    anticipatedTime: r["anticipated_time"] as? String, planSummary: r["plan_summary"] as? String ?? "")
+                corePlan.byID[item.id] = decodePlanItem(item, r)
             }
         }
         if let rawBursts = reply["bursts"] as? [[String: Any]], rawBursts.count == burstGroups.count {

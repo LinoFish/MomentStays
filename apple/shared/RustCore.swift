@@ -177,6 +177,30 @@ extension RustCore {
         }) else { throw Failure("Rust workspace: missing response") }
         return try decodeJSONResponse(reply, label: "Rust workspace")
     }
+
+    /// Stateful Rust-owned workspace session (`ms_workspace_session_*`).
+    final class WorkspaceSession {
+        private let handle: UnsafeMutableRawPointer
+
+        init() {
+            guard let ptr = ms_workspace_session_new() else {
+                fatalError("Rust bridge: failed to create workspace session")
+            }
+            handle = ptr
+        }
+
+        deinit { ms_workspace_session_free(handle) }
+
+        func call(_ request: [String:Any], annotateMessages: Bool = true) throws -> [String:Any] {
+            var request = request
+            if annotateMessages { request["messages"] = true }
+            let input = try JSONSerialization.data(withJSONObject:request,options:[])
+            guard let reply = input.withUnsafeBytes({ raw in
+                ms_workspace_session_call(handle, raw.bindMemory(to:UInt8.self).baseAddress, raw.count)
+            }) else { throw Failure("Rust workspace session: missing response") }
+            return try RustCore.decodeJSONResponse(reply, label: "Rust workspace session")
+        }
+    }
     static func scanRow(_ v: [String:Any]) -> ScanRow? {
         guard let source = v["source"] as? String else { return nil }
         var row = ScanRow(source:URL(fileURLWithPath:source),relative:v["relative"] as? String ?? "",isMotion:v["motion"] as? Bool ?? false,

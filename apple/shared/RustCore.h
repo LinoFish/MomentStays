@@ -56,4 +56,9 @@ void *ms_delivery_store_call(const uint8_t *request, size_t len, const void *tok
 
 // Platform-independent workspace state machine and orchestration rules.
 void *ms_workspace_call(const uint8_t *request, size_t len);
+
+// Stateful workspace session holding scanned items & burst groups across interactive plan updates.
+void *ms_workspace_session_new(void);
+void ms_workspace_session_free(void *session);
+void *ms_workspace_session_call(void *session, const uint8_t *request, size_t len);
 #endif
