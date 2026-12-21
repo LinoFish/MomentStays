@@ -307,13 +307,80 @@ final class PhotoLibraryService {
         completed.albumID = collection.localIdentifier; completed.state = "completed"; try store.save(completed)
     }
 
-    // Each media pair is one Photos transaction. Album association is retriable separately.
+    private func fetchAlbumMemberIDs(_ collection: PHAssetCollection, options: PHFetchOptions? = nil) -> Set<String> {
+        var ids: Set<String> = []
+        PHAsset.fetchAssets(in: collection, options: options).enumerateObjects { item, _, _ in
+            ids.insert(item.localIdentifier)
+        }
+        return ids
+    }
+
+    // Each media pair is one Photos transaction. Album association is batched and retriable separately.
     func importResults(_ task: inout DeliveryTask, store: DeliveryStore, token: StopToken,
                        progress: @escaping (String) -> Void) throws -> String {
         try store.validate()
         guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized || PHPhotoLibrary.authorizationStatus(for: .readWrite) == .limited else { throw Failure("图库权限已撤销，请重新授权后重试导入") }
         let collection = try album(task.settings)
+        var albumMemberIDs = fetchAlbumMemberIDs(collection)
+        struct PendingAlbumEntry {
+            let file: DeliveredFile
+            let asset: PHAsset
+            let record: LibraryImportRecord
+        }
+        let albumBatchSize = 50
+        var pendingAlbumBatch: [PendingAlbumEntry] = []
+        pendingAlbumBatch.reserveCapacity(albumBatchSize)
         var imported = 0, existing = 0, failures: [String] = []
+
+        func flushAlbumBatch() {
+            guard !pendingAlbumBatch.isEmpty else { return }
+            let batch = pendingAlbumBatch
+            pendingAlbumBatch.removeAll(keepingCapacity: true)
+            var seenAddIDs: Set<String> = []
+            var assetsToAdd: [PHAsset] = []
+            for entry in batch {
+                let id = entry.asset.localIdentifier
+                if !albumMemberIDs.contains(id) && seenAddIDs.insert(id).inserted {
+                    assetsToAdd.append(entry.asset)
+                }
+            }
+            var addError: Error?
+            if !assetsToAdd.isEmpty {
+                do {
+                    try change { PHAssetCollectionChangeRequest(for: collection)?.addAssets(assetsToAdd as NSArray) }
+                    albumMemberIDs = fetchAlbumMemberIDs(collection)
+                } catch {
+                    addError = error
+                }
+            }
+            var completedRecords: [LibraryImportRecord] = []
+            var confirmedEntries: [PendingAlbumEntry] = []
+            completedRecords.reserveCapacity(batch.count)
+            for entry in batch {
+                if albumMemberIDs.contains(entry.asset.localIdentifier) {
+                    var completed = entry.record
+                    completed.albumID = collection.localIdentifier
+                    completed.state = "completed"
+                    completed.message = ""
+                    completedRecords.append(completed)
+                    confirmedEntries.append(entry)
+                } else {
+                    // Record stays in "created" state on disk so retry associates without recreating.
+                    let reason = addError?.localizedDescription ?? "照片已入库但加入相册未确认，可重试关联"
+                    failures.append(URL(fileURLWithPath: entry.file.source).lastPathComponent + "：" + reason)
+                }
+            }
+            if !completedRecords.isEmpty {
+                do {
+                    try store.saveBatch(completedRecords)
+                } catch {
+                    for entry in confirmedEntries {
+                        failures.append(URL(fileURLWithPath: entry.file.source).lastPathComponent + "：" + error.localizedDescription)
+                    }
+                }
+            }
+        }
+
         for (index, file) in task.results.enumerated() {
             if token.isCancelled { break }
             progress("导入相册 \(index + 1) / \(task.results.count)")
@@ -390,15 +457,14 @@ final class PhotoLibraryService {
                 if let lat = file.origin?.latitude, let lon = file.origin?.longitude {
                     guard let loc = asset.location, abs(loc.coordinate.latitude - lat) < 0.00001, abs(loc.coordinate.longitude - lon) < 0.00001 else { throw Failure("入库位置不一致") }
                 }
-                let members = PHAsset.fetchAssets(in: collection, options: nil)
-                var inAlbum = false; members.enumerateObjects { item, _, stop in if item.localIdentifier == asset.localIdentifier { inAlbum = true; stop.pointee = true } }
-                if !inAlbum { try change { PHAssetCollectionChangeRequest(for: collection)?.addAssets([asset] as NSArray) } }
-                let check = PHAsset.fetchAssets(in: collection, options: nil)
-                var confirmed = false; check.enumerateObjects { item, _, stop in if item.localIdentifier == asset.localIdentifier { confirmed = true; stop.pointee = true } }
-                guard confirmed else { throw Failure("照片已入库但加入相册未确认，可重试关联") }
-                var completed = record ?? LibraryImportRecord(key: file.key, assetID: asset.localIdentifier, state: "created")
-                completed.albumID = collection.localIdentifier; completed.state = "completed"; completed.message = ""
-                try store.save(completed)
+                let baseRecord = record ?? LibraryImportRecord(key: file.key, assetID: asset.localIdentifier, state: "created")
+                if baseRecord.state == "completed", baseRecord.albumID == collection.localIdentifier, albumMemberIDs.contains(asset.localIdentifier) {
+                    continue
+                }
+                pendingAlbumBatch.append(PendingAlbumEntry(file: file, asset: asset, record: baseRecord))
+                if pendingAlbumBatch.count >= albumBatchSize {
+                    flushAlbumBatch()
+                }
             } catch {
                 if file.burst != nil, var record = store.records()[file.key] {
                     record.state = "needs-review"; record.message = error.localizedDescription; try? store.save(record)
@@ -406,6 +472,7 @@ final class PhotoLibraryService {
                 failures.append(URL(fileURLWithPath: file.source).lastPathComponent + "：" + error.localizedDescription)
             }
         }
+        flushAlbumBatch()
         let summary = "入库新增 \(imported) · 已有 \(existing) · 未完成 \(failures.count)" + (token.isCancelled ? " · 已停止" : "")
         let burstMessages = task.results.filter { $0.burst != nil }.compactMap { store.records()[$0.key]?.message }.filter { !$0.isEmpty }
         task.importSummary = summary + (burstMessages.isEmpty ? "" : "\n" + burstMessages.joined(separator:"\n")) + (failures.isEmpty ? "" : "\n" + failures.joined(separator: "\n")); try store.save(task)
