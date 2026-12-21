@@ -164,33 +164,26 @@ final class MotionPreviewSession {
             }
         }
         try check(token)
+        let tracks = try RustCore.trackInfo(movie, token: token)
+        guard let videoInfo = tracks.first(where: { $0.handler == "vide" }) else { throw Failure("没有可预览的视频轨") }
         let asset = AVURLAsset(url: movie)
         guard let track = asset.tracks(withMediaType: .video).first else { throw Failure("没有可预览的视频轨") }
-        let info = try trackInfo(asset, track)
         try check(token)
         // Readers may expose a leading empty edit (for example a clip whose first PTS
         // is 2 seconds). Trim to actual visible samples so the preview begins at its first frame.
-        func presented(_ media: CMTime) throws -> CMTime {
-            let mappings = track.segments.filter { !$0.isEmpty && CMTimeRangeContainsTime($0.timeMapping.source, time: media) }
-            if track.segments.isEmpty { return media }
-            guard mappings.count == 1 else { throw Failure("视频编辑时间线无法唯一定位预览画面") }
-            let mapping = mappings[0].timeMapping
-            return CMTimeMapTimeFromRangeToRange(media, fromRange: mapping.source, toRange: mapping.target)
-        }
-        let visible = zip(info.pts, info.durations).compactMap { point, length -> (CMTime, CMTime, CMTime)? in
-            guard let time = try? presented(point) else { return nil }
-            return (point, time, length)
-        }.sorted { CMTimeCompare($0.1, $1.1) < 0 }
+        let ptsScale = videoInfo.presentedTimescale
+        let mediaScale = videoInfo.timescale
+        let visible: [(presented: CMTime, duration: CMTime)] = zip(videoInfo.presentedPTS, videoInfo.durations).compactMap { presented, length in
+            guard let presented else { return nil }
+            return (CMTime(value: presented, timescale: ptsScale), CMTime(value: length, timescale: mediaScale))
+        }.sorted { CMTimeCompare($0.presented, $1.presented) < 0 }
         guard let first = visible.first, let last = visible.last else { throw Failure("视频没有可预览的画面") }
-        var lastDuration = last.2
+        var lastDuration = last.duration
         if !lastDuration.isNumeric || seconds(lastDuration) <= 0 {
             guard visible.count > 1 else { throw Failure("无法确定预览画面时长") }
-            lastDuration = CMTimeSubtract(last.1, visible[visible.count - 2].1)
-        } else if let segment = track.segments.first(where: { !$0.isEmpty && CMTimeRangeContainsTime($0.timeMapping.source, time: last.0) }) {
-            let mapping = segment.timeMapping
-            lastDuration = CMTimeSubtract(CMTimeMapTimeFromRangeToRange(CMTimeAdd(last.0, lastDuration), fromRange: mapping.source, toRange: mapping.target), last.1)
+            lastDuration = CMTimeSubtract(last.presented, visible[visible.count - 2].presented)
         }
-        let range = CMTimeRange(start: first.1, end: CMTimeMinimum(CMTimeAdd(last.1, lastDuration), CMTimeRangeGetEnd(track.timeRange)))
+        let range = CMTimeRange(start: first.presented, end: CMTimeMinimum(CMTimeAdd(last.presented, lastDuration), CMTimeRangeGetEnd(track.timeRange)))
         let duration = seconds(range.duration)
         guard duration.isFinite, duration > 0 else { throw Failure("视频时长无效，无法预览") }
         let composition = AVMutableComposition()
@@ -199,12 +192,11 @@ final class MotionPreviewSession {
         }
         try previewTrack.insertTimeRange(range, of: track, at: .zero)
         previewTrack.preferredTransform = track.preferredTransform
-        func offset(_ media: CMTime) throws -> Double {
-            let value = seconds(CMTimeSubtract(try presented(media), range.start))
-            guard value.isFinite, value >= -0.000002, value < duration else { throw Failure("画面超出可预览时间范围") }
+        let frames: [Double] = visible.compactMap { sample in
+            let value = seconds(CMTimeSubtract(sample.presented, range.start))
+            guard value.isFinite, value >= -0.000002, value < duration else { return nil }
             return max(0, value)
         }
-        let frames = info.pts.compactMap { try? offset($0) }.sorted()
         guard !frames.isEmpty else { throw Failure("视频没有可预览的画面") }
         var cover: Double?, issue: String?
         var candidateSession: CoverCandidateSession?, choices: [PreviewCoverCandidate] = [], candidateIssue: String?
