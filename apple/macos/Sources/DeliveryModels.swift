@@ -250,6 +250,11 @@ final class DeliveryStore {
     func inspected(_ id: String, version: String, scope: String) throws {
         _ = try RustCore.deliveryStore(["action":"inspected","root":root.path,"id":id,"version":version,"scope":scope])
     }
+    func inspectedBatch(_ entries: [(id: String, version: String)], scope: String) throws {
+        guard !entries.isEmpty else { return }
+        let payload = entries.map { ["id": $0.id, "version": $0.version] }
+        _ = try RustCore.deliveryStore(["action":"inspected-batch","root":root.path,"scope":scope,"entries":payload])
+    }
     func removeTask(_ task: DeliveryTask, active: Set<String>) throws {
         _ = try RustCore.deliveryStore(["action":"remove-task","root":root.path,"task_id":task.id,"active":Array(active)])
     }
