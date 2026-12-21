@@ -92,6 +92,16 @@ private func rustJSON(_ pointer: UnsafePointer<UInt8>?, _ count: Int) -> Any? {
 }
 
 extension RustCore {
+    private static func decodeJSONResponse(_ reply: UnsafeMutableRawPointer, label: String) throws -> [String:Any] {
+        defer { ms_core_free(reply) }
+        let payload = try bytes(reply, 0)
+        let data = Data(payload), parsed = try JSONSerialization.jsonObject(with: data)
+        guard let value = (CoreText.carries(data) ? CoreText.take(parsed) : parsed) as? [String:Any] else {
+            throw Failure("\(label): invalid response")
+        }
+        if let error = value["error"] as? String { throw Failure(error) }
+        return value
+    }
     static func engine(_ request: [String:Any], token: StopToken? = nil,
                        progress: ((BatchProgress)->Void)? = nil,
                        existing: ((URL,URL)->ExistingOutputDecision)? = nil,
@@ -144,12 +154,7 @@ extension RustCore {
             guard let reply = input.withUnsafeBytes({ raw in
                 ms_core_engine(&host,raw.bindMemory(to:UInt8.self).baseAddress,raw.count,token?.rustToken)
             }) else { throw Failure("Rust engine: missing response") }
-            defer { ms_core_free(reply) }
-            let payload = try bytes(reply,0)
-            let data = Data(payload), parsed = try JSONSerialization.jsonObject(with:data)
-            guard let value = (CoreText.carries(data) ? CoreText.take(parsed) : parsed) as? [String:Any] else { throw Failure("Rust engine: invalid response") }
-            if let error = value["error"] as? String { throw Failure(error) }
-            return value
+            return try decodeJSONResponse(reply, label: "Rust engine")
         }
     }
     static func deliveryStore(_ request: [String:Any], token: StopToken? = nil) throws -> [String:Any] {
@@ -160,14 +165,7 @@ extension RustCore {
             guard let reply = input.withUnsafeBytes({ raw in
                 ms_delivery_store_call(raw.bindMemory(to:UInt8.self).baseAddress,raw.count,token?.rustToken)
             }) else { throw Failure("Rust delivery store: missing response") }
-            defer { ms_core_free(reply) }
-            let payload = try bytes(reply,0)
-            let data = Data(payload), parsed = try JSONSerialization.jsonObject(with:data)
-            guard let value = (CoreText.carries(data) ? CoreText.take(parsed) : parsed) as? [String:Any] else {
-                throw Failure("Rust delivery store: invalid response")
-            }
-            if let error = value["error"] as? String { throw Failure(error) }
-            return value
+            return try decodeJSONResponse(reply, label: "Rust delivery store")
         }
     }
     static func workspace(_ request: [String:Any]) throws -> [String:Any] {
@@ -177,14 +175,7 @@ extension RustCore {
         guard let reply = input.withUnsafeBytes({ raw in
             ms_workspace_call(raw.bindMemory(to:UInt8.self).baseAddress,raw.count)
         }) else { throw Failure("Rust workspace: missing response") }
-        defer { ms_core_free(reply) }
-        let payload = try bytes(reply,0)
-        let data = Data(payload), parsed = try JSONSerialization.jsonObject(with:data)
-        guard let value = (CoreText.carries(data) ? CoreText.take(parsed) : parsed) as? [String:Any] else {
-            throw Failure("Rust workspace: invalid response")
-        }
-        if let error = value["error"] as? String { throw Failure(error) }
-        return value
+        return try decodeJSONResponse(reply, label: "Rust workspace")
     }
     static func scanRow(_ v: [String:Any]) -> ScanRow? {
         guard let source = v["source"] as? String else { return nil }
