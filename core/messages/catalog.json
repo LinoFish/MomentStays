@@ -5762,8 +5762,8 @@
   },
   {
    "code": "workspace_state.anticipated_time_formatted",
-   "zh": "预计时间：{formatted} · {origin} · {zone}",
-   "en": "Expected time: {formatted} · {origin} · {zone}"
+   "zh": "预计时间：{formatted} · {origin} · {zone_id}",
+   "en": "Expected time: {formatted} · {origin} · {zone_id}"
   },
   {
    "code": "workspace_state.time_synthetic",
@@ -5937,8 +5937,8 @@
   },
   {
    "code": "workspace_state.original_export_delivery_detail",
-   "zh": "原样导出：{title} · {detail}",
-   "en": "Original export: {title} · {detail}"
+   "zh": "原样导出：{title} · {d}",
+   "en": "Original export: {title} · {d}"
   },
   {
    "code": "workspace_state.original_export_copied",
@@ -5951,19 +5951,29 @@
    "en": "Verified and reused"
   },
   {
+   "code": "workspace_state.original_export_skipped",
+   "zh": "已跳过",
+   "en": "Skipped"
+  },
+  {
+   "code": "workspace_state.original_export_failed",
+   "zh": "失败",
+   "en": "Failed"
+  },
+  {
    "code": "workspace_state.original_export_unfinished",
    "zh": "未完成",
    "en": "Incomplete"
   },
   {
    "code": "workspace_state.sources_count_label",
-   "zh": "{count} 个文件／文件夹",
-   "en": "{count} files/folders"
+   "zh": "{p1} 个文件／文件夹",
+   "en": "{p1} files/folders"
   },
   {
    "code": "workspace_state.multi_source_label",
-   "zh": "多处来源 · {count} 项",
-   "en": "Multiple sources · {count} items"
+   "zh": "多处来源 · {p1} 项",
+   "en": "Multiple sources · {p1} items"
   }
  ],
  "joins": [

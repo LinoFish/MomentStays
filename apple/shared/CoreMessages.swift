@@ -1174,7 +1174,7 @@ workspace_state.res_burst	Expected output: selected burst members and group reso
 workspace_state.res_static_hdr	Expected output: static HDR still image without Live Photo video	预计输出：静态 HDR 单图，不生成实况视频
 workspace_state.time_origin_unix	Unix timestamp	Unix 时间
 workspace_state.time_origin_filename	Filename candidate; please verify	文件名候选，待核对
-workspace_state.anticipated_time_formatted	Expected time: {formatted} · {origin} · {zone}	预计时间：{formatted} · {origin} · {zone}
+workspace_state.anticipated_time_formatted	Expected time: {formatted} · {origin} · {zone_id}	预计时间：{formatted} · {origin} · {zone_id}
 workspace_state.time_synthetic	Synthetic time generated from frozen baseline and original filename order; not real capture time.	按冻结基准与原文件名顺序生成合成时间，非真实拍摄时间。
 workspace_state.time_none	No reliable time available; original metadata preserved and not counted as repaired.	没有可靠时间，保留原元数据，不计为补缺成功。
 workspace_state.plan_copied	Photo was already exported as original resource and not counted as converted. Verified result exists; skipped in this run.	照片已按原资源输出，未计为转换。已有已校验结果，本轮不重复处理。
@@ -1209,12 +1209,14 @@ workspace_state.scope_to_android	Import complete Apple Live Photos (still and si
 workspace_state.scope_android_to_android	Only verified Google Motion Photo JPEG to HONOR is supported; import from local files; HEIC and Photos library sources are not supported.	仅支持已验证的 Google Motion Photo JPEG → 荣耀；从本地文件导入，不支持 HEIC 或相册来源。
 workspace_state.scope_honor_to_google	Only recognized HONOR motion photo JPEG to Google is supported; import from local files; HEIC and Photos library sources are not supported.	仅支持已识别的荣耀实况 JPEG → Google；从本地文件导入，不支持 HEIC 或相册来源。
 workspace_state.original_export_delivery	Original export: {title}	原样导出：{title}
-workspace_state.original_export_delivery_detail	Original export: {title} · {detail}	原样导出：{title} · {detail}
+workspace_state.original_export_delivery_detail	Original export: {title} · {d}	原样导出：{title} · {d}
 workspace_state.original_export_copied	Copy created	已生成副本
 workspace_state.original_export_resumed	Verified and reused	已校验复用
+workspace_state.original_export_skipped	Skipped	已跳过
+workspace_state.original_export_failed	Failed	失败
 workspace_state.original_export_unfinished	Incomplete	未完成
-workspace_state.sources_count_label	{count} files/folders	{count} 个文件／文件夹
-workspace_state.multi_source_label	Multiple sources · {count} items	多处来源 · {count} 项
+workspace_state.sources_count_label	{p1} files/folders	{p1} 个文件／文件夹
+workspace_state.multi_source_label	Multiple sources · {p1} items	多处来源 · {p1} 项
 join.newline	{first}\n{rest}	{first}\n{rest}
 join.semicolon	{first}; {rest}	{first}；{rest}
 join.middle_dot	{first} · {rest}	{first} · {rest}

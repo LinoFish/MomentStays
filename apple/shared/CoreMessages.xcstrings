@@ -2113,14 +2113,14 @@
         }
       }
     },
-    "Expected time: {formatted} · {origin} · {zone}": {
+    "Expected time: {formatted} · {origin} · {zone_id}": {
       "comment": "core:workspace_state.anticipated_time_formatted",
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "预计时间：{formatted} · {origin} · {zone}"
+            "value": "预计时间：{formatted} · {origin} · {zone_id}"
           }
         }
       }
@@ -2289,6 +2289,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "XMP 引用的扩展数据缺失：{g}"
+          }
+        }
+      }
+    },
+    "Failed": {
+      "comment": "core:workspace_state.original_export_failed",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "失败"
           }
         }
       }
@@ -6901,14 +6913,14 @@
         }
       }
     },
-    "Multiple sources · {count} items": {
+    "Multiple sources · {p1} items": {
       "comment": "core:workspace_state.multi_source_label",
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "多处来源 · {count} 项"
+            "value": "多处来源 · {p1} 项"
           }
         }
       }
@@ -7609,14 +7621,14 @@
         }
       }
     },
-    "Original export: {title} · {detail}": {
+    "Original export: {title} · {d}": {
       "comment": "core:workspace_state.original_export_delivery_detail",
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "原样导出：{title} · {detail}"
+            "value": "原样导出：{title} · {d}"
           }
         }
       }
@@ -9153,6 +9165,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "共享准备已停止；文件保留"
+          }
+        }
+      }
+    },
+    "Skipped": {
+      "comment": "core:workspace_state.original_export_skipped",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已跳过"
           }
         }
       }
@@ -14101,18 +14125,6 @@
         }
       }
     },
-    "{count} files/folders": {
-      "comment": "core:workspace_state.sources_count_label",
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "{count} 个文件／文件夹"
-          }
-        }
-      }
-    },
     "{detail}; PhotoTime filled in {count} photo resources, the rest were kept as recorded or not recognized": {
       "comment": "core:batch.phototime_filled_photo_resources_rest_kept",
       "extractionState": "manual",
@@ -14253,6 +14265,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "{label}封装读回校验失败：视频数据不同"
+          }
+        }
+      }
+    },
+    "{p1} files/folders": {
+      "comment": "core:workspace_state.sources_count_label",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{p1} 个文件／文件夹"
           }
         }
       }
