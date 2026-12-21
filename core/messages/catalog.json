@@ -5961,11 +5961,6 @@
    "en": "Failed"
   },
   {
-   "code": "workspace_state.original_export_unfinished",
-   "zh": "未完成",
-   "en": "Incomplete"
-  },
-  {
    "code": "workspace_state.sources_count_label",
    "zh": "{p1} 个文件／文件夹",
    "en": "{p1} files/folders"

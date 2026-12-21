@@ -1200,7 +1200,6 @@ pub fn msgid(code: &str) -> Option<&'static str> {
         "workspace_state.original_export_resumed" => N_("Verified and reused"),
         "workspace_state.original_export_skipped" => N_("Skipped"),
         "workspace_state.original_export_failed" => N_("Failed"),
-        "workspace_state.original_export_unfinished" => N_("Incomplete"),
         "workspace_state.sources_count_label" => N_("{p1} files/folders"),
         "workspace_state.multi_source_label" => N_("Multiple sources · {p1} items"),
         "join.newline" => N_("{first}\n{rest}"),
