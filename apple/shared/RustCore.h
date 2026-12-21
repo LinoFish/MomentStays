@@ -53,4 +53,7 @@ void *ms_inspection_cache_rows(void *cache, const MsNative *native,
 
 // Persistent delivery store, task history, dedup ledger, collection & share staging.
 void *ms_delivery_store_call(const uint8_t *request, size_t len, const void *token);
+
+// Platform-independent workspace state machine and orchestration rules.
+void *ms_workspace_call(const uint8_t *request, size_t len);
 #endif

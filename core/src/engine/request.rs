@@ -318,6 +318,7 @@ fn respond(
         }
         "delivery-keys" => crate::engine::decisions::file_export::delivery_keys_request(req),
         "delivery-store" => crate::engine::delivery_store::handle_request(token, req),
+        "workspace-state" => crate::engine::workspace_state::handle_request(req),
         "inspection-cache-tables" => Ok(crate::engine::decisions::inspection_cache::tables_json()),
         "inspection-cache-plan" => crate::engine::decisions::inspection_cache::plan_request(req),
         "batch-scheduling" => Ok(crate::engine::decisions::scheduling::request(req)),

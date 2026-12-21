@@ -36,6 +36,9 @@ enum WorkspaceStep: Int, CaseIterable, Identifiable {
         case .results: return "查看执行进度与逐项结果"
         }
     }
+    static func fromCore(_ name: String) -> WorkspaceStep {
+        name == "importPhotos" ? .importPhotos : name == "conversion" ? .conversion : name == "preview" ? .preview : name == "results" ? .results : .direction
+    }
 }
 
 struct MigrationReviewSnapshot {
@@ -109,8 +112,6 @@ struct PhotoQueueItem: Identifiable {
     var state: PhotoState { resultState ?? initialState }
     var detail: String { resultDetail?.isEmpty == false ? resultDetail! : scanDetail }
 
-    /// The queue scope this item is listed under (one core call; WorkspaceModel.category
-    /// answers from one call for the whole queue).
     func category(settings: ConversionSettings) -> PhotoState { Self.categories([self], settings: settings)[0] }
     static func categories(_ items: [PhotoQueueItem], settings: ConversionSettings) -> [PhotoState] {
         coreQueueStates(items.map { (row: $0.row, allowsStaticHDR: $0.allowsStaticHDR, resultState: $0.resultState) }, settings: settings).map(\.category)
@@ -120,45 +121,35 @@ struct PhotoQueueItem: Identifiable {
         self.init(row, allowsStaticHDR: allowsStaticHDR, state: Self.coreQueueStates([(row: row, allowsStaticHDR: allowsStaticHDR, resultState: nil)], settings: ConversionSettings())[0])
     }
     private init(_ row: ScanRow, allowsStaticHDR: Bool, state: CoreQueueState) {
-        self.allowsStaticHDR = allowsStaticHDR
-        self.row = row
+        self.allowsStaticHDR = allowsStaticHDR; self.row = row
         source = row.source; relative = row.relative; isMotion = row.isMotion
         manufacturer = row.manufacturer; manufacturerDetail = row.manufacturerDetail
         hdr = row.hdr; cover = row.cover; scanDetail = row.detail
         initialState = state.initialState; isConvertible = state.isConvertible; isStaticHDR = state.isStaticHDR
     }
-    /// Everything `category(settings:)` reads from the item itself.
     func sameQueueFacts(_ other: PhotoQueueItem) -> Bool {
         resultState == other.resultState && initialState == other.initialState && allowsStaticHDR == other.allowsStaticHDR &&
             isMotion == other.isMotion && cover == other.cover && (row.burst == nil) == (other.row.burst == nil) && source == other.source
     }
-    /// Queue items for many rows from one core call.
     static func make(_ rows: [(row: ScanRow, allowsStaticHDR: Bool)]) -> [PhotoQueueItem] {
         let states = coreQueueStates(rows.map { (row: $0.row, allowsStaticHDR: $0.allowsStaticHDR, resultState: nil) }, settings: ConversionSettings())
         return zip(rows, states).map { PhotoQueueItem($0.0.row, allowsStaticHDR: $0.0.allowsStaticHDR, state: $0.1) }
     }
 }
 
-/// Queue state of one item from the shared Rust decision (`queue-state`,
-/// core/src/engine/decisions/queue.rs).
 struct CoreQueueState: Equatable {
     let isStaticHDR: Bool
     let isConvertible: Bool
     let initialState: PhotoState
     let category: PhotoState
-    // The bridge could not answer: nothing is offered for conversion and the item is listed for checking.
     static let unavailable = CoreQueueState(isStaticHDR: false, isConvertible: false, initialState: .inspect, category: .inspect)
 }
 
 extension PhotoQueueItem {
-    /// One bridge call for every entry. `settings` supplies the direction, the missing-time
-    /// policy, the export mode and the per-source cover choices the category reads.
     static func coreQueueStates(_ entries: [(row: ScanRow, allowsStaticHDR: Bool, resultState: PhotoState?)],
                                 settings: ConversionSettings) -> [CoreQueueState] {
         guard !entries.isEmpty else { return [] }
-        let options: [String:Any] = ["direction":settings.direction.rawValue,"missing_time":settings.missingTime.rawValue,
-                                     "export_mode":settings.exportMode.rawValue]
-        // coverIndex(for:) resolves symlinks; it can only answer when a cover was chosen.
+        let options: [String:Any] = ["direction":settings.direction.rawValue,"missing_time":settings.missingTime.rawValue,"export_mode":settings.exportMode.rawValue]
         let customCovers = settings.direction == .toApple && settings.coverSelections?.isEmpty == false
         let rows: [[String:Any]] = entries.map { entry in
             let row = entry.row, id = row.source.path
@@ -187,26 +178,11 @@ extension PhotoQueueItem {
 }
 
 struct ReportEntry: Identifiable {
-    let id: Int
-    let source: String
-    let output: String?
-    let state: PhotoState
-    let detail: String
+    let id: Int; let source: String; let output: String?; let state: PhotoState; let detail: String
 }
 
-/// What a finished batch means, decided by the shared Rust core in one call
-/// (`batch-outcome`, core/src/engine/decisions/batch_outcome.rs): each row's category
-/// (unchanged copies and static photos apart from the run status), the counts as shown
-/// (historical reports without a `copied` counter), the summary with the static photos
-/// split from the skipped ones, and the completion status.
 struct ConversionReport {
-    let url: URL?
-    let counts: [String: Int]
-    let entries: [ReportEntry]
-    let cancelled: Bool
-    let summary: String
-    /// Completion status line (stopped / finished with failures / complete).
-    let status: String
+    let url: URL?; let counts: [String: Int]; let entries: [ReportEntry]; let cancelled: Bool; let summary: String; let status: String
     init(_ outcome: BatchOutcome) {
         url = outcome.report; cancelled = outcome.cancelled
         let v = CoreBatchOutcome.reply(outcome)
@@ -216,15 +192,10 @@ struct ConversionReport {
                         state: (item["category"] as? String).flatMap(PhotoState.init(rawValue:)) ?? .failed,
                         detail: item["detail"] as? String ?? "")
         }
-        summary = v["summary"] as? String ?? ""
-        status = v["status"] as? String ?? ""
+        summary = v["summary"] as? String ?? ""; status = v["status"] as? String ?? ""
     }
 }
 
-/// The settings a conversion job runs with, decided by the shared Rust core in one call
-/// per job (`batch-job-settings`): with no motion target outside a burst the job runs as
-/// plain Live Photos (primary track, no cover choices); a confirmed manual midpoint for
-/// any target forces the midpoint capture time.
 extension CoreBatchOutcome {
     static func jobSettings(_ settings: ConversionSettings, targets: [(motion: Bool, burst: Bool, manualMidpoint: Bool)]) throws -> ConversionSettings {
         let v = try RustCore.engine(["mode":"batch-job-settings","targets":targets.map { ["motion":$0.motion,"burst":$0.burst,"manual_midpoint":$0.manualMidpoint] }])
@@ -285,8 +256,6 @@ enum PhotoQueueScope: String, CaseIterable, Identifiable {
 }
 
 /// Isolated observable state for high-frequency scan/conversion/delivery progress.
-/// Keeping these fields off `WorkspaceModel` prevents progress ticks from broadcasting
-/// `WorkspaceModel.objectWillChange` across the entire photo grid view tree.
 final class WorkspaceProgressState: ObservableObject {
     @Published private(set) var status = "选择照片或文件夹，开始转换"
     @Published private(set) var currentFile = ""
@@ -300,11 +269,8 @@ final class WorkspaceProgressState: ObservableObject {
     private let throttleIntervalNS: UInt64 = 90_000_000 // 90 ms
 
     func updateImmediate(status: String? = nil, currentFile: String? = nil, progress: Double?? = nil) {
-        flushWorkItem?.cancel()
-        flushWorkItem = nil
-        pendingStatus = nil
-        pendingCurrentFile = nil
-        pendingProgress = nil
+        flushWorkItem?.cancel(); flushWorkItem = nil
+        pendingStatus = nil; pendingCurrentFile = nil; pendingProgress = nil
         if let s = status, self.status != s { self.status = s }
         if let f = currentFile, self.currentFile != f { self.currentFile = f }
         if let p = progress, self.progress != p { self.progress = p }
@@ -317,25 +283,16 @@ final class WorkspaceProgressState: ObservableObject {
         if let p = progress { pendingProgress = p }
         let now = DispatchTime.now().uptimeNanoseconds
         let elapsed = now >= lastPublishUptime ? now - lastPublishUptime : throttleIntervalNS
-        if elapsed >= throttleIntervalNS {
-            flushPending()
-            return
-        }
+        if elapsed >= throttleIntervalNS { flushPending(); return }
         guard flushWorkItem == nil else { return }
-        let remainingNS = throttleIntervalNS - elapsed
-        let item = DispatchWorkItem { [weak self] in
-            self?.flushPending()
-        }
+        let item = DispatchWorkItem { [weak self] in self?.flushPending() }
         flushWorkItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + .nanoseconds(Int(remainingNS)), execute: item)
+        DispatchQueue.main.asyncAfter(deadline: .now() + .nanoseconds(Int(throttleIntervalNS - elapsed)), execute: item)
     }
 
     func flushPending() {
-        flushWorkItem?.cancel()
-        flushWorkItem = nil
-        let s = pendingStatus; pendingStatus = nil
-        let f = pendingCurrentFile; pendingCurrentFile = nil
-        let p = pendingProgress; pendingProgress = nil
+        flushWorkItem?.cancel(); flushWorkItem = nil
+        let s = pendingStatus; pendingStatus = nil; let f = pendingCurrentFile; pendingCurrentFile = nil; let p = pendingProgress; pendingProgress = nil
         if let s = s, self.status != s { self.status = s }
         if let f = f, self.currentFile != f { self.currentFile = f }
         if let p = p, self.progress != p { self.progress = p }
@@ -343,67 +300,237 @@ final class WorkspaceProgressState: ObservableObject {
     }
 }
 
+/// Cached derived state from one Rust `ms_workspace_call(op: "plan")` call.
+private final class CoreWorkspacePlan {
+    struct Item {
+        let item: PhotoQueueItem; let category: PhotoState; let displayState: PhotoState; let blockingReason: String?
+        let isTimeRepairCandidate: Bool; let isMigrationReady: Bool; let previewRisk: Bool
+        let anticipatedStatus: String; let expectedResources: String; let anticipatedTime: String?; let planSummary: String
+    }
+    struct Burst { let signature: String; let selectedCount: Int; let choice: BurstChoice; let blockingReason: String?; let isSelected: Bool }
+    var revision = -1
+    var byID: [String: Item] = [:]; var burstsByID: [String: Burst] = [:]; var selectedBurstGroups: [BurstGroup] = []
+    var migrationScopeItems: [PhotoQueueItem] = []; var migrationReadyItems: [PhotoQueueItem] = []; var migrationUnconvertedItems: [PhotoQueueItem] = []
+    var manualItems: [PhotoQueueItem] = []; var conversionItems: [PhotoQueueItem] = []; var visible: [PhotoQueueScope: [PhotoQueueItem]] = [:]
+    var hiddenSelectionCount = 0; var motionCount = 0; var issueCount = 0
+    var availableLive = false; var availableBurst = false; var availableHonorEHDR = false; var availableHDR = false
+    var availableTime = false; var availableMetadataTime = false; var isTimeOnlyWorkspace = false
+    var canReviewMigration = false; var canApproveMigration = false; var canStart = false; var sourceSignature: Int?
+
+    func reset(_ rev: Int) {
+        revision = rev; sourceSignature = nil
+        byID = [:]; burstsByID = [:]; selectedBurstGroups = []
+        migrationScopeItems = []; migrationReadyItems = []; migrationUnconvertedItems = []
+        manualItems = []; conversionItems = []; visible = [:]
+        hiddenSelectionCount = 0; motionCount = 0; issueCount = 0
+        availableLive = false; availableBurst = false; availableHonorEHDR = false; availableHDR = false
+        availableTime = false; availableMetadataTime = false; isTimeOnlyWorkspace = false
+        canReviewMigration = false; canApproveMigration = false; canStart = false
+    }
+}
+
 final class WorkspaceModel: ObservableObject {
     let progressState = WorkspaceProgressState()
     @Published private(set) var settings = ConversionSettings() { didSet { derivedRevision &+= 1 } }
-    @Published private(set) var phase: TaskPhase = .idle
+    @Published private(set) var phase: TaskPhase = .idle { didSet { derivedRevision &+= 1 } }
     @Published private(set) var sources: [URL] = []
     @Published private(set) var sourceLabel = "尚未选择原片"
-    @Published private(set) var output: URL?
+    @Published private(set) var output: URL? { didSet { derivedRevision &+= 1 } }
     @Published private(set) var items: [PhotoQueueItem] = [] { didSet { derivedRevision &+= 1 } }
     @Published private(set) var burstGroups: [BurstGroup] = [] {
         didSet { burstMembership = Self.membership(burstGroups); derivedRevision &+= 1 }
     }
-    // Views read the scope/ready plan many times per body pass. Every input of
-    // that plan bumps this revision, and the plan is rebuilt lazily once per
-    // revision instead of once per call (which made large queues quadratic).
+    @Published var burstReviewPresented = false
+    @Published private(set) var queueScope: PhotoQueueScope = .ready { didSet { derivedRevision &+= 1 } }
+    @Published var selection: String?
+    @Published private(set) var selectedIDs: Set<String> = [] { didSet { derivedRevision &+= 1 } }
+    @Published private(set) var hasExplicitSelection = false { didSet { derivedRevision &+= 1 } }
+    @Published var manualPromptPresented = false { didSet { derivedRevision &+= 1 } }
+    @Published private(set) var manualPreparation = false { didSet { derivedRevision &+= 1 } }
+    @Published private var candidateCapabilities: [String:CandidateCapability] = [:]
+    @Published private(set) var notice: String?
+    @Published private(set) var report: ConversionReport?
+    @Published var errorMessage: String?
+    @Published var deliverySummary = ""
+    @Published var librarySummary = ""
+    @Published var libraryMonitoring = false
+    @Published var shareReady = false
+    @Published var sharing = false { didSet { derivedRevision &+= 1 } }
+    @Published var recentTasksAvailable = false
+    @Published var recentOutput: URL?
+    @Published var workspaceStep: WorkspaceStep = .direction
+    @Published private(set) var resultScopeIDs: Set<String>?
+    @Published var settingsPresented = false
+    @Published var advancedExpanded = false
+    @Published var experimentalExpanded = false
+    @Published var detailExpanded = false
+    @Published var previewVisible = false
+    @Published var sourceMenuRequested = false
+    @Published private(set) var migrationTargetConfirmed = false { didSet { derivedRevision &+= 1 } }
+    @Published var migrationReviewPresented = false
+    @Published var migrationFeatureFilters: Set<MigrationPhotoFeature> = [] { didSet { derivedRevision &+= 1 } }
+    @Published var migrationSearch = "" { didSet { derivedRevision &+= 1 } }
+    @Published var migrationSearchExpanded = false
+    @Published var migrationSource: String? { didSet { derivedRevision &+= 1 } }
+    @Published var unconvertedExport: UnconvertedExportChoice = .none { didSet { derivedRevision &+= 1 } }
+    @Published var unconvertedExportLocation: UnconvertedExportChoice = .sameLocation
+    @Published var unconvertedOutput: URL? { didSet { derivedRevision &+= 1 } }
+    @Published var resultExportAvailable = false
+    @Published var reviewedMigration: MigrationReviewSnapshot?
+    private(set) var migrationOriginalRows: [ScanRow] = []
+    private(set) var isPreview = false
+
     private var derivedRevision = 0
-    private final class DerivedPlan {
-        var revision = -1
-        var scope: [PhotoQueueItem]?
-        var ready: [PhotoQueueItem]?
-        var readiness: [String:Bool] = [:]
-        var timeCandidates: [String:Bool] = [:]
-        var availableLive: Bool?
-        // actionBlockingReason for every queue item, from one core call.
-        var blocking: [String:String?]?
-        // category for every queue item, from one core call.
-        var categories: [String:(item: PhotoQueueItem, category: PhotoState)]?
-        var visible: [PhotoQueueScope:[PhotoQueueItem]] = [:]
-        var sourceSignature: Int?
-    }
-    private let derivedPlan = DerivedPlan()
-    private var plan: DerivedPlan {
-        if derivedPlan.revision != derivedRevision {
-            derivedPlan.revision = derivedRevision
-            derivedPlan.scope = nil; derivedPlan.ready = nil; derivedPlan.readiness = [:]; derivedPlan.timeCandidates = [:]
-            derivedPlan.availableLive = nil; derivedPlan.blocking = nil; derivedPlan.categories = nil; derivedPlan.visible = [:]; derivedPlan.sourceSignature = nil
-        }
-        return derivedPlan
-    }
-    // Filename time inference is a pure function of name and zone; keep it out of render passes.
+    private let corePlan = CoreWorkspacePlan()
     private var inferredTimes: [String:PhotoTimeRepair.InferredTime?] = [:]
+    private var burstMembership: [String:Int] = [:]
+    private var burstApproved = false; private var burstOutput: URL?; private var followsConversionResults = false
+    private struct ManualPlan { let id = UUID(); let output: URL?; let readyIDs: Set<String>; var answered = false }
+    private var manualPlan: ManualPlan? { didSet { derivedRevision &+= 1 } }
+    private var pendingOutput: URL?
+    private var manualVersions: [String: SourceVersion] = [:]
+    private var selectionVersions: [String: SourceVersion] = [:]
+    private struct CandidateCapability { let version: SourceVersion; let request: UUID; var available: Bool? }
+    private static let candidateQueue = DispatchQueue(label:"MomentStays.cover-capabilities",qos:.utility)
+    private static let manualHashQueue = DispatchQueue(label:"MomentStays.manual-frame-hash",qos:.userInitiated)
+    private var manualFrameRequest: UUID?; private var noticeAfterScan: String?
+
+    var prepareConversion: (ConversionSettings, URL) throws -> URL = { _, output in output }
+    var onConversionFinished: (BatchOutcome, ConversionSettings) -> Void = { _, _ in }
+    var presentExistingOutput: ExistingOutputPresenter = { _, _, reply in reply(.cancel) }
+    var cancelPlatformActivity: () -> Void = {}
+    private let service: ConversionServing
+    private var token = StopToken(); private var operation = UUID()
+    private var scanComplete = false { didSet { derivedRevision &+= 1 } }
+    private var inspectionActive = false; private var rowIndices: [String: Int] = [:]
+    private var sourceOrigins: [String: LibraryOrigin] = [:] { didSet { derivedRevision &+= 1 } }
+    private var coverVersions: [String:SourceVersion] = [:]
+    private struct OutputChoice { let destination: OutputDestination; let confirmed: Bool?; let folder: URL?; let albumID: String?; let albumTitle: String }
+    private var outputChoices: [ConversionDirection:OutputChoice] = [:]
+
+    init(service: ConversionServing = ConversionService()) { self.service = service }
+
+    // MARK: - Unified Rust Derived Plan
+
+    private var plan: CoreWorkspacePlan {
+        if corePlan.revision != derivedRevision { rebuildCorePlan() }
+        return corePlan
+    }
+
+    private func burstChoiceJSON(_ map: [String: BurstChoice]?) -> [String: Any] {
+        (map ?? [:]).mapValues {
+            var d: [String: Any] = ["signature": $0.signature, "independent": $0.independent]
+            if let rep = $0.representative { d["representative"] = rep }
+            return d
+        }
+    }
+    private func burstGroupJSON(_ g: BurstGroup) -> [String: Any] {
+        var d: [String: Any] = ["id": g.id, "signature": g.signature, "supported": g.supported, "ordered": g.ordered, "reason": g.reason, "members": g.members.map { ["source": $0.source] }]
+        if let rep = g.representative { d["representative"] = rep }
+        return d
+    }
+    private func decodeBurstChoice(_ raw: [String: Any]?, fallback: BurstGroup) -> BurstChoice {
+        guard let raw = raw, let sig = raw["signature"] as? String else {
+            return BurstChoice(signature: fallback.signature, representative: fallback.representative)
+        }
+        return BurstChoice(signature: sig, representative: raw["representative"] as? String, independent: raw["independent"] as? Bool ?? false)
+    }
+
+    private func rebuildCorePlan() {
+        corePlan.reset(derivedRevision)
+        let customCovers = settings.direction == .toApple && settings.coverSelections?.isEmpty == false
+        let itemsPayload: [[String: Any]] = items.map { item in
+            let id = item.id
+            var v: [String: Any] = ["id": id, "name": item.name, "relative": item.relative, "manufacturer": item.manufacturer,
+                "detail": item.detail, "hdr": item.hdr, "motion": item.isMotion, "static": item.row.confirmedStatic,
+                "allows_static_hdr": item.allowsStaticHDR, "cover": item.cover, "extension": item.source.pathExtension.lowercased(),
+                "manual_cover": settings.manualCovers?[id] != nil, "custom_cover": customCovers && settings.coverIndex(for: item.source) != nil,
+                "manual_midpoint": settings.manualMidpoints?[id] == true, "has_origin": sourceOrigins[id] != nil,
+                "original_stem": PhotoTimeRepair.stem(sourceOrigins[id]?.filename ?? item.name)]
+            if let k = item.row.hdrKind { v["hdr_kind"] = k }
+            if let b = item.row.burst { v["burst"] = ["supported": b.supported, "reason": b.reason] }
+            if let m = item.row.captureTimeMissing { v["capture_time_missing"] = m }
+            if let s = item.row.privateHDRSupported { v["private_hdr_supported"] = s }
+            if let r = item.row.privateHDRReason { v["private_hdr_reason"] = r }
+            if let st = item.resultState { v["result_state"] = st.rawValue }
+            return v
+        }
+        var sp: [String: Any] = ["direction": settings.direction.rawValue, "destination": settings.destination.rawValue,
+            "output_confirmed": settings.outputConfirmed == true, "export_mode": settings.exportMode.rawValue,
+            "track": settings.track.rawValue, "missing_time": settings.missingTime.rawValue, "container": settings.container.rawValue,
+            "legacy_hdr": settings.legacyHDR, "honor_ehdr": settings.honorEHDR ?? false, "honor_ehdr_enabled": settings.honorEHDREnabled,
+            "private_hdr_experiment_available": settings.privateHDRExperimentAvailable, "private_hdr_experiment_enabled": settings.privateHDRExperimentEnabled]
+        if let v = settings.burstConversion { sp["burst_conversion"] = v }
+        if let v = settings.liveConversion { sp["live_conversion"] = v }
+        if let v = settings.photoTimeRepair { sp["photo_time_repair"] = v }
+        if let v = settings.photoTimeSynthetic { sp["photo_time_synthetic"] = v }
+        if let v = settings.photoTimeZone { sp["photo_time_zone"] = v }
+        var req: [String: Any] = ["op": "plan", "items": itemsPayload, "settings": sp,
+            "burst_groups": burstGroups.map(burstGroupJSON), "burst_choices": burstChoiceJSON(settings.burstChoices),
+            "selected_ids": Array(selectedIDs), "has_explicit_selection": hasExplicitSelection,
+            "queue_scope": queueScope.rawValue, "feature_filters": migrationFeatureFilters.map(\.rawValue), "search": migrationSearch,
+            "unconverted_export": unconvertedExport.rawValue, "unconverted_output_set": unconvertedOutput != nil,
+            "migration_target_confirmed": migrationTargetConfirmed, "scan_complete": scanComplete, "is_busy": isBusy, "sharing": sharing,
+            "output_is_chosen": outputIsChosen, "manual_plan_active": manualPlan != nil,
+            "manual_preparation": manualPreparation, "manual_prompt_presented": manualPromptPresented, "default_time_zone": TimeZone.current.identifier]
+        if let src = migrationSource { req["source_filter"] = src }
+        guard let reply = try? RustCore.workspace(req) else { return }
+
+        func pick(_ key: String) -> [PhotoQueueItem] { (reply[key] as? [Int] ?? []).compactMap { items.indices.contains($0) ? items[$0] : nil } }
+        if let rawItems = reply["items"] as? [[String: Any]], rawItems.count == items.count {
+            for (item, r) in zip(items, rawItems) where corePlan.byID[item.id] == nil {
+                corePlan.byID[item.id] = CoreWorkspacePlan.Item(item: item,
+                    category: (r["category"] as? String).flatMap(PhotoState.init(rawValue:)) ?? .inspect,
+                    displayState: (r["display_state"] as? String).flatMap(PhotoState.init(rawValue:)) ?? .inspect,
+                    blockingReason: r["blocking_reason"] as? String, isTimeRepairCandidate: r["is_time_repair_candidate"] as? Bool ?? false,
+                    isMigrationReady: r["is_migration_ready"] as? Bool ?? false, previewRisk: r["preview_risk"] as? Bool ?? false,
+                    anticipatedStatus: r["anticipated_status"] as? String ?? "", expectedResources: r["expected_resources"] as? String ?? "",
+                    anticipatedTime: r["anticipated_time"] as? String, planSummary: r["plan_summary"] as? String ?? "")
+            }
+        }
+        if let rawBursts = reply["bursts"] as? [[String: Any]], rawBursts.count == burstGroups.count {
+            for (g, r) in zip(burstGroups, rawBursts) {
+                corePlan.burstsByID[g.id] = CoreWorkspacePlan.Burst(signature: g.signature, selectedCount: r["selected_count"] as? Int ?? 0,
+                    choice: decodeBurstChoice(r["choice"] as? [String: Any], fallback: g),
+                    blockingReason: r["blocking_reason"] as? String, isSelected: r["is_selected"] as? Bool ?? false)
+            }
+        }
+        corePlan.selectedBurstGroups = (reply["selected_burst_indices"] as? [Int] ?? []).compactMap { burstGroups.indices.contains($0) ? burstGroups[$0] : nil }
+        corePlan.migrationScopeItems = pick("migration_scope_indices"); corePlan.migrationReadyItems = pick("migration_ready_indices")
+        corePlan.migrationUnconvertedItems = pick("migration_unconverted_indices"); corePlan.manualItems = pick("manual_item_indices")
+        corePlan.conversionItems = pick("conversion_item_indices")
+        if let rawVis = reply["visible_indices"] as? [String: [Int]] {
+            for scope in PhotoQueueScope.allCases { corePlan.visible[scope] = (rawVis[scope.rawValue] ?? []).compactMap { items.indices.contains($0) ? items[$0] : nil } }
+        }
+        corePlan.hiddenSelectionCount = reply["hidden_selection_count"] as? Int ?? 0
+        corePlan.motionCount = reply["motion_count"] as? Int ?? 0; corePlan.issueCount = reply["issue_count"] as? Int ?? 0
+        corePlan.availableLive = reply["available_live"] as? Bool ?? false; corePlan.availableBurst = reply["available_burst"] as? Bool ?? false
+        corePlan.availableHonorEHDR = reply["available_honor_ehdr"] as? Bool ?? false; corePlan.availableHDR = reply["available_hdr"] as? Bool ?? false
+        corePlan.availableTime = reply["available_time"] as? Bool ?? false; corePlan.availableMetadataTime = reply["available_metadata_time"] as? Bool ?? false
+        corePlan.isTimeOnlyWorkspace = reply["is_time_only_workspace"] as? Bool ?? false
+        corePlan.canReviewMigration = reply["can_review_migration"] as? Bool ?? false
+        corePlan.canApproveMigration = reply["can_approve_migration"] as? Bool ?? false; corePlan.canStart = reply["can_start"] as? Bool ?? false
+    }
+
     func inferredTime(_ item: PhotoQueueItem, zone: TimeZone) -> PhotoTimeRepair.InferredTime? {
-        let filename = timeOriginalFilename(item), key = zone.identifier + "|" + filename
+        let key = zone.identifier + "|" + timeOriginalFilename(item)
         if let cached = inferredTimes[key] { return cached }
-        let value = PhotoTimeRepair.inferredTime(filename:filename,zone:zone)
+        let value = PhotoTimeRepair.inferredTime(filename: timeOriginalFilename(item), zone: zone)
         if inferredTimes.count > 20_000 { inferredTimes = [:] }
         inferredTimes[key] = value
         return value
     }
-    /// Changes only when a source path or file version in the queue changes.
+
     var sourceSignature: Int {
         if let value = plan.sourceSignature { return value }
         var hasher = Hasher()
-        for item in items {
-            hasher.combine(item.id); hasher.combine(item.row.version?.manualSignature ?? "")
-        }
+        for item in items { hasher.combine(item.id); hasher.combine(item.row.version?.manualSignature ?? "") }
         let value = hasher.finalize(); plan.sourceSignature = value
         return value
     }
-    // Member path -> group index. Views and readiness checks ask this per photo;
-    // a linear scan of every group's members made large burst queues quadratic.
-    private var burstMembership: [String:Int] = [:]
+
+    // MARK: - Burst Group Rules (Rust-backed)
+
     private static func membership(_ groups: [BurstGroup]) -> [String:Int] {
         var result: [String:Int] = [:]
         for (index,group) in groups.enumerated() { for member in group.members where result[member.source] == nil { result[member.source] = index } }
@@ -413,107 +540,69 @@ final class WorkspaceModel: ObservableObject {
         guard let index = burstMembership[id], burstGroups.indices.contains(index) else { return nil }
         return burstGroups[index]
     }
-    @Published var burstReviewPresented = false
-    private var burstApproved = false
-    private var burstOutput: URL?
-    func burstChoice(_ group: BurstGroup) -> BurstChoice {
-        if let choice = settings.burstChoices?[group.id], choice.signature == group.signature { return choice }
-        return BurstChoice(signature:group.signature,representative:group.representative)
+    private func fallbackBurstInfo(_ group: BurstGroup) -> CoreWorkspacePlan.Burst {
+        if let cached = plan.burstsByID[group.id], cached.signature == group.signature { return cached }
+        if let r = try? RustCore.workspace(["op": "burst-info", "group": burstGroupJSON(group), "burst_choices": burstChoiceJSON(settings.burstChoices),
+            "has_explicit_selection": hasExplicitSelection, "selected_ids": Array(selectedIDs), "direction": settings.direction.rawValue]) {
+            return CoreWorkspacePlan.Burst(signature: group.signature, selectedCount: r["selected_count"] as? Int ?? 0,
+                choice: decodeBurstChoice(r["choice"] as? [String: Any], fallback: group),
+                blockingReason: r["blocking_reason"] as? String, isSelected: r["is_selected"] as? Bool ?? false)
+        }
+        return CoreWorkspacePlan.Burst(signature: group.signature, selectedCount: 0,
+            choice: BurstChoice(signature: group.signature, representative: group.representative), blockingReason: nil, isSelected: false)
     }
+    func burstChoice(_ group: BurstGroup) -> BurstChoice { fallbackBurstInfo(group).choice }
     func setBurstChoice(_ group: BurstGroup, representative: String? = nil, independent: Bool? = nil) {
-        guard !isBusy, !sharing, burstGroups.contains(where:{ $0.id == group.id && $0.signature == group.signature }) else { return }
-        var choice = burstChoice(group)
-        if let representative = representative, group.members.contains(where:{ $0.source == representative }) { choice.representative = representative }
-        if let independent = independent { choice.independent = independent }
-        updateSettings { $0.burstChoices = ($0.burstChoices ?? [:]).merging([group.id:choice],uniquingKeysWith:{ _,new in new }) }
+        guard !isBusy, !sharing else { return }
+        var req: [String: Any] = ["op": "burst-choice-update", "group": burstGroupJSON(group),
+            "burst_groups": burstGroups.map(burstGroupJSON), "burst_choices": burstChoiceJSON(settings.burstChoices)]
+        if let rep = representative { req["representative"] = rep }
+        if let ind = independent { req["independent"] = ind }
+        guard let reply = try? RustCore.workspace(req), reply["updated"] as? Bool == true else { return }
+        let choice = decodeBurstChoice(reply["choice"] as? [String: Any], fallback: group)
+        updateSettings { $0.burstChoices = ($0.burstChoices ?? [:]).merging([group.id: choice], uniquingKeysWith: { _, new in new }) }
     }
     func selectBurst(_ group: BurstGroup, selected: Bool) {
-        guard !isBusy, !sharing else { return }
-        if !hasExplicitSelection {
-            for item in migrationScopeItems { selectedIDs.insert(item.id); selectionVersions[item.id] = item.row.version }
-        }
-        hasExplicitSelection = true
-        for member in group.members {
-            if selected { selectedIDs.insert(member.source); selectionVersions[member.source] = SourceVersion.read(URL(fileURLWithPath:member.source)) }
-            else { selectedIDs.remove(member.source); selectionVersions[member.source] = nil }
-        }
+        applySelectionTransition(["action": "select_burst", "migration_scope_ids": migrationScopeItems.map(\.id),
+            "member_ids": group.members.map(\.source), "selected": selected], preferDiskVersion: Set(group.members.map(\.source)))
     }
     func setBurstMember(_ member: BurstMember, selected: Bool) {
-        guard !isBusy, !sharing else { return }
-        if !hasExplicitSelection {
-            for item in migrationScopeItems { selectedIDs.insert(item.id); selectionVersions[item.id] = item.row.version }
-        }
-        hasExplicitSelection = true
-        if selected { selectedIDs.insert(member.source); selectionVersions[member.source] = SourceVersion.read(URL(fileURLWithPath:member.source)) }
-        else { selectedIDs.remove(member.source); selectionVersions[member.source] = nil }
+        applySelectionTransition(["action": "set_burst_member", "migration_scope_ids": migrationScopeItems.map(\.id),
+            "member_id": member.source, "selected": selected], preferDiskVersion: [member.source])
     }
-    func burstSelectedCount(_ group: BurstGroup) -> Int {
-        group.members.filter { !hasExplicitSelection || selectedIDs.contains($0.source) }.count
-    }
-    var selectedBurstGroups: [BurstGroup] { burstGroups.filter { burstSelectedCount($0) > 0 && $0.supported } }
-    func burstBlockingReason(_ group: BurstGroup) -> String? {
-        let count = burstSelectedCount(group), choice = burstChoice(group)
-        if count == 0 { return nil }
-        if settings.direction != .toApple { return "连拍目前仅支持 Apple 目标" }
-        if !group.supported { return group.reason }
-        if choice.independent { return nil }
-        if count != group.members.count { return "只选择了部分成员；请选择全组，或显式按独立照片导出" }
-        if !group.ordered { return group.reason }
-        if count > 1 && !group.members.contains(where:{ $0.source == choice.representative }) { return "请选择代表帧" }
-        return nil
-    }
+    func burstSelectedCount(_ group: BurstGroup) -> Int { fallbackBurstInfo(group).selectedCount }
+    var selectedBurstGroups: [BurstGroup] { plan.selectedBurstGroups }
+    func burstBlockingReason(_ group: BurstGroup) -> String? { fallbackBurstInfo(group).blockingReason }
     func continueBurstConversion() {
         guard selectedBurstGroups.allSatisfy({ burstBlockingReason($0) == nil }) else { return }
-        burstReviewPresented = false; burstApproved = true
-        let output = burstOutput; burstOutput = nil
-        start(outputOverride:output); burstApproved = false
+        burstReviewPresented = false; burstApproved = true; let output = burstOutput; burstOutput = nil
+        start(outputOverride: output); burstApproved = false
     }
     private func rebuildBurstGroups() {
         do {
-            // Only rows carrying burst frame metadata can form a group; skip the
-            // engine round trip (and JSON for every row) on the main thread otherwise.
             let rows = items.filter { $0.row.burst != nil }
-            guard !rows.isEmpty else {
-                burstGroups = []; settings.burstChoices = settings.burstChoices.map { _ in [:] }; return
-            }
+            guard !rows.isEmpty else { burstGroups = []; settings.burstChoices = settings.burstChoices.map { _ in [:] }; return }
             let result = try RustCore.engine(["mode":"burst-plan","scan_rows":rows.map { RustCore.rowJSON($0.row) }])
             let data = try JSONSerialization.data(withJSONObject:result["groups"] ?? [])
             burstGroups = try JSONDecoder().decode([BurstGroup].self,from:data)
-            let signatures = Dictionary(uniqueKeysWithValues:burstGroups.map { ($0.id,$0.signature) })
-            settings.burstChoices = settings.burstChoices?.filter { signatures[$0.key] == $0.value.signature }
+            if settings.burstChoices != nil,
+               let pruned = try? RustCore.workspace(["op": "burst-choices-prune", "burst_groups": burstGroups.map(burstGroupJSON), "burst_choices": burstChoiceJSON(settings.burstChoices)]),
+               let rawChoices = pruned["burst_choices"] as? [String: [String: Any]] {
+                settings.burstChoices = rawChoices.compactMapValues { r in
+                    guard let sig = r["signature"] as? String else { return nil }
+                    return BurstChoice(signature: sig, representative: r["representative"] as? String, independent: r["independent"] as? Bool ?? false)
+                }
+            }
         } catch { burstGroups = []; notice = error.localizedDescription }
     }
-    @Published private(set) var queueScope: PhotoQueueScope = .ready
-    private var followsConversionResults = false
+
+    // MARK: - Selection & Cover Capabilities
+
     func selectQueueScope(_ scope: PhotoQueueScope) {
         if scope != queueScope { followsConversionResults = false }
         queueScope = scope
     }
-    // Preview focus is independent of the global conversion selection.
-    @Published var selection: String?
-    @Published private(set) var selectedIDs: Set<String> = [] { didSet { derivedRevision &+= 1 } }
-    @Published private(set) var hasExplicitSelection = false { didSet { derivedRevision &+= 1 } }
-    @Published var manualPromptPresented = false
-    @Published private(set) var manualPreparation = false
-    private struct ManualPlan {
-        let id = UUID()
-        let output: URL?
-        let readyIDs: Set<String>
-        var answered = false
-    }
-    private var manualPlan: ManualPlan?
-    private var pendingOutput: URL?
-    private var manualVersions: [String: SourceVersion] = [:]
-    private var selectionVersions: [String: SourceVersion] = [:]
 
-    private struct CandidateCapability {
-        let version: SourceVersion
-        let request: UUID
-        var available: Bool?
-    }
-    @Published private var candidateCapabilities: [String:CandidateCapability] = [:]
-    private static let candidateQueue = DispatchQueue(label:"MomentStays.cover-capabilities",qos:.utility)
-    // Metadata only: the existing auxiliary candidate list, never main-frame decoding.
     var inspectCoverCandidates: (URL, @escaping (Bool) -> Void) -> Void = { source, completion in
         WorkspaceModel.candidateQueue.async {
             let value = try? RustCore.engine(["mode":"preview-cover","input":source.path,"direction":"to-apple"])
@@ -521,9 +610,6 @@ final class WorkspaceModel: ObservableObject {
             DispatchQueue.main.async { completion(available) }
         }
     }
-    // Called per row per render: no file IO here. The capability is bound to the
-    // scanned version, the callback rechecks the file, and choosing a cover
-    // revalidates the version again (selectCover expectedVersion).
     func hasCoverCandidates(_ item: PhotoQueueItem) -> Bool {
         guard settings.direction == .toApple, !item.requiresManualFrame,
               let entry = candidateCapabilities[item.id], entry.version == item.row.version else { return false }
@@ -544,257 +630,171 @@ final class WorkspaceModel: ObservableObject {
         }
     }
 
-    func toggleSelection(_ item: PhotoQueueItem) {
+    private func applySelectionTransition(_ payload: [String: Any], preferDiskVersion: Set<String> = [], readDiskForAllAdded: Bool = false) {
         guard !isBusy, !sharing else { return }
-        hasExplicitSelection = true
-        if selectedIDs.remove(item.id) == nil {
-            selectedIDs.insert(item.id)
-            selectionVersions[item.id] = SourceVersion.read(item.source)
-        } else { selectionVersions[item.id] = nil }
-    }
-    // Commit a marquee selection once on mouse-up, including an explicit empty set.
-    func setExplicitSelection(_ ids: Set<String>) {
-        guard !isBusy, !sharing else { return }
-        let valid = ids.intersection(Set(items.map(\.id)))
-        let added = valid.subtracting(selectedIDs)
-        selectionVersions = selectionVersions.filter { valid.contains($0.key) }
-        for item in items where added.contains(item.id) {
-            selectionVersions[item.id] = SourceVersion.read(item.source)
+        var req = payload; req["op"] = "selection-transition"; req["selected_ids"] = Array(selectedIDs); req["has_explicit_selection"] = hasExplicitSelection
+        guard let reply = try? RustCore.workspace(req), let nextSelected = reply["selected_ids"] as? [String], let nextExplicit = reply["has_explicit_selection"] as? Bool else { return }
+        for id in reply["removed_ids"] as? [String] ?? [] { selectionVersions[id] = nil }
+        let added = reply["added_ids"] as? [String] ?? []
+        if !added.isEmpty {
+            let itemByID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            for id in added {
+                selectionVersions[id] = (readDiskForAllAdded || preferDiskVersion.contains(id))
+                    ? SourceVersion.read(URL(fileURLWithPath: id))
+                    : (itemByID[id]?.row.version ?? SourceVersion.read(URL(fileURLWithPath: id)))
+            }
         }
-        hasExplicitSelection = true
-        selectedIDs = valid
+        hasExplicitSelection = nextExplicit; selectedIDs = Set(nextSelected)
     }
-    /// ⌘A in the photo browser: add every photo the current filters show.
-    var canSelectAllPhotos: Bool {
-        [.importPhotos,.conversion].contains(workspaceStep) && !isBusy && !sharing && !visibleMigrationItems(in:.all).isEmpty
-    }
+
+    func toggleSelection(_ item: PhotoQueueItem) { applySelectionTransition(["action": "toggle", "id": item.id], readDiskForAllAdded: true) }
+    func setExplicitSelection(_ ids: Set<String>) { applySelectionTransition(["action": "set_explicit", "valid_ids": items.map(\.id), "ids": Array(ids)], readDiskForAllAdded: true) }
+    var canSelectAllPhotos: Bool { [.importPhotos,.conversion].contains(workspaceStep) && !isBusy && !sharing && !visibleMigrationItems(in:.all).isEmpty }
     func selectAllVisiblePhotos() {
         guard canSelectAllPhotos else { return }
-        setExplicitSelection(selectedIDs.union(visibleMigrationItems(in:.all).map(\.id)))
+        applySelectionTransition(["action": "select_all_visible", "valid_ids": items.map(\.id), "visible_ids": visibleMigrationItems(in: .all).map(\.id)], readDiskForAllAdded: true)
     }
-    func clearSelection() {
-        guard !isBusy, !sharing else { return }
-        selectedIDs = []; selectionVersions = [:]; hasExplicitSelection = false
-    }
-    var manualItems: [PhotoQueueItem] { items.filter { category($0) == .manual } }
-    private var conversionItems: [PhotoQueueItem] {
-        items.filter { actionBlockingReason($0) == nil && $0.isConvertible && ($0.row.burst == nil || settings.direction == .toApple) && category($0) != .manual &&
-            (hasExplicitSelection ? selectedIDs.contains($0.id) : [.ready,.converted].contains(category($0))) }
-    }
+    func clearSelection() { applySelectionTransition(["action": "clear"]) }
+
+    var manualItems: [PhotoQueueItem] { plan.manualItems }
+    private var conversionItems: [PhotoQueueItem] { plan.conversionItems }
+
     func confirmManualMidpoint(_ item: PhotoQueueItem) {
         guard !isBusy, !sharing, !item.requiresManualFrame, category(item) == .manual,
               let version = SourceVersion.read(item.source), item.row.version == nil || item.row.version == version else { return }
         manualVersions[item.id] = version
         updateSettings { $0.manualMidpoints = ($0.manualMidpoints ?? [:]).merging([item.id:true],uniquingKeysWith:{ _,new in new }) }
     }
-    private static let manualHashQueue = DispatchQueue(label:"MomentStays.manual-frame-hash",qos:.userInitiated)
-    private var manualFrameRequest: UUID?
-    // Hashing a whole original can take seconds; it runs off the main thread and
-    // the choice is committed only if the request, file version and queue still match.
     func confirmManualFrame(_ choice: ManualCoverChoice, for item: PhotoQueueItem) {
-        func valid(_ version: SourceVersion) -> Bool {
-            !isBusy && !sharing && settings.direction == .toApple && item.requiresManualFrame &&
-                SourceVersion.read(item.source) == version && version == item.row.version &&
-                items.contains(where:{ $0.id == item.id && $0.row.version == version })
+        func checkAllowed(_ version: SourceVersion?) -> [String: Any]? {
+            let vm = !isBusy && !sharing && version != nil && version == item.row.version && items.contains(where: { $0.id == item.id && $0.row.version == version })
+            return try? RustCore.workspace(["op": "settings-transition", "action": "confirm_manual_frame", "direction": settings.direction.rawValue,
+                "requires_manual_frame": item.requiresManualFrame, "track_index": choice.track_index, "frame_index": choice.frame_index,
+                "version_matches": vm, "signature_matches": version.map { choice.source_version == $0.manualSignature } ?? false])
         }
-        guard let version = SourceVersion.read(item.source), valid(version),
-              choice.source_version == version.manualSignature, choice.track_index == 0, choice.frame_index >= 0 else {
-            notice = "来源发生变化，请重新扫描并选帧"; return
+        let version = SourceVersion.read(item.source)
+        guard let initial = checkAllowed(version), initial["allowed"] as? Bool == true, let validVersion = version else {
+            notice = (checkAllowed(version)?["notice"] as? String) ?? "来源发生变化，请重新扫描并选帧"; return
         }
-        let request = UUID(); manualFrameRequest = request
-        let source = item.source
+        let request = UUID(); manualFrameRequest = request; let source = item.source
         Self.manualHashQueue.async { [weak self] in
             let hash = try? NativeBatch.hashFile(source)
             DispatchQueue.main.async {
                 guard let self = self, self.manualFrameRequest == request else { return }
                 self.manualFrameRequest = nil
-                guard hash == choice.source_sha256, valid(version) else {
-                    self.notice = "来源发生变化，请重新扫描并选帧"; return
+                let currentVersion = SourceVersion.read(item.source), recheck = checkAllowed(currentVersion)
+                guard hash == choice.source_sha256, currentVersion == validVersion, recheck?["allowed"] as? Bool == true else {
+                    self.notice = (recheck?["notice"] as? String) ?? "来源发生变化，请重新扫描并选帧"; return
                 }
-                self.manualVersions[item.id] = version
+                self.manualVersions[item.id] = validVersion
                 self.updateSettings {
                     $0.manualCovers = ($0.manualCovers ?? [:]).merging([item.id:choice],uniquingKeysWith:{ _,new in new })
-                    $0.coverSelections?[item.id] = nil; $0.manualMidpoints?[item.id] = nil
-                    $0.track = .primary; $0.exportMode = .livePhoto
+                    if recheck?["clear_cover_selection"] as? Bool == true { $0.coverSelections?[item.id] = nil }
+                    if recheck?["clear_manual_midpoint"] as? Bool == true { $0.manualMidpoints?[item.id] = nil }
+                    if let track = recheck?["track"] as? String { $0.track = CoreConversionSettings.choice(track) }
+                    if let mode = recheck?["export_mode"] as? String { $0.exportMode = CoreConversionSettings.choice(mode) }
                 }
             }
         }
     }
     func resolveManualPrompt(process: Bool?) {
-        // SwiftUI can clear the presentation binding before or after the action.
-        // Keep the run plan independent of that transient visibility state.
         guard var plan = manualPlan, !plan.answered else { return }
-        plan.answered = true; manualPlan = plan
-        manualPromptPresented = false
+        plan.answered = true; manualPlan = plan; manualPromptPresented = false
         guard let process = process else { cancelManualPreparation(); return }
         if process { manualPreparation = true }
         else {
-            // Leave the native alert event before allocating a job or another sheet.
             DispatchQueue.main.async { [weak self] in
                 guard let self = self, self.manualPlan?.id == plan.id else { return }
                 self.launchConversion(outputOverride:plan.output,following:self.followsConversionResults,targetIDs:plan.readyIDs)
             }
         }
     }
-    func cancelManualPreparation() {
-        manualPromptPresented = false; manualPreparation = false; pendingOutput = nil; manualPlan = nil; followsConversionResults = false
-    }
-    func continueManualConversion() {
-        guard manualPreparation else { return }
-        // Unconfirmed items are skipped for this run only.
-        launchConversion(outputOverride:pendingOutput, following:followsConversionResults)
-    }
-    var status: String {
-        get { progressState.status }
-        set { progressState.updateImmediate(status: newValue) }
-    }
-    @Published private(set) var notice: String?
-    // Shown once the rescan that a stale plan triggers has finished (begin() clears notice).
-    private var noticeAfterScan: String?
-    var currentFile: String {
-        get { progressState.currentFile }
-        set { progressState.updateImmediate(currentFile: newValue) }
-    }
-    var progress: Double? {
-        get { progressState.progress }
-        set { progressState.updateImmediate(progress: .some(newValue)) }
-    }
-    @Published private(set) var report: ConversionReport?
-    @Published var errorMessage: String?
-    @Published var deliverySummary = ""
-    @Published var librarySummary = ""
-    @Published var libraryMonitoring = false
-    @Published var shareReady = false
-    @Published var sharing = false
-    @Published var recentTasksAvailable = false
-    @Published var recentOutput: URL?
-    @Published var workspaceStep: WorkspaceStep = .direction
-    @Published private(set) var resultScopeIDs: Set<String>?
-    @Published var settingsPresented = false
-    @Published var advancedExpanded = false
-    @Published var experimentalExpanded = false
-    @Published var detailExpanded = false
-    @Published var previewVisible = false
-    @Published var sourceMenuRequested = false
-    @Published private(set) var migrationTargetConfirmed = false
-    @Published var migrationReviewPresented = false
-    @Published var migrationFeatureFilters: Set<MigrationPhotoFeature> = [] { didSet { derivedRevision &+= 1 } }
-    @Published var migrationSearch = "" { didSet { derivedRevision &+= 1 } }
-    @Published var migrationSearchExpanded = false
-    @Published var migrationSource: String? { didSet { derivedRevision &+= 1 } }
-    @Published var unconvertedExport: UnconvertedExportChoice = .none
-    @Published var unconvertedExportLocation: UnconvertedExportChoice = .sameLocation
-    @Published var unconvertedOutput: URL?
-    @Published var resultExportAvailable = false
-    @Published var reviewedMigration: MigrationReviewSnapshot?
-    private(set) var migrationOriginalRows: [ScanRow] = []
-    private(set) var isPreview = false
+    func cancelManualPreparation() { manualPromptPresented = false; manualPreparation = false; pendingOutput = nil; manualPlan = nil; followsConversionResults = false }
+    func continueManualConversion() { guard manualPreparation else { return }; launchConversion(outputOverride:pendingOutput, following:followsConversionResults) }
 
-    var prepareConversion: (ConversionSettings, URL) throws -> URL = { _, output in output }
-    var onConversionFinished: (BatchOutcome, ConversionSettings) -> Void = { _, _ in }
-    var presentExistingOutput: ExistingOutputPresenter = { _, _, reply in reply(.cancel) }
-    var cancelPlatformActivity: () -> Void = {}
-    private let service: ConversionServing
-    private var token = StopToken()
-    private var operation = UUID()
-    private var scanComplete = false
-    private var inspectionActive = false
-    private var rowIndices: [String: Int] = [:]
-    private var sourceOrigins: [String: LibraryOrigin] = [:] { didSet { derivedRevision &+= 1 } }
-    private var coverVersions: [String:SourceVersion] = [:]
-    private struct OutputChoice {
-        let destination: OutputDestination; let confirmed: Bool?; let folder: URL?
-        let albumID: String?; let albumTitle: String
-    }
-    private var outputChoices: [ConversionDirection:OutputChoice] = [:]
+    // MARK: - Progress, Settings & Status
 
-    init(service: ConversionServing = ConversionService()) { self.service = service }
+    var status: String { get { progressState.status } set { progressState.updateImmediate(status: newValue) } }
+    var currentFile: String { get { progressState.currentFile } set { progressState.updateImmediate(currentFile: newValue) } }
+    var progress: Double? { get { progressState.progress } set { progressState.updateImmediate(progress: .some(newValue)) } }
     var isBusy: Bool { phase.isBusy }
     var manualDecisionPending: Bool { manualPlan != nil || migrationReviewPresented || reviewedMigration != nil }
     var outputIsChosen: Bool { settings.destination != .ask && settings.outputConfirmed == true && (settings.destination.usesCache || output != nil) }
     func selectDeliveryMode(_ value: OutputDestination) {
-        guard settings.direction.exportsAndroid, !isBusy, !sharing, settings.destinations.contains(value) else { return }
-        let confirmedFolder = settings.outputConfirmed == true && !settings.destination.usesCache
-        updateSettings { $0.destination = value; $0.outputConfirmed = value.usesCache || confirmedFolder }
+        guard !isBusy, !sharing, let reply = try? RustCore.workspace(["op": "settings-transition", "action": "select_delivery_mode",
+            "direction": settings.direction.rawValue, "value": value.rawValue, "current_destination": settings.destination.rawValue,
+            "current_output_confirmed": settings.outputConfirmed == true, "destinations": settings.destinations.map(\.rawValue)]),
+              reply["allowed"] as? Bool == true else { return }
+        let confirmed = reply["output_confirmed"] as? Bool ?? false
+        updateSettings { $0.destination = value; $0.outputConfirmed = confirmed }
     }
-    var canStart: Bool { manualPlan == nil && !isBusy && !sharing && !manualPreparation && !manualPromptPresented && scanComplete && outputIsChosen && (!conversionItems.isEmpty || !manualItems.isEmpty) }
+    var canStart: Bool { plan.canStart }
     var canSwitchDirection: Bool { !sharing && (!isBusy || phase == .scanning || phase == .projecting) }
     var canAppendSources: Bool { !sharing && !isPreview && (!isBusy || inspectionActive && [.scanning,.projecting,.stopping].contains(phase)) }
     var canRescan: Bool { !isBusy && !sharing && !sources.isEmpty && !isPreview }
     var outputToOpen: URL? { settings.destination.usesCache ? recentOutput : output }
-    var canOpenOutput: Bool {
-        guard !isPreview, let url = outputToOpen else { return false }
-        return (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
-    }
+    var canOpenOutput: Bool { guard !isPreview, let url = outputToOpen else { return false }; return (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
     var outputOpenHelp: String { canOpenOutput ? "打开输出文件夹" : "输出文件夹尚未创建，转换后可打开" }
     var canStop: Bool { isBusy && phase != .stopping && !isPreview }
     var selectedItem: PhotoQueueItem? { items.first { $0.id == selection } }
-    var motionCount: Int { items.filter { $0.isConvertible }.count }
+    var motionCount: Int { plan.motionCount }
     func category(_ item: PhotoQueueItem) -> PhotoState {
-        if plan.categories == nil {
-            let value = PhotoQueueItem.categories(items, settings: settings)
-            plan.categories = Dictionary(zip(items.map(\.id), zip(items, value).map { (item: $0.0, category: $0.1) }),
-                                         uniquingKeysWith: { first, _ in first })
-        }
-        // A copy that differs from the queue's own item is answered on its own.
-        if let cached = plan.categories?[item.id], cached.item.sameQueueFacts(item) { return cached.category }
+        if let cached = plan.byID[item.id], cached.item.sameQueueFacts(item) { return cached.category }
         return item.category(settings:settings)
     }
     func displayState(_ item: PhotoQueueItem) -> PhotoState {
-        let category = category(item)
-        return category == .converted && item.state == .copied ? .copied : category
+        if let cached = plan.byID[item.id], cached.item.sameQueueFacts(item) { return cached.displayState }
+        let cat = category(item); return cat == .converted && item.state == .copied ? .copied : cat
     }
-    var issueCount: Int { items.filter { category($0) == .inspect }.count }
+    var issueCount: Int { plan.issueCount }
 
     func selectCover(_ index: Int?, for source: URL, expectedVersion: SourceVersion? = nil) {
         guard expectedVersion == nil || SourceVersion.read(source) == expectedVersion else { notice = "来源发生变化，请重新扫描并选择封面"; return }
-        guard !isBusy, !sharing, settings.direction == .toApple, index == nil || index! >= 0 else { return }
+        guard !isBusy, !sharing else { return }
+        var req: [String: Any] = ["op": "settings-transition", "action": "select_cover", "direction": settings.direction.rawValue]
+        if let index = index { req["index"] = index }
+        guard let reply = try? RustCore.workspace(req), reply["allowed"] as? Bool == true else { return }
         let key = NativeBatch.normalized(source).path
         coverVersions[key] = index == nil ? nil : SourceVersion.read(source)
+        let setPrimary = reply["set_track_primary"] as? Bool == true
         updateSettings {
-            var choices = $0.coverSelections ?? [:]
-            choices[key] = index
+            var choices = $0.coverSelections ?? [:]; choices[key] = index
             $0.coverSelections = choices.isEmpty ? nil : choices
-            if index != nil { $0.track = .primary }
+            if setPrimary { $0.track = .primary }
         }
     }
 
     func updateSettings(_ change: (inout ConversionSettings) -> Void) {
         guard canSwitchDirection else { return }
-        notice = nil
-        var next = settings; change(&next)
-        let directionChanged = next.direction != settings.direction
-        guard !isBusy || directionChanged else { return }
+        notice = nil; var next = settings; change(&next)
+        guard let reply = try? RustCore.workspace(["op": "settings-transition", "action": "update",
+            "previous_direction": settings.direction.rawValue, "next_direction": next.direction.rawValue, "is_busy": isBusy,
+            "has_saved_output_choice": outputChoices[next.direction] != nil, "photo_time_was_on": settings.photoTimeRepair == true,
+            "photo_time_is_on": next.photoTimeRepair == true, "has_photo_time_reference": next.photoTimeReference != nil]),
+              reply["allowed"] as? Bool == true else { return }
+        let directionChanged = reply["direction_changed"] as? Bool == true
         if directionChanged {
-            candidateCapabilities = [:]
-            cancelManualPreparation()
-            // An original-export plan and its folder were chosen for the previous
-            // route; never carry them silently into a different target.
+            candidateCapabilities = [:]; cancelManualPreparation()
             unconvertedExport = .none; unconvertedOutput = nil; reviewedMigration = nil
             outputChoices[settings.direction] = OutputChoice(destination:settings.destination,confirmed:settings.outputConfirmed,folder:output,albumID:settings.albumID,albumTitle:settings.albumTitle)
-            if let saved = outputChoices[next.direction] {
+            if reply["restore_saved_output"] as? Bool == true, let saved = outputChoices[next.direction] {
                 next.destination = saved.destination; next.outputConfirmed = saved.confirmed
                 next.albumID = saved.albumID; next.albumTitle = saved.albumTitle; output = saved.folder
             } else {
-                next.destination = next.direction == .toApple ? .ask : .folder
-                next.outputConfirmed = false
+                next.destination = CoreConversionSettings.choice(reply["default_destination"] as? String ?? "folder"); next.outputConfirmed = false
             }
         }
-        if next.photoTimeRepair == true && (settings.photoTimeRepair != true || next.photoTimeReference == nil) {
-            next.photoTimeReference = Date().timeIntervalSince1970
-            next.photoTimeZone = TimeZone.current.identifier
+        if reply["init_photo_time_reference"] as? Bool == true {
+            next.photoTimeReference = Date().timeIntervalSince1970; next.photoTimeZone = TimeZone.current.identifier
         }
         next.normalize()
         let changed = next.options.json as NSDictionary != settings.options.json as NSDictionary || next.coverSelections != settings.coverSelections || next.manualMidpoints != settings.manualMidpoints || next.manualCovers != settings.manualCovers || next.burstChoices != settings.burstChoices
         settings = next
-        if changed {
-            report = nil
-            for index in items.indices { items[index].resultState = nil; items[index].resultDetail = nil }
-        }
-        if directionChanged && !sources.isEmpty && !isPreview {
-            token.cancel(); refresh(projection:true,preservingResults:false)
-        }
+        if changed { report = nil; for index in items.indices { items[index].resultState = nil; items[index].resultDetail = nil } }
+        if directionChanged && !sources.isEmpty && !isPreview { token.cancel(); refresh(projection:true,preservingResults:false) }
     }
+
+    // MARK: - Sources & Output Management
 
     func chooseSources(_ urls: [URL], label: String? = nil, defaultOutput: URL? = nil) {
         guard !isBusy, !sharing, !isPreview, let first = urls.first else { return }
@@ -804,41 +804,40 @@ final class WorkspaceModel: ObservableObject {
         let base = NativeBatch.root(NativeBatch.normalized(first))
         output = defaultOutput ?? base.deletingLastPathComponent().appendingPathComponent(base.lastPathComponent + (settings.direction.exportsAndroid ? " Motion Photos" : " Live Photos"))
         items = []; resultScopeIDs = nil; burstGroups = []; burstReviewPresented = false; burstOutput = nil; settings.burstChoices = nil
-        selection = nil; report = nil; sourceOrigins = [:]
-        settings.coverSelections = nil
+        selection = nil; report = nil; sourceOrigins = [:]; settings.coverSelections = nil
         candidateCapabilities = [:]; coverVersions = [:]; manualVersions = [:]; settings.manualMidpoints = nil; settings.manualCovers = nil; clearSelection(); cancelManualPreparation()
         rescan()
     }
 
-    // Manual additions extend the current batch. Automatic monitoring keeps its
-    // existing replacement semantics through chooseSources(_:).
     func appendSources(_ urls: [URL], label: String? = nil, defaultOutput: URL? = nil, origins: [String: LibraryOrigin] = [:]) {
         guard canAppendSources else { return }
-        func identity(_ origin: LibraryOrigin) -> String { "\(origin.assetID)|\(origin.version)|\(origin.edited)" }
-        var known = Set(sourceOrigins.values.map(identity))
-        let incoming = Set(urls.filter { $0.isFileURL }.map { NativeBatch.normalized($0) }.filter { url in
-            guard let origin = origins[url.path] else { return true }
-            return known.insert(identity(origin)).inserted
-        })
-        let merged = Set(sources).union(incoming).sorted { $0.path < $1.path }
+        func identity(_ o: LibraryOrigin) -> String { "\(o.assetID)|\(o.version)|\(o.edited)" }
+        var req: [String: Any] = ["op": "append-sources", "existing_sources": sources.map(\.path),
+            "existing_origin_identities": sourceOrigins.values.map(identity),
+            "incoming_paths": urls.filter { $0.isFileURL }.map { NativeBatch.normalized($0).path },
+            "incoming_origin_identities": origins.mapValues(identity), "direction": settings.direction.rawValue]
+        if let label = label { req["label"] = label }
+        guard let reply = try? RustCore.workspace(req) else { return }
+        if reply["status"] as? String == "unchanged" {
+            if let message = reply["message"] as? String { notice = message; status = message }; return
+        }
+        guard reply["status"] as? String == "changed" else { return }
+        let merged = (reply["merged"] as? [String] ?? []).map { URL(fileURLWithPath: $0) }
         guard !merged.isEmpty else { return }
-        guard merged != sources else { let message = "这些来源已在列表中"; notice = message; status = message; return }
         if let output = output, settings.outputConfirmed == true, !settings.destination.usesCache {
-            do { try CoreInputSelection.validateOutput(sources:merged,output:output) }
+            do { try CoreInputSelection.validateOutput(sources: merged, output: output) }
             catch { errorMessage = error.localizedDescription; return }
         }
-        let wasEmpty = sources.isEmpty
-        resultScopeIDs = nil
-        sources = merged
-        sourceOrigins.merge(origins.filter { incoming.contains(URL(fileURLWithPath:$0.key)) },uniquingKeysWith:{ _,new in new })
-        sourceLabel = wasEmpty ? (label ?? (merged.count == 1 ? merged[0].lastPathComponent : "\(merged.count) 个文件／文件夹")) : "多处来源 · \(merged.count) 项"
+        let accepted = Set(reply["accepted"] as? [String] ?? [])
+        resultScopeIDs = nil; sources = merged
+        sourceOrigins.merge(origins.filter { accepted.contains($0.key) }, uniquingKeysWith: { _, new in new })
+        sourceLabel = reply["source_label"] as? String ?? sourceLabel
         if output == nil, let first = merged.first {
             let base = NativeBatch.root(first)
-            output = defaultOutput ?? base.deletingLastPathComponent().appendingPathComponent(base.lastPathComponent + (settings.direction.exportsAndroid ? " Motion Photos" : " Live Photos"))
+            output = defaultOutput ?? base.deletingLastPathComponent().appendingPathComponent(base.lastPathComponent + (reply["default_output_suffix"] as? String ?? " Live Photos"))
         }
-        shareReady = false; deliverySummary = ""
-        token.cancel()
-        refresh(projection:false,preservingResults:true)
+        shareReady = false; deliverySummary = ""; token.cancel()
+        refresh(projection: false, preservingResults: true)
     }
 
     func clearSources() {
@@ -846,12 +845,10 @@ final class WorkspaceModel: ObservableObject {
         operation = UUID(); token.cancel(); service.clearInspections()
         migrationSource = nil; migrationSearch = ""; migrationFeatureFilters = []; reviewedMigration = nil
         sources = []; items = []; burstGroups = []; burstReviewPresented = false; burstOutput = nil; settings.burstChoices = nil
-        resultScopeIDs = nil
-        selection = nil; rowIndices = [:]; sourceOrigins = [:]; scanComplete = false
+        resultScopeIDs = nil; selection = nil; rowIndices = [:]; sourceOrigins = [:]; scanComplete = false
         sourceLabel = "尚未选择原片"; settings.coverSelections = nil
         candidateCapabilities = [:]; coverVersions = [:]; manualVersions = [:]; settings.manualMidpoints = nil; settings.manualCovers = nil; clearSelection(); cancelManualPreparation()
-        phase = .idle; status = "选择照片或文件夹，开始转换"
-        report = nil; errorMessage = nil; notice = nil; currentFile = ""; progress = nil
+        phase = .idle; status = "选择照片或文件夹，开始转换"; report = nil; errorMessage = nil; notice = nil; currentFile = ""; progress = nil
         deliverySummary = ""; librarySummary = ""; shareReady = false; detailExpanded = false
         unconvertedExport = .none; unconvertedOutput = nil; noticeAfterScan = nil
     }
@@ -861,39 +858,29 @@ final class WorkspaceModel: ObservableObject {
         do {
             let destination = NativeBatch.normalized(url)
             try CoreInputSelection.validateOutput(sources: sources, output: destination)
-            guard (try? destination.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else {
-                throw Failure("请选择一个输出文件夹")
-            }
-            if output != destination {
-                report = nil
-                for index in items.indices { items[index].resultState = nil; items[index].resultDetail = nil }
-            }
+            guard (try? destination.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { throw Failure("请选择一个输出文件夹") }
+            if output != destination { report = nil; for index in items.indices { items[index].resultState = nil; items[index].resultDetail = nil } }
             output = destination; notice = nil
-            if settings.direction == .toApple {
-                if settings.destination == .ask { settings.destination = .folder }
-            }
+            if settings.direction == .toApple && settings.destination == .ask { settings.destination = .folder }
             settings.outputConfirmed = true
         } catch { errorMessage = error.localizedDescription }
     }
 
     func confirmOutput(destination: OutputDestination, folder: URL?, albumID: String?, albumTitle: String?) {
-        guard !isBusy, !sharing, settings.direction == .toApple,
-              [.folder,.photos,.folderAndPhotos].contains(destination),
-              settings.exportMode != .auxiliaryOnly || destination == .folder else { return }
-        if destination != .photos {
-            guard let folder = folder else { return }
+        guard !isBusy, !sharing, let reply = try? RustCore.workspace(["op": "settings-transition", "action": "confirm_output",
+            "direction": settings.direction.rawValue, "destination": destination.rawValue, "export_mode": settings.exportMode.rawValue,
+            "has_folder": folder != nil, "album_title": albumTitle ?? ""]), reply["allowed"] as? Bool == true else { return }
+        if reply["needs_folder_validation"] as? Bool == true, let folder = folder {
             do {
-                try CoreInputSelection.validateOutput(sources:sources,output:folder)
-                guard try folder.resourceValues(forKeys:[.isDirectoryKey]).isDirectory == true else { throw Failure("请选择一个输出文件夹") }
+                try CoreInputSelection.validateOutput(sources: sources, output: folder)
+                guard try folder.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else { throw Failure("请选择一个输出文件夹") }
             } catch { errorMessage = error.localizedDescription; return }
         }
-        if destination.importsPhotos, albumTitle?.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty != false { return }
-        updateSettings {
-            $0.destination = destination; $0.outputConfirmed = true
-            if let albumTitle = albumTitle { $0.albumTitle = albumTitle; $0.albumID = albumID }
-        }
+        updateSettings { $0.destination = destination; $0.outputConfirmed = true; if let albumTitle = albumTitle { $0.albumTitle = albumTitle; $0.albumID = albumID } }
         if let folder = folder { output = NativeBatch.normalized(folder) }
     }
+
+    // MARK: - Scan, Conversion & Delivery Glue
 
     @discardableResult private func begin(_ phase: TaskPhase, message: String) -> UUID {
         operation = UUID(); token = StopToken()
@@ -901,14 +888,10 @@ final class WorkspaceModel: ObservableObject {
         return operation
     }
 
-    func rescan(preservingResults: Bool = false) {
-        guard canRescan else { return }
-        refresh(projection:false,preservingResults:preservingResults)
-    }
+    func rescan(preservingResults: Bool = false) { guard canRescan else { return }; refresh(projection:false,preservingResults:preservingResults) }
     private func invalidateCoverSelections(_ sources:Set<String>) {
         for source in sources {
-            candidateCapabilities[source] = nil
-            coverVersions.removeValue(forKey:source); manualVersions[source] = nil
+            candidateCapabilities[source] = nil; coverVersions.removeValue(forKey:source); manualVersions[source] = nil
             settings.manualMidpoints?[source] = nil; settings.manualCovers?[source] = nil
             selectedIDs.remove(source); selectionVersions[source] = nil
         }
@@ -923,10 +906,7 @@ final class WorkspaceModel: ObservableObject {
         let changed = Set(versions.compactMap { SourceVersion.read(URL(fileURLWithPath:$0.key)) != $0.value ? $0.key : nil })
         invalidateCoverSelections(changed)
         func changedSources(_ rows:[ScanRow]) -> Set<String> {
-            Set(rows.compactMap { row in
-                guard let previous = versions[row.source.path], previous != row.version else { return nil }
-                return row.source.path
-            })
+            Set(rows.compactMap { row in guard let previous = versions[row.source.path], previous != row.version else { return nil }; return row.source.path })
         }
         let retained = preservingResults ? Dictionary(items.map { ($0.id,$0) },uniquingKeysWith:{ first,_ in first }) : [:]
         func queueItems(_ rows: [ScanRow]) -> [PhotoQueueItem] {
@@ -934,8 +914,7 @@ final class WorkspaceModel: ObservableObject {
                 var item = made
                 if let old = retained[item.id], old.row.version != nil, old.row.version == item.row.version {
                     item.resultState = old.resultState; item.resultDetail = old.resultDetail
-                    item.originalDelivery = old.originalDelivery; item.originalExportState = old.originalExportState
-                    item.originalExportOutput = old.originalExportOutput
+                    item.originalDelivery = old.originalDelivery; item.originalExportState = old.originalExportState; item.originalExportOutput = old.originalExportOutput
                 }
                 return item
             }
@@ -943,8 +922,7 @@ final class WorkspaceModel: ObservableObject {
         let phase: TaskPhase = projection ? .projecting : .scanning
         let id = begin(phase, message: projection ? "正在切换转换方向…" : "正在检查照片…"), currentToken = token
         report = nil; scanComplete = false; inspectionActive = true; rowIndices = [:]
-        if !preservingResults { items = [] }
-        else { items.removeAll { changed.contains($0.id) } }
+        if !preservingResults { items = [] } else { items.removeAll { changed.contains($0.id) } }
         var streamed = Dictionary(items.map { ($0.id,$0) },uniquingKeysWith:{ first,_ in first })
         func merge(_ rows:[ScanRow]) -> [PhotoQueueItem] {
             for item in queueItems(rows) { streamed[item.id] = item }
@@ -953,17 +931,13 @@ final class WorkspaceModel: ObservableObject {
         let inspect = projection ? service.project : service.scan
         inspect(sources,settings.direction,currentToken, { [weak self] rows in
             guard let self = self, self.operation == id, self.phase == phase else { return }
-            self.invalidateCoverSelections(changedSources(rows))
-            self.items = merge(rows)
+            self.invalidateCoverSelections(changedSources(rows)); self.items = merge(rows)
         }, { [weak self] index, total in
             guard let self = self, self.operation == id, self.phase == phase else { return }
             let text = projection ? "正在检查来源变化 \(index) / \(total)" : "正在检查 \(index) / \(total)"
             let value: Double? = total > 0 ? Double(index) / Double(total) : nil
-            if total > 0 && index >= total {
-                self.progressState.updateImmediate(status: text, progress: .some(value))
-            } else {
-                self.progressState.updateThrottled(status: text, progress: .some(value))
-            }
+            if total > 0 && index >= total { self.progressState.updateImmediate(status: text, progress: .some(value)) }
+            else { self.progressState.updateThrottled(status: text, progress: .some(value)) }
         }, { [weak self] result in
             guard let self = self, self.operation == id else { return }
             self.inspectionActive = false
@@ -975,8 +949,7 @@ final class WorkspaceModel: ObservableObject {
                 self.items = currentToken.isCancelled ? merge(rows).filter { $0.row.version == nil || SourceVersion.read($0.source) == $0.row.version } : queueItems(rows)
                 self.rebuildBurstGroups()
                 let valid = Set(self.items.map(\.id))
-                self.selectedIDs.formIntersection(valid)
-                self.invalidateCoverSelections(Set(self.manualVersions.keys).subtracting(valid))
+                self.selectedIDs.formIntersection(valid); self.invalidateCoverSelections(Set(self.manualVersions.keys).subtracting(valid))
                 self.rowIndices = Dictionary(self.items.enumerated().map { ($0.element.relative, $0.offset) }, uniquingKeysWith: { first, _ in first })
                 if !self.items.contains(where: { $0.id == self.selection }) { self.selection = nil }
                 self.phase = currentToken.isCancelled ? .stopped : .ready
@@ -988,43 +961,33 @@ final class WorkspaceModel: ObservableObject {
         })
     }
 
-    /// A reviewed plan that could not start (sources changed, output invalid, nothing
-    /// left to run) must not strand the user on the results step with a stale plan.
-    /// Return to an actionable step and say why; changed sources are rechecked.
     func recoverFromUnstartedReview() {
         guard !isBusy, !sharing, workspaceStep == .results else { return }
-        let message = notice ?? errorMessage.map { _ in "执行未开始，请检查后重试" } ?? "本轮来源发生变化，请重新检查迁移计划"
         let changed = items.contains { item in item.row.version.map { SourceVersion.read(item.source) != $0 } ?? false }
-        resultScopeIDs = nil
-        if changed && canRescan {
-            noticeAfterScan = message
-            workspaceStep = .importPhotos
-            rescan(preservingResults:true)
-        } else {
-            workspaceStep = canReviewMigration ? .preview : migrationTargetConfirmed ? .importPhotos : .direction
-            notice = message
-        }
+        var req: [String: Any] = ["op": "recover-review", "has_error": errorMessage != nil, "sources_changed": changed,
+            "can_rescan": canRescan, "can_review_migration": canReviewMigration, "migration_target_confirmed": migrationTargetConfirmed]
+        if let n = notice { req["notice"] = n }
+        guard let reply = try? RustCore.workspace(req), let message = reply["message"] as? String else { return }
+        resultScopeIDs = nil; workspaceStep = WorkspaceStep.fromCore(reply["next_step"] as? String ?? "direction")
+        if reply["action"] as? String == "rescan" { noticeAfterScan = message; rescan(preservingResults: true) } else { notice = message }
     }
 
-    // Legacy direct start (manual-prompt and burst preflight). The app starts every
-    // run through the five-step review (approveMigrationReview → MacPlatformServices
-    // .consumeMigration → startReviewedMigration); only the model regression tests
-    // drive this entry, and no view presents its manual prompt any more.
     func start(outputOverride: URL? = nil) {
-        guard canStart, !isPreview, !manualPromptPresented, !manualPreparation else { return }
-        if !burstApproved && !selectedBurstGroups.isEmpty {
-            burstOutput = outputOverride; burstReviewPresented = true; return
-        }
-        followsConversionResults = queueScope == .ready
-        if queueScope == .ready && !manualItems.isEmpty {
-            pendingOutput = outputOverride
-            manualPlan = ManualPlan(output:outputOverride,readyIDs:Set(conversionItems.map(\.id)))
-            queueScope = .manual // System navigation must not cancel result following.
+        guard let reply = try? RustCore.workspace(["op": "start-preflight", "can_start": canStart, "is_preview": isPreview,
+            "manual_prompt_presented": manualPromptPresented, "manual_preparation": manualPreparation, "burst_approved": burstApproved,
+            "has_selected_burst_groups": !selectedBurstGroups.isEmpty, "queue_scope": queueScope.rawValue, "has_manual_items": !manualItems.isEmpty]) else { return }
+        switch reply["decision"] as? String {
+        case "burst_review": burstOutput = outputOverride; burstReviewPresented = true
+        case "manual_prompt":
+            followsConversionResults = reply["follows_results"] as? Bool ?? false; pendingOutput = outputOverride
+            manualPlan = ManualPlan(output: outputOverride, readyIDs: Set(conversionItems.map(\.id)))
+            if let s = (reply["next_queue_scope"] as? String).flatMap(PhotoQueueScope.init(rawValue:)) { queueScope = s }
             manualPromptPresented = true
-            return
+        case "launch":
+            followsConversionResults = reply["follows_results"] as? Bool ?? false; resultScopeIDs = nil
+            launchConversion(outputOverride: outputOverride, following: followsConversionResults)
+        default: return
         }
-        resultScopeIDs = nil
-        launchConversion(outputOverride:outputOverride, following:followsConversionResults)
     }
 
     private func launchConversion(outputOverride: URL?, following: Bool, targetIDs: Set<String>? = nil) {
@@ -1034,22 +997,17 @@ final class WorkspaceModel: ObservableObject {
         let targets = targetIDs.map { ids in items.filter { ids.contains($0.id) && isMigrationReady($0) && category($0) != .manual } } ?? conversionItems
         let versions = coverVersions.merging(manualVersions,uniquingKeysWith:{ _,new in new }).merging(selectionVersions,uniquingKeysWith:{ _,new in new })
         let changed = Set(versions.compactMap { SourceVersion.read(URL(fileURLWithPath:$0.key)) != $0.value ? $0.key : nil }).union(items.compactMap { item in
-            guard let version = item.row.version, SourceVersion.read(item.source) != version else { return nil }
-            return item.id
+            guard let version = item.row.version, SourceVersion.read(item.source) != version else { return nil }; return item.id
         })
         invalidateCoverSelections(changed)
-        if !changed.isDisjoint(with:Set(targets.map(\.id))) { cancelManualPreparation(); notice = "所选来源发生变化，请重新扫描并确认选择"; return }
-        guard !targets.isEmpty else { cancelManualPreparation(); notice = "没有已选择且可转换的照片；未确认的手动项目保留在队列中"; return }
-        do { try CoreInputSelection.validateOutput(sources: sources, output: output) }
-        catch { errorMessage = error.localizedDescription; return }
-        followsConversionResults = following
-        manualPreparation = false; pendingOutput = nil; manualPlan = nil
-        // Only confirmed unknown-cover sources enter this job. Known timestamps
-        // still take precedence in the engine; unconfirmed items never enter it.
+        if let v = try? RustCore.workspace(["op": "launch-validate", "target_ids": targets.map(\.id), "changed_ids": Array(changed)]), v["allowed"] as? Bool != true {
+            cancelManualPreparation(); notice = v["notice"] as? String; return
+        }
+        do { try CoreInputSelection.validateOutput(sources: sources, output: output) } catch { errorMessage = error.localizedDescription; return }
+        followsConversionResults = following; manualPreparation = false; pendingOutput = nil; manualPlan = nil
         let capturedSettings: ConversionSettings
         do { capturedSettings = try CoreBatchOutcome.jobSettings(settings, targets: targets.map { (motion: $0.isMotion, burst: $0.row.burst != nil, manualMidpoint: settings.manualMidpoints?[$0.id] == true) }) }
         catch { errorMessage = error.localizedDescription; return }
-        // Index once: per-target linear searches made starting a large batch quadratic on the main thread.
         let itemIndices = Dictionary(items.enumerated().map { ($0.element.id,$0.offset) },uniquingKeysWith:{ first,_ in first })
         let targetSet = Set(targets.map(\.id))
         if let base = try? CoreInputSelection.selection(targets.map(\.source)).base {
@@ -1059,11 +1017,9 @@ final class WorkspaceModel: ObservableObject {
             },uniquingKeysWith:{ first,_ in first })
         }
         let destination: URL
-        do { destination = try prepareConversion(capturedSettings,output) }
-        catch { errorMessage = error.localizedDescription; return }
+        do { destination = try prepareConversion(capturedSettings,output) } catch { errorMessage = error.localizedDescription; return }
         var options = capturedSettings.options
-        options.photoTimeOriginalNames = sourceOrigins.mapValues { $0.filename }
-        options.burstPlans = burstGroups
+        options.photoTimeOriginalNames = sourceOrigins.mapValues { $0.filename }; options.burstPlans = burstGroups
         for group in burstGroups { options.burstChoices[group.id] = burstChoice(group) }
         let job = ConversionJob(sources: targets.map(\.source), output: destination, options: options, scanRows: targets.map(\.row))
         if resultScopeIDs == nil { resultScopeIDs = Set(targets.map(\.id)) }
@@ -1075,97 +1031,68 @@ final class WorkspaceModel: ObservableObject {
             guard let self = self, self.operation == id, !currentToken.isCancelled else { reply(.cancel); return }
             self.phase = .awaitingDecision; self.status = "等待处理已有输出"
             self.presentExistingOutput(source, target) { [weak self] decision in
-                if let self = self, self.operation == id, self.phase == .awaitingDecision {
-                    self.phase = .converting; self.status = "正在转换…"
-                }
+                if let self = self, self.operation == id, self.phase == .awaitingDecision { self.phase = .converting; self.status = "正在转换…" }
                 reply(currentToken.isCancelled ? .cancel : decision)
             }
         }, progress: { [weak self] update in
             guard let self = self, self.operation == id else { return }
-            let value = Double(update.index) / Double(max(update.total, 1))
-            let isTerminal = update.total > 0 && update.index >= update.total
+            let value = Double(update.index) / Double(max(update.total, 1)), isTerminal = update.total > 0 && update.index >= update.total
             if self.phase != .stopping && self.phase != .awaitingDecision {
                 let text = "处理 \(update.index) / \(update.total)；\(staticCount) 张静态已跳过"
-                if isTerminal {
-                    self.progressState.updateImmediate(status: text, currentFile: update.relative, progress: .some(value))
-                } else {
-                    self.progressState.updateThrottled(status: text, currentFile: update.relative, progress: .some(value))
-                }
-            } else if isTerminal {
-                self.progressState.updateImmediate(progress: .some(value))
-            } else {
-                self.progressState.updateThrottled(progress: .some(value))
-            }
+                if isTerminal { self.progressState.updateImmediate(status: text, currentFile: update.relative, progress: .some(value)) }
+                else { self.progressState.updateThrottled(status: text, currentFile: update.relative, progress: .some(value)) }
+            } else if isTerminal { self.progressState.updateImmediate(progress: .some(value)) }
+            else { self.progressState.updateThrottled(progress: .some(value)) }
             if let index = self.rowIndices[update.relative], self.items.indices.contains(index) {
-                self.items[index].resultState = PhotoState(rawValue: update.status) ?? .failed
-                self.items[index].resultDetail = update.detail
+                self.items[index].resultState = PhotoState(rawValue: update.status) ?? .failed; self.items[index].resultDetail = update.detail
             }
         }, completion: { [weak self] result in
             guard let self = self, self.operation == id else { return }
-            self.cancelPlatformActivity()
-            self.currentFile = ""; self.progress = nil
+            self.cancelPlatformActivity(); self.currentFile = ""; self.progress = nil
             switch result {
             case .success(let outcome):
                 let report = ConversionReport(outcome); self.report = report
                 let copied = Set(report.entries.filter { $0.state == .copied }.map(\.source))
                 for index in self.items.indices where copied.contains(self.items[index].id) { self.items[index].resultState = .copied }
-                self.phase = outcome.cancelled ? .stopped : .completed
-                self.status = report.status
+                self.phase = outcome.cancelled ? .stopped : .completed; self.status = report.status
                 if !outcome.cancelled && !currentToken.isCancelled && self.followsConversionResults { self.queueScope = .completed }
-                self.followsConversionResults = false
-                self.onConversionFinished(outcome, capturedSettings)
+                self.followsConversionResults = false; self.onConversionFinished(outcome, capturedSettings)
             case .failure(let error): self.fail(error, cancelled: currentToken.isCancelled)
             }
         })
     }
 
     func purgeTemporaryFiles() { service.purgeInspections() }
-
-    func stop() {
-        guard canStop else { return }
-        token.cancel(); phase = .stopping
-        status = "正在停止，等待资源清理…"
-        cancelPlatformActivity()
-    }
-
+    func stop() { guard canStop else { return }; token.cancel(); phase = .stopping; status = "正在停止，等待资源清理…"; cancelPlatformActivity() }
     func beginLibraryImport() -> UUID? {
         guard settings.direction != .androidToAndroid && settings.direction != .honorToGoogle, !isBusy, !sharing, !isPreview else { return nil }
         return begin(.library, message: "正在选择图库资源…")
     }
-
     func finishLibraryImport(id: UUID, urls: [URL], error: Error?, output: URL, direction: ConversionDirection = .toAndroid, appending: Bool = true, origins: [String: LibraryOrigin] = [:]) {
         guard operation == id else { return }
-        let cancelled = token.isCancelled
-        phase = items.isEmpty ? .idle : .ready; progress = nil
+        let cancelled = token.isCancelled; phase = items.isEmpty ? .idle : .ready; progress = nil
         guard !cancelled else { phase = .stopped; status = "图库读取已停止"; return }
         if let error = error { fail(error, cancelled: false); return }
         guard !urls.isEmpty else { status = items.isEmpty ? "选择照片或文件夹，开始转换" : "已取消图库选择"; return }
-        // Commit the direction only after import succeeds; cancel preserves the current queue.
         var next = settings; next.direction = direction; next.normalize(); settings = next
         if appending { appendSources(urls,label:"系统图库 · \(urls.count) 张",defaultOutput:output,origins:origins) }
         else { chooseSources(urls,label:"系统图库 · \(urls.count) 张",defaultOutput:output); sourceOrigins = origins }
     }
-
-    func updateLibraryStatus(_ message: String) {
-        guard phase == .library else { return }
-        status = message
-    }
-
+    func updateLibraryStatus(_ message: String) { guard phase == .library else { return }; status = message }
     func beginDelivery(_ message: String) -> StopToken {
-        phase = .delivering; token = StopToken(); status = message; progress = nil; currentFile = ""; errorMessage = nil; notice = nil
-        return token
+        phase = .delivering; token = StopToken(); status = message; progress = nil; currentFile = ""; errorMessage = nil; notice = nil; return token
     }
     func deliveryProgress(_ message: String) { if phase == .delivering { progressState.updateThrottled(status: message) } }
     func finishDelivery(_ message: String, error: Error? = nil) {
-        deliverySummary = message; status = token.isCancelled ? "任务已停止，已完成结果保留" : (report?.counts["failed", default: 0] ?? 0) > 0 ? "已完成，部分文件需要检查" : "转换及交付处理完成"
-        phase = token.isCancelled ? .stopped : .completed; progress = nil
-        if let error = error { errorMessage = error.localizedDescription }
+        deliverySummary = message
+        if let r = try? RustCore.workspace(["op": "finish-delivery", "cancelled": token.isCancelled, "failed_count": report?.counts["failed", default: 0] ?? 0]) {
+            status = r["status"] as? String ?? ""; phase = (r["phase"] as? String).flatMap(TaskPhase.init(rawValue:)) ?? .completed
+        }
+        progress = nil; if let error = error { errorMessage = error.localizedDescription }
     }
-
     private func fail(_ error: Error, cancelled: Bool) {
         phase = cancelled ? .stopped : .failed; progress = nil; currentFile = ""
-        status = cancelled ? "任务已停止" : "任务未完成"
-        if !cancelled { errorMessage = error.localizedDescription }
+        status = cancelled ? "任务已停止" : "任务未完成"; if !cancelled { errorMessage = error.localizedDescription }
     }
 
     #if UI_DIAGNOSTICS
@@ -1174,8 +1101,7 @@ final class WorkspaceModel: ObservableObject {
         let states: [PhotoState] = [.converted,.copied,.failed]
         let files: [[String:Any]] = items.enumerated().map { index,item in
             let state = states[index % states.count]
-            return ["source":item.id,"status":state.rawValue,
-                    "processing_kind":state == .copied ? "original-copy" : "conversion",
+            return ["source":item.id,"status":state.rawValue,"processing_kind":state == .copied ? "original-copy" : "conversion",
                     "detail":state == .failed ? "诊断样本：必要资源无法校验，未发布成片；原片保留。" : state == .copied ? "诊断样本：完整原资源已输出，未计为转换。" : "诊断样本：文件已生成并校验；相册交付单独记录。"]
         }
         resultScopeIDs = Set(items.map(\.id))
@@ -1184,11 +1110,9 @@ final class WorkspaceModel: ObservableObject {
             report:nil,reportData:["files":files],cancelled:false))
         phase = .completed; status = "诊断结果预览"
     }
-    // Synthetic task states exercise toolbar availability without starting a job.
     func configurePreviewTask(_ phase: TaskPhase, interactive: Bool) {
         guard isPreview else { return }
-        self.phase = phase
-        progress = [.converting,.stopping].contains(phase) ? 0.375 : nil
+        self.phase = phase; progress = [.converting,.stopping].contains(phase) ? 0.375 : nil
         currentFile = phase == .converting ? "城市夜景_12.jpg" : ""
         switch phase {
         case .scanning: status = "正在识别照片…"
@@ -1202,7 +1126,6 @@ final class WorkspaceModel: ObservableObject {
         }
         if interactive { isPreview = false }
     }
-
     func loadPreviewLocations() {
         sourceLabel = "旅行照片与家庭相册_用于验证长来源名称截断显示"
         output = URL(fileURLWithPath:"/转换结果/旅行照片与家庭相册_用于验证长输出文件夹名称")
@@ -1220,116 +1143,48 @@ final class WorkspaceModel: ObservableObject {
         output = count == 0 ? nil : URL(fileURLWithPath: settings.direction.exportsAndroid ? "/转换结果/Motion Photos" : "/转换结果/Live Photos")
         phase = progressPreview ? .converting : count == 0 ? .idle : .ready
         status = progressPreview ? "已处理 12 / 32" : count == 0 ? "选择照片或文件夹，开始转换" : "已就绪 · \(count) 张可转换"
-        progress = progressPreview ? 0.375 : nil
-        currentFile = progressPreview ? "城市夜景_12.jpg" : ""
+        progress = progressPreview ? 0.375 : nil; currentFile = progressPreview ? "城市夜景_12.jpg" : ""
     }
     #endif
 }
 
-// Presentation plans use the existing checked scan rows. Media decisions and
-// resource-copy plans remain owned by the Rust engine.
+// Presentation plans and migration aggregates are computed in Rust (`ms_workspace_call`).
 extension WorkspaceModel {
     var canImportSources: Bool { migrationTargetConfirmed && canAppendSources }
-    var canImportFromLibrary: Bool {
-        migrationTargetConfirmed && settings.direction != .androidToAndroid && settings.direction != .honorToGoogle
-    }
-    var importScopeDescription: String {
-        switch settings.direction {
-        case .toApple: return "本地 JPEG / HEIC 实况、受支持的 HDR 与连拍；普通静态照片可在下一步仅处理时间或原样导出。相册来源按可用原始资源检查。"
-        case .toAndroid: return "导入完整 Apple 实况照片（图片及同位置 MOV），或从相册选择实况；静态 HDR 按实际已支持能力处理。"
-        case .androidToAndroid: return "仅支持已验证的 Google Motion Photo JPEG → 荣耀；从本地文件导入，不支持 HEIC 或相册来源。"
-        case .honorToGoogle: return "仅支持已识别的荣耀实况 JPEG → Google；从本地文件导入，不支持 HEIC 或相册来源。"
-        }
-    }
+    var canImportFromLibrary: Bool { migrationTargetConfirmed && settings.direction != .androidToAndroid && settings.direction != .honorToGoogle }
+    var importScopeDescription: String { (try? RustCore.workspace(["op": "import-scope-description", "direction": settings.direction.rawValue])["description"] as? String) ?? "" }
     var migrationTarget: MigrationTargetPreset { MigrationTargetPreset.current(settings) }
     func selectMigrationTarget(_ target: MigrationTargetPreset) {
         guard canSwitchDirection else { return }
-        migrationTargetConfirmed = true
-        reviewedMigration = nil
+        migrationTargetConfirmed = true; reviewedMigration = nil
         updateSettings { $0.direction = target.direction; $0.vendor = target.vendor }
     }
-    var isTimeOnlyWorkspace: Bool {
-        guard settings.photoTimeRepair == true, settings.direction == .toApple,
-              (settings.liveConversion == false || !availableLive || settings.exportMode != .auxiliaryOnly), !migrationScopeItems.isEmpty else { return false }
-        return migrationScopeItems.allSatisfy {
-            sourceOrigins[$0.id] == nil && $0.row.confirmedStatic && !$0.isStaticHDR && !$0.isMotion && $0.row.burst == nil
-        }
-    }
-    var canReviewMigration: Bool {
-        migrationTargetConfirmed && scanComplete && !isBusy && !sharing &&
-            (!hasExplicitSelection || !selectedIDs.isEmpty) && !items.isEmpty
-    }
-    var migrationScopeItems: [PhotoQueueItem] {
-        if let cached = plan.scope { return cached }
-        let value = items.filter { (hasExplicitSelection ? selectedIDs.contains($0.id) : category($0) != .converted) }
-        plan.scope = value
-        return value
-    }
+    var isTimeOnlyWorkspace: Bool { plan.isTimeOnlyWorkspace }
+    var canReviewMigration: Bool { plan.canReviewMigration }
+    var migrationScopeItems: [PhotoQueueItem] { plan.migrationScopeItems }
     func timeOriginalFilename(_ item: PhotoQueueItem) -> String { sourceOrigins[item.id]?.filename ?? item.name }
-    func isTimeRepairCandidate(_ item: PhotoQueueItem) -> Bool {
-        if let cached = plan.timeCandidates[item.id] { return cached }
-        let value = computeTimeRepairCandidate(item)
-        plan.timeCandidates[item.id] = value
-        return value
-    }
-    private func computeTimeRepairCandidate(_ item: PhotoQueueItem) -> Bool {
-        sourceOrigins[item.id] == nil && settings.photoTimeRepair == true && (settings.liveConversion == false || !availableLive || settings.exportMode != .auxiliaryOnly) && item.row.confirmedStatic && item.row.burst == nil &&
-            item.row.captureTimeMissing == true && !item.isMotion &&
-            (settings.photoTimeSynthetic == true || inferredTime(item,zone:TimeZone(identifier:settings.photoTimeZone ?? "") ?? .current) != nil)
-    }
-    var migrationReadyItems: [PhotoQueueItem] {
-        if let cached = plan.ready { return cached }
-        let value = migrationScopeItems.filter { isMigrationReady($0) }
-        plan.ready = value
-        return value
-    }
-    func isMigrationReady(_ item: PhotoQueueItem) -> Bool {
-        if let cached = plan.readiness[item.id] { return cached }
-        let value = computeMigrationReady(item)
-        plan.readiness[item.id] = value
-        return value
-    }
-    private func computeMigrationReady(_ item: PhotoQueueItem) -> Bool {
-            if actionBlockingReason(item) != nil { return false }
-            if settings.photoTimeRepair == true && settings.direction != .toApple && item.isMotion && item.row.captureTimeMissing == true { return false }
-            guard isTimeRepairCandidate(item) || item.isConvertible && category(item) == .ready else { return false }
-            if let group = burstGroup(containing:item.id) {
-                return burstBlockingReason(group) == nil
-            }
-            return true
-    }
-    var availableLive: Bool {
-        if let cached = plan.availableLive { return cached }
-        let value = migrationScopeItems.contains { $0.isMotion && $0.row.burst == nil }
-        plan.availableLive = value
-        return value
-    }
-    var availableBurst: Bool { settings.direction == .toApple && migrationScopeItems.contains { $0.row.burst?.supported == true } }
-    var availableHonorEHDR: Bool { settings.privateHDRExperimentAvailable && migrationScopeItems.contains { $0.isConvertible && $0.hdr == "荣耀私有 HDR" && $0.row.privateHDRSupported == true } }
-    var availableHDR: Bool { settings.privateHDRExperimentAvailable && migrationScopeItems.contains { $0.isConvertible && ($0.isStaticHDR || $0.hdr.contains("HDR")) && $0.hdr != "荣耀私有 HDR" } }
-    var availableTime: Bool { migrationScopeItems.contains { ($0.row.confirmedStatic && !$0.isStaticHDR && !$0.isMotion && $0.row.burst == nil) || isMigrationReady($0) } }
-    var availableMetadataTime: Bool { settings.direction == .toApple || migrationScopeItems.contains { !$0.isMotion && $0.row.burst == nil } }
+    func isTimeRepairCandidate(_ item: PhotoQueueItem) -> Bool { plan.byID[item.id]?.isTimeRepairCandidate ?? false }
+    var migrationReadyItems: [PhotoQueueItem] { plan.migrationReadyItems }
+    func isMigrationReady(_ item: PhotoQueueItem) -> Bool { plan.byID[item.id]?.isMigrationReady ?? false }
+    var availableLive: Bool { plan.availableLive }
+    var availableBurst: Bool { plan.availableBurst }
+    var availableHonorEHDR: Bool { plan.availableHonorEHDR }
+    var availableHDR: Bool { plan.availableHDR }
+    var availableTime: Bool { plan.availableTime }
+    var availableMetadataTime: Bool { plan.availableMetadataTime }
     func actionBlockingReason(_ item: PhotoQueueItem) -> String? {
-        if plan.blocking == nil {
-            let value = Self.coreActionBlockingReasons(items, settings: settings, availableLive: availableLive)
-            plan.blocking = Dictionary(zip(items.map(\.id), value), uniquingKeysWith: { first, _ in first })
-        }
-        if let reason = plan.blocking?[item.id] { return reason }
+        if let entry = plan.byID[item.id] { return entry.blockingReason }
         return Self.coreActionBlockingReasons([item], settings: settings, availableLive: availableLive)[0]
     }
-    /// Shared Rust decision (`action-blocking-reason`,
-    /// core/src/engine/decisions/workspace.rs), one bridge call for all items.
     static func coreActionBlockingReasons(_ items: [PhotoQueueItem], settings: ConversionSettings, availableLive: Bool) -> [String?] {
         guard !items.isEmpty else { return [] }
         var options: [String:Any] = ["legacy_hdr":settings.legacyHDR,"honor_ehdr":settings.honorEHDR ?? false,"direction":settings.direction.rawValue,
-            "container":settings.container.rawValue,"export_mode":settings.exportMode.rawValue,
-            "track":settings.track.rawValue,"available_live":availableLive]
+            "container":settings.container.rawValue,"export_mode":settings.exportMode.rawValue,"track":settings.track.rawValue,"available_live":availableLive]
         if let value = settings.burstConversion { options["burst_conversion"] = value }
         if let value = settings.liveConversion { options["live_conversion"] = value }
         let rows: [[String:Any]] = items.map { item in
             var v: [String:Any] = ["hdr":item.hdr,"motion":item.isMotion,"has_burst":item.row.burst != nil,
-                "static":item.row.confirmedStatic,"extension":item.source.pathExtension.lowercased(),
-                "custom_cover":settings.coverIndex(for:item.source) != nil]
+                "static":item.row.confirmedStatic,"extension":item.source.pathExtension.lowercased(),"custom_cover":settings.coverIndex(for:item.source) != nil]
             if let kind = item.row.hdrKind { v["hdr_kind"] = kind }
             if let value = item.row.privateHDRSupported { v["private_hdr_supported"] = value }
             if let value = item.row.privateHDRReason { v["private_hdr_reason"] = value }
@@ -1343,110 +1198,19 @@ extension WorkspaceModel {
             return items.map { _ in "无法判断是否可以转换：" + error.localizedDescription }
         }
     }
-    func previewRisk(_ item: PhotoQueueItem) -> Bool {
-        isMigrationReady(item) && (settings.photoTimeRepair == true
-            || settings.legacyHDR && item.hdr.contains("HDR") && item.hdr != "荣耀私有 HDR"
-            || item.hdr == "荣耀私有 HDR" && (settings.honorEHDREnabled || item.row.privateHDRSupported != true))
-    }
-    func anticipatedStatus(_ item: PhotoQueueItem) -> String {
-        if let reason = actionBlockingReason(item) { return "不会转换：" + reason }
-        if previewRisk(item) { return item.hdr == "荣耀私有 HDR" && item.row.privateHDRSupported != true ? "部分可执行：HDR 不可转换" : "可能失败，需执行校验" }
-
-        if isMigrationReady(item) { return "预计可执行" }
-        if isTimeOnlyWorkspace && item.row.captureTimeMissing == false { return "已有时间，无需补缺" }
-        if category(item) == .manual { return "需确认封面" }
-        if category(item) == .converted { return "已有有效结果" }
-        if unconvertedExport != .none { return "预计原样输出" }
-        return "本轮不转换"
-    }
-    func expectedResources(_ item: PhotoQueueItem) -> String {
-        if !isMigrationReady(item) {
-            return unconvertedExport != .none ? "预计按完整原资源输出；仍需检查必要资源是否可读。" : "不生成转换成片；原因见本次计划。"
-        }
-        if isTimeRepairCandidate(item) { return "预计输出：补缺时间的静态照片副本，保持原格式" }
-        if item.isMotion { return "预计输出：目标动态格式与必要配对资源" }
-        if item.row.burst != nil { return "预计输出：所选连拍成员与组资源" }
-        return "预计输出：静态 HDR 单图，不生成实况视频"
-    }
-    func anticipatedTime(_ item: PhotoQueueItem) -> String? {
-        guard settings.photoTimeRepair == true, item.row.captureTimeMissing == true else { return nil }
-        let zone = TimeZone(identifier:settings.photoTimeZone ?? "") ?? .current
-        if let inferred = inferredTime(item,zone:zone) {
-            let origin = inferred.source == .unixTimestamp ? "Unix 时间" : "文件名候选，待核对"
-            return "预计时间：" + PhotoTimeRepair.formatter(zone:zone).string(from:inferred.date) + " · " + origin + " · " + zone.identifier
-        }
-        return settings.photoTimeSynthetic == true ? "按冻结基准与原文件名顺序生成合成时间，非真实拍摄时间。" : "没有可靠时间，保留原元数据，不计为补缺成功。"
-    }
-    var migrationUnconvertedItems: [PhotoQueueItem] {
-        let ready = Set(migrationReadyItems.map(\.id))
-        return migrationScopeItems.filter { !ready.contains($0.id) && category($0) != .converted }
-    }
-    func visibleMigrationItems(in scope: PhotoQueueScope) -> [PhotoQueueItem] {
-        if let cached = plan.visible[scope] { return cached }
-        let value = items.filter { item in
-            scope.includes(category:category(item)) && migrationFeatureFilters.allSatisfy { $0.includes(item) } &&
-            (migrationSearch.isEmpty || (item.name + " " + item.relative + " " + item.manufacturer).localizedCaseInsensitiveContains(migrationSearch)) &&
-            (migrationSource.map { path in item.id == path || item.id.hasPrefix(path.hasSuffix("/") ? path : path + "/") } ?? true)
-        }
-        plan.visible[scope] = value
-        return value
-    }
-    var migrationFilterKey: String {
-        migrationFeatureFilters.map(\.rawValue).sorted().joined(separator:",") + "|" + (migrationSource ?? "") + "|" + migrationSearch
-    }
-    var hiddenMigrationSelectionCount: Int {
-        selectedIDs.subtracting(visibleMigrationItems(in:queueScope).map(\.id)).count
-    }
-    func migrationPlanSummary(_ item: PhotoQueueItem) -> String {
-        if let reason = actionBlockingReason(item) { return reason }
-        if displayState(item) == .copied { return "照片已按原资源输出，未计为转换。已有已校验结果，本轮不重复处理。" }
-        if category(item) == .converted { return "已有已校验结果；不作为本次新转换" }
-        if sourceOrigins[item.id] != nil && !item.isMotion && item.row.burst == nil {
-            return "系统照片图库中的静态图片当前不转换或原样导出；可先将原件保存到文件，再添加该文件。"
-        }
-        if let frame = item.row.burst {
-            if !frame.supported { return frame.reason }
-            if let group = burstGroup(containing:item.id) {
-                if let reason = burstBlockingReason(group) { return reason }
-                return burstChoice(group).independent ? "原样输出所选独立照片，不写连拍标记" : "连拍标记转换 · 保留现有原序号与全部所选帧；允许缺帧，不猜原总数"
-            }
-        }
-        if category(item) == .manual { return "需人工确认动态封面；未确认可在本轮跳过，原静态图不变" }
-        if isTimeRepairCandidate(item) {
-            return "PhotoTime：只补全输出副本的缺失拍摄时间，保留原编码与其他特性；没有可靠日期且未选合成排序时间时不写拍摄时间。"
-        }
-        if settings.photoTimeRepair == true && settings.direction != .toApple && item.isMotion && item.row.captureTimeMissing == true {
-            return "时间写入尚不支持当前目标动态容器的安全重封装；请关闭补缺选项或更改路线，不会静默拆为静态图。"
-        }
-        if !item.isConvertible || category(item) == .inspect { return item.detail.isEmpty ? "当前不能转换；可选择原样导出，不承诺目标兼容" : item.detail }
-        if !item.isMotion { return "静态 HDR：独立单图处理；没有视频、封面或实况配对" }
-        var parts = [settings.direction == .toApple ? "实况转换为 Apple 配对资源" : "实况转换为目标动态格式", "保留动态、声音与可信封面"]
-        if item.hdr == "荣耀私有 HDR" {
-            if item.row.privateHDRSupported == true {
-                parts.append(settings.honorEHDREnabled
-                    ? "荣耀 EHDR（实验性）已启用：将按双轨道无损转为标准 Ultra HDR"
-                    : "荣耀 EHDR（实验性）未启用：仅执行实况封装，原样保留私有 EHDR 扩展")
-            } else {
-                parts.append("荣耀私有 HDR 不在已标定配置内：原样保留私有扩展，不阻断实况转换")
-            }
-        } else if item.hdr.localizedCaseInsensitiveContains("HDR") {
-            parts.append(settings.privateHDRExperimentEnabled
-                ? "HDR 按实际能力处理；旧版及实验性私有 HDR 转换已启用，无法处理时记录忽略原因，不阻断其他已支持步骤"
-                : "HDR 按标准兼容路径处理；其他旧版及实验性私有 HDR 转换未启用或不适用于当前输出")
-        }
-        if settings.coverIndex(for:item.source) != nil { parts.append("自选高清封面为 JPEG，不保留原封面的 HDR") }
-        return parts.joined(separator:"；")
-    }
-    var canApproveMigration: Bool {
-        canReviewMigration && outputIsChosen &&
-            (unconvertedExport != .separateLocation || unconvertedOutput != nil) &&
-            (!migrationReadyItems.isEmpty || unconvertedExport != .none && !migrationUnconvertedItems.isEmpty)
-    }
+    func previewRisk(_ item: PhotoQueueItem) -> Bool { plan.byID[item.id]?.previewRisk ?? false }
+    func anticipatedStatus(_ item: PhotoQueueItem) -> String { plan.byID[item.id]?.anticipatedStatus ?? "本轮不转换" }
+    func expectedResources(_ item: PhotoQueueItem) -> String { plan.byID[item.id]?.expectedResources ?? "不生成转换成片；原因见本次计划。" }
+    func anticipatedTime(_ item: PhotoQueueItem) -> String? { plan.byID[item.id]?.anticipatedTime }
+    var migrationUnconvertedItems: [PhotoQueueItem] { plan.migrationUnconvertedItems }
+    func visibleMigrationItems(in scope: PhotoQueueScope) -> [PhotoQueueItem] { plan.visible[scope] ?? [] }
+    var migrationFilterKey: String { migrationFeatureFilters.map(\.rawValue).sorted().joined(separator:",") + "|" + (migrationSource ?? "") + "|" + migrationSearch }
+    var hiddenMigrationSelectionCount: Int { plan.hiddenSelectionCount }
+    func migrationPlanSummary(_ item: PhotoQueueItem) -> String { plan.byID[item.id]?.planSummary ?? "" }
+    var canApproveMigration: Bool { plan.canApproveMigration }
     func approveMigrationReview() {
         guard canApproveMigration else { return }
-        let ready = migrationReadyItems
-        let originals = unconvertedExport == .none ? [] : migrationUnconvertedItems
-        let tracked = ready + originals
+        let ready = migrationReadyItems, originals = unconvertedExport == .none ? [] : migrationUnconvertedItems, tracked = ready + originals
         resultScopeIDs = Set(tracked.map(\.id))
         for index in items.indices where resultScopeIDs?.contains(items[index].id) == true {
             items[index].originalDelivery = nil; items[index].originalExportState = nil; items[index].originalExportOutput = nil
@@ -1459,9 +1223,7 @@ extension WorkspaceModel {
     func validateReviewedMigration(_ review: MigrationReviewSnapshot) -> Bool {
         guard review.settings == settings, !isBusy, !sharing else { return false }
         let changed = Set(review.versions.compactMap { SourceVersion.read(URL(fileURLWithPath:$0.key)) == $0.value ? nil : $0.key })
-        guard changed.isEmpty else {
-            invalidateCoverSelections(changed); notice = "本轮来源发生变化，请重新检查迁移计划"; return false
-        }
+        guard changed.isEmpty else { invalidateCoverSelections(changed); notice = "本轮来源发生变化，请重新检查迁移计划"; return false }
         return true
     }
     func startReviewedMigration(_ review: MigrationReviewSnapshot, outputOverride: URL?) {
@@ -1476,16 +1238,16 @@ extension WorkspaceModel {
     }
     func recordOriginalExport(_ data: Data?) {
         guard let data = data, let report = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
-              let files = report["files"] as? [[String:Any]] else { return }
-        for entry in files {
-            var sources = Set(entry["sources"] as? [String] ?? [])
-            if let source = entry["source"] as? String { sources.insert(source) }
-            let status = entry["status"] as? String ?? "未完成"
-            let title = ["copied":"已生成副本","resumed":"已校验复用","skipped":"已跳过","failed":"失败"][status] ?? status
+              let files = report["files"] as? [[String:Any]],
+              let reply = try? RustCore.workspace(["op": "record-original-export", "files": files]),
+              let updates = reply["updates"] as? [[String: Any]] else { return }
+        for update in updates {
+            let sources = Set(update["sources"] as? [String] ?? [])
+            let delivery = update["original_delivery"] as? String
+            let state = (update["original_export_state"] as? String).flatMap(PhotoState.init(rawValue:))
+            let output = update["original_export_output"] as? String
             for index in items.indices where sources.contains(items[index].id) {
-                items[index].originalDelivery = "原样导出：" + title + (entry["detail"].flatMap { $0 as? String }.map { " · " + $0 } ?? "")
-                items[index].originalExportState = ["copied","resumed"].contains(status) ? .copied : PhotoState(rawValue:status)
-                items[index].originalExportOutput = entry["output"] as? String
+                items[index].originalDelivery = delivery; items[index].originalExportState = state; items[index].originalExportOutput = output
             }
         }
     }
