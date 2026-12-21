@@ -33,8 +33,8 @@
         F10000000000000000000009 = {isa = PBXTargetDependency; target = F1000000000000000000000A; targetProxy = F10000000000000000000008; };
         F1000000000000000000000A = {isa = PBXNativeTarget; buildConfigurationList = F1000000000000000000000B; buildPhases = (F10000000000000000000005, F10000000000000000000006, ); buildRules = (); dependencies = (); name = MomentStaysShare; productName = MomentStaysShare; productReference = F10000000000000000000001; productType = "com.apple.product-type.app-extension"; };
         F1000000000000000000000B = {isa = XCConfigurationList; buildConfigurations = (F1000000000000000000000C, F1000000000000000000000D, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-        F1000000000000000000000C = {isa = XCBuildConfiguration; buildSettings = {APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = ShareExtension/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 26.0; MARKETING_VERSION = 1.0; PRODUCT_BUNDLE_IDENTIFIER = com.app9x3k2q.momentstays.share; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphoneos; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; }; name = Debug; };
-        F1000000000000000000000D = {isa = XCBuildConfiguration; buildSettings = {APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = ShareExtension/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 26.0; MARKETING_VERSION = 1.0; PRODUCT_BUNDLE_IDENTIFIER = com.app9x3k2q.momentstays.share; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphoneos; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; }; name = Release; };
+        F1000000000000000000000C = {isa = XCBuildConfiguration; buildSettings = {APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 78; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = ShareExtension/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 26.0; MARKETING_VERSION = 2.2.0; PRODUCT_BUNDLE_IDENTIFIER = com.app9x3k2q.momentstays.share; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphoneos; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; }; name = Debug; };
+        F1000000000000000000000D = {isa = XCBuildConfiguration; buildSettings = {APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 78; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = ShareExtension/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 26.0; MARKETING_VERSION = 2.2.0; PRODUCT_BUNDLE_IDENTIFIER = com.app9x3k2q.momentstays.share; PRODUCT_NAME = "$(TARGET_NAME)"; SDKROOT = iphoneos; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = 1; }; name = Release; };
 
         F1000000000000000000000E = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = ShareExtension/Localizable.xcstrings; sourceTree = "<group>"; };
         F1000000000000000000000F = {isa = PBXBuildFile; fileRef = F1000000000000000000000E; };
@@ -321,7 +321,7 @@
 				CODE_SIGN_ENTITLEMENTS = MomentStays/MomentStays.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 78;
 				INFOPLIST_KEY_CFBundleDisplayName = MomentStays;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "MomentStays accesses your photos to find Android Motion Photos and read the photos you select. Photos are processed on this iPhone and never uploaded.";
@@ -333,7 +333,7 @@
 					"@executable_path/Frameworks",
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 2.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.app9x3k2q.momentstays;
 				PRODUCT_NAME = MomentStays;
 				SDKROOT = iphoneos;
@@ -411,7 +411,7 @@
 				CODE_SIGN_ENTITLEMENTS = MomentStays/MomentStays.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 78;
 				INFOPLIST_KEY_CFBundleDisplayName = MomentStays;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "MomentStays accesses your photos to find Android Motion Photos and read the photos you select. Photos are processed on this iPhone and never uploaded.";
@@ -423,7 +423,7 @@
 					"@executable_path/Frameworks",
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 2.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.app9x3k2q.momentstays;
 				PRODUCT_NAME = MomentStays;
 				SDKROOT = iphoneos;
