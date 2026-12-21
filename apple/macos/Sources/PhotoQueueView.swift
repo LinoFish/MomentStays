@@ -1,6 +1,7 @@
 import SwiftUI
 import ImageIO
 import AppKit
+import Darwin
 
 // File selection lives in the model so grid/list and window resizing keep it intact.
 struct PhotoQueueView: View {
@@ -1200,11 +1201,12 @@ struct PhotoThumbnail: View {
     @State private var thumbnail: CGImage?
 
     var body: some View {
+        let displayed = isPreview ? nil : (thumbnail ?? ThumbnailStore.cached(source, revision: revision))
         GeometryReader { geometry in
             ZStack {
                 InterfaceStyle.canvas
-                if let thumbnail = thumbnail {
-                    Image(decorative: thumbnail, scale: 1)
+                if let displayed = displayed {
+                    Image(decorative: displayed, scale: 1)
                         .resizable().aspectRatio(contentMode:fitsImage ? .fit : .fill)
                         .frame(width: geometry.size.width, height: geometry.size.height)
                         .clipped()
@@ -1218,9 +1220,13 @@ struct PhotoThumbnail: View {
         }
         .accessibilityHidden(true)
         .task(id: source.path + "|" + revision) {
+            guard !isPreview else { thumbnail = nil; return }
+            if let cached = ThumbnailStore.cached(source, revision: revision) {
+                thumbnail = cached
+                return
+            }
             thumbnail = nil
-            guard !isPreview else { return }
-            let image = await ThumbnailStore.load(source)
+            let image = await ThumbnailStore.load(source, revision: revision)
             guard !Task.isCancelled else { return }
             thumbnail = image
         }
@@ -1301,23 +1307,36 @@ private enum ThumbnailStore {
         }
     }
 
-    static func load(_ url: URL) async -> CGImage? {
+    static func cached(_ url: URL, revision: String = "") -> CGImage? {
+        guard !revision.isEmpty else { return nil }
+        return cache.object(forKey: "\(url.path)|rev:\(revision)" as NSString)
+    }
+
+    private static func statKey(for url: URL) -> NSString {
+        var info = stat()
+        if url.path.withCString({ stat($0, &info) }) == 0 {
+            return "\(url.path)|\(info.st_size)|\(info.st_mtimespec.tv_sec).\(info.st_mtimespec.tv_nsec)" as NSString
+        }
+        return "\(url.path)|-1|0" as NSString
+    }
+
+    static func load(_ url: URL, revision: String = "") async -> CGImage? {
+        if let hit = cached(url, revision: revision) {
+            return hit
+        }
         let request = DecodeRequest()
         return await withTaskCancellationHandler(operation: {
-            await decode(url, request: request)
+            await decode(url, revision: revision, request: request)
         }, onCancel: { request.cancel() })
     }
 
-    private static func decode(_ url: URL, request: DecodeRequest) async -> CGImage? {
+    private static func decode(_ url: URL, revision: String, request: DecodeRequest) async -> CGImage? {
         await withCheckedContinuation { continuation in
             let operation = BlockOperation {
                 var result: CGImage?
                 defer { request.finish(with: result) }
                 guard !request.isCancelled else { return }
-                let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
-                let size = (attributes?[.size] as? NSNumber)?.int64Value ?? -1
-                let modified = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-                let key = "\(url.path)|\(size)|\(modified)" as NSString
+                let key: NSString = revision.isEmpty ? statKey(for: url) : ("\(url.path)|rev:\(revision)" as NSString)
                 if let cached = cache.object(forKey: key) {
                     result = cached
                     return
