@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <strong>macOS 12+ · Native SwiftUI · Local processing · Version 1.7.3</strong>
+  <strong>macOS 12+ · Native SwiftUI · Local processing · Version 2.2.0</strong>
 </p>
 
 # MomentStays — Android ⇄ iPhone Photo Migration for macOS

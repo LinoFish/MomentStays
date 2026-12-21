@@ -713,7 +713,7 @@ dependencies = [
 
 [[package]]
 name = "momentstays-core"
-version = "0.1.0"
+version = "2.2.0"
 dependencies = [
  "base64",
  "gstreamer",
@@ -733,7 +733,7 @@ dependencies = [
 
 [[package]]
 name = "momentstays-gnome"
-version = "0.1.0"
+version = "2.2.0"
 dependencies = [
  "glib-build-tools",
  "gtk4",
