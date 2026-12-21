@@ -103,6 +103,21 @@ final class PhotoLibraryService {
         var result = LibraryReadResult(root: NativeBatch.normalized(fm.temporaryDirectory.appendingPathComponent("motionlive-photos-" + UUID().uuidString)))
         try fm.createDirectory(at: result.root, withIntermediateDirectories: true)
         let excluded = store.generatedAssetIDs
+        let inspectedBatchSize = 25
+        var pendingInspected: [(id: String, version: String)] = []
+        pendingInspected.reserveCapacity(inspectedBatchSize)
+        func flushInspected() throws {
+            guard !pendingInspected.isEmpty else { return }
+            try store.inspectedBatch(pendingInspected, scope: scope.key)
+            pendingInspected.removeAll(keepingCapacity: true)
+        }
+        func recordInspected(_ id: String, version: String) throws {
+            pendingInspected.append((id: id, version: version))
+            if pendingInspected.count >= inspectedBatchSize {
+                try flushInspected()
+            }
+        }
+        defer { try? flushInspected() }
         for (index, asset) in assets.enumerated() {
             if token.isCancelled { break }
             let resources = PHAssetResource.assetResources(for: asset)
@@ -127,19 +142,16 @@ final class PhotoLibraryService {
                     try read(movie, to: clip, network: scope.networkAllowed, token: token)
                     _ = try AndroidExport.pair(image)
                 } else {
-                    do { _ = try PhotoFormat.parse(Array(Data(contentsOf: image))) }
-                    catch {
-                        let row = RustCore.scanFile(image,relative:filename,direction:"to-apple")
-                        if error.localizedDescription == PhotoFormat.notMotion || row.confirmedStatic {
-                            result.skipped += 1; try? fm.removeItem(at: folder)
-                            try store.inspected(asset.localIdentifier, version: Self.version(asset, edited: edited), scope: scope.key)
-                            progress(index + 1, assets.count, "静态照片已跳过"); continue
-                        }
-                        // Keep malformed motion candidates in the queue for an actionable scan reason.
+                    let row = RustCore.scanFile(image, relative: filename, direction: "to-apple")
+                    if !row.isMotion && (row.confirmedStatic || row.detail == PhotoFormat.notMotion) {
+                        result.skipped += 1; try? fm.removeItem(at: folder)
+                        try recordInspected(asset.localIdentifier, version: Self.version(asset, edited: edited))
+                        progress(index + 1, assets.count, "静态照片已跳过"); continue
                     }
+                    // Keep valid motion photos and malformed motion candidates in the queue for an actionable scan reason.
                 }
                 if let date = asset.creationDate { try fm.setAttributes([.modificationDate: date], ofItemAtPath: image.path) }
-                try store.inspected(asset.localIdentifier, version: Self.version(asset, edited: edited), scope: scope.key)
+                try recordInspected(asset.localIdentifier, version: Self.version(asset, edited: edited))
                 result.urls.append(image)
                 result.origins[image.path] = Self.origin(asset, edited: edited, filename: filename)
                 progress(index + 1, assets.count, "已识别 \(result.urls.count) 张动态候选 · 静态跳过 \(result.skipped)")
@@ -151,6 +163,7 @@ final class PhotoLibraryService {
                 }
             }
         }
+        try flushInspected()
         if result.urls.isEmpty { try? fm.removeItem(at: result.root) }
         return result
     }

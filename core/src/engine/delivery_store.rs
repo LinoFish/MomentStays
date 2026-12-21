@@ -529,6 +529,17 @@ impl DeliveryStore {
     }
 
     pub fn mark_inspected(&self, id: &str, version: &str, scope: &str) -> Result<()> {
+        self.record_inspected_batch(&[(id, version)], scope)
+    }
+
+    pub fn record_inspected_batch<S1: AsRef<str>, S2: AsRef<str>>(
+        &self,
+        entries: &[(S1, S2)],
+        scope: &str,
+    ) -> Result<()> {
+        if entries.is_empty() {
+            return Ok(());
+        }
         let mutex = lock_for_root(&self.root);
         let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
         let path = self.inspected_path();
@@ -536,7 +547,12 @@ impl DeliveryStore {
             .ok()
             .and_then(|d| serde_json::from_slice(&d).ok())
             .unwrap_or_default();
-        map.insert(format!("{scope}|{id}"), version.to_string());
+        for (id, version) in entries {
+            map.insert(
+                format!("{scope}|{}", id.as_ref()),
+                version.as_ref().to_string(),
+            );
+        }
         let json_val =
             serde_json::to_value(&map).map_err(|e| Error::new(format!("JSON 编码失败：{e}")))?;
         write_json_atomic(&json_val, &path)
@@ -1172,6 +1188,22 @@ pub fn handle_request(token: &StopToken, req: &Value) -> Result<Value> {
             store.mark_inspected(id, version, scope)?;
             Ok(json!({ "ok": true }))
         }
+        "inspected-batch" => {
+            let store = DeliveryStore::new(require_str(req, "root")?);
+            let scope = require_str(req, "scope")?;
+            let entries: Vec<(String, String)> = req["entries"]
+                .as_array()
+                .ok_or_else(|| Error::new("Missing entries"))?
+                .iter()
+                .map(|entry| {
+                    let id = require_str(entry, "id")?.to_string();
+                    let version = require_str(entry, "version")?.to_string();
+                    Ok((id, version))
+                })
+                .collect::<Result<Vec<_>>>()?;
+            store.record_inspected_batch(&entries, scope)?;
+            Ok(json!({ "ok": true }))
+        }
         "remove-task" => {
             let store = DeliveryStore::new(require_str(req, "root")?);
             let task_id = require_str(req, "task_id")?;
@@ -1447,6 +1479,49 @@ mod tests {
             Some("v1")
         );
         assert_eq!(store.inspection_version("src-1", "album-b"), None);
+
+        // Batch inspected writes persist atomically and preserve existing entries.
+        store.record_inspected_batch::<&str, &str>(&[], "album-a").unwrap();
+        store
+            .record_inspected_batch(&[("src-2", "v2"), ("src-3", "v3"), ("src-1", "v1b")], "album-a")
+            .unwrap();
+        assert_eq!(
+            store.inspection_version("src-1", "album-a").as_deref(),
+            Some("v1b")
+        );
+        assert_eq!(
+            store.inspection_version("src-2", "album-a").as_deref(),
+            Some("v2")
+        );
+        assert_eq!(
+            store.inspection_version("src-3", "album-a").as_deref(),
+            Some("v3")
+        );
+        assert_eq!(store.inspection_version("src-2", "album-b"), None);
+
+        // JSON request dispatch for inspected-batch.
+        let token = StopToken::new();
+        handle_request(
+            &token,
+            &json!({
+                "action": "inspected-batch",
+                "root": root.to_string_lossy(),
+                "scope": "album-b",
+                "entries": [
+                    { "id": "src-4", "version": "v4" },
+                    { "id": "src-5", "version": "v5" }
+                ]
+            }),
+        )
+        .unwrap();
+        assert_eq!(
+            store.inspection_version("src-4", "album-b").as_deref(),
+            Some("v4")
+        );
+        assert_eq!(
+            store.inspection_version("src-5", "album-b").as_deref(),
+            Some("v5")
+        );
 
         // Corrupt imports.json must stop writes rather than resetting dedup.
         std::fs::write(root.join("imports.json"), b"not-valid-json").unwrap();
