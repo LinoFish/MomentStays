@@ -1135,7 +1135,7 @@ fn compute_plan_core(
         let changed: Vec<Value> = computed_items
             .iter()
             .enumerate()
-            .filter(|(idx, cur)| cur != &prev[*idx])
+            .filter(|(idx, cur)| *cur != &prev[*idx])
             .map(|(idx, cur)| cur.to_json(Some(idx)))
             .collect();
         reply["items_mode"] = json!("delta");
@@ -2144,11 +2144,12 @@ mod tests {
                 let is_motion = i % 3 != 0;
                 let hdr = if i % 5 == 0 { "Ultra HDR" } else { "SDR" };
                 let name = format!("IMG_{i:05}.jpg");
+                let manufacturer = ["Google", "小米", "三星", "荣耀"][i % 4];
                 json!({
                     "id": format!("/photos/album/{name}"),
                     "name": name,
                     "relative": format!("album/IMG_{i:05}.jpg"),
-                    "manufacturer": ["Google", "小米", "三星", "荣耀"][i % 4],
+                    "manufacturer": manufacturer,
                     "detail": "",
                     "hdr": hdr,
                     "hdr_kind": if hdr == "Ultra HDR" { "ultra-hdr" } else { "sdr" },
@@ -2222,7 +2223,10 @@ mod tests {
             let req_val: Value = serde_json::from_slice(&req_bytes).unwrap();
             let resp = session.handle_request(&req_val).unwrap();
             assert_eq!(resp["items_mode"], "delta");
-            assert_eq!(resp["visible_indices"]["all"].as_array().unwrap().len(), 100);
+            assert_eq!(
+                resp["visible_indices"]["all"].as_array().unwrap().len(),
+                100
+            );
             let resp_bytes = serde_json::to_vec(&resp).unwrap();
             session_resp_bytes = resp_bytes.len();
         }

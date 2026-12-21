@@ -340,7 +340,10 @@ fn c_abi_workspace_session_roundtrip() {
     );
     assert_eq!(delta["items_mode"], "delta");
     assert!(delta["changed_items"].as_array().unwrap().is_empty());
-    assert!(delta["visible_indices"]["all"].as_array().unwrap().is_empty());
+    assert!(delta["visible_indices"]["all"]
+        .as_array()
+        .unwrap()
+        .is_empty());
 
     unsafe { ms_workspace_session_free(session) };
 }
@@ -354,8 +357,7 @@ fn c_abi_delivery_store_batch_roundtrip() {
     let _ = std::fs::remove_dir_all(&root);
     let call = |payload: serde_json::Value| -> serde_json::Value {
         let req = payload.to_string();
-        let resp =
-            unsafe { ms_delivery_store_call(req.as_ptr(), req.len(), std::ptr::null()) };
+        let resp = unsafe { ms_delivery_store_call(req.as_ptr(), req.len(), std::ptr::null()) };
         assert!(!resp.is_null());
         let mut len = 0usize;
         let ptr = unsafe { ms_core_bytes(resp, 0, &mut len) };

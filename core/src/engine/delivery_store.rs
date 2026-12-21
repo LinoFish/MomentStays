@@ -1180,9 +1180,8 @@ pub fn handle_request(token: &StopToken, req: &Value) -> Result<Value> {
         }
         "save-records-batch" => {
             let store = DeliveryStore::new(require_str(req, "root")?);
-            let records: Vec<LibraryImportRecord> =
-                serde_json::from_value(req["records"].clone())
-                    .map_err(|e| Error::new(format!("图库去重记录无效：{e}")))?;
+            let records: Vec<LibraryImportRecord> = serde_json::from_value(req["records"].clone())
+                .map_err(|e| Error::new(format!("图库去重记录无效：{e}")))?;
             store.save_records_batch(&records)?;
             Ok(json!({ "ok": true }))
         }
@@ -1512,9 +1511,14 @@ mod tests {
         assert_eq!(store.inspection_version("src-1", "album-b"), None);
 
         // Batch inspected writes persist atomically and preserve existing entries.
-        store.record_inspected_batch::<&str, &str>(&[], "album-a").unwrap();
         store
-            .record_inspected_batch(&[("src-2", "v2"), ("src-3", "v3"), ("src-1", "v1b")], "album-a")
+            .record_inspected_batch::<&str, &str>(&[], "album-a")
+            .unwrap();
+        store
+            .record_inspected_batch(
+                &[("src-2", "v2"), ("src-3", "v3"), ("src-1", "v1b")],
+                "album-a",
+            )
             .unwrap();
         assert_eq!(
             store.inspection_version("src-1", "album-a").as_deref(),
