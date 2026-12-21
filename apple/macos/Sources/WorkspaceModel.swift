@@ -382,7 +382,6 @@ final class WorkspaceModel: ObservableObject {
 
     private var derivedRevision = 0
     private let corePlan = CoreWorkspacePlan()
-    private var inferredTimes: [String:PhotoTimeRepair.InferredTime?] = [:]
     private var burstMembership: [String:Int] = [:]
     private var burstApproved = false; private var burstOutput: URL?; private var followsConversionResults = false
     private struct ManualPlan { let id = UUID(); let output: URL?; let readyIDs: Set<String>; var answered = false }
@@ -510,15 +509,6 @@ final class WorkspaceModel: ObservableObject {
         corePlan.isTimeOnlyWorkspace = reply["is_time_only_workspace"] as? Bool ?? false
         corePlan.canReviewMigration = reply["can_review_migration"] as? Bool ?? false
         corePlan.canApproveMigration = reply["can_approve_migration"] as? Bool ?? false; corePlan.canStart = reply["can_start"] as? Bool ?? false
-    }
-
-    func inferredTime(_ item: PhotoQueueItem, zone: TimeZone) -> PhotoTimeRepair.InferredTime? {
-        let key = zone.identifier + "|" + timeOriginalFilename(item)
-        if let cached = inferredTimes[key] { return cached }
-        let value = PhotoTimeRepair.inferredTime(filename: timeOriginalFilename(item), zone: zone)
-        if inferredTimes.count > 20_000 { inferredTimes = [:] }
-        inferredTimes[key] = value
-        return value
     }
 
     var sourceSignature: Int {
