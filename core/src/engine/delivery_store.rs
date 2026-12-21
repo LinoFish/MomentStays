@@ -503,11 +503,20 @@ impl DeliveryStore {
     }
 
     pub fn save_record(&self, record: &LibraryImportRecord) -> Result<()> {
+        self.save_records_batch(std::slice::from_ref(record))
+    }
+
+    pub fn save_records_batch(&self, records: &[LibraryImportRecord]) -> Result<()> {
+        if records.is_empty() {
+            return Ok(());
+        }
         let mutex = lock_for_root(&self.root);
         let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
         self.validate_imports()?;
         let mut values = self.read_records_unlocked();
-        values.insert(record.key.clone(), record.clone());
+        for record in records {
+            values.insert(record.key.clone(), record.clone());
+        }
         let json_val =
             serde_json::to_value(&values).map_err(|e| Error::new(format!("JSON 编码失败：{e}")))?;
         write_json_atomic(&json_val, &self.imports_path())
@@ -1169,6 +1178,14 @@ pub fn handle_request(token: &StopToken, req: &Value) -> Result<Value> {
             store.save_record(&record)?;
             Ok(json!({ "ok": true }))
         }
+        "save-records-batch" => {
+            let store = DeliveryStore::new(require_str(req, "root")?);
+            let records: Vec<LibraryImportRecord> =
+                serde_json::from_value(req["records"].clone())
+                    .map_err(|e| Error::new(format!("图库去重记录无效：{e}")))?;
+            store.save_records_batch(&records)?;
+            Ok(json!({ "ok": true }))
+        }
         "generated-asset-ids" => {
             let store = DeliveryStore::new(require_str(req, "root")?);
             let ids: Vec<String> = store.generated_asset_ids().into_iter().collect();
@@ -1471,6 +1488,20 @@ mod tests {
             store.records()["key-1"].album_id.as_deref(),
             Some("album-1")
         );
+
+        // Batch record save persists multiple records atomically.
+        let mut rec_b = LibraryImportRecord::pending("key-b");
+        rec_b.mark_submitting("asset-b");
+        rec_b.mark_completed("album-1", Some(String::new()));
+        let mut rec_c = LibraryImportRecord::pending("key-c");
+        rec_c.mark_submitting("asset-c");
+        rec_c.mark_completed("album-1", Some(String::new()));
+        store.save_records_batch(&[]).unwrap();
+        store.save_records_batch(&[rec_b, rec_c]).unwrap();
+        let all_records = store.records();
+        assert_eq!(all_records["key-b"].state, IMPORT_STATE_COMPLETED);
+        assert_eq!(all_records["key-c"].state, IMPORT_STATE_COMPLETED);
+        assert_eq!(all_records["key-1"].state, IMPORT_STATE_COMPLETED);
 
         // Inspection scope isolation.
         store.mark_inspected("src-1", "v1", "album-a").unwrap();
