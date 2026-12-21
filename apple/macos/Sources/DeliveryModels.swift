@@ -238,6 +238,10 @@ final class DeliveryStore {
     func save(_ record: LibraryImportRecord) throws {
         _ = try RustCore.deliveryStore(["action":"save-record","root":root.path,"record":try encodeDeliveryJSON(record)])
     }
+    func saveBatch(_ records: [LibraryImportRecord]) throws {
+        guard !records.isEmpty else { return }
+        _ = try RustCore.deliveryStore(["action":"save-records-batch","root":root.path,"records":try encodeDeliveryJSON(records)])
+    }
     var generatedAssetIDs: Set<String> {
         guard let reply = try? RustCore.deliveryStore(["action":"generated-asset-ids","root":root.path]),
               let ids = reply["ids"] as? [String] else { return [] }
@@ -249,6 +253,11 @@ final class DeliveryStore {
     }
     func inspected(_ id: String, version: String, scope: String) throws {
         _ = try RustCore.deliveryStore(["action":"inspected","root":root.path,"id":id,"version":version,"scope":scope])
+    }
+    func inspectedBatch(_ entries: [(id: String, version: String)], scope: String) throws {
+        guard !entries.isEmpty else { return }
+        let payload = entries.map { ["id": $0.id, "version": $0.version] }
+        _ = try RustCore.deliveryStore(["action":"inspected-batch","root":root.path,"scope":scope,"entries":payload])
     }
     func removeTask(_ task: DeliveryTask, active: Set<String>) throws {
         _ = try RustCore.deliveryStore(["action":"remove-task","root":root.path,"task_id":task.id,"active":Array(active)])

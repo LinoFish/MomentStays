@@ -16,6 +16,7 @@ use crate::engine::decisions::selection::Url;
 use crate::engine::inspection_cache::InspectionCache;
 use crate::engine::request::{self, row_json, Events};
 use crate::engine::scanrow::ScanRow;
+use crate::engine::workspace_state::WorkspaceSession;
 use crate::engine::{needs_native, Gray, HeicGain, Native, Rgba, StopToken};
 use crate::{Error, Result};
 use serde_json::{json, Value};
@@ -750,4 +751,42 @@ pub unsafe extern "C" fn ms_workspace_call(
     len: usize,
 ) -> *mut crate::ffi::Response {
     run_json_cabi(request, len, crate::engine::workspace_state::handle_request)
+}
+
+/// Create a stateful workspace session holding scanned items and burst groups.
+/// Release with [`ms_workspace_session_free`].
+#[no_mangle]
+pub extern "C" fn ms_workspace_session_new() -> *mut WorkspaceSession {
+    Box::into_raw(Box::new(WorkspaceSession::new()))
+}
+
+/// Release a workspace session created by [`ms_workspace_session_new`]. Null is a no-op.
+///
+/// # Safety
+/// Call once per session pointer after all in-flight calls on it have returned.
+#[no_mangle]
+pub unsafe extern "C" fn ms_workspace_session_free(session: *mut WorkspaceSession) {
+    if !session.is_null() {
+        drop(Box::from_raw(session));
+    }
+}
+
+/// Run one stateful workspace session request (`sync_items`, incremental `plan`, etc.).
+///
+/// # Safety
+/// `session` is a live pointer from [`ms_workspace_session_new`].
+/// `request` points to `len` readable bytes (null only when `len` is 0).
+/// The response is owned by the caller and released with [`crate::ffi::ms_core_free`].
+#[no_mangle]
+pub unsafe extern "C" fn ms_workspace_session_call(
+    session: *mut WorkspaceSession,
+    request: *const u8,
+    len: usize,
+) -> *mut crate::ffi::Response {
+    run_json_cabi(request, len, |req| {
+        let Some(session) = session.as_ref() else {
+            return Err(Error::new("Rust bridge: missing workspace session"));
+        };
+        session.handle_request(req)
+    })
 }
