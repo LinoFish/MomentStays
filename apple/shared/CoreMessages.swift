@@ -1214,7 +1214,6 @@ workspace_state.original_export_copied	Copy created	已生成副本
 workspace_state.original_export_resumed	Verified and reused	已校验复用
 workspace_state.original_export_skipped	Skipped	已跳过
 workspace_state.original_export_failed	Failed	失败
-workspace_state.original_export_unfinished	Incomplete	未完成
 workspace_state.sources_count_label	{p1} files/folders	{p1} 个文件／文件夹
 workspace_state.multi_source_label	Multiple sources · {p1} items	多处来源 · {p1} 项
 join.newline	{first}\n{rest}	{first}\n{rest}
