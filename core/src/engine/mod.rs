@@ -45,6 +45,7 @@ pub mod static_hdr;
 pub mod static_time;
 pub mod still;
 pub mod transfer;
+pub mod workspace_state;
 
 pub use native::{needs_native, Gray, HeicGain, Native, NoNative, Rgba};
 

@@ -729,3 +729,40 @@ pub unsafe extern "C" fn ms_delivery_store_call(
     };
     Box::into_raw(Box::new(crate::ffi::Response::json(value)))
 }
+
+/// Run one workspace state-machine request (JSON, see `engine::workspace_state`).
+///
+/// # Safety
+/// `request` points to `len` readable bytes (null only when `len` is 0).
+/// The response is owned by the caller and released with [`crate::ffi::ms_core_free`].
+#[no_mangle]
+pub unsafe extern "C" fn ms_workspace_call(
+    request: *const u8,
+    len: usize,
+) -> *mut crate::ffi::Response {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<Value> {
+        if len > isize::MAX as usize || (request.is_null() && len != 0) {
+            return Err(Error::new("Rust bridge: invalid input buffer"));
+        }
+        let bytes = if len == 0 {
+            &[][..]
+        } else {
+            std::slice::from_raw_parts(request, len)
+        };
+        let req: Value =
+            serde_json::from_slice(bytes).map_err(|_| Error::new("Missing request"))?;
+        let mut reply = crate::engine::workspace_state::handle_request(&req)?;
+        if req["messages"] == true {
+            crate::messages::annotate(&mut reply);
+        }
+        Ok(reply)
+    }));
+    let value = match result {
+        Ok(Ok(v)) => v,
+        Ok(Err(e)) => {
+            json!({"error": e.0, "error_kind": e.kind().code(), "error_message": crate::messages::encode(&e.0)})
+        }
+        Err(_) => json!({"error": "Rust core panic; request rejected"}),
+    };
+    Box::into_raw(Box::new(crate::ffi::Response::json(value)))
+}

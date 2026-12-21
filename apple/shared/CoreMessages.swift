@@ -1155,6 +1155,66 @@ delivery_store.invalid_delivered_file_record	Invalid delivered file record: {e}	
 delivery_store.invalid_import_record	Invalid library deduplication record: {e}	图库去重记录无效：{e}
 delivery_store.unknown_import_transition	Unknown library import transition event	未知入库状态流转事件
 delivery_store.unknown_action	Unknown delivery store action: {action}	未知交付存储操作：{action}
+workspace_state.burst_partial	Only some members are selected; select the whole group or explicitly export as independent photos	只选择了部分成员；请选择全组，或显式按独立照片导出
+workspace_state.burst_needs_rep	Please select a representative frame	请选择代表帧
+workspace_state.will_not_convert	Will not convert: {reason}	不会转换：{reason}
+workspace_state.status_partial_honor	Partially executable: HDR cannot be converted	部分可执行：HDR 不可转换
+workspace_state.status_may_fail	May fail; verification required during execution	可能失败，需执行校验
+workspace_state.status_ready	Ready to convert	预计可执行
+workspace_state.status_has_time	Already has capture time; no repair needed	已有时间，无需补缺
+workspace_state.status_needs_cover	Cover confirmation required	需确认封面
+workspace_state.status_already_converted	Valid result already exists	已有有效结果
+workspace_state.status_original_copy	Will export original as-is	预计原样输出
+workspace_state.status_not_converted	Not converted in this run	本轮不转换
+workspace_state.res_original_copy	Will export complete original resources; required resources will still be checked for readability.	预计按完整原资源输出；仍需检查必要资源是否可读。
+workspace_state.res_no_output	No converted output will be generated; see the current plan for details.	不生成转换成片；原因见本次计划。
+workspace_state.res_time_only	Expected output: static photo copy with repaired capture time, keeping original format	预计输出：补缺时间的静态照片副本，保持原格式
+workspace_state.res_motion	Expected output: target motion format and required paired resources	预计输出：目标动态格式与必要配对资源
+workspace_state.res_burst	Expected output: selected burst members and group resources	预计输出：所选连拍成员与组资源
+workspace_state.res_static_hdr	Expected output: static HDR still image without Live Photo video	预计输出：静态 HDR 单图，不生成实况视频
+workspace_state.time_origin_unix	Unix timestamp	Unix 时间
+workspace_state.time_origin_filename	Filename candidate; please verify	文件名候选，待核对
+workspace_state.anticipated_time_formatted	Expected time: {formatted} · {origin} · {zone}	预计时间：{formatted} · {origin} · {zone}
+workspace_state.time_synthetic	Synthetic time generated from frozen baseline and original filename order; not real capture time.	按冻结基准与原文件名顺序生成合成时间，非真实拍摄时间。
+workspace_state.time_none	No reliable time available; original metadata preserved and not counted as repaired.	没有可靠时间，保留原元数据，不计为补缺成功。
+workspace_state.plan_copied	Photo was already exported as original resource and not counted as converted. Verified result exists; skipped in this run.	照片已按原资源输出，未计为转换。已有已校验结果，本轮不重复处理。
+workspace_state.plan_already_converted	Verified result already exists; not treated as a new conversion	已有已校验结果；不作为本次新转换
+workspace_state.plan_library_static	Static images from the Photos library are not currently converted or exported as-is; save the original to Files first and add it.	系统照片图库中的静态图片当前不转换或原样导出；可先将原件保存到文件，再添加该文件。
+workspace_state.plan_burst_independent	Export selected photos independently as-is without burst markers	原样输出所选独立照片，不写连拍标记
+workspace_state.plan_burst_group	Burst marker conversion · preserves existing original indices and all selected frames; allows missing frames without guessing total count	连拍标记转换 · 保留现有原序号与全部所选帧；允许缺帧，不猜原总数
+workspace_state.plan_manual	Manual cover confirmation required; unconfirmed items can be skipped in this run while keeping the original still	需人工确认动态封面；未确认可在本轮跳过，原静态图不变
+workspace_state.plan_time_repair	PhotoTime: only fills missing capture time on the output copy, preserving original encoding and features; does not write capture time without a reliable date unless synthetic ordering is enabled.	PhotoTime：只补全输出副本的缺失拍摄时间，保留原编码与其他特性；没有可靠日期且未选合成排序时间时不写拍摄时间。
+workspace_state.plan_time_unsupported_motion	Capture time writing does not yet support safe remuxing for the target motion container; disable time repair or change route; will not silently split into a static photo.	时间写入尚不支持当前目标动态容器的安全重封装；请关闭补缺选项或更改路线，不会静默拆为静态图。
+workspace_state.plan_unconvertible_default	Currently cannot be converted; can be exported as-is without target compatibility guarantee	当前不能转换；可选择原样导出，不承诺目标兼容
+workspace_state.plan_static_hdr	Static HDR: processed as a standalone image without video, cover, or Live Photo pairing	静态 HDR：独立单图处理；没有视频、封面或实况配对
+workspace_state.plan_live_to_apple	Convert motion photo to Apple paired Live Photo resources	实况转换为 Apple 配对资源
+workspace_state.plan_live_to_other	Convert motion photo to target motion format	实况转换为目标动态格式
+workspace_state.plan_live_keep	Preserve motion, audio, and trusted cover	保留动态、声音与可信封面
+workspace_state.plan_honor_ehdr_on	HONOR EHDR (experimental) enabled: will losslessly convert to standard Ultra HDR via dual-track	荣耀 EHDR（实验性）已启用：将按双轨道无损转为标准 Ultra HDR
+workspace_state.plan_honor_ehdr_off	HONOR EHDR (experimental) disabled: only remux motion photo and preserve proprietary EHDR extension as-is	荣耀 EHDR（实验性）未启用：仅执行实况封装，原样保留私有 EHDR 扩展
+workspace_state.plan_honor_unverified	HONOR proprietary HDR is not in calibrated profiles: preserve proprietary extension as-is without blocking motion conversion	荣耀私有 HDR 不在已标定配置内：原样保留私有扩展，不阻断实况转换
+workspace_state.plan_hdr_experiment_on	HDR processed according to capability; legacy and experimental proprietary HDR conversion enabled; unsupported cases are recorded without blocking other supported steps	HDR 按实际能力处理；旧版及实验性私有 HDR 转换已启用，无法处理时记录忽略原因，不阻断其他已支持步骤
+workspace_state.plan_hdr_standard	HDR processed via standard compatibility path; legacy and experimental proprietary HDR conversion is disabled or not applicable	HDR 按标准兼容路径处理；其他旧版及实验性私有 HDR 转换未启用或不适用于当前输出
+workspace_state.plan_custom_cover_no_hdr	Custom high-res cover is JPEG and does not preserve original cover HDR	自选高清封面为 JPEG，不保留原封面的 HDR
+workspace_state.notice_sources_changed	Selected sources changed; please rescan and confirm your selection	所选来源发生变化，请重新扫描并确认选择
+workspace_state.notice_no_convertible_selected	No selected convertible photos; unconfirmed manual items remain in the queue	没有已选择且可转换的照片；未确认的手动项目保留在队列中
+workspace_state.notice_sources_already_present	These sources are already in the list	这些来源已在列表中
+workspace_state.notice_unstarted_error	Execution did not start; please check and try again	执行未开始，请检查后重试
+workspace_state.notice_review_changed	Sources changed for this run; please re-check the migration plan	本轮来源发生变化，请重新检查迁移计划
+workspace_state.notice_manual_frame_changed	Source changed; please rescan and select a frame	来源发生变化，请重新扫描并选帧
+workspace_state.delivery_stopped	Task stopped; completed results are preserved	任务已停止，已完成结果保留
+workspace_state.delivery_complete	Conversion and delivery completed	转换及交付处理完成
+workspace_state.scope_to_apple	Local JPEG / HEIC motion photos, supported HDR, and bursts; regular static photos can repair capture time or export as-is in the next step. Photos library sources are checked by available original resources.	本地 JPEG / HEIC 实况、受支持的 HDR 与连拍；普通静态照片可在下一步仅处理时间或原样导出。相册来源按可用原始资源检查。
+workspace_state.scope_to_android	Import complete Apple Live Photos (still and sibling MOV) or pick Live Photos from the Photos library; static HDR is handled according to supported capability.	导入完整 Apple 实况照片（图片及同位置 MOV），或从相册选择实况；静态 HDR 按实际已支持能力处理。
+workspace_state.scope_android_to_android	Only verified Google Motion Photo JPEG to HONOR is supported; import from local files; HEIC and Photos library sources are not supported.	仅支持已验证的 Google Motion Photo JPEG → 荣耀；从本地文件导入，不支持 HEIC 或相册来源。
+workspace_state.scope_honor_to_google	Only recognized HONOR motion photo JPEG to Google is supported; import from local files; HEIC and Photos library sources are not supported.	仅支持已识别的荣耀实况 JPEG → Google；从本地文件导入，不支持 HEIC 或相册来源。
+workspace_state.original_export_delivery	Original export: {title}	原样导出：{title}
+workspace_state.original_export_delivery_detail	Original export: {title} · {detail}	原样导出：{title} · {detail}
+workspace_state.original_export_copied	Copy created	已生成副本
+workspace_state.original_export_resumed	Verified and reused	已校验复用
+workspace_state.original_export_unfinished	Incomplete	未完成
+workspace_state.sources_count_label	{count} files/folders	{count} 个文件／文件夹
+workspace_state.multi_source_label	Multiple sources · {count} items	多处来源 · {count} 项
 join.newline	{first}\n{rest}	{first}\n{rest}
 join.semicolon	{first}; {rest}	{first}；{rest}
 join.middle_dot	{first} · {rest}	{first} · {rest}

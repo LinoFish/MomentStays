@@ -1,0 +1,1784 @@
+//! Platform-independent workspace state machine and orchestration rules
+//! (migrated from `apple/macos/Sources/WorkspaceModel.swift`).
+//!
+//! Exposed to native hosts through `ms_workspace_call` (JSON in/out) and the
+//! `workspace-state` request mode. Reuses existing shared decisions in
+//! [`crate::engine::decisions`] (`queue`, `workspace`, `photo_time`, `settings`)
+//! so one call computes the complete derived workspace plan (categories,
+//! blocking reasons, burst group plans, time-repair candidacy, readiness,
+//! scope/feature/search filtering, aggregate flags, and per-item preview
+//! summaries) as well as pure state transitions (selection, burst choice,
+//! settings/direction switch, start/launch preflight, review recovery,
+//! delivery completion, and original-export report ingestion).
+
+use crate::engine::decisions::{photo_time, queue, settings as core_settings, workspace};
+use crate::{Error, Result};
+use serde_json::{json, Map, Value};
+use std::collections::{HashMap, HashSet};
+
+const BURST_APPLE_ONLY: &str = "连拍目前仅支持 Apple 目标";
+const BURST_PARTIAL: &str = "只选择了部分成员；请选择全组，或显式按独立照片导出";
+const BURST_NEEDS_REP: &str = "请选择代表帧";
+
+const STATUS_PARTIAL_HONOR: &str = "部分可执行：HDR 不可转换";
+const STATUS_MAY_FAIL: &str = "可能失败，需执行校验";
+const STATUS_READY: &str = "预计可执行";
+const STATUS_HAS_TIME: &str = "已有时间，无需补缺";
+const STATUS_NEEDS_COVER: &str = "需确认封面";
+const STATUS_ALREADY_CONVERTED: &str = "已有有效结果";
+const STATUS_ORIGINAL_COPY: &str = "预计原样输出";
+const STATUS_NOT_CONVERTED: &str = "本轮不转换";
+
+const RES_ORIGINAL_COPY: &str = "预计按完整原资源输出；仍需检查必要资源是否可读。";
+const RES_NO_OUTPUT: &str = "不生成转换成片；原因见本次计划。";
+const RES_TIME_ONLY: &str = "预计输出：补缺时间的静态照片副本，保持原格式";
+const RES_MOTION: &str = "预计输出：目标动态格式与必要配对资源";
+const RES_BURST: &str = "预计输出：所选连拍成员与组资源";
+const RES_STATIC_HDR: &str = "预计输出：静态 HDR 单图，不生成实况视频";
+
+const TIME_ORIGIN_UNIX: &str = "Unix 时间";
+const TIME_ORIGIN_FILENAME: &str = "文件名候选，待核对";
+const TIME_SYNTHETIC: &str = "按冻结基准与原文件名顺序生成合成时间，非真实拍摄时间。";
+const TIME_NONE: &str = "没有可靠时间，保留原元数据，不计为补缺成功。";
+
+const PLAN_COPIED: &str = "照片已按原资源输出，未计为转换。已有已校验结果，本轮不重复处理。";
+const PLAN_ALREADY_CONVERTED: &str = "已有已校验结果；不作为本次新转换";
+const PLAN_LIBRARY_STATIC: &str =
+    "系统照片图库中的静态图片当前不转换或原样导出；可先将原件保存到文件，再添加该文件。";
+const PLAN_BURST_INDEPENDENT: &str = "原样输出所选独立照片，不写连拍标记";
+const PLAN_BURST_GROUP: &str = "连拍标记转换 · 保留现有原序号与全部所选帧；允许缺帧，不猜原总数";
+const PLAN_MANUAL: &str = "需人工确认动态封面；未确认可在本轮跳过，原静态图不变";
+const PLAN_TIME_REPAIR: &str = "PhotoTime：只补全输出副本的缺失拍摄时间，保留原编码与其他特性；没有可靠日期且未选合成排序时间时不写拍摄时间。";
+const PLAN_TIME_UNSUPPORTED_MOTION: &str =
+    "时间写入尚不支持当前目标动态容器的安全重封装；请关闭补缺选项或更改路线，不会静默拆为静态图。";
+const PLAN_UNCONVERTIBLE_DEFAULT: &str = "当前不能转换；可选择原样导出，不承诺目标兼容";
+const PLAN_STATIC_HDR: &str = "静态 HDR：独立单图处理；没有视频、封面或实况配对";
+const PLAN_LIVE_TO_APPLE: &str = "实况转换为 Apple 配对资源";
+const PLAN_LIVE_TO_OTHER: &str = "实况转换为目标动态格式";
+const PLAN_LIVE_KEEP: &str = "保留动态、声音与可信封面";
+const PLAN_HONOR_EHDR_ON: &str = "荣耀 EHDR（实验性）已启用：将按双轨道无损转为标准 Ultra HDR";
+const PLAN_HONOR_EHDR_OFF: &str =
+    "荣耀 EHDR（实验性）未启用：仅执行实况封装，原样保留私有 EHDR 扩展";
+const PLAN_HONOR_UNVERIFIED: &str =
+    "荣耀私有 HDR 不在已标定配置内：原样保留私有扩展，不阻断实况转换";
+const PLAN_HDR_EXPERIMENT_ON: &str =
+    "HDR 按实际能力处理；旧版及实验性私有 HDR 转换已启用，无法处理时记录忽略原因，不阻断其他已支持步骤";
+const PLAN_HDR_STANDARD: &str =
+    "HDR 按标准兼容路径处理；其他旧版及实验性私有 HDR 转换未启用或不适用于当前输出";
+const PLAN_CUSTOM_COVER_NO_HDR: &str = "自选高清封面为 JPEG，不保留原封面的 HDR";
+
+const NOTICE_SOURCES_CHANGED: &str = "所选来源发生变化，请重新扫描并确认选择";
+const NOTICE_NO_CONVERTIBLE_SELECTED: &str =
+    "没有已选择且可转换的照片；未确认的手动项目保留在队列中";
+const NOTICE_SOURCES_ALREADY_PRESENT: &str = "这些来源已在列表中";
+const NOTICE_UNSTARTED_ERROR: &str = "执行未开始，请检查后重试";
+const NOTICE_REVIEW_CHANGED: &str = "本轮来源发生变化，请重新检查迁移计划";
+const NOTICE_MANUAL_FRAME_CHANGED: &str = "来源发生变化，请重新扫描并选帧";
+
+const DELIVERY_STOPPED: &str = "任务已停止，已完成结果保留";
+const DELIVERY_PARTIAL: &str = "已完成，部分文件需要检查";
+const DELIVERY_COMPLETE: &str = "转换及交付处理完成";
+
+const SCOPE_TO_APPLE: &str =
+    "本地 JPEG / HEIC 实况、受支持的 HDR 与连拍；普通静态照片可在下一步仅处理时间或原样导出。相册来源按可用原始资源检查。";
+const SCOPE_TO_ANDROID: &str =
+    "导入完整 Apple 实况照片（图片及同位置 MOV），或从相册选择实况；静态 HDR 按实际已支持能力处理。";
+const SCOPE_ANDROID_TO_ANDROID: &str =
+    "仅支持已验证的 Google Motion Photo JPEG → 荣耀；从本地文件导入，不支持 HEIC 或相册来源。";
+const SCOPE_HONOR_TO_GOOGLE: &str =
+    "仅支持已识别的荣耀实况 JPEG → Google；从本地文件导入，不支持 HEIC 或相册来源。";
+
+const HONOR_HDR_LABEL: &str = "荣耀私有 HDR";
+
+const SCOPES: [&str; 6] = ["ready", "manual", "completed", "all", "still", "attention"];
+
+/// Dispatch one workspace state-machine request.
+pub fn handle_request(req: &Value) -> Result<Value> {
+    let op = req["op"]
+        .as_str()
+        .ok_or_else(|| Error::new("Missing workspace op"))?;
+    match op {
+        "plan" => compute_plan(req),
+        "burst-info" => compute_burst_info(req),
+        "burst-choice-update" => burst_choice_update(req),
+        "burst-choices-prune" => burst_choices_prune(req),
+        "selection-transition" => selection_transition(req),
+        "settings-transition" => settings_transition(req),
+        "start-preflight" => start_preflight(req),
+        "launch-validate" => launch_validate(req),
+        "recover-review" => recover_review(req),
+        "finish-delivery" => finish_delivery(req),
+        "record-original-export" => record_original_export(req),
+        "append-sources" => append_sources_plan(req),
+        "import-scope-description" => Ok(json!({
+            "description": import_scope_description(req["direction"].as_str().unwrap_or("to-apple"))
+        })),
+        _ => Err(Error::new(format!("Unknown workspace op: {op}"))),
+    }
+}
+
+fn contains_ci(haystack: &str, needle: &str) -> bool {
+    if needle.is_empty() {
+        return true;
+    }
+    haystack.to_lowercase().contains(&needle.to_lowercase())
+}
+
+fn scope_includes(scope: &str, category: queue::State) -> bool {
+    match scope {
+        "all" => true,
+        "manual" => category == queue::State::Manual,
+        "ready" => category == queue::State::Ready,
+        "still" => category == queue::State::Static,
+        "completed" => category == queue::State::Converted,
+        "attention" => category == queue::State::Inspect,
+        _ => false,
+    }
+}
+
+fn format_local_datetime(reference: f64, zone: &dyn photo_time::Zone) -> String {
+    let offset = zone.offset(reference);
+    let local_secs = (reference.floor() as i64) + photo_time::REFERENCE_1970 + offset;
+    let days = local_secs.div_euclid(86_400);
+    let sod = local_secs.rem_euclid(86_400);
+    let h = sod / 3600;
+    let m = (sod % 3600) / 60;
+    let s = sod % 60;
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let mo = if mp < 10 { mp + 3 } else { mp - 9 };
+    let yr = if mo <= 2 { y + 1 } else { y };
+    format!("{yr:04}:{mo:02}:{d:02} {h:02}:{m:02}:{s:02}")
+}
+
+fn resolve_zone(
+    host: &dyn photo_time::Host,
+    requested: Option<&str>,
+    default_id: &str,
+) -> (String, Box<dyn photo_time::Zone>) {
+    if let Some(id) = requested.filter(|s| !s.is_empty()) {
+        if let Some(z) = host.zone(id) {
+            return (id.to_string(), z);
+        }
+    }
+    if !default_id.is_empty() {
+        if let Some(z) = host.zone(default_id) {
+            return (default_id.to_string(), z);
+        }
+    }
+    ("UTC".to_string(), Box::new(photo_time::Fixed(0)))
+}
+
+struct BurstGroupInput {
+    id: String,
+    signature: String,
+    representative: Option<String>,
+    supported: bool,
+    ordered: bool,
+    reason: String,
+    members: Vec<String>,
+}
+
+impl BurstGroupInput {
+    fn from_json(v: &Value) -> Self {
+        let members = v["members"]
+            .as_array()
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|m| m["source"].as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default();
+        BurstGroupInput {
+            id: v["id"].as_str().unwrap_or("").to_string(),
+            signature: v["signature"].as_str().unwrap_or("").to_string(),
+            representative: v["representative"].as_str().map(String::from),
+            supported: v["supported"].as_bool().unwrap_or(false),
+            ordered: v["ordered"].as_bool().unwrap_or(false),
+            reason: v["reason"].as_str().unwrap_or("").to_string(),
+            members,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct BurstChoiceState {
+    signature: String,
+    representative: Option<String>,
+    independent: bool,
+}
+
+impl BurstChoiceState {
+    fn from_json(v: &Value) -> Option<Self> {
+        let obj = v.as_object()?;
+        Some(BurstChoiceState {
+            signature: obj.get("signature")?.as_str()?.to_string(),
+            representative: obj
+                .get("representative")
+                .and_then(Value::as_str)
+                .map(String::from),
+            independent: obj
+                .get("independent")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        })
+    }
+    fn json(&self) -> Value {
+        json!({
+            "signature": self.signature,
+            "representative": self.representative,
+            "independent": self.independent,
+        })
+    }
+}
+
+fn effective_burst_choice(
+    group: &BurstGroupInput,
+    choices: &HashMap<String, BurstChoiceState>,
+) -> BurstChoiceState {
+    if let Some(c) = choices.get(&group.id) {
+        if c.signature == group.signature {
+            return c.clone();
+        }
+    }
+    BurstChoiceState {
+        signature: group.signature.clone(),
+        representative: group.representative.clone(),
+        independent: false,
+    }
+}
+
+fn burst_selected_count(
+    group: &BurstGroupInput,
+    has_explicit_selection: bool,
+    selected_ids: &HashSet<String>,
+) -> usize {
+    group
+        .members
+        .iter()
+        .filter(|m| !has_explicit_selection || selected_ids.contains(*m))
+        .count()
+}
+
+fn burst_blocking_reason(
+    group: &BurstGroupInput,
+    choice: &BurstChoiceState,
+    selected_count: usize,
+    direction: &str,
+) -> Option<String> {
+    if selected_count == 0 {
+        return None;
+    }
+    if direction != "to-apple" {
+        return Some(BURST_APPLE_ONLY.into());
+    }
+    if !group.supported {
+        return Some(group.reason.clone());
+    }
+    if choice.independent {
+        return None;
+    }
+    if selected_count != group.members.len() {
+        return Some(BURST_PARTIAL.into());
+    }
+    if !group.ordered {
+        return Some(group.reason.clone());
+    }
+    if selected_count > 1
+        && !choice
+            .representative
+            .as_deref()
+            .is_some_and(|rep| group.members.iter().any(|m| m == rep))
+    {
+        return Some(BURST_NEEDS_REP.into());
+    }
+    None
+}
+
+fn parse_burst_choices(v: &Value) -> HashMap<String, BurstChoiceState> {
+    let mut out = HashMap::new();
+    if let Some(map) = v.as_object() {
+        for (k, val) in map {
+            if let Some(c) = BurstChoiceState::from_json(val) {
+                out.insert(k.clone(), c);
+            }
+        }
+    }
+    out
+}
+
+fn parse_string_set(v: &Value) -> HashSet<String> {
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(String::from)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+struct PlanItemInput {
+    id: String,
+    name: String,
+    relative: String,
+    manufacturer: String,
+    detail: String,
+    hdr: String,
+    is_motion: bool,
+    confirmed_static: bool,
+    has_burst: bool,
+    burst_supported: Option<bool>,
+    burst_reason: String,
+    capture_time_missing: Option<bool>,
+    private_hdr_supported: Option<bool>,
+    custom_cover: bool,
+    has_origin: bool,
+    original_stem: String,
+    queue_item: queue::Item,
+    workspace_item: workspace::Item,
+}
+
+impl PlanItemInput {
+    fn from_json(v: &Value) -> Self {
+        let queue_item = queue::Item::from_json(v);
+        let workspace_item = workspace::Item::from_json(v);
+        let has_burst = v["burst"].is_object() || v["has_burst"].as_bool() == Some(true);
+        let burst_reason = v["burst"]["reason"]
+            .as_str()
+            .or_else(|| v["burst_reason"].as_str())
+            .unwrap_or("")
+            .to_string();
+        let name = v["name"].as_str().unwrap_or("").to_string();
+        let original_stem = v["original_stem"].as_str().unwrap_or("").to_string();
+        PlanItemInput {
+            id: v["id"].as_str().unwrap_or("").to_string(),
+            name,
+            relative: v["relative"].as_str().unwrap_or("").to_string(),
+            manufacturer: v["manufacturer"].as_str().unwrap_or("").to_string(),
+            detail: v["detail"].as_str().unwrap_or("").to_string(),
+            hdr: v["hdr"].as_str().unwrap_or("").to_string(),
+            is_motion: queue_item.is_motion,
+            confirmed_static: queue_item.confirmed_static,
+            has_burst,
+            burst_supported: queue_item.burst_supported,
+            burst_reason,
+            capture_time_missing: v["capture_time_missing"].as_bool(),
+            private_hdr_supported: v["private_hdr_supported"].as_bool(),
+            custom_cover: queue_item.custom_cover,
+            has_origin: v["has_origin"].as_bool().unwrap_or(false),
+            original_stem,
+            queue_item,
+            workspace_item,
+        }
+    }
+}
+
+fn feature_matches(feature: &str, item: &PlanItemInput) -> bool {
+    match feature {
+        "live" => item.is_motion,
+        "hdr" => contains_ci(&item.hdr, "HDR"),
+        "burst" => item.has_burst,
+        "missingTime" => item.capture_time_missing == Some(true),
+        _ => false,
+    }
+}
+
+fn compute_plan(req: &Value) -> Result<Value> {
+    let items_json = req["items"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let items: Vec<PlanItemInput> = items_json.iter().map(PlanItemInput::from_json).collect();
+
+    let s = &req["settings"];
+    let queue_settings = queue::Settings::from_json(s);
+    let direction = s["direction"].as_str().unwrap_or("to-apple");
+    let export_mode = s["export_mode"].as_str().unwrap_or("livephoto");
+    let legacy_hdr = s["legacy_hdr"].as_bool().unwrap_or(false);
+    let honor_ehdr_enabled = s["honor_ehdr_enabled"].as_bool().unwrap_or(false);
+    let private_hdr_experiment_available = s["private_hdr_experiment_available"]
+        .as_bool()
+        .unwrap_or(false);
+    let private_hdr_experiment_enabled = s["private_hdr_experiment_enabled"]
+        .as_bool()
+        .unwrap_or(false);
+    let live_conversion = s["live_conversion"].as_bool();
+    let photo_time_repair = s["photo_time_repair"].as_bool() == Some(true);
+    let photo_time_synthetic = s["photo_time_synthetic"].as_bool() == Some(true);
+    let photo_time_zone = s["photo_time_zone"].as_str();
+    let default_time_zone = req["default_time_zone"].as_str().unwrap_or("UTC");
+
+    let has_explicit_selection = req["has_explicit_selection"].as_bool().unwrap_or(false);
+    let selected_ids = parse_string_set(&req["selected_ids"]);
+    let queue_scope = req["queue_scope"].as_str().unwrap_or("ready");
+    let feature_filters: Vec<&str> = req["feature_filters"]
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    let search = req["search"].as_str().unwrap_or("");
+    let source_filter = req["source_filter"].as_str().filter(|p| !p.is_empty());
+    let unconverted_export = req["unconverted_export"].as_str().unwrap_or("none");
+    let unconverted_output_set = req["unconverted_output_set"].as_bool().unwrap_or(false);
+    let migration_target_confirmed = req["migration_target_confirmed"].as_bool().unwrap_or(false);
+    let scan_complete = req["scan_complete"].as_bool().unwrap_or(false);
+    let is_busy = req["is_busy"].as_bool().unwrap_or(false);
+    let sharing = req["sharing"].as_bool().unwrap_or(false);
+    let output_is_chosen = req["output_is_chosen"].as_bool().unwrap_or(false);
+    let manual_plan_active = req["manual_plan_active"].as_bool().unwrap_or(false);
+    let manual_preparation = req["manual_preparation"].as_bool().unwrap_or(false);
+    let manual_prompt_presented = req["manual_prompt_presented"].as_bool().unwrap_or(false);
+
+    // 1. Queue state decisions for every item.
+    let queue_decisions: Vec<queue::Decision> = items
+        .iter()
+        .map(|i| queue::decide(&i.queue_item, &queue_settings))
+        .collect();
+
+    // 2. Display state for every item.
+    let display_states: Vec<queue::State> = items
+        .iter()
+        .zip(&queue_decisions)
+        .map(|(item, dec)| {
+            let effective_state = item.queue_item.result_state.unwrap_or(dec.initial_state);
+            if dec.category == queue::State::Converted && effective_state == queue::State::Copied {
+                queue::State::Copied
+            } else {
+                dec.category
+            }
+        })
+        .collect();
+
+    // 3. Migration scope indices.
+    let migration_scope_indices: Vec<usize> = items
+        .iter()
+        .enumerate()
+        .filter(|(idx, item)| {
+            if has_explicit_selection {
+                selected_ids.contains(&item.id)
+            } else {
+                queue_decisions[*idx].category != queue::State::Converted
+            }
+        })
+        .map(|(idx, _)| idx)
+        .collect();
+
+    // 4. availableLive.
+    let available_live = migration_scope_indices
+        .iter()
+        .any(|&idx| items[idx].is_motion && !items[idx].has_burst);
+
+    // 5. Blocking reasons using shared `decisions::workspace::blocking_reason`.
+    let mut ws_settings = workspace::Settings::from_json(s);
+    ws_settings.available_live = available_live;
+    let blocking_reasons: Vec<Option<String>> = items
+        .iter()
+        .map(|item| workspace::blocking_reason(&item.workspace_item, &ws_settings))
+        .collect();
+
+    // 6. Burst groups, membership, choices, and blocking reasons.
+    let burst_groups: Vec<BurstGroupInput> = req["burst_groups"]
+        .as_array()
+        .map(|a| a.iter().map(BurstGroupInput::from_json).collect())
+        .unwrap_or_default();
+    let burst_choices = parse_burst_choices(&req["burst_choices"]);
+    let mut burst_membership: HashMap<&str, usize> = HashMap::new();
+    for (g_idx, g) in burst_groups.iter().enumerate() {
+        for member in &g.members {
+            burst_membership.entry(member.as_str()).or_insert(g_idx);
+        }
+    }
+    struct BurstComputed {
+        selected_count: usize,
+        choice: BurstChoiceState,
+        blocking_reason: Option<String>,
+        is_selected: bool,
+    }
+    let burst_computed: Vec<BurstComputed> = burst_groups
+        .iter()
+        .map(|g| {
+            let choice = effective_burst_choice(g, &burst_choices);
+            let selected_count = burst_selected_count(g, has_explicit_selection, &selected_ids);
+            let reason = burst_blocking_reason(g, &choice, selected_count, direction);
+            let is_selected = selected_count > 0 && g.supported;
+            BurstComputed {
+                selected_count,
+                choice,
+                blocking_reason: reason,
+                is_selected,
+            }
+        })
+        .collect();
+
+    // 7. Time zone + inferred filename times (only when photo_time_repair is on).
+    let (zone_id, zone) = if photo_time_repair {
+        resolve_zone(photo_time::system(), photo_time_zone, default_time_zone)
+    } else {
+        (
+            "UTC".to_string(),
+            Box::new(photo_time::Fixed(0)) as Box<dyn photo_time::Zone>,
+        )
+    };
+    let mut inferred_cache: HashMap<&str, Option<(f64, photo_time::TimeSource)>> = HashMap::new();
+    let mut item_inferred: Vec<Option<(f64, photo_time::TimeSource)>> =
+        Vec::with_capacity(items.len());
+    for item in &items {
+        if photo_time_repair && item.capture_time_missing == Some(true) {
+            let val = *inferred_cache
+                .entry(item.original_stem.as_str())
+                .or_insert_with(|| photo_time::inferred(&item.original_stem, zone.as_ref()));
+            item_inferred.push(val);
+        } else {
+            item_inferred.push(None);
+        }
+    }
+
+    // 8. Time-repair candidacy.
+    let time_mode_allowed =
+        live_conversion == Some(false) || !available_live || export_mode != "auxiliary-only";
+    let time_repair_candidates: Vec<bool> = items
+        .iter()
+        .enumerate()
+        .map(|(idx, item)| {
+            !item.has_origin
+                && photo_time_repair
+                && time_mode_allowed
+                && item.confirmed_static
+                && !item.has_burst
+                && item.capture_time_missing == Some(true)
+                && !item.is_motion
+                && (photo_time_synthetic || item_inferred[idx].is_some())
+        })
+        .collect();
+
+    // 9. isMigrationReady.
+    let migration_ready: Vec<bool> = items
+        .iter()
+        .enumerate()
+        .map(|(idx, item)| {
+            if blocking_reasons[idx].is_some() {
+                return false;
+            }
+            if photo_time_repair
+                && direction != "to-apple"
+                && item.is_motion
+                && item.capture_time_missing == Some(true)
+            {
+                return false;
+            }
+            let eligible = time_repair_candidates[idx]
+                || (queue_decisions[idx].convertible
+                    && queue_decisions[idx].category == queue::State::Ready);
+            if !eligible {
+                return false;
+            }
+            if let Some(&g_idx) = burst_membership.get(item.id.as_str()) {
+                return burst_computed[g_idx].blocking_reason.is_none();
+            }
+            true
+        })
+        .collect();
+
+    // 10. Ready / unconverted / manual / conversion subsets.
+    let migration_ready_indices: Vec<usize> = migration_scope_indices
+        .iter()
+        .copied()
+        .filter(|&idx| migration_ready[idx])
+        .collect();
+    let ready_set: HashSet<usize> = migration_ready_indices.iter().copied().collect();
+    let migration_unconverted_indices: Vec<usize> = migration_scope_indices
+        .iter()
+        .copied()
+        .filter(|&idx| {
+            !ready_set.contains(&idx) && queue_decisions[idx].category != queue::State::Converted
+        })
+        .collect();
+    let manual_item_indices: Vec<usize> = queue_decisions
+        .iter()
+        .enumerate()
+        .filter(|(_, d)| d.category == queue::State::Manual)
+        .map(|(idx, _)| idx)
+        .collect();
+    let conversion_item_indices: Vec<usize> = items
+        .iter()
+        .enumerate()
+        .filter(|(idx, item)| {
+            let cat = queue_decisions[*idx].category;
+            blocking_reasons[*idx].is_none()
+                && queue_decisions[*idx].convertible
+                && (!item.has_burst || direction == "to-apple")
+                && cat != queue::State::Manual
+                && if has_explicit_selection {
+                    selected_ids.contains(&item.id)
+                } else {
+                    cat == queue::State::Ready || cat == queue::State::Converted
+                }
+        })
+        .map(|(idx, _)| idx)
+        .collect();
+
+    // 11. Aggregate flags & counts.
+    let is_time_only_workspace = photo_time_repair
+        && direction == "to-apple"
+        && time_mode_allowed
+        && !migration_scope_indices.is_empty()
+        && migration_scope_indices.iter().all(|&idx| {
+            let item = &items[idx];
+            !item.has_origin
+                && item.confirmed_static
+                && !queue_decisions[idx].static_hdr
+                && !item.is_motion
+                && !item.has_burst
+        });
+    let motion_count = queue_decisions.iter().filter(|d| d.convertible).count();
+    let issue_count = queue_decisions
+        .iter()
+        .filter(|d| d.category == queue::State::Inspect)
+        .count();
+    let available_burst = direction == "to-apple"
+        && migration_scope_indices
+            .iter()
+            .any(|&idx| items[idx].burst_supported == Some(true));
+    let available_honor_ehdr = private_hdr_experiment_available
+        && migration_scope_indices.iter().any(|&idx| {
+            queue_decisions[idx].convertible
+                && items[idx].hdr == HONOR_HDR_LABEL
+                && items[idx].private_hdr_supported == Some(true)
+        });
+    let available_hdr = private_hdr_experiment_available
+        && migration_scope_indices.iter().any(|&idx| {
+            queue_decisions[idx].convertible
+                && (queue_decisions[idx].static_hdr || items[idx].hdr.contains("HDR"))
+                && items[idx].hdr != HONOR_HDR_LABEL
+        });
+    let available_time = migration_scope_indices.iter().any(|&idx| {
+        let item = &items[idx];
+        (item.confirmed_static
+            && !queue_decisions[idx].static_hdr
+            && !item.is_motion
+            && !item.has_burst)
+            || migration_ready[idx]
+    });
+    let available_metadata_time = direction == "to-apple"
+        || migration_scope_indices
+            .iter()
+            .any(|&idx| !items[idx].is_motion && !items[idx].has_burst);
+
+    let can_review_migration = migration_target_confirmed
+        && scan_complete
+        && !is_busy
+        && !sharing
+        && (!has_explicit_selection || !selected_ids.is_empty())
+        && !items.is_empty();
+    let can_approve_migration = can_review_migration
+        && output_is_chosen
+        && (unconverted_export != "separateLocation" || unconverted_output_set)
+        && (!migration_ready_indices.is_empty()
+            || (unconverted_export != "none" && !migration_unconverted_indices.is_empty()));
+    let can_start = !manual_plan_active
+        && !is_busy
+        && !sharing
+        && !manual_preparation
+        && !manual_prompt_presented
+        && scan_complete
+        && output_is_chosen
+        && (!conversion_item_indices.is_empty() || !manual_item_indices.is_empty());
+
+    // 12. Per-scope visible indices and hidden selection count.
+    let source_prefix = source_filter.map(|p| {
+        if p.ends_with('/') {
+            p.to_string()
+        } else {
+            format!("{p}/")
+        }
+    });
+    let base_filter_match: Vec<bool> = items
+        .iter()
+        .map(|item| {
+            if !feature_filters.iter().all(|f| feature_matches(f, item)) {
+                return false;
+            }
+            if !search.is_empty() {
+                let hay = format!("{} {} {}", item.name, item.relative, item.manufacturer);
+                if !contains_ci(&hay, search) {
+                    return false;
+                }
+            }
+            if let (Some(exact), Some(prefix)) = (source_filter, source_prefix.as_deref()) {
+                if item.id != exact && !item.id.starts_with(prefix) {
+                    return false;
+                }
+            }
+            true
+        })
+        .collect();
+
+    let mut visible_by_scope = Map::new();
+    let mut active_scope_visible_ids: HashSet<&str> = HashSet::new();
+    for scope in SCOPES {
+        let indices: Vec<usize> = items
+            .iter()
+            .enumerate()
+            .filter(|(idx, _)| {
+                base_filter_match[*idx] && scope_includes(scope, queue_decisions[*idx].category)
+            })
+            .map(|(idx, _)| idx)
+            .collect();
+        if scope == queue_scope {
+            for &idx in &indices {
+                active_scope_visible_ids.insert(items[idx].id.as_str());
+            }
+        }
+        visible_by_scope.insert(scope.to_string(), json!(indices));
+    }
+    let hidden_selection_count = selected_ids
+        .iter()
+        .filter(|id| !active_scope_visible_ids.contains(id.as_str()))
+        .count();
+
+    // 13. Per-item preview / plan summaries.
+    let item_results: Vec<Value> = items
+        .iter()
+        .enumerate()
+        .map(|(idx, item)| {
+            let dec = queue_decisions[idx];
+            let display = display_states[idx];
+            let ready = migration_ready[idx];
+            let time_cand = time_repair_candidates[idx];
+            let blocking = blocking_reasons[idx].as_deref();
+
+            let preview_risk = ready
+                && (photo_time_repair
+                    || (legacy_hdr && item.hdr.contains("HDR") && item.hdr != HONOR_HDR_LABEL)
+                    || (item.hdr == HONOR_HDR_LABEL
+                        && (honor_ehdr_enabled || item.private_hdr_supported != Some(true))));
+
+            let anticipated_status: String = if let Some(reason) = blocking {
+                format!("不会转换：{reason}")
+            } else if preview_risk {
+                if item.hdr == HONOR_HDR_LABEL && item.private_hdr_supported != Some(true) {
+                    STATUS_PARTIAL_HONOR.into()
+                } else {
+                    STATUS_MAY_FAIL.into()
+                }
+            } else if ready {
+                STATUS_READY.into()
+            } else if is_time_only_workspace && item.capture_time_missing == Some(false) {
+                STATUS_HAS_TIME.into()
+            } else if dec.category == queue::State::Manual {
+                STATUS_NEEDS_COVER.into()
+            } else if dec.category == queue::State::Converted {
+                STATUS_ALREADY_CONVERTED.into()
+            } else if unconverted_export != "none" {
+                STATUS_ORIGINAL_COPY.into()
+            } else {
+                STATUS_NOT_CONVERTED.into()
+            };
+
+            let expected_resources: &str = if !ready {
+                if unconverted_export != "none" {
+                    RES_ORIGINAL_COPY
+                } else {
+                    RES_NO_OUTPUT
+                }
+            } else if time_cand {
+                RES_TIME_ONLY
+            } else if item.is_motion {
+                RES_MOTION
+            } else if item.has_burst {
+                RES_BURST
+            } else {
+                RES_STATIC_HDR
+            };
+
+            let anticipated_time: Option<String> =
+                if photo_time_repair && item.capture_time_missing == Some(true) {
+                    if let Some((instant, source)) = item_inferred[idx] {
+                        let origin = match source {
+                            photo_time::TimeSource::UnixTimestamp => TIME_ORIGIN_UNIX,
+                            _ => TIME_ORIGIN_FILENAME,
+                        };
+                        let formatted = format_local_datetime(instant, zone.as_ref());
+                        Some(format!("预计时间：{formatted} · {origin} · {zone_id}"))
+                    } else if photo_time_synthetic {
+                        Some(TIME_SYNTHETIC.into())
+                    } else {
+                        Some(TIME_NONE.into())
+                    }
+                } else {
+                    None
+                };
+
+            let plan_summary = compute_plan_summary(
+                item,
+                dec,
+                display,
+                blocking,
+                time_cand,
+                direction,
+                photo_time_repair,
+                honor_ehdr_enabled,
+                private_hdr_experiment_enabled,
+                burst_membership.get(item.id.as_str()).map(|&g_idx| {
+                    (
+                        burst_computed[g_idx].blocking_reason.as_deref(),
+                        burst_computed[g_idx].choice.independent,
+                    )
+                }),
+            );
+
+            json!({
+                "id": item.id,
+                "static_hdr": dec.static_hdr,
+                "convertible": dec.convertible,
+                "initial_state": dec.initial_state.code(),
+                "category": dec.category.code(),
+                "display_state": display.code(),
+                "blocking_reason": blocking,
+                "is_time_repair_candidate": time_cand,
+                "is_migration_ready": ready,
+                "preview_risk": preview_risk,
+                "anticipated_status": anticipated_status,
+                "expected_resources": expected_resources,
+                "anticipated_time": anticipated_time,
+                "plan_summary": plan_summary,
+            })
+        })
+        .collect();
+
+    let burst_results: Vec<Value> = burst_groups
+        .iter()
+        .zip(&burst_computed)
+        .map(|(g, c)| {
+            json!({
+                "id": g.id,
+                "signature": g.signature,
+                "selected_count": c.selected_count,
+                "choice": c.choice.json(),
+                "blocking_reason": c.blocking_reason,
+                "is_selected": c.is_selected,
+            })
+        })
+        .collect();
+
+    let selected_burst_indices: Vec<usize> = burst_computed
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.is_selected)
+        .map(|(idx, _)| idx)
+        .collect();
+
+    Ok(json!({
+        "items": item_results,
+        "bursts": burst_results,
+        "selected_burst_indices": selected_burst_indices,
+        "migration_scope_indices": migration_scope_indices,
+        "migration_ready_indices": migration_ready_indices,
+        "migration_unconverted_indices": migration_unconverted_indices,
+        "manual_item_indices": manual_item_indices,
+        "conversion_item_indices": conversion_item_indices,
+        "visible_indices": visible_by_scope,
+        "hidden_selection_count": hidden_selection_count,
+        "motion_count": motion_count,
+        "issue_count": issue_count,
+        "available_live": available_live,
+        "available_burst": available_burst,
+        "available_honor_ehdr": available_honor_ehdr,
+        "available_hdr": available_hdr,
+        "available_time": available_time,
+        "available_metadata_time": available_metadata_time,
+        "is_time_only_workspace": is_time_only_workspace,
+        "can_review_migration": can_review_migration,
+        "can_approve_migration": can_approve_migration,
+        "can_start": can_start,
+    }))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn compute_plan_summary(
+    item: &PlanItemInput,
+    dec: queue::Decision,
+    display: queue::State,
+    blocking: Option<&str>,
+    time_cand: bool,
+    direction: &str,
+    photo_time_repair: bool,
+    honor_ehdr_enabled: bool,
+    private_hdr_experiment_enabled: bool,
+    burst_info: Option<(Option<&str>, bool)>,
+) -> String {
+    if let Some(reason) = blocking {
+        return reason.to_string();
+    }
+    if display == queue::State::Copied {
+        return PLAN_COPIED.into();
+    }
+    if dec.category == queue::State::Converted {
+        return PLAN_ALREADY_CONVERTED.into();
+    }
+    if item.has_origin && !item.is_motion && !item.has_burst {
+        return PLAN_LIBRARY_STATIC.into();
+    }
+    if item.has_burst {
+        if item.burst_supported != Some(true) {
+            return item.burst_reason.clone();
+        }
+        if let Some((burst_blocking, independent)) = burst_info {
+            if let Some(reason) = burst_blocking {
+                return reason.to_string();
+            }
+            return if independent {
+                PLAN_BURST_INDEPENDENT.into()
+            } else {
+                PLAN_BURST_GROUP.into()
+            };
+        }
+    }
+    if dec.category == queue::State::Manual {
+        return PLAN_MANUAL.into();
+    }
+    if time_cand {
+        return PLAN_TIME_REPAIR.into();
+    }
+    if photo_time_repair
+        && direction != "to-apple"
+        && item.is_motion
+        && item.capture_time_missing == Some(true)
+    {
+        return PLAN_TIME_UNSUPPORTED_MOTION.into();
+    }
+    if !dec.convertible || dec.category == queue::State::Inspect {
+        return if item.detail.is_empty() {
+            PLAN_UNCONVERTIBLE_DEFAULT.into()
+        } else {
+            item.detail.clone()
+        };
+    }
+    if !item.is_motion {
+        return PLAN_STATIC_HDR.into();
+    }
+    let mut parts: Vec<&str> = vec![
+        if direction == "to-apple" {
+            PLAN_LIVE_TO_APPLE
+        } else {
+            PLAN_LIVE_TO_OTHER
+        },
+        PLAN_LIVE_KEEP,
+    ];
+    if item.hdr == HONOR_HDR_LABEL {
+        if item.private_hdr_supported == Some(true) {
+            parts.push(if honor_ehdr_enabled {
+                PLAN_HONOR_EHDR_ON
+            } else {
+                PLAN_HONOR_EHDR_OFF
+            });
+        } else {
+            parts.push(PLAN_HONOR_UNVERIFIED);
+        }
+    } else if contains_ci(&item.hdr, "HDR") {
+        parts.push(if private_hdr_experiment_enabled {
+            PLAN_HDR_EXPERIMENT_ON
+        } else {
+            PLAN_HDR_STANDARD
+        });
+    }
+    if item.custom_cover {
+        parts.push(PLAN_CUSTOM_COVER_NO_HDR);
+    }
+    parts.join("；")
+}
+
+fn compute_burst_info(req: &Value) -> Result<Value> {
+    let group = BurstGroupInput::from_json(&req["group"]);
+    let choices = parse_burst_choices(&req["burst_choices"]);
+    let has_explicit_selection = req["has_explicit_selection"].as_bool().unwrap_or(false);
+    let selected_ids = parse_string_set(&req["selected_ids"]);
+    let direction = req["direction"].as_str().unwrap_or("to-apple");
+    let choice = effective_burst_choice(&group, &choices);
+    let selected_count = burst_selected_count(&group, has_explicit_selection, &selected_ids);
+    let reason = burst_blocking_reason(&group, &choice, selected_count, direction);
+    Ok(json!({
+        "choice": choice.json(),
+        "selected_count": selected_count,
+        "blocking_reason": reason,
+        "is_selected": selected_count > 0 && group.supported,
+    }))
+}
+
+fn burst_choice_update(req: &Value) -> Result<Value> {
+    let group = BurstGroupInput::from_json(&req["group"]);
+    let groups: Vec<BurstGroupInput> = req["burst_groups"]
+        .as_array()
+        .map(|a| a.iter().map(BurstGroupInput::from_json).collect())
+        .unwrap_or_default();
+    let known = groups
+        .iter()
+        .any(|g| g.id == group.id && g.signature == group.signature);
+    if !known {
+        return Ok(json!({ "updated": false }));
+    }
+    let choices = parse_burst_choices(&req["burst_choices"]);
+    let mut choice = effective_burst_choice(&group, &choices);
+    if let Some(rep) = req["representative"].as_str() {
+        if group.members.iter().any(|m| m == rep) {
+            choice.representative = Some(rep.to_string());
+        }
+    }
+    if let Some(ind) = req["independent"].as_bool() {
+        choice.independent = ind;
+    }
+    Ok(json!({
+        "updated": true,
+        "group_id": group.id,
+        "choice": choice.json(),
+    }))
+}
+
+fn burst_choices_prune(req: &Value) -> Result<Value> {
+    let groups: Vec<BurstGroupInput> = req["burst_groups"]
+        .as_array()
+        .map(|a| a.iter().map(BurstGroupInput::from_json).collect())
+        .unwrap_or_default();
+    let signatures: HashMap<&str, &str> = groups
+        .iter()
+        .map(|g| (g.id.as_str(), g.signature.as_str()))
+        .collect();
+    let choices = parse_burst_choices(&req["burst_choices"]);
+    let mut kept = Map::new();
+    for (id, choice) in choices {
+        if signatures.get(id.as_str()) == Some(&choice.signature.as_str()) {
+            kept.insert(id, choice.json());
+        }
+    }
+    Ok(json!({ "burst_choices": kept }))
+}
+
+fn selection_transition(req: &Value) -> Result<Value> {
+    let action = req["action"]
+        .as_str()
+        .ok_or_else(|| Error::new("Missing selection action"))?;
+    let mut selected = parse_string_set(&req["selected_ids"]);
+    let had_explicit = req["has_explicit_selection"].as_bool().unwrap_or(false);
+    let before = selected.clone();
+    let mut has_explicit = had_explicit;
+
+    match action {
+        "toggle" => {
+            let id = req["id"]
+                .as_str()
+                .ok_or_else(|| Error::new("Missing item id"))?;
+            has_explicit = true;
+            if !selected.remove(id) {
+                selected.insert(id.to_string());
+            }
+        }
+        "set_explicit" => {
+            let valid = parse_string_set(&req["valid_ids"]);
+            let incoming = parse_string_set(&req["ids"]);
+            selected = incoming.intersection(&valid).cloned().collect();
+            has_explicit = true;
+        }
+        "select_burst" => {
+            let members = parse_string_set(&req["member_ids"]);
+            let flag = req["selected"].as_bool().unwrap_or(false);
+            if !has_explicit {
+                for id in parse_string_set(&req["migration_scope_ids"]) {
+                    selected.insert(id);
+                }
+            }
+            has_explicit = true;
+            for m in members {
+                if flag {
+                    selected.insert(m);
+                } else {
+                    selected.remove(&m);
+                }
+            }
+        }
+        "set_burst_member" => {
+            let member = req["member_id"]
+                .as_str()
+                .ok_or_else(|| Error::new("Missing member_id"))?;
+            let flag = req["selected"].as_bool().unwrap_or(false);
+            if !has_explicit {
+                for id in parse_string_set(&req["migration_scope_ids"]) {
+                    selected.insert(id);
+                }
+            }
+            has_explicit = true;
+            if flag {
+                selected.insert(member.to_string());
+            } else {
+                selected.remove(member);
+            }
+        }
+        "select_all_visible" => {
+            let valid = parse_string_set(&req["valid_ids"]);
+            let visible = parse_string_set(&req["visible_ids"]);
+            let merged: HashSet<String> = selected.union(&visible).cloned().collect();
+            selected = merged.intersection(&valid).cloned().collect();
+            has_explicit = true;
+        }
+        "clear" => {
+            selected.clear();
+            has_explicit = false;
+        }
+        _ => return Err(Error::new(format!("Unknown selection action: {action}"))),
+    }
+
+    let mut selected_sorted: Vec<String> = selected.iter().cloned().collect();
+    selected_sorted.sort();
+    let mut added: Vec<String> = selected.difference(&before).cloned().collect();
+    added.sort();
+    let mut removed: Vec<String> = before.difference(&selected).cloned().collect();
+    removed.sort();
+
+    Ok(json!({
+        "selected_ids": selected_sorted,
+        "has_explicit_selection": has_explicit,
+        "added_ids": added,
+        "removed_ids": removed,
+    }))
+}
+
+fn settings_transition(req: &Value) -> Result<Value> {
+    let action = req["action"]
+        .as_str()
+        .ok_or_else(|| Error::new("Missing settings action"))?;
+    match action {
+        "update" => {
+            let prev_dir = req["previous_direction"].as_str().unwrap_or("to-apple");
+            let next_dir = req["next_direction"].as_str().unwrap_or("to-apple");
+            let is_busy = req["is_busy"].as_bool().unwrap_or(false);
+            let direction_changed = prev_dir != next_dir;
+            if is_busy && !direction_changed {
+                return Ok(json!({ "allowed": false }));
+            }
+            let has_saved = req["has_saved_output_choice"].as_bool().unwrap_or(false);
+            let default_dest = if next_dir == "to-apple" {
+                "ask"
+            } else {
+                "folder"
+            };
+            let photo_time_was_on = req["photo_time_was_on"].as_bool().unwrap_or(false);
+            let photo_time_is_on = req["photo_time_is_on"].as_bool().unwrap_or(false);
+            let has_photo_time_ref = req["has_photo_time_reference"].as_bool().unwrap_or(false);
+            let init_photo_time = photo_time_is_on && (!photo_time_was_on || !has_photo_time_ref);
+            Ok(json!({
+                "allowed": true,
+                "direction_changed": direction_changed,
+                "save_previous_output": direction_changed,
+                "restore_saved_output": direction_changed && has_saved,
+                "default_destination": default_dest,
+                "reset_migration_export": direction_changed,
+                "init_photo_time_reference": init_photo_time,
+            }))
+        }
+        "select_delivery_mode" => {
+            let direction = req["direction"].as_str().unwrap_or("to-apple");
+            let value = req["value"].as_str().unwrap_or("");
+            let current_dest = req["current_destination"].as_str().unwrap_or("ask");
+            let current_confirmed = req["current_output_confirmed"].as_bool() == Some(true);
+            let offered: Vec<&str> = req["destinations"]
+                .as_array()
+                .map(|a| a.iter().filter_map(Value::as_str).collect())
+                .unwrap_or_default();
+            if !core_settings::exports_android(direction) || !offered.contains(&value) {
+                return Ok(json!({ "allowed": false }));
+            }
+            let confirmed_folder = current_confirmed && !core_settings::uses_cache(current_dest);
+            let output_confirmed = core_settings::uses_cache(value) || confirmed_folder;
+            Ok(json!({
+                "allowed": true,
+                "destination": value,
+                "output_confirmed": output_confirmed,
+            }))
+        }
+        "confirm_output" => {
+            let direction = req["direction"].as_str().unwrap_or("to-apple");
+            let destination = req["destination"].as_str().unwrap_or("");
+            let export_mode = req["export_mode"].as_str().unwrap_or("livephoto");
+            let has_folder = req["has_folder"].as_bool().unwrap_or(false);
+            let album_title = req["album_title"].as_str().unwrap_or("");
+            let valid_dest = matches!(destination, "folder" | "photos" | "folderAndPhotos");
+            if direction != "to-apple"
+                || !valid_dest
+                || (export_mode == "auxiliary-only" && destination != "folder")
+            {
+                return Ok(json!({ "allowed": false }));
+            }
+            if destination != "photos" && !has_folder {
+                return Ok(json!({ "allowed": false }));
+            }
+            if core_settings::imports_photos(destination) && album_title.trim().is_empty() {
+                return Ok(json!({ "allowed": false }));
+            }
+            Ok(json!({
+                "allowed": true,
+                "needs_folder_validation": destination != "photos",
+            }))
+        }
+        "select_cover" => {
+            let direction = req["direction"].as_str().unwrap_or("to-apple");
+            let index = req["index"].as_i64();
+            if direction != "to-apple" || index.is_some_and(|i| i < 0) {
+                return Ok(json!({ "allowed": false }));
+            }
+            Ok(json!({
+                "allowed": true,
+                "set_track_primary": index.is_some(),
+            }))
+        }
+        "confirm_manual_frame" => {
+            let direction = req["direction"].as_str().unwrap_or("to-apple");
+            let requires_manual = req["requires_manual_frame"].as_bool().unwrap_or(false);
+            let track_index = req["track_index"].as_i64().unwrap_or(-1);
+            let frame_index = req["frame_index"].as_i64().unwrap_or(-1);
+            let version_matches = req["version_matches"].as_bool().unwrap_or(false);
+            let signature_matches = req["signature_matches"].as_bool().unwrap_or(false);
+            if direction != "to-apple"
+                || !requires_manual
+                || !version_matches
+                || !signature_matches
+                || track_index != 0
+                || frame_index < 0
+            {
+                return Ok(json!({
+                    "allowed": false,
+                    "notice": NOTICE_MANUAL_FRAME_CHANGED,
+                }));
+            }
+            Ok(json!({
+                "allowed": true,
+                "clear_cover_selection": true,
+                "clear_manual_midpoint": true,
+                "track": "primary",
+                "export_mode": "livephoto",
+            }))
+        }
+        _ => Err(Error::new(format!("Unknown settings action: {action}"))),
+    }
+}
+
+fn start_preflight(req: &Value) -> Result<Value> {
+    let can_start = req["can_start"].as_bool().unwrap_or(false);
+    let is_preview = req["is_preview"].as_bool().unwrap_or(false);
+    let manual_prompt_presented = req["manual_prompt_presented"].as_bool().unwrap_or(false);
+    let manual_preparation = req["manual_preparation"].as_bool().unwrap_or(false);
+    if !can_start || is_preview || manual_prompt_presented || manual_preparation {
+        return Ok(json!({ "decision": "ignore" }));
+    }
+    let burst_approved = req["burst_approved"].as_bool().unwrap_or(false);
+    let has_selected_bursts = req["has_selected_burst_groups"].as_bool().unwrap_or(false);
+    if !burst_approved && has_selected_bursts {
+        return Ok(json!({ "decision": "burst_review" }));
+    }
+    let queue_scope = req["queue_scope"].as_str().unwrap_or("ready");
+    let follows_results = queue_scope == "ready";
+    let has_manual_items = req["has_manual_items"].as_bool().unwrap_or(false);
+    if queue_scope == "ready" && has_manual_items {
+        return Ok(json!({
+            "decision": "manual_prompt",
+            "follows_results": follows_results,
+            "next_queue_scope": "manual",
+        }));
+    }
+    Ok(json!({
+        "decision": "launch",
+        "follows_results": follows_results,
+    }))
+}
+
+fn launch_validate(req: &Value) -> Result<Value> {
+    let target_ids = parse_string_set(&req["target_ids"]);
+    let changed_ids = parse_string_set(&req["changed_ids"]);
+    if !changed_ids.is_disjoint(&target_ids) {
+        return Ok(json!({
+            "allowed": false,
+            "notice": NOTICE_SOURCES_CHANGED,
+        }));
+    }
+    if target_ids.is_empty() {
+        return Ok(json!({
+            "allowed": false,
+            "notice": NOTICE_NO_CONVERTIBLE_SELECTED,
+        }));
+    }
+    Ok(json!({ "allowed": true }))
+}
+
+fn recover_review(req: &Value) -> Result<Value> {
+    let notice = req["notice"].as_str();
+    let has_error = req["has_error"].as_bool().unwrap_or(false);
+    let sources_changed = req["sources_changed"].as_bool().unwrap_or(false);
+    let can_rescan = req["can_rescan"].as_bool().unwrap_or(false);
+    let can_review_migration = req["can_review_migration"].as_bool().unwrap_or(false);
+    let migration_target_confirmed = req["migration_target_confirmed"].as_bool().unwrap_or(false);
+
+    let message = if let Some(n) = notice {
+        n.to_string()
+    } else if has_error {
+        NOTICE_UNSTARTED_ERROR.to_string()
+    } else {
+        NOTICE_REVIEW_CHANGED.to_string()
+    };
+
+    if sources_changed && can_rescan {
+        Ok(json!({
+            "action": "rescan",
+            "next_step": "importPhotos",
+            "message": message,
+        }))
+    } else {
+        let next_step = if can_review_migration {
+            "preview"
+        } else if migration_target_confirmed {
+            "importPhotos"
+        } else {
+            "direction"
+        };
+        Ok(json!({
+            "action": "navigate",
+            "next_step": next_step,
+            "message": message,
+        }))
+    }
+}
+
+fn finish_delivery(req: &Value) -> Result<Value> {
+    let cancelled = req["cancelled"].as_bool().unwrap_or(false);
+    let failed_count = req["failed_count"].as_u64().unwrap_or(0);
+    let (phase, status) = if cancelled {
+        ("stopped", DELIVERY_STOPPED)
+    } else if failed_count > 0 {
+        ("completed", DELIVERY_PARTIAL)
+    } else {
+        ("completed", DELIVERY_COMPLETE)
+    };
+    Ok(json!({
+        "phase": phase,
+        "status": status,
+    }))
+}
+
+fn record_original_export(req: &Value) -> Result<Value> {
+    let files = req["files"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let mut updates = Vec::new();
+    for entry in files {
+        let mut sources: Vec<String> = entry["sources"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(String::from)
+                    .collect()
+            })
+            .unwrap_or_default();
+        if let Some(s) = entry["source"].as_str() {
+            if !sources.iter().any(|x| x == s) {
+                sources.push(s.to_string());
+            }
+        }
+        let status = entry["status"].as_str().unwrap_or("未完成");
+        let title = match status {
+            "copied" => "已生成副本",
+            "resumed" => "已校验复用",
+            "skipped" => "已跳过",
+            "failed" => "失败",
+            other => other,
+        };
+        let detail = entry["detail"].as_str();
+        let original_delivery = match detail {
+            Some(d) => format!("原样导出：{title} · {d}"),
+            None => format!("原样导出：{title}"),
+        };
+        let original_export_state = match status {
+            "copied" | "resumed" => Some("copied"),
+            other => queue::State::from_code(other).map(queue::State::code),
+        };
+        let original_export_output = entry["output"].as_str();
+        updates.push(json!({
+            "sources": sources,
+            "original_delivery": original_delivery,
+            "original_export_state": original_export_state,
+            "original_export_output": original_export_output,
+        }));
+    }
+    Ok(json!({ "updates": updates }))
+}
+
+fn append_sources_plan(req: &Value) -> Result<Value> {
+    let existing_sources: Vec<String> = req["existing_sources"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(String::from)
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut known_origins: HashSet<String> = req["existing_origin_identities"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(String::from)
+                .collect()
+        })
+        .unwrap_or_default();
+    let incoming_origins = req["incoming_origin_identities"].as_object();
+    let mut incoming_accepted: HashSet<String> = HashSet::new();
+    if let Some(arr) = req["incoming_paths"].as_array() {
+        for item in arr {
+            let Some(path) = item.as_str() else { continue };
+            if let Some(identity) = incoming_origins
+                .and_then(|m| m.get(path))
+                .and_then(Value::as_str)
+            {
+                if !known_origins.insert(identity.to_string()) {
+                    continue;
+                }
+            }
+            incoming_accepted.insert(path.to_string());
+        }
+    }
+    let mut merged_set: HashSet<String> = existing_sources.iter().cloned().collect();
+    for p in &incoming_accepted {
+        merged_set.insert(p.clone());
+    }
+    let mut merged: Vec<String> = merged_set.into_iter().collect();
+    merged.sort();
+    if merged.is_empty() {
+        return Ok(json!({ "status": "empty" }));
+    }
+    let mut existing_sorted = existing_sources.clone();
+    existing_sorted.sort();
+    if merged == existing_sorted {
+        return Ok(json!({
+            "status": "unchanged",
+            "message": NOTICE_SOURCES_ALREADY_PRESENT,
+        }));
+    }
+    let was_empty = existing_sources.is_empty();
+    let label = req["label"].as_str();
+    let source_label = if was_empty {
+        if let Some(l) = label {
+            l.to_string()
+        } else if merged.len() == 1 {
+            std::path::Path::new(&merged[0])
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| merged[0].clone())
+        } else {
+            format!("{} 个文件／文件夹", merged.len())
+        }
+    } else {
+        format!("多处来源 · {} 项", merged.len())
+    };
+    let mut accepted_list: Vec<String> = incoming_accepted.into_iter().collect();
+    accepted_list.sort();
+    let direction = req["direction"].as_str().unwrap_or("to-apple");
+    let default_output_suffix = if core_settings::exports_android(direction) {
+        " Motion Photos"
+    } else {
+        " Live Photos"
+    };
+    Ok(json!({
+        "status": "changed",
+        "merged": merged,
+        "accepted": accepted_list,
+        "source_label": source_label,
+        "default_output_suffix": default_output_suffix,
+    }))
+}
+
+fn import_scope_description(direction: &str) -> &'static str {
+    match direction {
+        "to-apple" => SCOPE_TO_APPLE,
+        "to-android" => SCOPE_TO_ANDROID,
+        "android-to-android" => SCOPE_ANDROID_TO_ANDROID,
+        "honor-to-google" => SCOPE_HONOR_TO_GOOGLE,
+        _ => SCOPE_TO_APPLE,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_motion_item(id: &str, name: &str) -> Value {
+        json!({
+            "id": id,
+            "name": name,
+            "relative": name,
+            "manufacturer": "Google",
+            "detail": "",
+            "hdr": "SDR",
+            "hdr_kind": "sdr",
+            "motion": true,
+            "static": false,
+            "allows_static_hdr": true,
+            "cover": "0.400000 秒",
+            "extension": "jpg",
+            "manual_cover": false,
+            "custom_cover": false,
+            "manual_midpoint": false,
+            "has_origin": false,
+            "original_stem": name.trim_end_matches(".jpg"),
+        })
+    }
+
+    fn base_plan_req(items: Value) -> Value {
+        json!({
+            "op": "plan",
+            "items": items,
+            "settings": {
+                "direction": "to-apple",
+                "destination": "folder",
+                "output_confirmed": true,
+                "export_mode": "livephoto",
+                "track": "primary",
+                "missing_time": "error",
+                "container": "jpeg",
+                "legacy_hdr": false,
+                "honor_ehdr": false,
+                "honor_ehdr_enabled": false,
+                "private_hdr_experiment_available": true,
+                "private_hdr_experiment_enabled": false,
+            },
+            "burst_groups": [],
+            "burst_choices": {},
+            "selected_ids": [],
+            "has_explicit_selection": false,
+            "queue_scope": "ready",
+            "feature_filters": [],
+            "search": "",
+            "unconverted_export": "none",
+            "unconverted_output_set": false,
+            "migration_target_confirmed": true,
+            "scan_complete": true,
+            "is_busy": false,
+            "sharing": false,
+            "output_is_chosen": true,
+            "manual_plan_active": false,
+            "manual_preparation": false,
+            "manual_prompt_presented": false,
+            "default_time_zone": "UTC",
+        })
+    }
+
+    #[test]
+    fn plan_filters_counts_and_readiness() {
+        let mut req = base_plan_req(json!([
+            sample_motion_item("/a/IMG_1.jpg", "IMG_1.jpg"),
+            {
+                "id": "/b/STATIC_2.jpg",
+                "name": "STATIC_2.jpg",
+                "relative": "sub/STATIC_2.jpg",
+                "manufacturer": "Apple",
+                "detail": "",
+                "hdr": "Ultra HDR",
+                "hdr_kind": "ultra_hdr",
+                "motion": false,
+                "static": true,
+                "allows_static_hdr": true,
+                "cover": "—",
+                "extension": "jpg",
+                "manual_cover": false,
+                "custom_cover": false,
+                "manual_midpoint": false,
+                "has_origin": false,
+                "original_stem": "STATIC_2",
+            }
+        ]));
+        req["feature_filters"] = json!(["live"]);
+        req["has_explicit_selection"] = json!(true);
+        req["selected_ids"] = json!(["/a/IMG_1.jpg", "/b/STATIC_2.jpg"]);
+        let out = handle_request(&req).unwrap();
+        assert_eq!(out["motion_count"], 2);
+        assert_eq!(out["available_live"], true);
+        assert_eq!(out["available_hdr"], true);
+        assert_eq!(out["visible_indices"]["all"], json!([0]));
+        assert_eq!(out["hidden_selection_count"], 1);
+        assert_eq!(out["items"][0]["is_migration_ready"], true);
+        assert_eq!(out["items"][0]["anticipated_status"], STATUS_READY);
+        // Static Ultra HDR is blocked when legacy_hdr is false.
+        assert_eq!(out["items"][1]["is_migration_ready"], false);
+        assert!(out["items"][1]["anticipated_status"]
+            .as_str()
+            .unwrap()
+            .starts_with("不会转换："));
+    }
+
+    #[test]
+    fn burst_group_blocking_and_choice_rules() {
+        let group = json!({
+            "id": "g1",
+            "signature": "sig1",
+            "representative": "/p/1.jpg",
+            "supported": true,
+            "ordered": true,
+            "reason": "",
+            "members": [{"source": "/p/1.jpg"}, {"source": "/p/2.jpg"}]
+        });
+        // Partial selection without independent mode is blocked.
+        let info = handle_request(&json!({
+            "op": "burst-info",
+            "group": group,
+            "burst_choices": {},
+            "has_explicit_selection": true,
+            "selected_ids": ["/p/1.jpg"],
+            "direction": "to-apple"
+        }))
+        .unwrap();
+        assert_eq!(info["selected_count"], 1);
+        assert_eq!(info["blocking_reason"], BURST_PARTIAL);
+
+        // Explicit independent mode unblocks partial selection.
+        let updated = handle_request(&json!({
+            "op": "burst-choice-update",
+            "group": group,
+            "burst_groups": [group],
+            "burst_choices": {},
+            "independent": true
+        }))
+        .unwrap();
+        assert_eq!(updated["updated"], true);
+        let info2 = handle_request(&json!({
+            "op": "burst-info",
+            "group": group,
+            "burst_choices": {"g1": updated["choice"]},
+            "has_explicit_selection": true,
+            "selected_ids": ["/p/1.jpg"],
+            "direction": "to-apple"
+        }))
+        .unwrap();
+        assert!(info2["blocking_reason"].is_null());
+
+        // Non-Apple direction blocks burst.
+        let info3 = handle_request(&json!({
+            "op": "burst-info",
+            "group": group,
+            "burst_choices": {},
+            "has_explicit_selection": false,
+            "selected_ids": [],
+            "direction": "to-android"
+        }))
+        .unwrap();
+        assert_eq!(info3["blocking_reason"], BURST_APPLE_ONLY);
+    }
+
+    #[test]
+    fn selection_and_preflight_transitions() {
+        let sel = handle_request(&json!({
+            "op": "selection-transition",
+            "action": "select_burst",
+            "selected_ids": [],
+            "has_explicit_selection": false,
+            "migration_scope_ids": ["/a", "/b", "/c"],
+            "member_ids": ["/b"],
+            "selected": false
+        }))
+        .unwrap();
+        assert_eq!(sel["has_explicit_selection"], true);
+        assert_eq!(sel["selected_ids"], json!(["/a", "/c"]));
+        assert_eq!(sel["added_ids"], json!(["/a", "/c"]));
+
+        let pre = handle_request(&json!({
+            "op": "start-preflight",
+            "can_start": true,
+            "is_preview": false,
+            "manual_prompt_presented": false,
+            "manual_preparation": false,
+            "burst_approved": false,
+            "has_selected_burst_groups": false,
+            "queue_scope": "ready",
+            "has_manual_items": true
+        }))
+        .unwrap();
+        assert_eq!(pre["decision"], "manual_prompt");
+        assert_eq!(pre["follows_results"], true);
+        assert_eq!(pre["next_queue_scope"], "manual");
+    }
+
+    #[test]
+    fn settings_and_recovery_and_export_record() {
+        let st = handle_request(&json!({
+            "op": "settings-transition",
+            "action": "update",
+            "previous_direction": "to-apple",
+            "next_direction": "to-android",
+            "is_busy": true,
+            "has_saved_output_choice": false,
+            "photo_time_was_on": false,
+            "photo_time_is_on": true,
+            "has_photo_time_reference": false
+        }))
+        .unwrap();
+        assert_eq!(st["allowed"], true);
+        assert_eq!(st["direction_changed"], true);
+        assert_eq!(st["default_destination"], "folder");
+        assert_eq!(st["init_photo_time_reference"], true);
+
+        let rec = handle_request(&json!({
+            "op": "recover-review",
+            "has_error": true,
+            "sources_changed": false,
+            "can_rescan": true,
+            "can_review_migration": true,
+            "migration_target_confirmed": true
+        }))
+        .unwrap();
+        assert_eq!(rec["action"], "navigate");
+        assert_eq!(rec["next_step"], "preview");
+        assert_eq!(rec["message"], NOTICE_UNSTARTED_ERROR);
+
+        let exp = handle_request(&json!({
+            "op": "record-original-export",
+            "files": [{"source": "/a.jpg", "status": "resumed", "detail": "ok", "output": "/out/a.jpg"}]
+        }))
+        .unwrap();
+        assert_eq!(exp["updates"][0]["original_export_state"], "copied");
+        assert_eq!(
+            exp["updates"][0]["original_delivery"],
+            "原样导出：已校验复用 · ok"
+        );
+    }
+
+    #[test]
+    fn time_repair_anticipated_time_in_utc() {
+        let mut req = base_plan_req(json!([{
+            "id": "/a/IMG_20240102_030405.jpg",
+            "name": "IMG_20240102_030405.jpg",
+            "relative": "IMG_20240102_030405.jpg",
+            "manufacturer": "Unknown",
+            "detail": "",
+            "hdr": "SDR",
+            "hdr_kind": "sdr",
+            "motion": false,
+            "static": true,
+            "allows_static_hdr": true,
+            "cover": "—",
+            "extension": "jpg",
+            "capture_time_missing": true,
+            "manual_cover": false,
+            "custom_cover": false,
+            "manual_midpoint": false,
+            "has_origin": false,
+            "original_stem": "IMG_20240102_030405",
+        }]));
+        req["settings"]["photo_time_repair"] = json!(true);
+        req["settings"]["photo_time_zone"] = json!("UTC");
+        let out = handle_request(&req).unwrap();
+        assert_eq!(out["is_time_only_workspace"], true);
+        assert_eq!(out["items"][0]["is_time_repair_candidate"], true);
+        assert_eq!(out["items"][0]["is_migration_ready"], true);
+        assert_eq!(
+            out["items"][0]["anticipated_time"],
+            "预计时间：2024:01:02 03:04:05 · 文件名候选，待核对 · UTC"
+        );
+    }
+}

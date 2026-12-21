@@ -5664,6 +5664,306 @@
    "code": "delivery_store.unknown_action",
    "zh": "未知交付存储操作：{action}",
    "en": "Unknown delivery store action: {action}"
+  },
+  {
+   "code": "workspace_state.burst_partial",
+   "zh": "只选择了部分成员；请选择全组，或显式按独立照片导出",
+   "en": "Only some members are selected; select the whole group or explicitly export as independent photos"
+  },
+  {
+   "code": "workspace_state.burst_needs_rep",
+   "zh": "请选择代表帧",
+   "en": "Please select a representative frame"
+  },
+  {
+   "code": "workspace_state.will_not_convert",
+   "zh": "不会转换：{reason}",
+   "en": "Will not convert: {reason}"
+  },
+  {
+   "code": "workspace_state.status_partial_honor",
+   "zh": "部分可执行：HDR 不可转换",
+   "en": "Partially executable: HDR cannot be converted"
+  },
+  {
+   "code": "workspace_state.status_may_fail",
+   "zh": "可能失败，需执行校验",
+   "en": "May fail; verification required during execution"
+  },
+  {
+   "code": "workspace_state.status_ready",
+   "zh": "预计可执行",
+   "en": "Ready to convert"
+  },
+  {
+   "code": "workspace_state.status_has_time",
+   "zh": "已有时间，无需补缺",
+   "en": "Already has capture time; no repair needed"
+  },
+  {
+   "code": "workspace_state.status_needs_cover",
+   "zh": "需确认封面",
+   "en": "Cover confirmation required"
+  },
+  {
+   "code": "workspace_state.status_already_converted",
+   "zh": "已有有效结果",
+   "en": "Valid result already exists"
+  },
+  {
+   "code": "workspace_state.status_original_copy",
+   "zh": "预计原样输出",
+   "en": "Will export original as-is"
+  },
+  {
+   "code": "workspace_state.status_not_converted",
+   "zh": "本轮不转换",
+   "en": "Not converted in this run"
+  },
+  {
+   "code": "workspace_state.res_original_copy",
+   "zh": "预计按完整原资源输出；仍需检查必要资源是否可读。",
+   "en": "Will export complete original resources; required resources will still be checked for readability."
+  },
+  {
+   "code": "workspace_state.res_no_output",
+   "zh": "不生成转换成片；原因见本次计划。",
+   "en": "No converted output will be generated; see the current plan for details."
+  },
+  {
+   "code": "workspace_state.res_time_only",
+   "zh": "预计输出：补缺时间的静态照片副本，保持原格式",
+   "en": "Expected output: static photo copy with repaired capture time, keeping original format"
+  },
+  {
+   "code": "workspace_state.res_motion",
+   "zh": "预计输出：目标动态格式与必要配对资源",
+   "en": "Expected output: target motion format and required paired resources"
+  },
+  {
+   "code": "workspace_state.res_burst",
+   "zh": "预计输出：所选连拍成员与组资源",
+   "en": "Expected output: selected burst members and group resources"
+  },
+  {
+   "code": "workspace_state.res_static_hdr",
+   "zh": "预计输出：静态 HDR 单图，不生成实况视频",
+   "en": "Expected output: static HDR still image without Live Photo video"
+  },
+  {
+   "code": "workspace_state.time_origin_unix",
+   "zh": "Unix 时间",
+   "en": "Unix timestamp"
+  },
+  {
+   "code": "workspace_state.time_origin_filename",
+   "zh": "文件名候选，待核对",
+   "en": "Filename candidate; please verify"
+  },
+  {
+   "code": "workspace_state.anticipated_time_formatted",
+   "zh": "预计时间：{formatted} · {origin} · {zone}",
+   "en": "Expected time: {formatted} · {origin} · {zone}"
+  },
+  {
+   "code": "workspace_state.time_synthetic",
+   "zh": "按冻结基准与原文件名顺序生成合成时间，非真实拍摄时间。",
+   "en": "Synthetic time generated from frozen baseline and original filename order; not real capture time."
+  },
+  {
+   "code": "workspace_state.time_none",
+   "zh": "没有可靠时间，保留原元数据，不计为补缺成功。",
+   "en": "No reliable time available; original metadata preserved and not counted as repaired."
+  },
+  {
+   "code": "workspace_state.plan_copied",
+   "zh": "照片已按原资源输出，未计为转换。已有已校验结果，本轮不重复处理。",
+   "en": "Photo was already exported as original resource and not counted as converted. Verified result exists; skipped in this run."
+  },
+  {
+   "code": "workspace_state.plan_already_converted",
+   "zh": "已有已校验结果；不作为本次新转换",
+   "en": "Verified result already exists; not treated as a new conversion"
+  },
+  {
+   "code": "workspace_state.plan_library_static",
+   "zh": "系统照片图库中的静态图片当前不转换或原样导出；可先将原件保存到文件，再添加该文件。",
+   "en": "Static images from the Photos library are not currently converted or exported as-is; save the original to Files first and add it."
+  },
+  {
+   "code": "workspace_state.plan_burst_independent",
+   "zh": "原样输出所选独立照片，不写连拍标记",
+   "en": "Export selected photos independently as-is without burst markers"
+  },
+  {
+   "code": "workspace_state.plan_burst_group",
+   "zh": "连拍标记转换 · 保留现有原序号与全部所选帧；允许缺帧，不猜原总数",
+   "en": "Burst marker conversion · preserves existing original indices and all selected frames; allows missing frames without guessing total count"
+  },
+  {
+   "code": "workspace_state.plan_manual",
+   "zh": "需人工确认动态封面；未确认可在本轮跳过，原静态图不变",
+   "en": "Manual cover confirmation required; unconfirmed items can be skipped in this run while keeping the original still"
+  },
+  {
+   "code": "workspace_state.plan_time_repair",
+   "zh": "PhotoTime：只补全输出副本的缺失拍摄时间，保留原编码与其他特性；没有可靠日期且未选合成排序时间时不写拍摄时间。",
+   "en": "PhotoTime: only fills missing capture time on the output copy, preserving original encoding and features; does not write capture time without a reliable date unless synthetic ordering is enabled."
+  },
+  {
+   "code": "workspace_state.plan_time_unsupported_motion",
+   "zh": "时间写入尚不支持当前目标动态容器的安全重封装；请关闭补缺选项或更改路线，不会静默拆为静态图。",
+   "en": "Capture time writing does not yet support safe remuxing for the target motion container; disable time repair or change route; will not silently split into a static photo."
+  },
+  {
+   "code": "workspace_state.plan_unconvertible_default",
+   "zh": "当前不能转换；可选择原样导出，不承诺目标兼容",
+   "en": "Currently cannot be converted; can be exported as-is without target compatibility guarantee"
+  },
+  {
+   "code": "workspace_state.plan_static_hdr",
+   "zh": "静态 HDR：独立单图处理；没有视频、封面或实况配对",
+   "en": "Static HDR: processed as a standalone image without video, cover, or Live Photo pairing"
+  },
+  {
+   "code": "workspace_state.plan_live_to_apple",
+   "zh": "实况转换为 Apple 配对资源",
+   "en": "Convert motion photo to Apple paired Live Photo resources"
+  },
+  {
+   "code": "workspace_state.plan_live_to_other",
+   "zh": "实况转换为目标动态格式",
+   "en": "Convert motion photo to target motion format"
+  },
+  {
+   "code": "workspace_state.plan_live_keep",
+   "zh": "保留动态、声音与可信封面",
+   "en": "Preserve motion, audio, and trusted cover"
+  },
+  {
+   "code": "workspace_state.plan_honor_ehdr_on",
+   "zh": "荣耀 EHDR（实验性）已启用：将按双轨道无损转为标准 Ultra HDR",
+   "en": "HONOR EHDR (experimental) enabled: will losslessly convert to standard Ultra HDR via dual-track"
+  },
+  {
+   "code": "workspace_state.plan_honor_ehdr_off",
+   "zh": "荣耀 EHDR（实验性）未启用：仅执行实况封装，原样保留私有 EHDR 扩展",
+   "en": "HONOR EHDR (experimental) disabled: only remux motion photo and preserve proprietary EHDR extension as-is"
+  },
+  {
+   "code": "workspace_state.plan_honor_unverified",
+   "zh": "荣耀私有 HDR 不在已标定配置内：原样保留私有扩展，不阻断实况转换",
+   "en": "HONOR proprietary HDR is not in calibrated profiles: preserve proprietary extension as-is without blocking motion conversion"
+  },
+  {
+   "code": "workspace_state.plan_hdr_experiment_on",
+   "zh": "HDR 按实际能力处理；旧版及实验性私有 HDR 转换已启用，无法处理时记录忽略原因，不阻断其他已支持步骤",
+   "en": "HDR processed according to capability; legacy and experimental proprietary HDR conversion enabled; unsupported cases are recorded without blocking other supported steps"
+  },
+  {
+   "code": "workspace_state.plan_hdr_standard",
+   "zh": "HDR 按标准兼容路径处理；其他旧版及实验性私有 HDR 转换未启用或不适用于当前输出",
+   "en": "HDR processed via standard compatibility path; legacy and experimental proprietary HDR conversion is disabled or not applicable"
+  },
+  {
+   "code": "workspace_state.plan_custom_cover_no_hdr",
+   "zh": "自选高清封面为 JPEG，不保留原封面的 HDR",
+   "en": "Custom high-res cover is JPEG and does not preserve original cover HDR"
+  },
+  {
+   "code": "workspace_state.notice_sources_changed",
+   "zh": "所选来源发生变化，请重新扫描并确认选择",
+   "en": "Selected sources changed; please rescan and confirm your selection"
+  },
+  {
+   "code": "workspace_state.notice_no_convertible_selected",
+   "zh": "没有已选择且可转换的照片；未确认的手动项目保留在队列中",
+   "en": "No selected convertible photos; unconfirmed manual items remain in the queue"
+  },
+  {
+   "code": "workspace_state.notice_sources_already_present",
+   "zh": "这些来源已在列表中",
+   "en": "These sources are already in the list"
+  },
+  {
+   "code": "workspace_state.notice_unstarted_error",
+   "zh": "执行未开始，请检查后重试",
+   "en": "Execution did not start; please check and try again"
+  },
+  {
+   "code": "workspace_state.notice_review_changed",
+   "zh": "本轮来源发生变化，请重新检查迁移计划",
+   "en": "Sources changed for this run; please re-check the migration plan"
+  },
+  {
+   "code": "workspace_state.notice_manual_frame_changed",
+   "zh": "来源发生变化，请重新扫描并选帧",
+   "en": "Source changed; please rescan and select a frame"
+  },
+  {
+   "code": "workspace_state.delivery_stopped",
+   "zh": "任务已停止，已完成结果保留",
+   "en": "Task stopped; completed results are preserved"
+  },
+  {
+   "code": "workspace_state.delivery_complete",
+   "zh": "转换及交付处理完成",
+   "en": "Conversion and delivery completed"
+  },
+  {
+   "code": "workspace_state.scope_to_apple",
+   "zh": "本地 JPEG / HEIC 实况、受支持的 HDR 与连拍；普通静态照片可在下一步仅处理时间或原样导出。相册来源按可用原始资源检查。",
+   "en": "Local JPEG / HEIC motion photos, supported HDR, and bursts; regular static photos can repair capture time or export as-is in the next step. Photos library sources are checked by available original resources."
+  },
+  {
+   "code": "workspace_state.scope_to_android",
+   "zh": "导入完整 Apple 实况照片（图片及同位置 MOV），或从相册选择实况；静态 HDR 按实际已支持能力处理。",
+   "en": "Import complete Apple Live Photos (still and sibling MOV) or pick Live Photos from the Photos library; static HDR is handled according to supported capability."
+  },
+  {
+   "code": "workspace_state.scope_android_to_android",
+   "zh": "仅支持已验证的 Google Motion Photo JPEG → 荣耀；从本地文件导入，不支持 HEIC 或相册来源。",
+   "en": "Only verified Google Motion Photo JPEG to HONOR is supported; import from local files; HEIC and Photos library sources are not supported."
+  },
+  {
+   "code": "workspace_state.scope_honor_to_google",
+   "zh": "仅支持已识别的荣耀实况 JPEG → Google；从本地文件导入，不支持 HEIC 或相册来源。",
+   "en": "Only recognized HONOR motion photo JPEG to Google is supported; import from local files; HEIC and Photos library sources are not supported."
+  },
+  {
+   "code": "workspace_state.original_export_delivery",
+   "zh": "原样导出：{title}",
+   "en": "Original export: {title}"
+  },
+  {
+   "code": "workspace_state.original_export_delivery_detail",
+   "zh": "原样导出：{title} · {detail}",
+   "en": "Original export: {title} · {detail}"
+  },
+  {
+   "code": "workspace_state.original_export_copied",
+   "zh": "已生成副本",
+   "en": "Copy created"
+  },
+  {
+   "code": "workspace_state.original_export_resumed",
+   "zh": "已校验复用",
+   "en": "Verified and reused"
+  },
+  {
+   "code": "workspace_state.original_export_unfinished",
+   "zh": "未完成",
+   "en": "Incomplete"
+  },
+  {
+   "code": "workspace_state.sources_count_label",
+   "zh": "{count} 个文件／文件夹",
+   "en": "{count} files/folders"
+  },
+  {
+   "code": "workspace_state.multi_source_label",
+   "zh": "多处来源 · {count} 项",
+   "en": "Multiple sources · {count} items"
   }
  ],
  "joins": [

@@ -198,3 +198,32 @@ fn c_abi_smoke() {
         serde_json::from_slice(&out.stdout).expect("C program prints JSON");
     assert_eq!(json["ok"], false);
 }
+
+#[test]
+fn c_abi_workspace_call_roundtrip() {
+    let req = serde_json::json!({
+        "op": "start-preflight",
+        "messages": true,
+        "can_start": true,
+        "is_preview": false,
+        "manual_prompt_presented": false,
+        "manual_preparation": false,
+        "burst_approved": false,
+        "has_selected_burst_groups": false,
+        "queue_scope": "ready",
+        "has_manual_items": true
+    })
+    .to_string();
+    let resp =
+        unsafe { momentstays_core::engine::cabi::ms_workspace_call(req.as_ptr(), req.len()) };
+    assert!(!resp.is_null());
+    let mut len = 0usize;
+    let ptr = unsafe { momentstays_core::ffi::ms_core_bytes(resp, 0, &mut len) };
+    assert!(!ptr.is_null() && len > 0);
+    let slice = unsafe { std::slice::from_raw_parts(ptr, len) };
+    let v: serde_json::Value = serde_json::from_slice(slice).unwrap();
+    unsafe { momentstays_core::ffi::ms_core_free(resp) };
+    assert_eq!(v["decision"], "manual_prompt");
+    assert_eq!(v["follows_results"], true);
+    assert_eq!(v["next_queue_scope"], "manual");
+}

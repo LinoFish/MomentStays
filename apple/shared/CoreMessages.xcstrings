@@ -205,6 +205,18 @@
         }
       }
     },
+    "Already has capture time; no repair needed": {
+      "comment": "core:workspace_state.status_has_time",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有时间，无需补缺"
+          }
+        }
+      }
+    },
     "An MPF additional image contains non-image data or overlapping ranges": {
       "comment": "core:jpeg.mpf_additional_image_contains_non_image",
       "extractionState": "manual",
@@ -621,6 +633,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "连拍单图超过安全上限，未读取或转换"
+          }
+        }
+      }
+    },
+    "Burst marker conversion · preserves existing original indices and all selected frames; allows missing frames without guessing total count": {
+      "comment": "core:workspace_state.plan_burst_group",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连拍标记转换 · 保留现有原序号与全部所选帧；允许缺帧，不猜原总数"
           }
         }
       }
@@ -1093,6 +1117,18 @@
         }
       }
     },
+    "Capture time writing does not yet support safe remuxing for the target motion container; disable time repair or change route; will not silently split into a static photo.": {
+      "comment": "core:workspace_state.plan_time_unsupported_motion",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时间写入尚不支持当前目标动态容器的安全重封装；请关闭补缺选项或更改路线，不会静默拆为静态图。"
+          }
+        }
+      }
+    },
     "Checking the original exceeds the 256 MiB safety limit": {
       "comment": "core:export.checking_original_exceeds_256_mib_safety",
       "extractionState": "manual",
@@ -1249,6 +1285,18 @@
         }
       }
     },
+    "Conversion and delivery completed": {
+      "comment": "core:workspace_state.delivery_complete",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转换及交付处理完成"
+          }
+        }
+      }
+    },
     "Conversion output is incomplete and not delivered: {name}": {
       "comment": "core:delivery_store.incomplete_conversion_output",
       "extractionState": "manual",
@@ -1257,6 +1305,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "转换输出不完整，未交付：{name}"
+          }
+        }
+      }
+    },
+    "Convert motion photo to Apple paired Live Photo resources": {
+      "comment": "core:workspace_state.plan_live_to_apple",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实况转换为 Apple 配对资源"
+          }
+        }
+      }
+    },
+    "Convert motion photo to target motion format": {
+      "comment": "core:workspace_state.plan_live_to_other",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实况转换为目标动态格式"
           }
         }
       }
@@ -1305,6 +1377,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "CMYK JPEG 暂不支持转换为 sRGB"
+          }
+        }
+      }
+    },
+    "Copy created": {
+      "comment": "core:workspace_state.original_export_copied",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已生成副本"
+          }
+        }
+      }
+    },
+    "Cover confirmation required": {
+      "comment": "core:workspace_state.status_needs_cover",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需确认封面"
           }
         }
       }
@@ -1389,6 +1485,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "封面时间不明确：{p1}"
+          }
+        }
+      }
+    },
+    "Currently cannot be converted; can be exported as-is without target compatibility guarantee": {
+      "comment": "core:workspace_state.plan_unconvertible_default",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前不能转换；可选择原样导出，不承诺目标兼容"
+          }
+        }
+      }
+    },
+    "Custom high-res cover is JPEG and does not preserve original cover HDR": {
+      "comment": "core:workspace_state.plan_custom_cover_no_hdr",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自选高清封面为 JPEG，不保留原封面的 HDR"
           }
         }
       }
@@ -1837,6 +1957,18 @@
         }
       }
     },
+    "Execution did not start; please check and try again": {
+      "comment": "core:workspace_state.notice_unstarted_error",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "执行未开始，请检查后重试"
+          }
+        }
+      }
+    },
     "Existing Apple gain map converted to Ultra HDR with the Rec.709 model": {
       "comment": "core:hdr.existing_apple_gain_map_converted_ultra",
       "extractionState": "manual",
@@ -1933,6 +2065,66 @@
         }
       }
     },
+    "Expected output: selected burst members and group resources": {
+      "comment": "core:workspace_state.res_burst",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计输出：所选连拍成员与组资源"
+          }
+        }
+      }
+    },
+    "Expected output: static HDR still image without Live Photo video": {
+      "comment": "core:workspace_state.res_static_hdr",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计输出：静态 HDR 单图，不生成实况视频"
+          }
+        }
+      }
+    },
+    "Expected output: static photo copy with repaired capture time, keeping original format": {
+      "comment": "core:workspace_state.res_time_only",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计输出：补缺时间的静态照片副本，保持原格式"
+          }
+        }
+      }
+    },
+    "Expected output: target motion format and required paired resources": {
+      "comment": "core:workspace_state.res_motion",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计输出：目标动态格式与必要配对资源"
+          }
+        }
+      }
+    },
+    "Expected time: {formatted} · {origin} · {zone}": {
+      "comment": "core:workspace_state.anticipated_time_formatted",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计时间：{formatted} · {origin} · {zone}"
+          }
+        }
+      }
+    },
     "Experimental HONOR EHDR conversion was not applied: {reason}": {
       "comment": "core:honor_hdr.experimental_honor_ehdr_conversion_not_applied",
       "extractionState": "manual",
@@ -1977,6 +2169,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "导出缺少 {key}"
+          }
+        }
+      }
+    },
+    "Export selected photos independently as-is without burst markers": {
+      "comment": "core:workspace_state.plan_burst_independent",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原样输出所选独立照片，不写连拍标记"
           }
         }
       }
@@ -2145,6 +2349,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "文件偏移超出范围"
+          }
+        }
+      }
+    },
+    "Filename candidate; please verify": {
+      "comment": "core:workspace_state.time_origin_filename",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件名候选，待核对"
           }
         }
       }
@@ -2713,6 +2929,18 @@
         }
       }
     },
+    "HDR processed according to capability; legacy and experimental proprietary HDR conversion enabled; unsupported cases are recorded without blocking other supported steps": {
+      "comment": "core:workspace_state.plan_hdr_experiment_on",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HDR 按实际能力处理；旧版及实验性私有 HDR 转换已启用，无法处理时记录忽略原因，不阻断其他已支持步骤"
+          }
+        }
+      }
+    },
     "HDR processed per member": {
       "comment": "core:hdr.hdr_processed_per_member",
       "extractionState": "manual",
@@ -2721,6 +2949,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "HDR 逐成员处理"
+          }
+        }
+      }
+    },
+    "HDR processed via standard compatibility path; legacy and experimental proprietary HDR conversion is disabled or not applicable": {
+      "comment": "core:workspace_state.plan_hdr_standard",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HDR 按标准兼容路径处理；其他旧版及实验性私有 HDR 转换未启用或不适用于当前输出"
           }
         }
       }
@@ -3181,6 +3421,30 @@
         }
       }
     },
+    "HONOR EHDR (experimental) disabled: only remux motion photo and preserve proprietary EHDR extension as-is": {
+      "comment": "core:workspace_state.plan_honor_ehdr_off",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "荣耀 EHDR（实验性）未启用：仅执行实况封装，原样保留私有 EHDR 扩展"
+          }
+        }
+      }
+    },
+    "HONOR EHDR (experimental) enabled: will losslessly convert to standard Ultra HDR via dual-track": {
+      "comment": "core:workspace_state.plan_honor_ehdr_on",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "荣耀 EHDR（实验性）已启用：将按双轨道无损转为标准 Ultra HDR"
+          }
+        }
+      }
+    },
     "HONOR EHDR converted to Ultra HDR with the experimental profile, no reference image needed; the primary image encoding and the original private extension are kept. Compared with four official edited images, but full recovery of the original HDR is not proven and local differences may remain": {
       "comment": "core:hdr.honor_ehdr_converted_ultra_hdr_experimental",
       "extractionState": "manual",
@@ -3321,6 +3585,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "荣耀私有 HDR：保留静态扩展，暂不能转为 Ultra HDR；Apple 设备显示 SDR"
+          }
+        }
+      }
+    },
+    "HONOR proprietary HDR is not in calibrated profiles: preserve proprietary extension as-is without blocking motion conversion": {
+      "comment": "core:workspace_state.plan_honor_unverified",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "荣耀私有 HDR 不在已标定配置内：原样保留私有扩展，不阻断实况转换"
           }
         }
       }
@@ -3793,8 +4069,20 @@
         }
       }
     },
+    "Import complete Apple Live Photos (still and sibling MOV) or pick Live Photos from the Photos library; static HDR is handled according to supported capability.": {
+      "comment": "core:workspace_state.scope_to_android",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入完整 Apple 实况照片（图片及同位置 MOV），或从相册选择实况；静态 HDR 按实际已支持能力处理。"
+          }
+        }
+      }
+    },
     "Incomplete": {
-      "comment": "core:file_export.incomplete",
+      "comment": "core:workspace_state.original_export_unfinished",
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
@@ -5869,6 +6157,18 @@
         }
       }
     },
+    "Local JPEG / HEIC motion photos, supported HDR, and bursts; regular static photos can repair capture time or export as-is in the next step. Photos library sources are checked by available original resources.": {
+      "comment": "core:workspace_state.scope_to_apple",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地 JPEG / HEIC 实况、受支持的 HDR 与连拍；普通静态照片可在下一步仅处理时间或原样导出。相册来源按可用原始资源检查。"
+          }
+        }
+      }
+    },
     "Lossless format export failed.": {
       "comment": "core:photo_time.lossless_export_failed",
       "extractionState": "manual",
@@ -6385,6 +6685,18 @@
         }
       }
     },
+    "Manual cover confirmation required; unconfirmed items can be skipped in this run while keeping the original still": {
+      "comment": "core:workspace_state.plan_manual",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需人工确认动态封面；未确认可在本轮跳过，原静态图不变"
+          }
+        }
+      }
+    },
     "Manual frame selection for old-style Huawei supports only a Live Photo with the primary video and the original still; auxiliary track candidates are not used": {
       "comment": "core:live.manual_frame_selection_old_style_huawei",
       "extractionState": "manual",
@@ -6393,6 +6705,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "旧式华为人工选帧仅支持主视频与原静态照片 Live Photo；不使用辅助轨候选"
+          }
+        }
+      }
+    },
+    "May fail; verification required during execution": {
+      "comment": "core:workspace_state.status_may_fail",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可能失败，需执行校验"
           }
         }
       }
@@ -6577,6 +6901,18 @@
         }
       }
     },
+    "Multiple sources · {count} items": {
+      "comment": "core:workspace_state.multi_source_label",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多处来源 · {count} 项"
+          }
+        }
+      }
+    },
     "N/A": {
       "comment": "core:scan.n",
       "extractionState": "manual",
@@ -6673,6 +7009,18 @@
         }
       }
     },
+    "No converted output will be generated; see the current plan for details.": {
+      "comment": "core:workspace_state.res_no_output",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不生成转换成片；原因见本次计划。"
+          }
+        }
+      }
+    },
     "No recoverable HDR detected; no gain map is generated": {
       "comment": "core:apple_hdr.no_recoverable_hdr_detected_no_gain",
       "extractionState": "manual",
@@ -6705,6 +7053,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有可恢复的 MP4 box"
+          }
+        }
+      }
+    },
+    "No reliable time available; original metadata preserved and not counted as repaired.": {
+      "comment": "core:workspace_state.time_none",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有可靠时间，保留原元数据，不计为补缺成功。"
+          }
+        }
+      }
+    },
+    "No selected convertible photos; unconfirmed manual items remain in the queue": {
+      "comment": "core:workspace_state.notice_no_convertible_selected",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有已选择且可转换的照片；未确认的手动项目保留在队列中"
           }
         }
       }
@@ -6789,6 +7161,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "不是受支持的动态照片"
+          }
+        }
+      }
+    },
+    "Not converted in this run": {
+      "comment": "core:workspace_state.status_not_converted",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本轮不转换"
           }
         }
       }
@@ -7141,6 +7525,42 @@
         }
       }
     },
+    "Only recognized HONOR motion photo JPEG to Google is supported; import from local files; HEIC and Photos library sources are not supported.": {
+      "comment": "core:workspace_state.scope_honor_to_google",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅支持已识别的荣耀实况 JPEG → Google；从本地文件导入，不支持 HEIC 或相册来源。"
+          }
+        }
+      }
+    },
+    "Only some members are selected; select the whole group or explicitly export as independent photos": {
+      "comment": "core:workspace_state.burst_partial",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只选择了部分成员；请选择全组，或显式按独立照片导出"
+          }
+        }
+      }
+    },
+    "Only verified Google Motion Photo JPEG to HONOR is supported; import from local files; HEIC and Photos library sources are not supported.": {
+      "comment": "core:workspace_state.scope_android_to_android",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅支持已验证的 Google Motion Photo JPEG → 荣耀；从本地文件导入，不支持 HEIC 或相册来源。"
+          }
+        }
+      }
+    },
     "Original Apple HEIC gain map converted to Ultra HDR; the primary JPEG and gain JPEG use separate qualities": {
       "comment": "core:hdr.original_apple_heic_gain_map_converted",
       "extractionState": "manual",
@@ -7173,6 +7593,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "原始 JPEG"
+          }
+        }
+      }
+    },
+    "Original export: {title}": {
+      "comment": "core:workspace_state.original_export_delivery",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原样导出：{title}"
+          }
+        }
+      }
+    },
+    "Original export: {title} · {detail}": {
+      "comment": "core:workspace_state.original_export_delivery_detail",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原样导出：{title} · {detail}"
           }
         }
       }
@@ -7273,6 +7717,18 @@
         }
       }
     },
+    "Partially executable: HDR cannot be converted": {
+      "comment": "core:workspace_state.status_partial_honor",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分可执行：HDR 不可转换"
+          }
+        }
+      }
+    },
     "Partly Failed": {
       "comment": "core:file_export.partly_failed",
       "extractionState": "manual",
@@ -7333,6 +7789,18 @@
         }
       }
     },
+    "Photo was already exported as original resource and not counted as converted. Verified result exists; skipped in this run.": {
+      "comment": "core:workspace_state.plan_copied",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照片已按原资源输出，未计为转换。已有已校验结果，本轮不重复处理。"
+          }
+        }
+      }
+    },
     "PhotoTime processed missing dates in the output copy; motion was not converted and HDR was not reconstructed": {
       "comment": "core:static_time.phototime_processed_missing_dates_output_copy",
       "extractionState": "manual",
@@ -7341,6 +7809,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "PhotoTime 已处理输出副本的缺失时间；未转换动态或重建 HDR"
+          }
+        }
+      }
+    },
+    "PhotoTime: only fills missing capture time on the output copy, preserving original encoding and features; does not write capture time without a reliable date unless synthetic ordering is enabled.": {
+      "comment": "core:workspace_state.plan_time_repair",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PhotoTime：只补全输出副本的缺失拍摄时间，保留原编码与其他特性；没有可靠日期且未选合成排序时间时不写拍摄时间。"
           }
         }
       }
@@ -7357,6 +7837,18 @@
         }
       }
     },
+    "Please select a representative frame": {
+      "comment": "core:workspace_state.burst_needs_rep",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择代表帧"
+          }
+        }
+      }
+    },
     "Post-write verification failed; this photo was not exported.": {
       "comment": "core:photo_time.readback_verification_failed",
       "extractionState": "manual",
@@ -7365,6 +7857,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "写入后校验失败，未导出此照片。"
+          }
+        }
+      }
+    },
+    "Preserve motion, audio, and trusted cover": {
+      "comment": "core:workspace_state.plan_live_keep",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留动态、声音与可信封面"
           }
         }
       }
@@ -7833,6 +8337,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "视频轨读取失败"
+          }
+        }
+      }
+    },
+    "Ready to convert": {
+      "comment": "core:workspace_state.status_ready",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计可执行"
           }
         }
       }
@@ -8545,6 +9061,18 @@
         }
       }
     },
+    "Selected sources changed; please rescan and confirm your selection": {
+      "comment": "core:workspace_state.notice_sources_changed",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所选来源发生变化，请重新扫描并确认选择"
+          }
+        }
+      }
+    },
     "Several legacy gain maps exist; their meaning was not guessed": {
       "comment": "core:apple_hdr.several_legacy_gain_maps_exist_their",
       "extractionState": "manual",
@@ -8641,6 +9169,18 @@
         }
       }
     },
+    "Source changed; please rescan and select a frame": {
+      "comment": "core:workspace_state.notice_manual_frame_changed",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来源发生变化，请重新扫描并选帧"
+          }
+        }
+      }
+    },
     "Source image already contains an MPF auxiliary image; refusing to add another gain map": {
       "comment": "core:honor_ehdr.already_has_aux",
       "extractionState": "manual",
@@ -8649,6 +9189,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "原图已包含辅助图像（MPF），不对其叠加荣耀 EHDR 增益图"
+          }
+        }
+      }
+    },
+    "Sources changed for this run; please re-check the migration plan": {
+      "comment": "core:workspace_state.notice_review_changed",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本轮来源发生变化，请重新检查迁移计划"
           }
         }
       }
@@ -8685,6 +9237,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "静态 HDR 输出不能包含视频或配对角色"
+          }
+        }
+      }
+    },
+    "Static HDR: processed as a standalone image without video, cover, or Live Photo pairing": {
+      "comment": "core:workspace_state.plan_static_hdr",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "静态 HDR：独立单图处理；没有视频、封面或实况配对"
           }
         }
       }
@@ -8745,6 +9309,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "静态 Ultra HDR 缺少唯一有效增益图"
+          }
+        }
+      }
+    },
+    "Static images from the Photos library are not currently converted or exported as-is; save the original to Files first and add it.": {
+      "comment": "core:workspace_state.plan_library_static",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统照片图库中的静态图片当前不转换或原样导出；可先将原件保存到文件，再添加该文件。"
           }
         }
       }
@@ -8869,6 +9445,18 @@
         }
       }
     },
+    "Synthetic time generated from frozen baseline and original filename order; not real capture time.": {
+      "comment": "core:workspace_state.time_synthetic",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按冻结基准与原文件名顺序生成合成时间，非真实拍摄时间。"
+          }
+        }
+      }
+    },
     "TIFF directory is truncated": {
       "comment": "core:tiff.tiff_directory_truncated",
       "extractionState": "manual",
@@ -8913,6 +9501,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "任务已停止"
+          }
+        }
+      }
+    },
+    "Task stopped; completed results are preserved": {
+      "comment": "core:workspace_state.delivery_stopped",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务已停止，已完成结果保留"
           }
         }
       }
@@ -11905,6 +12505,18 @@
         }
       }
     },
+    "These sources are already in the list": {
+      "comment": "core:workspace_state.notice_sources_already_present",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些来源已在列表中"
+          }
+        }
+      }
+    },
     "This Google BurstPrimary value is not supported yet": {
       "comment": "core:burst.google_burstprimary_value_not_supported",
       "extractionState": "manual",
@@ -12309,6 +12921,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Secondary GainMap EOI 之后存在未预期尾字节 ({p1} B)"
+          }
+        }
+      }
+    },
+    "Unix timestamp": {
+      "comment": "core:workspace_state.time_origin_unix",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unix 时间"
           }
         }
       }
@@ -12889,6 +13513,18 @@
         }
       }
     },
+    "Valid result already exists": {
+      "comment": "core:workspace_state.status_already_converted",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有有效结果"
+          }
+        }
+      }
+    },
     "Vendor cover frame number check failed": {
       "comment": "core:live.vendor_cover_frame_number_check_failed",
       "extractionState": "manual",
@@ -12961,6 +13597,18 @@
         }
       }
     },
+    "Verified and reused": {
+      "comment": "core:workspace_state.original_export_resumed",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已校验复用"
+          }
+        }
+      }
+    },
     "Verified and reused the complete export without copying again": {
       "comment": "core:export.verified_reused_complete_export_without_copying",
       "extractionState": "manual",
@@ -12981,6 +13629,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "已校验复用；{p1}"
+          }
+        }
+      }
+    },
+    "Verified result already exists; not treated as a new conversion": {
+      "comment": "core:workspace_state.plan_already_converted",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有已校验结果；不作为本次新转换"
           }
         }
       }
@@ -13089,6 +13749,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "视频采样超出文件范围"
+          }
+        }
+      }
+    },
+    "Will export complete original resources; required resources will still be checked for readability.": {
+      "comment": "core:workspace_state.res_original_copy",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计按完整原资源输出；仍需检查必要资源是否可读。"
+          }
+        }
+      }
+    },
+    "Will export original as-is": {
+      "comment": "core:workspace_state.status_original_copy",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计原样输出"
+          }
+        }
+      }
+    },
+    "Will not convert: {reason}": {
+      "comment": "core:workspace_state.will_not_convert",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不会转换：{reason}"
           }
         }
       }
@@ -13401,6 +14097,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "视频 URL"
+          }
+        }
+      }
+    },
+    "{count} files/folders": {
+      "comment": "core:workspace_state.sources_count_label",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count} 个文件／文件夹"
           }
         }
       }
