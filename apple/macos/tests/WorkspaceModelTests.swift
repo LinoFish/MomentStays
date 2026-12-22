@@ -137,7 +137,7 @@ struct WorkspaceModelTests {
         try Data("broken".utf8).write(to: store.root.appendingPathComponent("imports.json"))
         do { try store.save(pending); check(false, "corrupt ledger cannot reset dedup") } catch { check(true, "corrupt ledger stops imports") }
         workspace.sharing = true
-        check(!workspace.canStart && workspace.beginLibraryImport() == nil, "active sharing prevents replacing inputs")
+        check(!workspace.canApproveMigration && workspace.beginLibraryImport() == nil, "active sharing prevents replacing inputs")
         workspace.sharing = false
         let token = workspace.beginDelivery("testing")
         workspace.stop()
@@ -219,7 +219,7 @@ struct WorkspaceModelTests {
         workspace.appendSources([second,source])
         check(service.scans.count == scans && workspace.items.count == 2 && workspace.notice != nil,"duplicate inputs give feedback without replacing or rescanning the batch")
         workspace.clearSources()
-        check(workspace.sources.isEmpty && workspace.items.isEmpty && workspace.selection == nil && !workspace.canStart && workspace.notice == nil,"clear empties current task and feedback")
+        check(workspace.sources.isEmpty && workspace.items.isEmpty && workspace.selection == nil && !workspace.canApproveMigration && workspace.notice == nil,"clear empties current task and feedback")
         check(workspace.output?.path == destination.path && !workspace.settings.exportDataFiles && workspace.settings.coverSelections == nil,"clear keeps output and export settings, resets photo covers")
         check(FileManager.default.fileExists(atPath:source.path) && FileManager.default.fileExists(atPath:destination.path),"clear preserves source and output files")
         service.scans[1].completion(.success([row,secondRow]))
@@ -240,7 +240,19 @@ struct WorkspaceModelTests {
         var edited = original; edited.edited = true
         library.appendSources([second],origins:[NativeBatch.normalized(second).path:edited])
         check(library.sources.count == 2,"different library versions remain independently selectable")
-        check(!model.canStart,"unrelated workspace stays empty")
+        check(!model.canApproveMigration,"unrelated workspace stays empty")
+    }
+
+    static func runApproved(_ model: WorkspaceModel, outputOverride: URL? = nil) {
+        model.approveMigrationReview()
+        if let review = model.reviewedMigration {
+            model.reviewedMigration = nil
+            model.startReviewedMigration(review, outputOverride: outputOverride)
+        }
+    }
+
+    static func manualCount(_ model: WorkspaceModel) -> Int {
+        model.items.filter { model.category($0) == .manual }.count
     }
 
     static func navigationChecks(source: URL, row: ScanRow, root: URL) throws {
@@ -256,9 +268,10 @@ struct WorkspaceModelTests {
             let service = ControlledService()
             // Each case owns a service so progress/completion stay deterministic.
             let workspace = WorkspaceModel(service:service)
+            workspace.selectMigrationTarget(workspace.migrationTarget)
             workspace.chooseSources([source]); service.scans[0].completion(.success([row]))
             workspace.setOutput(root.appendingPathComponent("navigation-output"))
-            workspace.selectQueueScope(start); workspace.start()
+            workspace.selectQueueScope(start); runApproved(workspace)
             check(service.runs.count == 1 && workspace.phase == .converting, "navigation starts a real model job")
             let snapshot = service.runs[0].job.sources
             for tab in switches { workspace.selectQueueScope(tab) }
@@ -282,6 +295,7 @@ struct WorkspaceModelTests {
         func setup() -> (WorkspaceModel,ControlledService) {
             let service = ControlledService()
             let workspace = WorkspaceModel(service:service)
+            workspace.selectMigrationTarget(workspace.migrationTarget)
             workspace.chooseSources([a,b]); service.scans[0].completion(.success([row(a,missing:false),row(b,missing:true)])); workspace.setOutput(out)
             return (workspace,service)
         }
@@ -292,60 +306,42 @@ struct WorkspaceModelTests {
         check(m.selectedIDs == Set([a.path,b.path]) && m.selection == nil,"ordinary clicks accumulate across tabs independently of focus")
         m.toggleSelection(m.items[1]); m.selectQueueScope(.ready)
         check(m.selectedIDs == [a.path],"single deselection retains hidden selections")
-        m.start(); check(m.queueScope == .manual && m.manualPromptPresented && s.runs.isEmpty,"preflight navigates before prompting")
-        m.resolveManualPrompt(process:nil)
-        check(s.runs.isEmpty && allocations == 0 && !m.manualPreparation && m.selectedIDs == [a.path],"cancel never starts conversion or clears selection")
-        m.selectQueueScope(.ready); m.start(); m.resolveManualPrompt(process:false); RunLoop.current.run(until:Date(timeIntervalSinceNow:0.02))
-        check(s.runs.count == 1 && allocations == 1 && s.runs[0].job.sources == [a] && m.manualItems.count == 1,"skip includes only selected ready sources and retains manual input")
+        runApproved(m)
+        check(s.runs.count == 1 && allocations == 1 && s.runs[0].job.sources == [a] && manualCount(m) == 1,"approved review includes only selected ready sources and retains manual input")
         s.runs[0].completion(.success(BatchOutcome(counts:[:],report:nil,reportData:[:],cancelled:false)))
-        check(m.queueScope == .completed,"system preflight navigation preserves completion following")
+        check(m.queueScope == .completed,"approved review preserves completion following")
         let (only,os) = setup()
-        only.toggleSelection(only.items[1]); only.start(); only.resolveManualPrompt(process:false); RunLoop.current.run(until:Date(timeIntervalSinceNow:0.02))
-        check(os.runs.isEmpty && only.selectedIDs == [b.path],"only manual selection cannot fall back to all ready")
-        only.selectQueueScope(.ready); only.start(); only.resolveManualPrompt(process:true)
-        check(!only.canStart,"manual preparation blocks duplicate primary-action task allocation")
-        only.start(); check(os.runs.isEmpty,"duplicate start cannot bypass manual confirmation")
-        only.confirmManualMidpoint(only.items[1]); only.continueManualConversion()
+        only.toggleSelection(only.items[1])
+        check(!only.canApproveMigration && only.selectedIDs == [b.path],"only unconfirmed manual selection cannot approve migration")
+        only.confirmManualMidpoint(only.items[1])
+        check(only.canApproveMigration,"confirming manual midpoint enables migration approval")
+        runApproved(only)
         check(os.runs.count == 1 && os.runs[0].job.sources == [b] && os.runs[0].job.options.missingTime == "midpoint","confirmed manual strategy reaches the real batch with exact selected sources")
         only.selectQueueScope(.all)
         os.runs[0].completion(.success(BatchOutcome(counts:["failed":1],report:nil,reportData:[:],cancelled:false)))
         check(only.queueScope == .all,"user navigation during manual conversion disables following")
         let (both,bs) = setup()
-        both.toggleSelection(both.items[0]); both.toggleSelection(both.items[1]); both.start(); both.resolveManualPrompt(process:true)
-        both.confirmManualMidpoint(both.items[1]); both.continueManualConversion()
+        both.toggleSelection(both.items[0]); both.toggleSelection(both.items[1])
+        both.confirmManualMidpoint(both.items[1]); runApproved(both)
         check(Set(bs.runs[0].job.sources) == Set([a,b]),"manual processing preserves selected ready sources")
         bs.runs[0].completion(.success(BatchOutcome(counts:[:],report:nil,reportData:[:],cancelled:true)))
         both.rescan(); bs.scans.last!.completion(.success([ra,rb]))
-        check(both.selectedIDs.count == 2 && both.manualItems.isEmpty,"same-version rescan preserves selections and manual policy")
+        check(both.selectedIDs.count == 2 && manualCount(both) == 0,"same-version rescan preserves selections and manual policy")
         try Data([2,3]).write(to:b)
         both.rescan(); bs.scans.last!.completion(.success([ra,row(b,missing:true)]))
-        check(both.selectedIDs == [a.path] && both.manualItems.count == 1,"source change invalidates only affected selection and manual policy")
+        check(both.selectedIDs == [a.path] && manualCount(both) == 1,"source change invalidates only affected selection and manual policy")
         both.rescan(); bs.scans.last!.completion(.success([row(b,missing:true)]))
         check(both.selectedIDs.isEmpty && both.hasExplicitSelection,"deleted selected source never silently restores default all")
         let (empty,es) = setup()
-        empty.toggleSelection(empty.items[0]); empty.toggleSelection(empty.items[0]); empty.start(); empty.resolveManualPrompt(process:false); RunLoop.current.run(until:Date(timeIntervalSinceNow:0.02))
+        empty.toggleSelection(empty.items[0]); empty.toggleSelection(empty.items[0]); runApproved(empty)
         check(es.runs.isEmpty && empty.hasExplicitSelection,"explicit empty selection never converts the full queue")
-        for dismissedFirst in [true,false] {
-            let (life,ls) = setup()
-            life.toggleSelection(life.items[0]); life.toggleSelection(life.items[1])
-            life.start(outputOverride:out)
-            if dismissedFirst { life.manualPromptPresented = false }
-            life.resolveManualPrompt(process:false)
-            if !dismissedFirst { life.manualPromptPresented = false }
-            check(ls.runs.isEmpty && !life.canStart && life.manualDecisionPending,"skip waits until the alert event completes without a duplicate start")
-            life.resolveManualPrompt(process:nil) // A duplicate dismissal cannot cancel an answered plan.
-            pump(until:{ !ls.runs.isEmpty })
-            check(ls.runs.count == 1 && ls.runs[0].job.sources == [a] && life.selectedIDs == Set([a.path,b.path]),"dismiss ordering preserves exact ready plan and hidden selection")
-        }
         let (unrelated,us) = setup()
-        unrelated.start(); try Data([2,3,4]).write(to:b)
-        unrelated.manualPromptPresented = false
-        unrelated.resolveManualPrompt(process:false); pump(until:{ !us.runs.isEmpty })
-        check(us.runs[0].job.sources == [a],"a changed skipped manual source cannot block unchanged ready targets")
-        let (aborted,aservice) = setup()
-        aborted.start(); aborted.manualPromptPresented = false; aborted.resolveManualPrompt(process:nil)
-        RunLoop.current.run(until:Date(timeIntervalSinceNow:0.02))
-        check(aservice.runs.isEmpty && !aborted.manualPreparation,"native dismissal plus explicit cancel never starts a job")
+        unrelated.toggleSelection(unrelated.items[0])
+        unrelated.approveMigrationReview()
+        let unrelatedReview = unrelated.reviewedMigration!; unrelated.reviewedMigration = nil
+        try Data([2,3,4]).write(to:b)
+        unrelated.startReviewedMigration(unrelatedReview, outputOverride: nil)
+        check(us.runs.count == 1 && us.runs[0].job.sources == [a],"a changed unselected manual source cannot block unchanged ready targets")
         let (cap,_) = setup()
         var pending = [(Bool)->Void]()
         cap.inspectCoverCandidates = { _,reply in pending.append(reply) }
@@ -371,9 +367,11 @@ struct WorkspaceModelTests {
         try Data([7,8,9]).write(to:a);lateReply?(true)
         check(!late.hasCoverCandidates(lateItem) && late.selectedIDs == [a.path],"late metadata cannot resurrect a changed source capability or mutate selection")
         let (stale,ss) = setup()
-        stale.start(); stale.resolveManualPrompt(process:true); stale.confirmManualMidpoint(stale.items[1])
+        stale.confirmManualMidpoint(stale.items[1])
+        stale.approveMigrationReview()
+        let staleReview = stale.reviewedMigration!; stale.reviewedMigration = nil
         try Data([9]).write(to:b)
-        stale.continueManualConversion()
+        stale.startReviewedMigration(staleReview, outputOverride: nil)
         check(ss.runs.isEmpty && stale.notice != nil,"late source changes block an already confirmed manual transaction")
     }
 
@@ -657,7 +655,7 @@ struct WorkspaceModelTests {
         check(m.items[2].originalExportState == .copied && m.items[2].resultState == nil,"original-only results expose structured copy status without pretending conversion success")
         check(review.readyIDs == [urls[0].path] && review.originalRows.map(\.source) == [urls[2]],"original export freezes only selected unconverted items, never unselected SDR")
         m.reviewedMigration = nil; m.startReviewedMigration(review,outputOverride:nil)
-        check(service.runs.count == 1 && service.runs[0].job.sources == [urls[0]] && !m.manualPromptPresented && !m.migrationReviewPresented,"main workflow starts supported mixed scope directly with no extra manual or plan question")
+        check(service.runs.count == 1 && service.runs[0].job.sources == [urls[0]] && !m.migrationReviewPresented,"main workflow starts supported mixed scope directly with no extra manual or plan question")
         m.selectQueueScope(.all)
         service.runs[0].completion(.success(BatchOutcome(counts:[:],report:nil,reportData:[:],cancelled:false)))
         check(m.queueScope == .all,"background completion does not steal an explicitly changed view")
@@ -731,17 +729,18 @@ struct WorkspaceModelTests {
             check(oppoModel.items.first?.isConvertible == (direction == .toApple),"OPPO UHDR is convertible only toward Apple")
         }
         let service = ControlledService()
-        let model = WorkspaceModel(service:service); model.updateSettings { $0.legacyHDR = true }; model.chooseSources([hdr,motion]); service.scans[0].completion(.success([row,dynamic]))
+        let model = WorkspaceModel(service:service); model.selectMigrationTarget(model.migrationTarget); model.updateSettings { $0.legacyHDR = true }; model.chooseSources([hdr,motion]); service.scans[0].completion(.success([row,dynamic]))
         check(model.items[0].isConvertible && !model.items[0].isMotion && model.category(model.items[0]) == .ready,"static HDR is ready without claiming motion")
         model.toggleSelection(model.items[0]); model.selectQueueScope(.completed); model.toggleSelection(model.items[1])
         check(model.selectedIDs == Set([hdr.path,motion.path]),"static HDR and motion share cross-tab multiselection")
         let output=root.appendingPathComponent("static-output")
         try FileManager.default.createDirectory(at:output,withIntermediateDirectories:true)
-        model.selectQueueScope(.ready); model.setOutput(output); model.start()
+        model.selectQueueScope(.ready); model.setOutput(output); runApproved(model)
         check(service.runs.count == 1 && Set(service.runs[0].job.sources) == Set([hdr,motion]),"static HDR is included in the actual mixed conversion plan")
         // Source provenance is tested without opening a Photos library.
         let photosService=ControlledService()
         let libraryModel=WorkspaceModel(service:photosService)
+        libraryModel.selectMigrationTarget(libraryModel.migrationTarget)
         let origins=[hdr.path:LibraryOrigin(assetID:"static-asset",version:"v1",edited:false,filename:hdr.lastPathComponent),
                      motion.path:LibraryOrigin(assetID:"live-asset",version:"v1",edited:false,filename:motion.lastPathComponent)]
         libraryModel.appendSources([hdr,motion],origins:origins)
@@ -751,7 +750,7 @@ struct WorkspaceModelTests {
         check(!staticItem.isConvertible && libraryModel.category(staticItem) == .static,"Photos-origin static HDR stays outside the conversion queue")
         libraryModel.toggleSelection(staticItem)
         check(libraryModel.selectedIDs == [hdr.path],"Photos static can be explicitly scoped but never enters conversion")
-        libraryModel.toggleSelection(motionItem); libraryModel.setOutput(output); libraryModel.start()
+        libraryModel.toggleSelection(motionItem); libraryModel.setOutput(output); runApproved(libraryModel)
         check(photosService.runs.count == 1 && photosService.runs[0].job.sources == [motion],"mixed Photos selection processes only actual motion photos")
 
     }
@@ -759,11 +758,12 @@ struct WorkspaceModelTests {
     static func staticHDRIntegration(source: URL, root: URL) throws {
         for direction:ConversionDirection in [.toApple,.toAndroid,.androidToAndroid] {
             let model=WorkspaceModel(); model.updateSettings { $0.direction=direction; $0.exportDataFiles=false }
+            model.selectMigrationTarget(model.migrationTarget)
             model.chooseSources([source]); pump(until:{ !model.isBusy })
             check(model.items.first?.isStaticHDR == true && model.items.first?.isMotion == false,"production static HDR scan stays static in every direction")
             model.toggleSelection(model.items[0]); let out=root.appendingPathComponent("hdr-" + direction.rawValue)
             try FileManager.default.createDirectory(at:out,withIntermediateDirectories:true)
-            model.setOutput(out); model.start(); pump(until:{ !model.isBusy })
+            model.setOutput(out); runApproved(model); pump(until:{ !model.isBusy })
             check(model.report?.counts["converted"] == 1,"production model actually processes selected static HDR")
             let outcome=try NativeBatch.run(sources:[source],output:out,options:model.settings.options,token:StopToken(),progress:{ _ in })
             let delivered=try DeliveryStore.collect(outcome,settings:model.settings,origins:[:])
@@ -829,7 +829,7 @@ struct WorkspaceModelTests {
         let media = try Data(contentsOf:still)
         let sources = names.map { input.appendingPathComponent($0) }
         for source in sources { try media.write(to:source) }
-        let model = WorkspaceModel(); model.chooseSources([input]); pump(until:{ !model.isBusy })
+        let model = WorkspaceModel(); model.selectMigrationTarget(model.migrationTarget); model.chooseSources([input]); pump(until:{ !model.isBusy })
         check(model.burstGroups.count == 1 && model.items.count == 3,"production Rust scan and cache expose a burst group")
         check(model.items.allSatisfy { !$0.isMotion && $0.isConvertible && model.category($0) == .ready },"burst members do not impersonate motion or skipped SDR")
         let group = model.burstGroups[0]
@@ -845,9 +845,7 @@ struct WorkspaceModelTests {
         model.setBurstChoice(group,independent:true); check(model.burstBlockingReason(group) == nil,"explicit independent mode admits partial selection")
         model.setBurstChoice(group,independent:false); model.selectBurst(group,selected:true)
         let out = root.appendingPathComponent("burst-output"); try FileManager.default.createDirectory(at:out,withIntermediateDirectories:true)
-        model.setOutput(out); model.start()
-        check(model.burstReviewPresented && !model.isBusy,"start presents the actual group preflight")
-        model.continueBurstConversion(); pump(until:{ !model.isBusy })
+        model.setOutput(out); runApproved(model); pump(until:{ !model.isBusy })
         check(model.report?.counts["converted"] == 3,"group plan reaches the existing real batch engine")
         let entries = model.report!.entries.map { ["source":$0.source,"output":$0.output ?? "","status":"converted"] }
         // Reuse the actual integrity manifest to build a delivery outcome, as the batch does.
@@ -862,7 +860,8 @@ struct WorkspaceModelTests {
         let shares = try store.stageShare(&task)
         check(shares.count == 1 && shares[0].pathExtension == "zip","shared burst preserves all media, archive resources and manifest together")
         model.presentExistingOutput = { _,_,reply in reply(.resume) }
-        model.start(); model.continueBurstConversion(); pump(until:{ !model.isBusy })
+        model.rescan(); pump(until:{ !model.isBusy })
+        runApproved(model); pump(until:{ !model.isBusy })
         check(model.report?.counts["resumed"] == 3,"same group plan resumes without re-encoding")
         let oldSignature = model.burstGroups[0].signature
         try (media + Data([0])).write(to:sources[1]); model.rescan(preservingResults:true); pump(until:{ !model.isBusy })
@@ -988,8 +987,9 @@ struct WorkspaceModelTests {
         transferService.scans[1].completion(.success([unknownRow]))
         check(switched.items.first?.category(settings:switched.settings) == .inspect, "unsupported transfer input remains inspectable")
         let service = ControlledService(), model = WorkspaceModel(service: ControlledService())
-        check(!model.canStart, "empty workspace cannot convert")
+        check(!model.canApproveMigration, "empty workspace cannot convert")
         let workspace = WorkspaceModel(service: service)
+        workspace.selectMigrationTarget(workspace.migrationTarget)
         var expectedGUIOptions = ConversionOptions()
         expectedGUIOptions.exportDataFiles = false
         check(workspace.settings.options.json as NSDictionary == expectedGUIOptions.json as NSDictionary, "GUI defaults omit optional data files and preserve conversion settings")
@@ -1003,19 +1003,19 @@ struct WorkspaceModelTests {
         workspace.updateSettings { $0.track = .primary }
         check(workspace.settings.direction == .toApple, "non-direction settings stay locked during scan")
         service.scans[0].rowsReady([row])
-        check(workspace.items.count == 1 && !workspace.canStart,"incremental rows do not allow an incomplete scan to convert")
+        check(workspace.items.count == 1 && !workspace.canApproveMigration,"incremental rows do not allow an incomplete scan to convert")
         service.scans[0].completion(.success([row]))
-        check(!workspace.canStart && workspace.settings.destination == .ask, "scan cannot silently choose an output location")
+        check(!workspace.canApproveMigration && workspace.settings.destination == .ask, "scan cannot silently choose an output location")
         let confirmedFolder = root.appendingPathComponent("confirmed-output")
         try FileManager.default.createDirectory(at:confirmedFolder,withIntermediateDirectories:true)
         workspace.setOutput(confirmedFolder)
-        check(workspace.canStart && workspace.phase == .ready, "explicit output selection enables conversion")
+        check(workspace.canApproveMigration && workspace.phase == .ready, "explicit output selection enables conversion")
         let originalOutput = workspace.output
         workspace.setOutput(source.deletingLastPathComponent())
         check(workspace.output == originalOutput && workspace.errorMessage != nil, "unsafe output rejected without changing destination")
         workspace.selection = source.path
         workspace.updateSettings { $0.exportDataFiles = false; $0.track = .secondary }
-        workspace.start()
+        runApproved(workspace)
         check(service.runs.count == 1 && !service.runs[0].job.options.exportDataFiles, "job receives settings snapshot")
         workspace.updateSettings { $0.track = .primary }
         check(workspace.settings.track == .secondary && service.runs[0].job.options.videoTrack == "secondary", "running parameters stay immutable")
@@ -1082,21 +1082,20 @@ struct WorkspaceModelTests {
         try FileManager.default.createDirectory(at:input,withIntermediateDirectories:true)
         let copy = input.appendingPathComponent("legacy.jpg")
         try FileManager.default.copyItem(at:source,to:copy)
-        let model = WorkspaceModel(); model.chooseSources([copy]); pump(until:{ !model.isBusy })
-        check(model.manualItems.count == 1 && model.items.first?.requiresManualFrame == true,"production cache scans legacy input into the real manual tab")
+        let model = WorkspaceModel(); model.selectMigrationTarget(model.migrationTarget); model.chooseSources([copy]); pump(until:{ !model.isBusy })
+        check(manualCount(model) == 1 && model.items.first?.requiresManualFrame == true,"production cache scans legacy input into the real manual tab")
         let item = model.items[0]
         model.confirmManualMidpoint(item)
-        check(model.settings.manualMidpoints?[item.id] == nil && model.manualItems.count == 1,"legacy input cannot use midpoint approval")
+        check(model.settings.manualMidpoints?[item.id] == nil && manualCount(model) == 1,"legacy input cannot use midpoint approval")
         let output = root.appendingPathComponent("legacy-output")
         try FileManager.default.createDirectory(at:output,withIntermediateDirectories:true); model.setOutput(output)
         let frames = try RustCore.engine(["mode":"manual-cover-frames","input":copy.path,"output":root.appendingPathComponent("legacy-preview.mp4").path])
         let choice = ManualCoverChoice(source_sha256:frames["source_sha256"] as! String,source_version:frames["source_version"] as! String,track_index:0,frame_index:0)
-        model.toggleSelection(item); model.start(); model.resolveManualPrompt(process:nil)
-        check(model.settings.manualCovers == nil && model.report == nil,"cancelled legacy preflight confirms nothing")
-        model.selectQueueScope(.ready); model.start(); model.resolveManualPrompt(process:true)
+        model.toggleSelection(item)
+        check(!model.canApproveMigration && model.settings.manualCovers == nil,"unconfirmed legacy item cannot approve migration")
         model.confirmManualFrame(choice,for:item); pump(until:{ model.settings.manualCovers?[item.id] != nil })
-        check(model.manualItems.isEmpty && model.settings.manualCovers?[item.id] == choice && model.selectedIDs == [item.id],"explicit main-frame confirmation retains global selection")
-        model.continueManualConversion(); pump(until:{ !model.isBusy })
+        check(manualCount(model) == 0 && model.settings.manualCovers?[item.id] == choice && model.selectedIDs == [item.id],"explicit main-frame confirmation retains global selection")
+        runApproved(model); pump(until:{ !model.isBusy })
         if model.report?.counts["converted"] != 1 {
             fputs("Legacy model failure: phase=\(model.phase) notice=\(model.notice ?? "") error=\(model.errorMessage ?? "") entries=\(model.report?.entries.map(\.detail) ?? [])\n",stderr)
         }
@@ -1131,13 +1130,14 @@ struct WorkspaceModelTests {
         try Data(fixtureMotion(still:parsed.still,video:parsed.video,options:AndroidOptions(),time:-1,frame:0)).write(to:unknown)
         let original = try NativeBatch.hashFile(unknown)
         let model = WorkspaceModel()
+        model.selectMigrationTarget(model.migrationTarget)
         model.updateSettings { $0.exportDataFiles = true }
         model.chooseSources([unknown]); pump(until:{ !model.isBusy })
-        check(model.manualItems.count == 1,"real supported unknown timestamp enters manual processing")
+        check(manualCount(model) == 1,"real supported unknown timestamp enters manual processing")
         let output = root.appendingPathComponent("manual-real-output")
         try FileManager.default.createDirectory(at:output,withIntermediateDirectories:true); model.setOutput(output)
-        model.toggleSelection(model.items[0]); model.start(); model.resolveManualPrompt(process:true)
-        model.confirmManualMidpoint(model.items[0]); model.continueManualConversion(); pump(until:{ !model.isBusy })
+        model.toggleSelection(model.items[0])
+        model.confirmManualMidpoint(model.items[0]); runApproved(model); pump(until:{ !model.isBusy })
         check(model.report?.counts["converted"] == 1 && model.queueScope == .completed,"real manual confirmation converts through production Rust engine")
         check(try! NativeBatch.hashFile(unknown) == original,"manual processing retains the original source")
         let pair = output.appendingPathComponent("unknown.jpg.livephoto")
@@ -1148,56 +1148,62 @@ struct WorkspaceModelTests {
         let resumed = try NativeBatch.run(sources:[unknown],output:output,options:options,token:StopToken()) { _ in }
         check(resumed.counts["resumed"] == 1,"confirmed manual conversion resumes its published output")
         model.presentExistingOutput = { _,_,reply in reply(.overwrite) }
-        model.selectQueueScope(.ready); model.start(); pump(until:{ !model.isBusy })
+        model.rescan(); pump(until:{ !model.isBusy })
+        model.selectQueueScope(.ready); runApproved(model); pump(until:{ !model.isBusy })
         check(model.report?.counts["converted"] == 1,"manual output supports the App overwrite/retry path")
     }
 
     static func integration(source: URL, root: URL) throws {
         let originalHash = try NativeBatch.hashFile(source)
         let model = WorkspaceModel()
+        model.selectMigrationTarget(model.migrationTarget)
         model.chooseSources([source])
         pump(until: { !model.isBusy })
-        check(!model.canStart && model.items.first?.isMotion == true, "real service inspects motion photo without silently selecting output")
+        check(!model.canApproveMigration && model.items.first?.isMotion == true, "real service inspects motion photo without silently selecting output")
         let forward = root.appendingPathComponent("forward")
         try FileManager.default.createDirectory(at: forward, withIntermediateDirectories: true)
         model.setOutput(forward)
-        model.start()
+        runApproved(model)
         pump(until: { !model.isBusy })
         check(model.report?.counts["converted"] == 1, "SwiftUI model drives real forward conversion")
         check(model.items.first?.state == .converted, "real conversion reaches queue row")
         let pair = forward.appendingPathComponent(source.lastPathComponent + ".livephoto")
         let still = try FileManager.default.contentsOfDirectory(at: pair, includingPropertiesForKeys: nil).first { ["jpg", "jpeg", "heic"].contains($0.pathExtension.lowercased()) }!
         model.presentExistingOutput = { _, _, reply in reply(.skip) }
-        model.start()
+        model.rescan(); pump(until: { !model.isBusy })
+        runApproved(model)
         pump(until: { !model.isBusy })
         check(model.report?.counts["skipped"] == 1, "real overwrite callback supports skip")
         model.presentExistingOutput = { _, _, reply in reply(.overwrite) }
-        model.start()
+        model.rescan(); pump(until: { !model.isBusy })
+        runApproved(model)
         pump(until: { !model.isBusy })
         check(model.report?.counts["converted"] == 1, "real overwrite callback preserves engine publish path")
         let reverse = WorkspaceModel()
         reverse.updateSettings { $0.direction = .toAndroid; $0.exportDataFiles = false }
+        reverse.selectMigrationTarget(reverse.migrationTarget)
         reverse.chooseSources([still])
         pump(until: { !reverse.isBusy })
         // Since the five-step workspace every direction needs an explicitly confirmed output.
-        check(reverse.items.first?.isConvertible == true && !reverse.canStart, "reverse scan recognizes output pair and waits for a confirmed output")
+        check(reverse.items.first?.isConvertible == true && !reverse.canApproveMigration, "reverse scan recognizes output pair and waits for a confirmed output")
         let reverseOutput = root.appendingPathComponent("reverse")
         try FileManager.default.createDirectory(at: reverseOutput, withIntermediateDirectories: true)
         reverse.setOutput(reverseOutput)
-        check(reverse.canStart, "confirmed reverse output enables the run")
-        reverse.start()
+        check(reverse.canApproveMigration, "confirmed reverse output enables the run")
+        runApproved(reverse)
         pump(until: { !reverse.isBusy })
         check(reverse.report?.counts["converted"] == 1 && reverse.report?.url == nil, "real reverse conversion retains in-memory report without JSON")
         let transferSource = reverseOutput.appendingPathComponent(still.lastPathComponent + ".motionphoto").appendingPathComponent(still.deletingPathExtension().lastPathComponent + ".MP.jpg")
         let transfer = WorkspaceModel()
         transfer.updateSettings { $0.direction = .androidToAndroid; $0.vendor = .samsung; $0.container = .heic; $0.destination = .folderAndShare }
+        transfer.selectMigrationTarget(transfer.migrationTarget)
         transfer.chooseSources([transferSource]); pump(until:{ !transfer.isBusy })
         check(transfer.items.first?.isMotion == true && transfer.items.first?.isConvertible == true, "real transfer scan accepts standard Google JPEG")
         let transferOutput = root.appendingPathComponent("transfer")
         try FileManager.default.createDirectory(at:transferOutput,withIntermediateDirectories:true)
         transfer.setOutput(transferOutput)
-        check(transfer.canStart, "confirmed transfer output enables the run")
-        transfer.start(); pump(until:{ !transfer.isBusy })
+        check(transfer.canApproveMigration, "confirmed transfer output enables the run")
+        runApproved(transfer); pump(until:{ !transfer.isBusy })
         check(transfer.report?.counts["converted"] == 1, "model executes third direction without Apple pair")
         let transferFolder = transferOutput.appendingPathComponent(transferSource.lastPathComponent + ".motionphoto")
         let outputPhoto = transferFolder.appendingPathComponent(transferSource.deletingPathExtension().lastPathComponent + ".MP.jpg")

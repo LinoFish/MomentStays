@@ -41,7 +41,7 @@ private final class PendingInspections: ConversionServing {
         check(model.items[0].scanDetail=="diagnostic" && model.items[0].hdr=="HDR" && model.items[0].isMotion && model.selection==a.path,"metadata/support/selection survive append")
         service.requests[1].rows([ar,br]);check(model.items.count==2,"streamed cached rows upsert instead of duplicate")
         model.stop();service.requests[1].finish(.success([br]))
-        check(model.items.count==2 && model.phase == .stopped && !model.canStart,"cancel preserves unvisited old rows but never enables a partial batch")
+        check(model.items.count==2 && model.phase == .stopped && !model.canApproveMigration,"cancel preserves unvisited old rows but never enables a partial batch")
         model.appendSources([c]);let obsolete=service.requests.last!
         model.appendSources([d]);check(obsolete.token.isCancelled && model.sources.count==4,"append while inspecting extends batch and supersedes request")
         obsolete.finish(.success([cr]));check(model.items.contains{$0.source==a},"stale completion cannot replace retained results")
@@ -68,12 +68,15 @@ private final class PendingInspections: ConversionServing {
         delayed.appendSources([f]);delayedService.requests.last!.finish(.success([row(a),row(f)]))
         check(delayed.settings.coverSelections?[a.path]==nil,"rapid direction/addition cannot detach cover validity from its source version")
         let startService=PendingInspections(),startModel=WorkspaceModel(service:startService)
+        startModel.selectMigrationTarget(startModel.migrationTarget)
         // SDR: since 9e88147 a custom cover on an HDR source is blocked unless HDR conversion is selected,
         // which would stop start() before the source-change check this case exercises.
         startModel.appendSources([a]);startService.requests.last!.finish(.success([row(a,hdr:"SDR")]));startModel.selectCover(1,for:a)
         let destination=root.deletingLastPathComponent().appendingPathComponent(root.lastPathComponent+"-output")
         try fm.createDirectory(at:destination,withIntermediateDirectories:true);startModel.setOutput(destination)
-        try Data([7]).write(to:a);startModel.start()
+        startModel.approveMigrationReview()
+        let review = startModel.reviewedMigration!; startModel.reviewedMigration = nil
+        try Data([7]).write(to:a); startModel.startReviewedMigration(review, outputOverride: nil)
         check(startService.jobs.isEmpty && startModel.notice != nil,"conversion requires rescan if source changes after inspection")
         if CommandLine.arguments.count>3 && CommandLine.arguments[2]=="--fixture" {
             try ScanBenchmark.productionChecks(root:root.appendingPathComponent("real"),input:URL(fileURLWithPath:CommandLine.arguments[3]))

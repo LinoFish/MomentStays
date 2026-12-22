@@ -404,10 +404,6 @@ final class QueueMarqueeView: NSView {
 
 
 #if UI_DIAGNOSTICS
-enum OutputMenuDiagnostics {
-    static var titles: [String] = []
-    static var selected = ""
-}
 enum SourceMenuDiagnostics {
     static var opened = false
     static var titles: [String] = []
@@ -513,26 +509,6 @@ struct SourceMenuButton: NSViewRepresentable {
         #endif
     }
 }
-#else
-struct SourceMenuButton: View {
-    @Binding var requested: Bool
-    let disabled: Bool
-    var title = "添加照片"
-    var details = ""
-    var hasSources = false
-    var prominentWhenEmpty = true
-    var allowsLibrary = true
-    let addFiles: () -> Void
-    let addLibrary: () -> Void
-    var body: some View {
-        Menu {
-            Button(AppText.text("选择照片或文件夹…"),action:addFiles)
-            if allowsLibrary { Button(AppText.text("扫描系统照片图库…"),action:addLibrary) }
-        } label: { Label(AppText.text(title),systemImage:"plus") }
-        .disabled(disabled).accessibilityIdentifier("import-button")
-    }
-}
-
 #endif
 
 enum UserGuide {
@@ -577,35 +553,13 @@ enum InterfaceStyle {
     static var selection: Color { accent.opacity(0.14) }
     static var gallery: Color { canvas }
     // System orange is the native semantic accent closest to the brand amber.
-    #if os(macOS)
     static var nativeAccent: NSColor { .systemOrange }
     static let nativeAccentForeground = NSColor(srgbRed: 31.0 / 255, green: 41.0 / 255, blue: 51.0 / 255, alpha: 1)
     static var accent: Color { Color(nsColor: nativeAccent) }
-    #else
-    static var accent: Color { .orange }
-    #endif
     static var accentForeground: Color { Color(red: 31.0 / 255, green: 41.0 / 255, blue: 51.0 / 255) }
-    static var canvas: Color {
-        #if os(macOS)
-        return Color(nsColor: .windowBackgroundColor)
-        #else
-        return Color(uiColor: .systemGroupedBackground)
-        #endif
-    }
-    static var content: Color {
-        #if os(macOS)
-        return Color(nsColor: .controlBackgroundColor)
-        #else
-        return Color(uiColor: .systemBackground)
-        #endif
-    }
-    static var separator: Color {
-        #if os(macOS)
-        return Color(nsColor: .separatorColor)
-        #else
-        return Color(uiColor: .separator)
-        #endif
-    }
+    static var canvas: Color { Color(nsColor: .windowBackgroundColor) }
+    static var content: Color { Color(nsColor: .controlBackgroundColor) }
+    static var separator: Color { Color(nsColor: .separatorColor) }
 }
 
 enum WindowSizing {
@@ -652,12 +606,8 @@ extension View {
     func subtleAnimation<Value: Equatable>(_ value: Value, duration: Double = 0.16) -> some View {
         modifier(SubtleAnimation(value:value,duration:duration))
     }
-    @ViewBuilder func dismissOnEscape(_ action: @escaping () -> Void) -> some View {
-        #if os(macOS)
+    func dismissOnEscape(_ action: @escaping () -> Void) -> some View {
         onExitCommand(perform: action)
-        #else
-        self
-        #endif
     }
 
     @ViewBuilder func recordLayout(_ name: String) -> some View {
@@ -711,7 +661,6 @@ struct MomentStaysBrandIcon: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        #if os(macOS)
         let name = NSImage.Name(colorScheme == .dark ? "AppIconDark" : "AppIcon")
         if let icon = Bundle.main.image(forResource: name) {
             Image(nsImage: icon)
@@ -720,11 +669,5 @@ struct MomentStaysBrandIcon: View {
                 .interpolation(.high)
                 .scaledToFit()
         }
-        #else
-        Image(colorScheme == .dark ? "AppIconDark" : "AppIcon")
-            .renderingMode(.original)
-            .resizable()
-            .scaledToFit()
-        #endif
     }
 }

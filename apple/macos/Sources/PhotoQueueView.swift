@@ -10,7 +10,6 @@ struct PhotoQueueView: View {
     let actions: WorkspaceActions
     let short: Bool
     @Binding var scope: PhotoQueueScope
-    var showsProcessingScopes = true
     var selectionEnabled = true
     @State private var prefersGrid = true
     @StateObject private var scrollMemory = QueueScrollMemory()
@@ -183,7 +182,7 @@ struct PhotoQueueView: View {
         QueueMarqueeConfiguration(layout:layout,
             sourceRevision:model.sourceSignature,sources:model.sources.map(\.path),
             selected:model.selectedIDs,explicit:model.hasExplicitSelection,
-            enabled:editsSelection && !model.isBusy && !model.sharing && !model.settingsPresented && !model.migrationReviewPresented &&
+            enabled:editsSelection && !model.isBusy && !model.sharing && !model.migrationReviewPresented &&
                 !model.burstReviewPresented && coverEditor == nil && !layout.ids.isEmpty)
     }
     private func selectedForDisplay(_ item: PhotoQueueItem) -> Bool { (marqueeIDs ?? model.selectedIDs).contains(item.id) }
@@ -511,7 +510,7 @@ struct PhotoQueueView: View {
             .frame(maxWidth:.infinity,alignment:.leading).background(InterfaceStyle.content)
     }
     @ViewBuilder private func toolButtons(_ layout: QueueLayout, visible: [PhotoQueueItem]) -> some View {
-        if showsProcessingScopes || isResults { featureMenu }
+        if isResults { featureMenu }
         if !reviewsPhotos && !model.burstGroups.isEmpty {
             Button { model.burstReviewPresented = true } label: { Image(systemName:"square.stack.3d.down.right") }
                 .buttonStyle(.borderless).accessibilityLabel(AppText.text("检查连拍组"))
@@ -604,7 +603,6 @@ struct PhotoQueueView: View {
     }
     @ViewBuilder private func browsingFilters(_ layout: QueueLayout, base: [PhotoQueueItem]) -> some View {
         if isResults { resultFilters(base:base) }
-        else if showsProcessingScopes { scopeFilters(layout) }
         else {
             ScrollView(.horizontal,showsIndicators:false) {
                 HStack(spacing:5) {
@@ -636,11 +634,6 @@ struct PhotoQueueView: View {
             .accessibilityAddTraits(selected ? .isSelected : [])
             .help(AppText.text("只筛选显示，不改变本轮处理范围"))
     }
-    private func scopeFilters(_ layout: QueueLayout) -> some View {
-        HStack(spacing:4) {
-            ForEach([PhotoQueueScope.ready,.completed,.manual,.attention,.all]) { value in scopeButton(value) }
-        }.frame(maxWidth:.infinity,alignment:.leading).recordLayout("queue-scopes")
-    }
     private func browserControls(_ layout: QueueLayout, visible: [PhotoQueueItem]) -> some View {
         HStack(spacing:8) {
             Button {
@@ -664,7 +657,6 @@ struct PhotoQueueView: View {
                     .disabled(model.selectedIDs.isEmpty || model.isBusy || model.sharing)
                 Button(AppText.text("恢复默认处理范围"),action:model.clearSelection).disabled(!model.hasExplicitSelection || model.isBusy || model.sharing)
                 Divider()
-                if showsProcessingScopes { Button(AppText.text("查看静态照片")) { scope = .still } }
                 Button(AppText.text("清除筛选并查看全部")) { clearFilters() }
                     .disabled(model.items.isEmpty)
             } label: { Image(systemName:"ellipsis.circle") }
@@ -691,29 +683,6 @@ struct PhotoQueueView: View {
     private func showPreview(_ item: PhotoQueueItem) {
         model.selection = item.id
         if queueWidth >= 600 { model.previewVisible = true } else { narrowInspectorExpanded = true }
-    }
-
-    @ViewBuilder private func scopeButton(_ value: PhotoQueueScope) -> some View {
-        let count = model.items.filter { value.includes(category:model.category($0)) }.count
-        Button { scope = value } label: {
-            HStack(spacing:6) {
-                Text(AppText.text(value.title)).fontWeight(scope == value ? .semibold : .regular)
-                Text(AppText.text("\(count)")).monospacedDigit().foregroundColor(.secondary)
-            }
-            .font(.callout).lineLimit(1).fixedSize().padding(.horizontal,9).frame(minHeight:short ? 22 : 28)
-            .foregroundColor(.primary)
-            .background(RoundedRectangle(cornerRadius:InterfaceStyle.controlRadius)
-                .fill(scope == value ? InterfaceStyle.selection : Color.clear)
-                .subtleAnimation(scope == value,duration:0.16))
-            .cornerRadius(InterfaceStyle.controlRadius)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(scope == value ? .isSelected : [])
-        .accessibilityLabel(AppText.text("\(value.title)，\(count) 张"))
-        .help(AppText.text("仅显示" + value.title + "，保留其他标签中的选择"))
-        .accessibilityIdentifier("queue-scope-" + value.rawValue)
-        .recordLayout("scope-button-" + value.rawValue)
     }
 
     private func photoCard(_ item: PhotoQueueItem) -> some View {
