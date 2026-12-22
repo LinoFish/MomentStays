@@ -15,25 +15,23 @@ struct ExportSettingsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 if section != .conversion {
                 settingsGroup("输出位置") {
-                    let allowsPhotos = model.settings.direction == .toApple && model.settings.exportMode != .auxiliaryOnly
-                    let allowsShare = model.settings.destinations.contains(.share)
-                    let allowsFolderAndShare = model.settings.destinations.contains(.folderAndShare)
+                    let availability = OutputDestinationAvailability(settings: model.settings)
                     Menu(AppText.text("输出：" + (model.settings.outputConfirmed == true ? model.settings.destination.title : "询问位置"))) {
-                        Button(AppText.text("相册")) { actions.chooseDestination(.photos) }.disabled(!allowsPhotos)
+                        Button(AppText.text("相册")) { actions.chooseDestination(.photos) }.disabled(!availability.allowsPhotos)
                         Button(AppText.text("文件夹")) { actions.chooseDestination(.folder) }
-                        Button(AppText.text("相册和文件夹")) { actions.chooseDestination(.folderAndPhotos) }.disabled(!allowsPhotos)
-                        if allowsShare || allowsFolderAndShare {
+                        Button(AppText.text("相册和文件夹")) { actions.chooseDestination(.folderAndPhotos) }.disabled(!availability.allowsPhotos)
+                        if availability.allowsShare || availability.allowsFolderAndShare {
                             Divider()
-                            if allowsShare {
+                            if availability.allowsShare {
                                 Button(AppText.text("共享菜单")) { actions.chooseDestination(.share) }
                             }
-                            if allowsFolderAndShare {
+                            if availability.allowsFolderAndShare {
                                 Button(AppText.text("文件夹和共享菜单")) { actions.chooseDestination(.folderAndShare) }
                             }
                         }
                     }.accessibilityIdentifier("output-destination")
-                    if !allowsPhotos {
-                        note("当前方向或仅辅助视频模式不支持输出到系统相册。")
+                    if !availability.allowsPhotos {
+                        note(OutputDestinationAvailability.photosUnavailableNote)
                     }
                     if model.settings.destination != .ask && !model.settings.destination.usesCache && model.settings.outputConfirmed == true {
                         HStack(spacing:8) {
@@ -139,44 +137,6 @@ struct ExportSettingsView: View {
         }
     }
 
-    private var experimentalOptions: some View {
-        VStack(alignment:.leading,spacing:8) {
-            Button { model.experimentalExpanded.toggle() } label: {
-                HStack(spacing:6) {
-                    Image(systemName:model.experimentalExpanded ? "chevron.down" : "chevron.right")
-                        .font(.caption).foregroundColor(.secondary).frame(width:12)
-                    Text(AppText.text("实验性功能")).font(.headline)
-                    Spacer(minLength:8)
-                    if model.settings.privateHDRExperimentEnabled {
-                        Text(AppText.text("已启用")).font(.caption).foregroundColor(.secondary)
-                    }
-                }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,4).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel(AppText.text("实验性功能"))
-                .accessibilityValue(AppText.text(model.experimentalExpanded ? "已展开" : "已收起"))
-                .help(AppText.text("展开或收起实验性功能；不改变已保存的开关偏好"))
-                .accessibilityIdentifier("experimental-options").recordLayout("experimental-options")
-            if model.experimentalExpanded {
-                VStack(alignment:.leading,spacing:8) {
-                    Toggle(AppText.text("荣耀 EHDR 转通用 Ultra HDR（实验性）"), isOn: Binding(
-                        get: { model.settings.honorEHDR ?? false },
-                        set: { value in model.updateSettings { $0.honorEHDR = value } }))
-                        .toggleStyle(.checkbox)
-                        .disabled(!model.settings.privateHDRExperimentAvailable)
-                        .accessibilityIdentifier("experimental-honor-ehdr-toggle")
-                    note("独立于实况转换与其他旧版 HDR 开关，默认关闭；开启后将已标定的静态与动态荣耀 EHDR 按双轨道无损转为标准 Ultra HDR。")
-                    Toggle(AppText.text("尝试转换其他旧版 / 实验性私有 HDR"),isOn:binding(\.legacyHDR)).toggleStyle(.checkbox)
-                        .disabled(!model.settings.privateHDRExperimentAvailable)
-                        .accessibilityIdentifier("experimental-private-hdr-toggle")
-                        .recordLayout("experimental-private-hdr-toggle")
-                    note("用于旧版 Apple HDR、OPPO UHDR 等实验性路径，默认关闭，不保证原厂显示效果。不能处理的 HDR 会忽略，不阻断其他已支持步骤。")
-                    if !model.settings.privateHDRExperimentAvailable {
-                        note("当前转换方向或输出内容不使用此功能；保留你的开关偏好。")
-                    }
-                }.padding(.leading,18)
-                }
-        }
-    }
-
     private var appleOptions: some View {
         VStack(alignment: .leading, spacing: 10) {
             settingsGroup("输出内容") {
@@ -279,8 +239,6 @@ struct ExportSettingsView: View {
         switch title {
         case "输出位置": return "folder"
         case "输出内容": return "livephoto"
-        case "HDR 兼容": return "sun.max"
-        case "校验与报告": return "checkmark.shield"
         case "目标格式": return "iphone"
         case "图像质量": return "slider.horizontal.3"
         default: return "gearshape"
@@ -293,27 +251,14 @@ struct ExportSettingsView: View {
     }
 }
 
-struct ExportSettingsSheet: View {
-    @ObservedObject var model: WorkspaceModel
-    let availableSize: CGSize
-    var actions = WorkspaceActions()
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(alignment:.top) {
-                VStack(alignment:.leading,spacing:4) {
-                    Text(AppText.text("处理与导出设置")).font(.title3.weight(.semibold))
-                    Text(AppText.text(model.settings.direction.title)).font(.callout).foregroundColor(.secondary)
-                }
-                Spacer()
-                Button(AppText.text("完成")) { model.settingsPresented = false }
-                    .keyboardShortcut(.defaultAction)
-            }.padding(12)
-            Divider()
-            ExportSettingsView(model: model, actions: actions)
-        }
-        .frame(width: min(440, max(350, availableSize.width - 24)), height: min(620, max(350, availableSize.height - 36)))
-        .background(InterfaceStyle.canvas)
-        .tint(InterfaceStyle.accent).accentColor(InterfaceStyle.accent)
-        .dismissOnEscape { model.settingsPresented = false }
+struct OutputDestinationAvailability {
+    static let photosUnavailableNote = "当前方向或仅辅助视频模式不支持输出到系统相册。"
+    let allowsPhotos: Bool
+    let allowsShare: Bool
+    let allowsFolderAndShare: Bool
+    init(settings: ConversionSettings) {
+        allowsPhotos = settings.direction == .toApple && settings.exportMode != .auxiliaryOnly
+        allowsShare = settings.destinations.contains(.share)
+        allowsFolderAndShare = settings.destinations.contains(.folderAndShare)
     }
 }

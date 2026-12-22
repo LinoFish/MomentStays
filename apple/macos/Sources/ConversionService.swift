@@ -251,10 +251,9 @@ enum PhotoTimeOutputProcessor {
         let exif = props[kCGImagePropertyExifDictionary as String] as? [String:Any] ?? [:]
         guard let text = exif[kCGImagePropertyExifDateTimeOriginal as String] as? String else { return nil }
         var fixed = zone
-        if let offset = exif[kCGImagePropertyExifOffsetTimeOriginal as String] as? String {
-            let clean = offset.replacingOccurrences(of:":",with:"")
-            if clean.count == 5, let hours = Int(clean.dropFirst().prefix(2)), let minutes = Int(clean.suffix(2)),
-               hours <= 14, minutes < 60, let z = TimeZone(secondsFromGMT:(clean.first == "-" ? -1 : 1) * (hours*3600+minutes*60)) { fixed = z }
+        if let offset = exif[kCGImagePropertyExifOffsetTimeOriginal as String] as? String,
+           let z = PhotoLibraryService.exifOffsetZone(offset.trimmingCharacters(in: .whitespaces)) {
+            fixed = z
         }
         return PhotoTimeRepair.formatter(zone:fixed).date(from:text)
     }

@@ -215,25 +215,6 @@ struct PhotoQueueView: View {
             }
         }.transaction { $0.animation = nil }
     }
-    private func burstThumbnail(_ item: PhotoQueueItem, group: BurstGroup, layout: QueueMarqueeLayout) -> some View {
-        VStack(alignment:.leading,spacing:3) {
-            Button { showPreview(item) } label: {
-                PhotoThumbnail(source:item.source,isPreview:model.isPreview,revision:item.row.version?.manualSignature ?? "").frame(height:64).clipped().cornerRadius(4)
-            }.buttonStyle(.plain).accessibilityLabel(AppText.text("预览 ") + item.name)
-            HStack(spacing:3) {
-                if !reviewsPhotos, let member = group.members.first(where:{$0.source == item.id}) {
-                    let checked = !model.hasExplicitSelection || model.selectedIDs.contains(item.id)
-                    Button { model.setBurstMember(member,selected:!model.selectedIDs.contains(item.id) && model.hasExplicitSelection) } label: {
-                        Image(systemName:checked ? "checkmark.circle.fill" : "circle")
-                    }.buttonStyle(.plain).disabled(model.isBusy || model.sharing)
-                        .accessibilityLabel(AppText.text((checked ? "取消勾选「" : "勾选「") + item.name + "」"))
-                        .accessibilityAddTraits(checked ? .isSelected : [])
-                }
-                Text(item.name).font(.caption2).lineLimit(1).truncationMode(.middle)
-            }
-            if item.row.captureTimeMissing == true { Text(AppText.text("缺失时间")).font(.caption2).foregroundColor(.secondary) }
-        }.background(marqueeMarker(id:item.id,layout:layout))
-    }
     @ViewBuilder private func burstFilmstrip(_ item: PhotoQueueItem, visible: [PhotoQueueItem]) -> some View {
         if let group = model.burstGroup(containing:item.id) {
             let visibleIDs = Set(visible.map(\.id))
@@ -312,7 +293,7 @@ struct PhotoQueueView: View {
     @ViewBuilder private func burstEntry(_ group: BurstGroup, members: [PhotoQueueItem], marqueeLayout: QueueMarqueeLayout, isGrid: Bool) -> some View {
         if isGrid, let representative = members.first(where:{$0.id == model.burstChoice(group).representative}) ?? members.first {
             burstGridCard(group,members:members,representative:representative,layout:marqueeLayout)
-        } else { burstListEntry(group,members:members,marqueeLayout:marqueeLayout,isGrid:false) }
+        } else { burstListEntry(group,members:members,marqueeLayout:marqueeLayout) }
     }
     private func burstGridCard(_ group: BurstGroup, members: [PhotoQueueItem], representative: PhotoQueueItem, layout: QueueMarqueeLayout) -> some View {
         let count = model.burstSelectedCount(group)
@@ -321,7 +302,16 @@ struct PhotoQueueView: View {
                 Button { showPreview(representative) } label: {
                     PhotoThumbnail(source:representative.source,isPreview:model.isPreview,revision:representative.row.version?.manualSignature ?? "").frame(height:cardImageHeight).clipped()
                 }.buttonStyle(.plain).accessibilityLabel(AppText.text("预览连拍，共 \(group.members.count) 张"))
-                cardBadges(representative).padding(6)
+                PhotoCardBadges(
+                    id: representative.id,
+                    hasBurst: representative.row.burst != nil,
+                    isMotion: representative.isMotion,
+                    hdr: representative.hdr,
+                    captureTimeMissing: representative.row.captureTimeMissing == true,
+                    showsStatusBadge: !reviewsPhotos && model.category(representative) != .ready,
+                    displayStateTitle: model.displayState(representative).title,
+                    onClick: { click(representative) }
+                ).padding(6)
             }
             Divider()
             HStack(spacing:6) {
@@ -345,10 +335,9 @@ struct PhotoQueueView: View {
             .contextMenu { itemActions(representative) }
             .recordLayout("burst-card-" + group.id)
     }
-    private func burstListEntry(_ group: BurstGroup, members: [PhotoQueueItem], marqueeLayout: QueueMarqueeLayout, isGrid: Bool) -> some View {
+    private func burstListEntry(_ group: BurstGroup, members: [PhotoQueueItem], marqueeLayout: QueueMarqueeLayout) -> some View {
         let expanded = expandedBurstGroups.contains(group.id)
         let selectedCount = model.burstSelectedCount(group)
-        let representative = members.first(where:{ $0.id == model.burstChoice(group).representative }) ?? members.first
         return VStack(alignment:.leading,spacing:8) {
             HStack(spacing:8) {
                 if !reviewsPhotos {
@@ -375,28 +364,13 @@ struct PhotoQueueView: View {
                     .accessibilityLabel(AppText.text(expanded ? "收起连拍成员" : "展开查看连拍成员"))
                     .recordLayout("burst-disclosure-" + group.id)
             }.background(marqueeMarker(id:"control:burst-header:" + group.id,layout:marqueeLayout))
-            if !expanded, isGrid, let representative = representative {
-                Button { showPreview(representative) } label: {
-                    PhotoThumbnail(source:representative.source,isPreview:model.isPreview,revision:representative.row.version?.manualSignature ?? "")
-                        .frame(height:cardImageHeight).clipped().cornerRadius(6)
-                }.buttonStyle(.plain).accessibilityLabel(AppText.text("预览连拍代表照片"))
-                if members.contains(where:{ $0.row.captureTimeMissing == true }) {
-                    Label(AppText.text("组内有照片缺失时间"),systemImage:"clock").font(.caption).foregroundColor(.secondary)
-                }
-            }
             if reviewsPhotos && !expanded {
                 Text(AppText.text(groupReviewTitle(members))).font(.caption).foregroundColor(.secondary)
             }
             if expanded {
-                if isGrid {
-                    LazyVGrid(columns:[GridItem(.adaptive(minimum:70),spacing:6)],spacing:8) {
-                        ForEach(members) { item in burstThumbnail(item,group:group,layout:marqueeLayout) }
-                    }
-                } else {
-                    ForEach(members) { item in
-                        listPhoto(item,layout:QueueLayout(width:queueWidth),burstMember:group.members.first(where:{$0.source == item.id}))
-                            .background(marqueeMarker(id:item.id,layout:marqueeLayout))
-                    }
+                ForEach(members) { item in
+                    listPhoto(item,layout:QueueLayout(width:queueWidth),burstMember:group.members.first(where:{$0.source == item.id}))
+                        .background(marqueeMarker(id:item.id,layout:marqueeLayout))
                 }
             }
         }.padding(10).frame(maxWidth:.infinity,alignment:.leading)
@@ -789,61 +763,6 @@ struct PhotoQueueView: View {
 
     private var cardImageHeight: CGFloat { short ? 100 : 120 }
 
-    private func cardBadges(_ item: PhotoQueueItem) -> some View {
-        VStack(alignment:.leading,spacing:4) {
-            HStack(spacing:6) {
-                if item.row.burst != nil {
-                    Label(AppText.text("连拍"),systemImage:"square.stack.3d.up.fill")
-                        .font(.system(size:11,weight:.medium)).fixedSize()
-                        .padding(.horizontal,6).padding(.vertical,4)
-                        .foregroundColor(.white).background(Color.black.opacity(0.68)).cornerRadius(5)
-                        .allowsHitTesting(false).recordLayout("photo-burst-" + item.id)
-                }
-                if item.isMotion {
-                    // Icon only, at the HDR badge's 11pt font and 22pt height; tooltip and VoiceOver name it.
-                    Text(Image(systemName:"livephoto"))
-                        .font(.system(size:11,weight:.medium)).lineLimit(1).fixedSize()
-                        .frame(height:14).padding(.horizontal,6).padding(.vertical,4)
-                        .foregroundColor(.white).background(Color.black.opacity(0.68)).cornerRadius(5)
-                        .contentShape(Rectangle()).onTapGesture { click(item) }
-                        .help(AppText.text("实况照片"))
-                        .accessibilityElement(children:.ignore)
-                        .accessibilityLabel(AppText.text("实况照片"))
-                        .accessibilityIdentifier("photo-live-" + item.id)
-                        .recordLayout("photo-live-" + item.id)
-                }
-                if item.hdr.localizedCaseInsensitiveContains("HDR") {
-                    PhotoHDRBadge(details:item.hdr,sourceID:item.id)
-                }
-                Spacer(minLength:0)
-            }
-            if item.row.captureTimeMissing == true {
-                Label(AppText.text("缺失时间"),systemImage:"clock")
-                    .font(.system(size:11,weight:.medium)).fixedSize()
-                    .padding(.horizontal,6).padding(.vertical,4)
-                    .foregroundColor(.white).background(Color.black.opacity(0.68)).cornerRadius(5)
-                    .allowsHitTesting(false).help(AppText.text("来源照片缺失时间；PhotoTime 只补全输出副本，不修改原片"))
-                    .accessibilityIdentifier("photo-missing-time-" + item.id)
-                    .recordLayout("photo-missing-time-" + item.id)
-            }
-            if !reviewsPhotos && model.category(item) != .ready {
-                HStack(spacing:6) {
-
-                    Spacer(minLength:0)
-                    if !reviewsPhotos && model.category(item) != .ready {
-                        cardBadge(model.displayState(item).title).layoutPriority(1).allowsHitTesting(false)
-                    }
-                }
-            }
-        }
-    }
-
-    private func cardBadge(_ title: String) -> some View {
-        Text(AppText.text(title)).font(.system(size:10,weight:.medium)).lineLimit(1)
-            .padding(.horizontal,5).padding(.vertical,3)
-            .foregroundColor(.white).background(Color.black.opacity(0.72)).cornerRadius(4)
-    }
-
     @ViewBuilder private func manualControls(_ item: PhotoQueueItem) -> some View {
         if item.requiresManualFrame {
             VStack(alignment:.leading,spacing:8) {
@@ -870,23 +789,21 @@ struct PhotoQueueView: View {
         item.isMotion && !item.requiresManualFrame && model.hasCoverCandidates(item) && model.settings.exportMode != .auxiliaryOnly
     }
 
-    @ViewBuilder private func coverButton(_ item: PhotoQueueItem, onPhoto: Bool = false) -> some View {
+    @ViewBuilder private func coverButton(_ item: PhotoQueueItem) -> some View {
         if canChooseCover(item) {
             Button {
                 model.selection = item.id
                 coverEditor = item
             } label: {
                 Label(AppText.text("选择封面…"),systemImage:"photo")
-                    .padding(.horizontal,onPhoto ? 8 : 0).padding(.vertical,onPhoto ? 5 : 0)
-                    .foregroundColor(onPhoto ? .white : .primary)
-                    .background(onPhoto ? Color.black.opacity(0.72) : Color.clear)
+                    .foregroundColor(.primary)
                     .cornerRadius(6)
             }
                 .buttonStyle(.plain)
                 .font(.caption).disabled(model.isBusy || model.sharing)
                 .help(AppText.text("为「") + item.name + AppText.text("」选择高清候选封面"))
                 .accessibilityLabel(AppText.text("为「") + item.name + AppText.text("」选择封面"))
-                .recordLayout((onPhoto ? "photo-cover-" : "detail-cover-") + item.id)
+                .recordLayout("detail-cover-" + item.id)
         }
     }
 
@@ -912,39 +829,6 @@ struct PhotoQueueView: View {
         .font(.system(size: 11, weight: .medium)).foregroundColor(.secondary)
         .padding(.leading,44).padding(.trailing,16).padding(.vertical,6)
         .background(InterfaceStyle.canvas)
-    }
-
-    @ViewBuilder private func row(_ item: PhotoQueueItem, layout: QueueLayout) -> some View {
-        if layout.twoLines {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(item.name).font(.body.weight(.medium)).lineLimit(1).truncationMode(.middle)
-                HStack(spacing: 8) {
-                    Text(AppText.text(item.hdr + (item.row.captureTimeMissing == true ? " · 缺失时间" : "") + (layout.width >= 440 ? " · 封面 " + item.cover : ""))).foregroundColor(.secondary).lineLimit(1)
-                    Spacer(minLength: 0)
-                    statusLabel(item)
-                }.font(.callout)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            .help(AppText.text(item.relative + "\n" + item.detail))
-        } else {
-            HStack(spacing: 12) {
-                Label {
-                    Text(item.name).lineLimit(1).truncationMode(.middle)
-                } icon: { Image(systemName:item.row.confirmedStatic ? "photo" : "livephoto").foregroundColor(.secondary) }
-                .frame(maxWidth: .infinity, alignment: .leading).help(item.source.path)
-                Text(AppText.text(item.hdr + (item.row.captureTimeMissing == true ? " · 缺失时间" : ""))).foregroundColor(.secondary).lineLimit(1)
-                    .frame(width: 118, alignment: .leading).help(AppText.text(item.hdr))
-                if layout.showsCover {
-                    Text(AppText.text(item.cover)).foregroundColor(.secondary).lineLimit(1).monospacedDigit()
-                        .frame(width: 106, alignment: .leading).help(AppText.text(item.cover))
-                }
-                statusLabel(item).frame(width: 92, alignment: .leading)
-            }
-            .font(.callout)
-            .accessibilityElement(children: .combine)
-            .help(AppText.text(item.relative + "\n" + item.manufacturer + " · " + item.detail))
-        }
     }
 
     private func emptyState(baseEmpty: Bool) -> some View {
@@ -1081,14 +965,6 @@ private extension PhotoQueueView {
             }
         }.frame(maxWidth:.infinity,alignment:.leading).recordLayout("result-filter-tabs")
     }
-    func reviewCardFooter(_ item: PhotoQueueItem) -> some View {
-        Button { showPreview(item) } label: {
-            VStack(alignment:.leading,spacing:3) {
-                Text(item.name).font(.callout.weight(.medium)).foregroundColor(.primary).lineLimit(1).truncationMode(.middle)
-                reviewLabel(item)
-            }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(item.name + ", " + AppText.text(reviewTitle(item)) + AppText.text("，查看详情"))
-    }
     @ViewBuilder func reviewInfo(_ item: PhotoQueueItem) -> some View {
         if isExportPreview {
             Text(AppText.text("本次预计输出")).font(.callout.weight(.semibold))
@@ -1155,13 +1031,7 @@ private struct PhotoHDRBadge: View, Equatable {
     // ring + forced expansion on the first card). VoiceOver reads the full name.
     private var expanded: Bool { hovering }
     private var shortTitle: String { details.contains("私有") ? "私有 HDR" : "HDR" }
-    private var usesReducedMotion: Bool {
-        #if UI_DIAGNOSTICS
-        return reduceMotion || CommandLine.arguments.contains("--ui-reduce-motion")
-        #else
-        return reduceMotion
-        #endif
-    }
+    private var usesReducedMotion: Bool { InterfaceMotion.reduced(reduceMotion) }
 
     var body: some View {
         HStack(spacing:0) {
@@ -1393,16 +1263,40 @@ private struct PhotoCardCell: View, Equatable {
     }
 
     private var badges: some View {
+        PhotoCardBadges(
+            id: props.id,
+            hasBurst: props.hasBurst,
+            isMotion: props.isMotion,
+            hdr: props.hdr,
+            captureTimeMissing: props.captureTimeMissing,
+            showsStatusBadge: props.showsStatusBadge,
+            displayStateTitle: props.displayStateTitle,
+            onClick: onClick
+        )
+    }
+}
+
+private struct PhotoCardBadges: View {
+    let id: String
+    let hasBurst: Bool
+    let isMotion: Bool
+    let hdr: String
+    let captureTimeMissing: Bool
+    let showsStatusBadge: Bool
+    let displayStateTitle: String
+    let onClick: () -> Void
+
+    var body: some View {
         VStack(alignment:.leading,spacing:4) {
             HStack(spacing:6) {
-                if props.hasBurst {
+                if hasBurst {
                     Label(AppText.text("连拍"),systemImage:"square.stack.3d.up.fill")
                         .font(.system(size:11,weight:.medium)).fixedSize()
                         .padding(.horizontal,6).padding(.vertical,4)
                         .foregroundColor(.white).background(Color.black.opacity(0.68)).cornerRadius(5)
-                        .allowsHitTesting(false).recordLayout("photo-burst-" + props.id)
+                        .allowsHitTesting(false).recordLayout("photo-burst-" + id)
                 }
-                if props.isMotion {
+                if isMotion {
                     Text(Image(systemName:"livephoto"))
                         .font(.system(size:11,weight:.medium)).lineLimit(1).fixedSize()
                         .frame(height:14).padding(.horizontal,6).padding(.vertical,4)
@@ -1411,27 +1305,27 @@ private struct PhotoCardCell: View, Equatable {
                         .help(AppText.text("实况照片"))
                         .accessibilityElement(children:.ignore)
                         .accessibilityLabel(AppText.text("实况照片"))
-                        .accessibilityIdentifier("photo-live-" + props.id)
-                        .recordLayout("photo-live-" + props.id)
+                        .accessibilityIdentifier("photo-live-" + id)
+                        .recordLayout("photo-live-" + id)
                 }
-                if props.hdr.localizedCaseInsensitiveContains("HDR") {
-                    PhotoHDRBadge(details:props.hdr,sourceID:props.id).equatable()
+                if hdr.localizedCaseInsensitiveContains("HDR") {
+                    PhotoHDRBadge(details:hdr,sourceID:id).equatable()
                 }
                 Spacer(minLength:0)
             }
-            if props.captureTimeMissing {
+            if captureTimeMissing {
                 Label(AppText.text("缺失时间"),systemImage:"clock")
                     .font(.system(size:11,weight:.medium)).fixedSize()
                     .padding(.horizontal,6).padding(.vertical,4)
                     .foregroundColor(.white).background(Color.black.opacity(0.68)).cornerRadius(5)
                     .allowsHitTesting(false).help(AppText.text("来源照片缺失时间；PhotoTime 只补全输出副本，不修改原片"))
-                    .accessibilityIdentifier("photo-missing-time-" + props.id)
-                    .recordLayout("photo-missing-time-" + props.id)
+                    .accessibilityIdentifier("photo-missing-time-" + id)
+                    .recordLayout("photo-missing-time-" + id)
             }
-            if props.showsStatusBadge {
+            if showsStatusBadge {
                 HStack(spacing:6) {
                     Spacer(minLength:0)
-                    Text(AppText.text(props.displayStateTitle)).font(.system(size:10,weight:.medium)).lineLimit(1)
+                    Text(AppText.text(displayStateTitle)).font(.system(size:10,weight:.medium)).lineLimit(1)
                         .padding(.horizontal,5).padding(.vertical,3)
                         .foregroundColor(.white).background(Color.black.opacity(0.72)).cornerRadius(4)
                         .layoutPriority(1).allowsHitTesting(false)

@@ -97,7 +97,6 @@ final class MacPlatformServices: NSObject {
             shareResults: { [weak self] in self?.shareResults() },
             exportResults: { [weak self] in self?.exportResults() },
             chooseUnconvertedOutput: { [weak self] in self?.chooseUnconvertedOutput() },
-            chooseAlbum: { [weak self] in self?.chooseAlbum() },
             recentResults: { [weak self] in self?.showRecentTasks() },
             toggleLibraryMonitoring: { [weak self] in self?.stopMonitoring() })
     }
@@ -479,12 +478,6 @@ final class MacPlatformServices: NSObject {
             guard response == .OK, let folder = panel.url else { return }
             if destination == .folder || destination == .folderAndShare { commit(folder,nil,nil) }
             else { DispatchQueue.main.async { album(folder) } }
-        }
-    }
-    func chooseAlbum() {
-        guard let parent = settingsDialogParent else { return }
-        pickAlbum(parent:parent) { [weak self] id,title in
-            self?.model.updateSettings { $0.albumID = id; $0.albumTitle = title }
         }
     }
     private func pickAlbum(parent: NSWindow, completion: @escaping (String?,String) -> Void) {
