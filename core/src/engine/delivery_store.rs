@@ -14,7 +14,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 pub const DEFAULT_SHARE_STATE: &str = "待共享";
@@ -35,7 +34,6 @@ fn default_export_state() -> String {
 }
 
 static STORE_LOCKS: OnceLock<Mutex<HashMap<PathBuf, std::sync::Arc<Mutex<()>>>>> = OnceLock::new();
-static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 fn lock_for_root(root: &Path) -> std::sync::Arc<Mutex<()>> {
     let key = paths::normalized(root);
@@ -62,28 +60,6 @@ pub fn is_valid_uuid(text: &str) -> bool {
         }
     }
     true
-}
-
-/// Atomically writes pretty, key-sorted JSON to `path`, creating parent dirs if needed.
-fn write_json_atomic(value: &Value, path: &Path) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| crate::engine::io_error(parent, e))?;
-    }
-    let mut text = serde_json::to_vec_pretty(&sorted(value))
-        .map_err(|e| Error::new(format!("JSON 编码失败：{e}")))?;
-    text.push(b'\n');
-    let dir = path.parent().unwrap_or(Path::new("."));
-    let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let tmp = dir.join(format!(
-        ".{}.tmp-{}-{seq}",
-        path.file_name().and_then(|n| n.to_str()).unwrap_or("json"),
-        std::process::id()
-    ));
-    crate::engine::write(&tmp, &text)?;
-    std::fs::rename(&tmp, path).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        crate::engine::io_error(path, e)
-    })
 }
 
 fn canonical_compact_json(value: &Value) -> Result<Vec<u8>> {
@@ -447,7 +423,7 @@ impl DeliveryStore {
         let folder = self.validated_task_folder(&task.id)?;
         let value =
             serde_json::to_value(task).map_err(|e| Error::new(format!("JSON 编码失败：{e}")))?;
-        write_json_atomic(&value, &folder.join("task.json"))
+        crate::engine::write_json(&value, &folder.join("task.json"))
     }
 
     pub fn tasks(&self) -> Vec<DeliveryTask> {
@@ -519,7 +495,7 @@ impl DeliveryStore {
         }
         let json_val =
             serde_json::to_value(&values).map_err(|e| Error::new(format!("JSON 编码失败：{e}")))?;
-        write_json_atomic(&json_val, &self.imports_path())
+        crate::engine::write_json(&json_val, &self.imports_path())
     }
 
     pub fn generated_asset_ids(&self) -> BTreeSet<String> {
@@ -564,7 +540,7 @@ impl DeliveryStore {
         }
         let json_val =
             serde_json::to_value(&map).map_err(|e| Error::new(format!("JSON 编码失败：{e}")))?;
-        write_json_atomic(&json_val, &path)
+        crate::engine::write_json(&json_val, &path)
     }
 
     /// Removes only the app-owned task cache directory (`Tasks/{task_id}`).
@@ -1303,6 +1279,9 @@ pub fn handle_request(token: &StopToken, req: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
     fn temp_root(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(

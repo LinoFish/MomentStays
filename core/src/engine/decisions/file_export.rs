@@ -390,24 +390,6 @@ pub fn burst_request(host: &dyn Host, req: &Value) -> Result<Value> {
     )}))
 }
 
-/// `value` with every object's keys sorted by byte order (serde_json keeps
-/// insertion order here, `preserve_order`).
-fn canonical(value: &Value) -> Value {
-    match value {
-        Value::Object(map) => {
-            let mut keys: Vec<&String> = map.keys().collect();
-            keys.sort();
-            Value::Object(
-                keys.into_iter()
-                    .map(|k| (k.clone(), canonical(&map[k])))
-                    .collect(),
-            )
-        }
-        Value::Array(items) => Value::Array(items.iter().map(canonical).collect()),
-        other => other.clone(),
-    }
-}
-
 /// Delivery revision of a direction: files delivered to Apple carry 1.3.1.
 fn delivery_revision(direction: &str) -> &'static str {
     if direction == "to-apple" {
@@ -446,17 +428,9 @@ pub fn delivery_key(item: &Value) -> Result<String> {
     } else {
         return fail("delivery key: neither origin nor source_sha256");
     }
-    let bytes = serde_json::to_vec(&canonical(&Value::Object(values)))
+    let bytes = serde_json::to_vec(&crate::engine::sorted(&Value::Object(values)))
         .map_err(|e| crate::Error::new(format!("delivery key: {e}")))?;
     Ok(crate::sha256_hex(&bytes))
-}
-
-pub fn delivery_keys_request(req: &Value) -> Result<Value> {
-    let Some(items) = req["items"].as_array() else {
-        return fail("delivery keys: items missing");
-    };
-    let keys = items.iter().map(delivery_key).collect::<Result<Vec<_>>>()?;
-    Ok(json!({ "keys": keys }))
 }
 
 /// The host for this platform (Swift `String` equality on Apple platforms).
@@ -487,8 +461,6 @@ mod tests {
         );
         assert!(delivery_key(&json!({"direction":"to-apple","options":{}})).is_err());
         assert!(delivery_key(&json!({"direction":"to-apple","source_sha256":"ab"})).is_err());
-        let both = delivery_keys_request(&json!({"items":[item, origin]})).unwrap();
-        assert_eq!(both["keys"].as_array().unwrap().len(), 2);
     }
 
     #[test]

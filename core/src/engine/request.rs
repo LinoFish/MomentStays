@@ -7,7 +7,7 @@ use crate::engine::batch::{self, ExistingOutput, Progress, RunRequest};
 use crate::engine::movie::{self, MovieRequest};
 use crate::engine::options::{AndroidOptions, ConversionOptions};
 use crate::engine::scanrow::{ScanRow, SourceVersion};
-use crate::engine::{android, candidates, needs_native, still, Native, StopToken};
+use crate::engine::{candidates, needs_native, read, still, write, Native, StopToken};
 use crate::{format, sha256_hex, Error, Result};
 use base64::Engine;
 use serde_json::{json, Value};
@@ -48,14 +48,6 @@ fn request_bytes(req: &Value, key: &str) -> Result<Vec<u8>> {
     base64::engine::general_purpose::STANDARD
         .decode(text)
         .map_err(|_| Error::new(format!("Invalid {key}")))
-}
-
-fn read(p: &Path) -> Result<Vec<u8>> {
-    crate::engine::read(p)
-}
-
-fn write(p: &Path, d: &[u8]) -> Result<()> {
-    crate::engine::write(p, d)
 }
 
 fn inputs(req: &Value) -> Vec<PathBuf> {
@@ -207,10 +199,7 @@ fn respond(
             }
         }
         "hdr-kinds" => Ok(crate::engine::decisions::hdr_kind::table_json()),
-        // The message codes of texts (`texts`, answered in order), the
-        // catalog and a generated corpus, for the platform parity checks.
-        "messages-encode" => Ok(json!({"messages": req["texts"].as_array().map(|a| a.iter()
-            .map(|t| crate::messages::encode(t.as_str().unwrap_or(""))).collect::<Vec<_>>()).unwrap_or_default()})),
+        // The message catalog and a generated corpus, for the platform parity checks.
         "messages-catalog" => Ok(json!({"entries": crate::messages::entries().into_iter()
             .map(|(code, zh, en)| json!({"code": code, "zh": zh, "en": en})).collect::<Vec<_>>()})),
         "messages-corpus" => Ok(json!({"cases": crate::messages::corpus(
@@ -316,11 +305,6 @@ fn respond(
             use crate::engine::decisions::file_export;
             file_export::burst_request(file_export::system(), req)
         }
-        "delivery-keys" => crate::engine::decisions::file_export::delivery_keys_request(req),
-        "delivery-store" => crate::engine::delivery_store::handle_request(token, req),
-        "workspace-state" => crate::engine::workspace_state::handle_request(req),
-        "inspection-cache-tables" => Ok(crate::engine::decisions::inspection_cache::tables_json()),
-        "inspection-cache-plan" => crate::engine::decisions::inspection_cache::plan_request(req),
         "batch-scheduling" => Ok(crate::engine::decisions::scheduling::request(req)),
         "conversion-settings-tables" => Ok(crate::engine::decisions::settings::tables_json()),
         "conversion-settings" => Ok(crate::engine::decisions::settings::decide_json(req)),
@@ -351,9 +335,6 @@ fn respond(
         "live-selection" => Ok(json!({"still": crate::engine::paths::json(
             &crate::engine::decisions::live_selection(&first()?)?
         )})),
-        "burst-filename" => Ok(
-            json!({"candidate":crate::engine::burst::filename_candidate(req["filename"].as_str().unwrap_or(""))}),
-        ),
         "honor-hdr-preflight" => {
             let path = Path::new(
                 req["source"]
@@ -434,7 +415,7 @@ fn respond(
                     crate::engine::live::honor_to_google::scan_file(native, &file, relative)
                 }
                 "android-to-android" => {
-                    crate::engine::transfer::scan_file(native, &file, relative, None)
+                    crate::engine::live::transfer::scan_file(native, &file, relative, None)
                 }
                 _ => crate::engine::scanrow::scan_file(native, &file, relative, None),
             };
@@ -528,10 +509,10 @@ fn respond(
                 "honor-to-google" => crate::engine::live::honor_to_google::convert(
                     native, &source, &target, &options, token, overwrite, &timings,
                 ),
-                "to-android" => android::convert(
+                "to-android" => crate::engine::live::to_android::convert(
                     native, &source, &target, &options, token, overwrite, &timings,
                 ),
-                "android-to-android" => crate::engine::transfer::convert(
+                "android-to-android" => crate::engine::live::transfer::convert(
                     native, &source, &target, &options, token, overwrite, &timings,
                 ),
                 _ => batch::convert(
@@ -574,7 +555,7 @@ fn respond(
                 (photo.still.to_vec(), photo.video(&data).to_vec())
             };
             let options = AndroidOptions::vendor(req["vendor"].as_str().unwrap_or("honor"));
-            let out = android::assemble(
+            let out = crate::engine::live::motion::assemble(
                 &still_bytes,
                 &video_bytes,
                 &options,
@@ -594,27 +575,12 @@ fn respond(
                 "data_base64": if req["output"].is_string() { Value::Null } else { json!(base64::engine::general_purpose::STANDARD.encode(&out)) },
             }))
         }
-        "android-still" => {
-            let options = AndroidOptions {
-                vendor: "google".into(),
-                container: req["container"].as_str().unwrap_or("jpeg").into(),
-                hdr: "ultra".into(),
-                image_quality: req["image_quality"].as_f64().unwrap_or(0.95),
-                gain_quality: req["gain_quality"].as_f64().unwrap_or(0.95),
-                preserve_jpeg: req["preserve_jpeg"].as_bool().unwrap_or(true),
-            };
-            let (bytes, hdr) = android::prepare_still(
-                native,
-                &first()?,
-                &options,
-                req["legacy_hdr"].as_str() != Some("preserve"),
-            )?;
-            write(&path(req, "output")?, &bytes)?;
-            Ok(json!({"hdr": hdr, "bytes": bytes.len()}))
-        }
         "android-pair" => {
             // Swift `AndroidExport.pair` for the preview and Photos import.
-            let p = android::pair(&first()?, req["time_domain"].as_str().unwrap_or("auto"))?;
+            let p = crate::engine::live::pairing::pair(
+                &first()?,
+                req["time_domain"].as_str().unwrap_or("auto"),
+            )?;
             Ok(json!({
                 "still": p.still.to_string_lossy(),
                 "movie": p.movie.to_string_lossy(),
@@ -717,7 +683,10 @@ fn preview_cover(req: &Value, source: &Path) -> Result<Value> {
     let direction = req["direction"].as_str().unwrap_or("to-apple");
     let (video, cover, movie_path): (Vec<u8>, Option<Cover>, Option<PathBuf>) =
         if direction == "to-android" {
-            let p = android::pair(source, req["time_domain"].as_str().unwrap_or("auto"))?;
+            let p = crate::engine::live::pairing::pair(
+                source,
+                req["time_domain"].as_str().unwrap_or("auto"),
+            )?;
             (
                 read(&p.movie)?,
                 Some(Cover::Frame(p.frame as i64)),

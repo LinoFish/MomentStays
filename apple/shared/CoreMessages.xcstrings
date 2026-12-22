@@ -3865,18 +3865,6 @@
         }
       }
     },
-    "Honor proprietary EHDR reconstructed into universal Ultra HDR + ISO 21496-1 gain map from ISP parameters; primary codestream preserved losslessly and original private trailer remains in the source file": {
-      "comment": "core:honor_ehdr.converted_reason",
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "荣耀私有 EHDR 已按 ISP 参数重建为通用 Ultra HDR + ISO 21496-1 增益图；主图编码无损保留，原私有尾块仅保留在来源文件中"
-          }
-        }
-      }
-    },
     "Huawei": {
       "comment": "core:scan.huawei",
       "extractionState": "manual",

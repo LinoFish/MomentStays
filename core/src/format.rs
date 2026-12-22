@@ -2,7 +2,7 @@
 use crate::mp4::{boxes, image_times, top_level_types};
 use crate::vendor::{locate, OPPO, VIVO};
 use crate::xmp::{integer, packets, vendor_integer, HDR, HEADER};
-use crate::{fail, fail_as, heif, jpeg, sha256_hex, Error, ErrorKind, Result};
+use crate::{fail, fail_as, heif, jpeg, sha256_hex, ErrorKind, Result};
 use std::borrow::Cow;
 use std::collections::HashSet;
 use std::ops::Range;
@@ -385,6 +385,3 @@ fn parse_heif(d: &[u8]) -> Result<MotionPhoto<'_>> {
         },
     })
 }
-
-#[allow(dead_code)]
-fn _unused(_: Error) {}

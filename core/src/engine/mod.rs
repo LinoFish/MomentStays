@@ -17,7 +17,6 @@
 //! on Apple). [`NoNative`] refuses those steps with a clear message, while the standalone JSON driver uses `platform::SystemNative` with the
 //! codecs available on its platform.
 
-pub mod android;
 pub mod batch;
 pub mod batch_plan;
 pub mod burst;
@@ -28,7 +27,6 @@ pub mod decisions;
 pub mod delivery_store;
 pub mod export;
 pub mod hdr;
-pub mod honor;
 pub mod identity;
 pub mod inspection_cache;
 pub mod live;
@@ -44,7 +42,6 @@ pub mod scanrow;
 pub mod static_hdr;
 pub mod static_time;
 pub mod still;
-pub mod transfer;
 pub mod workspace_state;
 
 pub use native::{needs_native, Gray, HeicGain, Native, NoNative, Rgba};
@@ -52,7 +49,7 @@ pub use native::{needs_native, Gray, HeicGain, Native, NoNative, Rgba};
 use crate::{Error, ErrorKind, Result};
 use serde_json::{Map, Value};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 /// Cooperative cancellation, like Swift `StopToken`.
 #[derive(Default)]
@@ -174,14 +171,22 @@ pub fn sorted(v: &Value) -> Value {
     }
 }
 
-/// Write pretty, key-sorted JSON atomically (Swift `NativeBatch.json`).
+/// Write pretty, key-sorted JSON atomically (Swift `NativeBatch.json`),
+/// creating parent directories if needed.
 pub fn write_json(value: &Value, path: &Path) -> Result<()> {
+    static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|e| io_error(parent, e))?;
+        }
+    }
     let mut text = serde_json::to_vec_pretty(&sorted(value))
         .map_err(|e| Error::new(format!("JSON 编码失败：{e}")))?;
     text.push(b'\n');
     let dir = path.parent().unwrap_or(Path::new("."));
+    let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp = dir.join(format!(
-        ".{}.tmp-{}",
+        ".{}.tmp-{}-{seq}",
         path.file_name().and_then(|n| n.to_str()).unwrap_or("json"),
         std::process::id()
     ));
