@@ -996,7 +996,163 @@ fn honor_to_google_live_photo_with_ehdr_obeys_independent_switch() {
     let parsed = format::parse(&result).unwrap();
     assert_eq!(parsed.format, "google-compatible");
     assert!(parsed.ultra);
+    assert!(parsed.timestamp.is_some());
     assert_eq!(parsed.video(&result), mp4.as_slice());
+    let src_parsed = format::parse(&live_ehdr).unwrap();
+    assert_eq!(
+        format::coding_hash(&parsed.still).unwrap(),
+        format::coding_hash(&src_parsed.still).unwrap(),
+        "primary coding hash must stay 100% lossless"
+    );
+    assert!(engine_hdr::honor_private(&parsed.still).unwrap().is_none());
+    let vr = validate_ultrahdr(&result, true, Some(1), 1)
+        .expect("honor-to-google 3-part MotionPhoto + Ultra HDR must pass validate_ultrahdr");
+    assert_eq!(vr.mp_entry_tiff_offset, MPF_ENTRY_TIFF_OFFSET);
+    assert_eq!(vr.motion_photo_bytes, Some(mp4.len()));
+    assert!(vr.mpf_before_dqt && vr.has_iso21496_primary && vr.has_icc_profile);
+}
+
+#[test]
+fn honor_to_google_batch_static_and_live_ehdr_end_to_end() {
+    let mp4 = engine_support::video();
+
+    let mut live_ehdr = build_synthetic_honor_ehdr(32, 24, Some(1), Some(1.194052), true, true);
+    live_ehdr.extend_from_slice(&mp4);
+    let footer = format!(
+        "{:<20}{:<20}{:<20}",
+        "v2_f2",
+        "33:1000",
+        format!("LIVE_{}", mp4.len() + 20)
+    );
+    live_ehdr.extend_from_slice(footer.as_bytes());
+
+    // Track 1 (obfuscated embedded luma) + Track 2 (portrait JSON ExtInfo) static Honor EHDR stills.
+    let static_t2 = build_synthetic_honor_ehdr(32, 24, Some(1), Some(1.35), true, true);
+    let t1_segs = vec![
+        pyjpeg::app(0xE1, &build_exif_with_ifd1_thumbnail(1, false)).unwrap(),
+        build_app7(1.25),
+        build_app9(5461, 100),
+    ];
+    let mut static_t1 = synthetic_jpeg(32, 24, 3, &t1_segs, false);
+    let obf_luma = build_obfuscated_luma_jpeg(32, 24);
+    static_t1.extend_from_slice(&build_honor_tail_variant(
+        &obf_luma,
+        0x0100_0101,
+        EHDR_CALIBRATION_MAGIC,
+        Some(b"\0"),
+    ));
+
+    let dir = Dir::new("honor-to-google-batch-ehdr");
+    let src_dir = dir.0.join("src");
+    std::fs::create_dir_all(&src_dir).unwrap();
+    let live_path = src_dir.join("live.jpg");
+    let static_t1_path = src_dir.join("static_t1.jpg");
+    let static_t2_path = src_dir.join("static_t2.jpg");
+    std::fs::write(&live_path, &live_ehdr).unwrap();
+    std::fs::write(&static_t1_path, &static_t1).unwrap();
+    std::fs::write(&static_t2_path, &static_t2).unwrap();
+
+    let codec = SyntheticCodec {
+        emit_sof_before_dqt: true,
+    };
+
+    // Scan under honor-to-google must admit both live and static Honor EHDR photos.
+    let rows = batch::scan(
+        &codec,
+        std::slice::from_ref(&src_dir),
+        "honor-to-google",
+        &StopToken::new(),
+        Some(1),
+        |_| {},
+        |_, _| {},
+    )
+    .unwrap();
+    assert_eq!(rows.len(), 3);
+    let live_row = rows.iter().find(|r| r.relative == "live.jpg").unwrap();
+    assert!(live_row.is_motion && live_row.hdr == "荣耀私有 HDR");
+    for name in ["static_t1.jpg", "static_t2.jpg"] {
+        let row = rows.iter().find(|r| r.relative == name).unwrap();
+        assert!(
+            !row.is_motion
+                && row.confirmed_static
+                && row.is_static_hdr()
+                && row.hdr == "荣耀私有 HDR",
+            "{name} should scan as static Honor EHDR, got: {row:?}"
+        );
+    }
+
+    // Batch with honor_ehdr = false: live converts preserving private EHDR; static EHDR skipped without failing.
+    let out_off = dir.0.join("out-off");
+    let off_opts = ConversionOptions {
+        direction: "honor-to-google".into(),
+        ..Default::default()
+    };
+    let outcome_off = batch::run(
+        &codec,
+        &batch::RunRequest {
+            sources: std::slice::from_ref(&src_dir),
+            output: &out_off,
+            options: &off_opts,
+            scan_rows: Some(&rows),
+            concurrency: Some(1),
+        },
+        &StopToken::new(),
+        None,
+        |_| {},
+    )
+    .unwrap();
+    assert_eq!(outcome_off.counts.get("converted").copied().unwrap_or(0), 1);
+    assert_eq!(outcome_off.counts.get("skipped").copied().unwrap_or(0), 2);
+    assert_eq!(outcome_off.counts.get("failed").copied().unwrap_or(0), 0);
+
+    // Batch with honor_ehdr = true: live -> 3-part Google MotionPhoto + Ultra HDR; both statics -> Ultra HDR v1.1 + ISO 21496-1.
+    let out_on = dir.0.join("out-on");
+    let on_opts = ConversionOptions {
+        direction: "honor-to-google".into(),
+        honor_ehdr: true,
+        ..Default::default()
+    };
+    let outcome_on = batch::run(
+        &codec,
+        &batch::RunRequest {
+            sources: std::slice::from_ref(&src_dir),
+            output: &out_on,
+            options: &on_opts,
+            scan_rows: Some(&rows),
+            concurrency: Some(1),
+        },
+        &StopToken::new(),
+        None,
+        |_| {},
+    )
+    .unwrap();
+    assert_eq!(outcome_on.counts.get("converted").copied().unwrap_or(0), 3);
+    assert_eq!(outcome_on.counts.get("failed").copied().unwrap_or(0), 0);
+
+    let live_pkg = out_on.join("live.jpg.motionphoto");
+    let live_m = output::verify(&live_pkg).unwrap();
+    let live_out =
+        std::fs::read(live_pkg.join(live_m["output_files"]["motionphoto"].as_str().unwrap()))
+            .unwrap();
+    let live_parsed = format::parse(&live_out).unwrap();
+    assert_eq!(live_parsed.format, "google-compatible");
+    assert!(live_parsed.ultra);
+    assert_eq!(live_parsed.video(&live_out), mp4.as_slice());
+    assert!(validate_ultrahdr(&live_out, true, Some(1), 1).is_ok());
+
+    for (name, orig) in [("static_t1.jpg", &static_t1), ("static_t2.jpg", &static_t2)] {
+        let pkg = out_on.join(format!("{name}.static-hdr"));
+        let m = output::verify(&pkg).unwrap();
+        assert_eq!(m["hdr"]["profile"], honor_ehdr::PROFILE);
+        let out_bytes =
+            std::fs::read(pkg.join(m["output_files"]["static"].as_str().unwrap())).unwrap();
+        assert_eq!(
+            format::coding_hash(&out_bytes).unwrap(),
+            format::coding_hash(orig).unwrap(),
+            "{name} coding hash must be lossless"
+        );
+        assert!(validate_ultrahdr(&out_bytes, false, Some(1), 1).is_ok());
+    }
 }
 
 #[test]

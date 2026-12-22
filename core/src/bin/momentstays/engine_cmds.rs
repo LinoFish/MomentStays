@@ -671,6 +671,51 @@ pub(crate) fn cmd_vendor(args: &[String]) -> Result<()> {
         None => model::cover_of(&parsed)?,
     };
     let (time_us, frame) = resolve_android_cover(video, None, cover, target, domain)?;
+    if target == Vendor::Google
+        && honor_ehdr
+        && !parsed.ultra
+        && momentstays_core::honor_ehdr::preflight(data).is_ok()
+    {
+        let ehdr_opts = momentstays_core::honor_ehdr::Options {
+            preserve_motion_photo: true,
+            motion_photo_timestamp_us: time_us,
+            ..Default::default()
+        };
+        let converted =
+            momentstays_core::honor_ehdr::convert_with_options(&SystemNative, data, &ehdr_opts)?;
+        if !converted.motion_photo_preserved {
+            return Err(err("荣耀 → Google 读回失败：缺少内嵌动态视频"));
+        }
+        let after = format::parse(&converted.bytes)?;
+        if after.format != "google-compatible"
+            || !after.ultra
+            || after.timestamp != Some(time_us)
+            || after.video(&converted.bytes) != video
+            || format::coding_hash(&after.still)? != format::coding_hash(&parsed.still)?
+            || hdr::honor_private(&after.still)?.is_some()
+        {
+            return Err(err("荣耀 → Google 读回失败：主图/HDR/视频或封面不一致"));
+        }
+        let mut hdr_report = momentstays_core::honor_ehdr::report(&converted);
+        if let Some(ext) = hdr::honor_private(&parsed.still)? {
+            hdr_report["private_extension_sha256"] = json!(momentstays_core::sha256_hex(&ext));
+        }
+        hdr::annotate(&mut hdr_report);
+        let parts: [&[u8]; 1] = [&converted.bytes];
+        let bytes = output::write_atomic(Path::new(&output), &parts, output::same_bytes(&parts))?;
+        println!(
+            "{}",
+            json!({
+                "status": "ok",
+                "output": output,
+                "vendor": target.label(),
+                "bytes": bytes,
+                "hdr": hdr_report,
+                "warnings": converted.warnings,
+            })
+        );
+        return Ok(());
+    }
     let processed = hdr::process(
         &SystemNative,
         parsed.still.to_vec(),
