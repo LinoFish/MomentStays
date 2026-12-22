@@ -1096,7 +1096,6 @@ honor_ehdr.decoded_dim_mismatch	Decoded primary dimensions ({p1}x{p2}) do not ma
 honor_ehdr.motion_photo_absent	MotionPhoto preservation requested, but source contains no embedded MP4	已请求保留动态照片，但源文件不含内嵌 MP4
 honor_ehdr.output_decode_failed	Generated Ultra HDR image failed native decode verification	生成的 Ultra HDR 图像无法通过原生解码校验
 honor_ehdr.output_mpf_count_failed	Generated Ultra HDR MPF image count verification failed	生成的 Ultra HDR MPF 图像数量校验失败
-honor_ehdr.converted_reason	Honor proprietary EHDR reconstructed into universal Ultra HDR + ISO 21496-1 gain map from ISP parameters; primary codestream preserved losslessly and original private trailer remains in the source file	荣耀私有 EHDR 已按 ISP 参数重建为通用 Ultra HDR + ISO 21496-1 增益图；主图编码无损保留，原私有尾块仅保留在来源文件中
 honor_ehdr.jpeg_empty	JPEG data is empty	JPEG 数据为空
 honor_ehdr.jpeg_missing_soi	File does not start with JPEG SOI (0xFFD8)	文件不以 JPEG SOI (0xFFD8) 开头
 honor_ehdr.jpeg_missing_marker_prefix	Expected 0xFF marker prefix at JPEG offset {pos} (got 0x{p1})	JPEG 偏移 {pos} 处缺少 0xFF 标记前缀 (实际 0x{p1})

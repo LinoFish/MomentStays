@@ -237,12 +237,9 @@ impl Native for Host {
         }
     }
     fn srgb_icc(&self) -> Result<Vec<u8>> {
-        if self.table().srgb_icc.is_none() {
-            return crate::platform::SystemNative.srgb_icc();
-        }
         let t = self.table();
         let Some(f) = t.srgb_icc else {
-            return needs_native("sRGB ICC 色彩描述");
+            return crate::platform::SystemNative.srgb_icc();
         };
         let (mut out, mut err) = (MsBuffer::default(), MsBuffer::default());
         let code = unsafe { f(t.context, &mut out, &mut err) };
@@ -252,12 +249,9 @@ impl Native for Host {
         Ok(out.0)
     }
     fn decode_gray_jpeg(&self, jpeg: &[u8]) -> Result<Option<Gray>> {
-        if self.table().decode_gray_jpeg.is_none() {
-            return crate::platform::SystemNative.decode_gray_jpeg(jpeg);
-        }
         let t = self.table();
         let Some(f) = t.decode_gray_jpeg else {
-            return needs_native("解码旧 Apple 增益图");
+            return crate::platform::SystemNative.decode_gray_jpeg(jpeg);
         };
         let (mut out, mut err) = (MsBuffer::default(), MsBuffer::default());
         let mut dims = [0i64; 3];
@@ -282,12 +276,9 @@ impl Native for Host {
         crate::platform::SystemNative.decode_srgb_jpeg(jpeg)
     }
     fn encode_gray_jpeg(&self, image: &Gray, quality: f64) -> Result<Vec<u8>> {
-        if self.table().encode_gray_jpeg.is_none() {
-            return crate::platform::SystemNative.encode_gray_jpeg(image, quality);
-        }
         let t = self.table();
         let Some(f) = t.encode_gray_jpeg else {
-            return needs_native("编码增益图 JPEG");
+            return crate::platform::SystemNative.encode_gray_jpeg(image, quality);
         };
         let (mut out, mut err) = (MsBuffer::default(), MsBuffer::default());
         let code = unsafe {
@@ -307,12 +298,9 @@ impl Native for Host {
         Ok(out.0)
     }
     fn reencode_jpeg(&self, path: &Path, quality: f64) -> Result<Vec<u8>> {
-        if self.table().reencode_jpeg.is_none() {
-            return crate::platform::SystemNative.reencode_jpeg(path, quality);
-        }
         let t = self.table();
         let Some(f) = t.reencode_jpeg else {
-            return needs_native("重新编码静态图");
+            return crate::platform::SystemNative.reencode_jpeg(path, quality);
         };
         let p = cstring(path)?;
         let (mut out, mut err) = (MsBuffer::default(), MsBuffer::default());
@@ -321,12 +309,9 @@ impl Native for Host {
         Ok(out.0)
     }
     fn heic_gain_map(&self, path: &Path) -> Result<Option<HeicGain>> {
-        if self.table().heic_gain_map.is_none() {
-            return crate::platform::SystemNative.heic_gain_map(path);
-        }
         let t = self.table();
         let Some(f) = t.heic_gain_map else {
-            return needs_native("读取 HEIC HDR 增益图");
+            return crate::platform::SystemNative.heic_gain_map(path);
         };
         let p = cstring(path)?;
         let (mut info, mut pixels, mut err) = (
@@ -372,12 +357,9 @@ impl Native for Host {
         track: usize,
         time_seconds: f64,
     ) -> Result<(Vec<u8>, u32, u32)> {
-        if self.table().frame_jpeg.is_none() {
-            return crate::platform::SystemNative.frame_jpeg(video, track, time_seconds);
-        }
         let t = self.table();
         let Some(f) = t.frame_jpeg else {
-            return needs_native("解码辅助轨高清画面");
+            return crate::platform::SystemNative.frame_jpeg(video, track, time_seconds);
         };
         let p = cstring(video)?;
         let (mut out, mut err) = (MsBuffer::default(), MsBuffer::default());
@@ -478,17 +460,7 @@ pub unsafe extern "C" fn ms_core_engine(
     len: usize,
     token: *const StopToken,
 ) -> *mut crate::ffi::Response {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<Value> {
-        if len > isize::MAX as usize || (request.is_null() && len != 0) {
-            return Err(Error::new("Rust bridge: invalid input buffer"));
-        }
-        let bytes = if len == 0 {
-            &[][..]
-        } else {
-            std::slice::from_raw_parts(request, len)
-        };
-        let req: Value =
-            serde_json::from_slice(bytes).map_err(|_| Error::new("Missing request"))?;
+    run_json_cabi_raw(request, len, false, |req| {
         let own = StopToken::new();
         let token = token.as_ref().unwrap_or(&own);
         if native.is_null() {
@@ -496,20 +468,12 @@ pub unsafe extern "C" fn ms_core_engine(
                 &crate::platform::SystemNative,
                 &request::NoEvents,
                 token,
-                &req,
+                req,
             );
         }
         let host = Host(native, req["messages"] == true);
-        request::handle(&host, &host, token, &req)
-    }));
-    let value = match result {
-        Ok(Ok(v)) => v,
-        Ok(Err(e)) => {
-            json!({"error": e.0, "error_kind": e.kind().code(), "error_message": crate::messages::encode(&e.0)})
-        }
-        Err(_) => json!({"error": "Rust core panic; request rejected"}),
-    };
-    Box::into_raw(Box::new(crate::ffi::Response::json(value)))
+        request::handle(&host, &host, token, req)
+    })
 }
 
 /// Telemetry counters of an [`InspectionCache`].
@@ -629,20 +593,10 @@ pub unsafe extern "C" fn ms_inspection_cache_rows(
     len: usize,
     token: *const StopToken,
 ) -> *mut crate::ffi::Response {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<Value> {
+    run_json_cabi(request, len, |req| {
         let Some(cache) = cache.as_ref() else {
             return Err(Error::new("Rust bridge: missing inspection cache"));
         };
-        if len > isize::MAX as usize || (request.is_null() && len != 0) {
-            return Err(Error::new("Rust bridge: invalid input buffer"));
-        }
-        let bytes = if len == 0 {
-            &[][..]
-        } else {
-            std::slice::from_raw_parts(request, len)
-        };
-        let req: Value =
-            serde_json::from_slice(bytes).map_err(|_| Error::new("Missing request"))?;
         let sources: Vec<Url> = req["sources"]
             .as_array()
             .map(|a| a.iter().filter_map(Url::from_json).collect())
@@ -667,30 +621,30 @@ pub unsafe extern "C" fn ms_inspection_cache_rows(
             cache.scan_rows(&host, &host, token, &sources, direction, stream_only)?
         };
 
-        let mut reply = if stream_only {
+        Ok(if stream_only {
             json!({"count": count})
         } else {
             json!({
                 "rows": rows.iter().map(row_json).collect::<Vec<_>>(),
                 "count": count,
             })
-        };
-        if annotate_messages {
-            crate::messages::annotate(&mut reply);
-        }
-        Ok(reply)
-    }));
-    let value = match result {
-        Ok(Ok(v)) => v,
-        Ok(Err(e)) => {
-            json!({"error": e.0, "error_kind": e.kind().code(), "error_message": crate::messages::encode(&e.0)})
-        }
-        Err(_) => json!({"error": "Rust core panic; request rejected"}),
-    };
-    Box::into_raw(Box::new(crate::ffi::Response::json(value)))
+        })
+    })
 }
 
 unsafe fn run_json_cabi<F>(request: *const u8, len: usize, f: F) -> *mut crate::ffi::Response
+where
+    F: FnOnce(&Value) -> Result<Value>,
+{
+    run_json_cabi_raw(request, len, true, f)
+}
+
+unsafe fn run_json_cabi_raw<F>(
+    request: *const u8,
+    len: usize,
+    annotate: bool,
+    f: F,
+) -> *mut crate::ffi::Response
 where
     F: FnOnce(&Value) -> Result<Value>,
 {
@@ -706,7 +660,7 @@ where
         let req: Value =
             serde_json::from_slice(bytes).map_err(|_| Error::new("Missing request"))?;
         let mut reply = f(&req)?;
-        if req["messages"] == true {
+        if annotate && req["messages"] == true {
             crate::messages::annotate(&mut reply);
         }
         Ok(reply)

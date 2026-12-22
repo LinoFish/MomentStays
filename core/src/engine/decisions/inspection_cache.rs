@@ -29,14 +29,6 @@
 //! * after the row (`finish`): the capture-time facts are read once per
 //!   entry, the Honor private HDR preflight once per entry and only for an
 //!   Honor private HDR row.
-//!
-//! The tables (`inspection-cache-tables`) cover every combination of facts,
-//! so the app asks the core once per process and never per file; a single
-//! decision is `inspection-cache-plan` with a `stage`.
-use crate::engine::burst;
-use crate::engine::decisions::settings::DIRECTIONS;
-use crate::{fail, Result};
-use serde_json::{json, Value};
 
 const TO_APPLE: &str = "to-apple";
 const TO_ANDROID: &str = "to-android";
@@ -50,20 +42,6 @@ pub enum Neutral {
     None,
     Error,
     Snapshot,
-}
-
-impl Neutral {
-    pub const ALL: [Neutral; 3] = [Neutral::None, Neutral::Error, Neutral::Snapshot];
-    pub fn name(self) -> &'static str {
-        match self {
-            Neutral::None => "none",
-            Neutral::Error => "error",
-            Neutral::Snapshot => "snapshot",
-        }
-    }
-    fn parse(s: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|n| n.name() == s)
-    }
 }
 
 /// Facts about one selected file before it is read.
@@ -248,113 +226,6 @@ pub fn evict_unselected(cancelled: bool) -> bool {
     !cancelled
 }
 
-fn entry_json(p: EntryPlan) -> Value {
-    json!({
-        "action": match p.action { EntryAction::Missing => "missing", EntryAction::Limited => "limited", EntryAction::Inspect => "inspect" },
-        "replace": p.replace,
-        "check_pair": p.check_pair,
-    })
-}
-
-fn projection_json(p: ProjectionPlan) -> Value {
-    json!({
-        "reset_pair": p.reset_pair,
-        "source": match p.source { Source::Cached => "cached", Source::PairValidation => "pair-validation", Source::Read => "read" },
-        "neutral": p.neutral.map(|n| match n { NeutralUse::Parse => "parse", NeutralUse::StoredError => "stored-error", NeutralUse::SnapshotElseParse => "snapshot-else-parse" }),
-        "row": match p.row { RowFrom::Cached => "cached", RowFrom::PairValidation => "pair-validation", RowFrom::NeutralRow => "neutral-row", RowFrom::TransferValidation => "transfer-validation" },
-    })
-}
-
-fn finish_json(p: FinishPlan) -> Value {
-    json!({"check_time": p.check_time, "preflight_hdr": p.preflight_hdr})
-}
-
-const BOOLS: [bool; 2] = [false, true];
-
-/// Every decision over every combination of facts.
-pub fn tables_json() -> Value {
-    let mut entries = Vec::new();
-    let mut projections = Vec::new();
-    for d in DIRECTIONS {
-        for version_present in BOOLS {
-            for entry_matches in BOOLS {
-                for over_limit in BOOLS {
-                    for burst_candidate in BOOLS {
-                        let f = EntryFacts {
-                            version_present,
-                            entry_matches,
-                            over_limit,
-                            burst_candidate,
-                        };
-                        entries.push(json!({
-                            "direction": d, "version_present": version_present, "entry_matches": entry_matches,
-                            "over_limit": over_limit, "burst_candidate": burst_candidate, "plan": entry_json(entry(d, f)),
-                        }));
-                    }
-                }
-            }
-        }
-        for check_pair in BOOLS {
-            for pair_changed in BOOLS {
-                for cached in BOOLS {
-                    for neutral in Neutral::ALL {
-                        let f = ProjectionFacts {
-                            pair_changed,
-                            cached,
-                            neutral,
-                        };
-                        if !reachable(d, check_pair, f) {
-                            continue;
-                        }
-                        projections.push(json!({
-                            "direction": d, "check_pair": check_pair, "pair_changed": pair_changed, "cached": cached,
-                            "neutral": neutral.name(), "plan": projection_json(projection(d, check_pair, f)),
-                        }));
-                    }
-                }
-            }
-        }
-    }
-    let mut finishes = Vec::new();
-    for time_checked in BOOLS {
-        for honor_private_hdr in BOOLS {
-            for hdr_checked in BOOLS {
-                let f = FinishFacts {
-                    time_checked,
-                    honor_private_hdr,
-                    hdr_checked,
-                };
-                finishes.push(json!({
-                    "time_checked": time_checked, "honor_private_hdr": honor_private_hdr, "hdr_checked": hdr_checked,
-                    "plan": finish_json(finish(f)),
-                }));
-            }
-        }
-    }
-    json!({
-        "max_image": burst::MAX_IMAGE,
-        "entry": entries,
-        "projection": projections,
-        "finish": finishes,
-        "evict_unselected": {"completed": evict_unselected(false), "cancelled": evict_unselected(true)},
-        // `require_present`: every stamp must have had a version (a folder
-        // that could not be read never validates a stored inventory or
-        // listing); otherwise two missing versions compare equal (a sibling
-        // that is not a regular file).
-        "stamps": {
-            "inventory": {"require_present": true},
-            "listing": {"require_present": true},
-            "siblings": {"require_present": false},
-        },
-        "extensions": {
-            "inventory": STILL_EXTENSIONS,
-            "movie_source": MOVIE_EXTENSIONS,
-            "pair_siblings": MOVIE_EXTENSIONS,
-            "selection_siblings": STILL_EXTENSIONS.iter().chain(MOVIE_EXTENSIONS.iter()).collect::<Vec<_>>(),
-        },
-    })
-}
-
 /// Whether recorded stamps validate a stored listing, inventory or
 /// selection: same count, each equal (absent versions equal each other),
 /// and, when `require_present`, none absent.
@@ -368,79 +239,12 @@ pub fn stamps_valid(
         && (!require_present || recorded.iter().all(Option::is_some))
 }
 
-fn flag(req: &Value, key: &str) -> Result<bool> {
-    match req[key].as_bool() {
-        Some(b) => Ok(b),
-        None => fail(format!("缺少 {key}")),
-    }
-}
-
-fn direction(req: &Value) -> Result<&str> {
-    match req["direction"].as_str() {
-        Some(d) if DIRECTIONS.contains(&d) => Ok(d),
-        _ => fail("未知转换方向"),
-    }
-}
-
-/// `inspection-cache-plan`: one decision, `stage` `entry` / `projection` /
-/// `finish` / `evict` / `stamps`.
-pub fn plan_request(req: &Value) -> Result<Value> {
-    match req["stage"].as_str() {
-        Some("entry") => Ok(entry_json(entry(
-            direction(req)?,
-            EntryFacts {
-                version_present: flag(req, "version_present")?,
-                entry_matches: flag(req, "entry_matches")?,
-                over_limit: flag(req, "over_limit")?,
-                burst_candidate: flag(req, "burst_candidate")?,
-            },
-        ))),
-        Some("projection") => {
-            let d = direction(req)?;
-            let check_pair = flag(req, "check_pair")?;
-            let f = ProjectionFacts {
-                pair_changed: flag(req, "pair_changed")?,
-                cached: flag(req, "cached")?,
-                neutral: match req["neutral"].as_str().and_then(Neutral::parse) {
-                    Some(n) => n,
-                    None => return fail("未知中性解析状态"),
-                },
-            };
-            if !reachable(d, check_pair, f) {
-                return fail("不可达的检查状态");
-            }
-            Ok(projection_json(projection(d, check_pair, f)))
-        }
-        Some("finish") => Ok(finish_json(finish(FinishFacts {
-            time_checked: flag(req, "time_checked")?,
-            honor_private_hdr: flag(req, "honor_private_hdr")?,
-            hdr_checked: flag(req, "hdr_checked")?,
-        }))),
-        Some("evict") => Ok(json!({"evict": evict_unselected(flag(req, "cancelled")?)})),
-        Some("stamps") => {
-            let read = |key: &str| -> Option<Vec<Option<&str>>> {
-                req[key]
-                    .as_array()?
-                    .iter()
-                    .map(|v| match v {
-                        Value::Null => Some(None),
-                        Value::String(s) => Some(Some(s.as_str())),
-                        _ => None,
-                    })
-                    .collect()
-            };
-            let (Some(recorded), Some(current)) = (read("recorded"), read("current")) else {
-                return fail("缺少版本列表");
-            };
-            Ok(json!({"valid": stamps_valid(flag(req, "require_present")?, &recorded, &current)}))
-        }
-        _ => fail("未知检查阶段"),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::decisions::settings::DIRECTIONS;
+
+    const BOOLS: [bool; 2] = [false, true];
 
     fn facts(present: bool, matches: bool, over: bool, burst: bool) -> EntryFacts {
         EntryFacts {
@@ -571,43 +375,5 @@ mod tests {
         assert!(!stamps_valid(false, &[Some("a")], &[Some("b")]));
         assert!(!stamps_valid(false, &[Some("a")], &[Some("a"), Some("b")]));
         assert!(stamps_valid(true, &[], &[]));
-    }
-
-    #[test]
-    fn tables_cover_every_reachable_fact() {
-        let t = tables_json();
-        assert_eq!(t["entry"].as_array().unwrap().len(), DIRECTIONS.len() * 16);
-        assert_eq!(t["finish"].as_array().unwrap().len(), 8);
-        let projections = t["projection"].as_array().unwrap();
-        let mut expected = 0;
-        for d in DIRECTIONS {
-            for c in BOOLS {
-                for p in BOOLS {
-                    for cached in BOOLS {
-                        for n in Neutral::ALL {
-                            if reachable(
-                                d,
-                                c,
-                                ProjectionFacts {
-                                    pair_changed: p,
-                                    cached,
-                                    neutral: n,
-                                },
-                            ) {
-                                expected += 1;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        assert_eq!(projections.len(), expected);
-        assert_eq!(t["max_image"], json!(256u64 << 20));
-        let one = plan_request(&json!({"stage":"entry","direction":"to-android","version_present":true,"entry_matches":false,"over_limit":false,"burst_candidate":false})).unwrap();
-        assert_eq!(
-            one,
-            json!({"action":"inspect","replace":true,"check_pair":true})
-        );
-        assert!(plan_request(&json!({"stage":"entry","direction":"x"})).is_err());
     }
 }

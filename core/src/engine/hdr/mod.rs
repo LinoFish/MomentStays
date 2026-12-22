@@ -113,29 +113,7 @@ fn process_inner(native: &dyn Native, image: Vec<u8>, options: Options) -> Resul
                     ),
                 },
                 Err(_) if honor::preflight(&out.image).is_ok() => {
-                    match honor::convert(native, &out.image) {
-                        Ok(converted) => {
-                            out.image = converted;
-                            out.report
-                                .insert("status".into(), json!("converted-experimental"));
-                            out.report.insert("output".into(), json!("ultra-hdr"));
-                            out.report.insert("profile".into(), json!(honor::PROFILE));
-                            out.report.insert("stops".into(), json!(honor::STOPS));
-                            out.report.insert("offset_sdr".into(), json!(honor::OFFSET));
-                            out.report.insert("offset_hdr".into(), json!(honor::OFFSET));
-                            (
-                                "荣耀 EHDR 已按实验配置转为 Ultra HDR，无需参考图；主图编码及原私有扩展均已保留。已比较四组官方编辑成片，但未证明完整原 HDR 还原，局部差异仍可能存在".to_string(),
-                                true,
-                            )
-                        }
-                        Err(e) => (
-                            format!(
-                                "{}；原私有 HDR 静态扩展已保留，Apple 设备可能仅显示 SDR",
-                                e.0
-                            ),
-                            true,
-                        ),
-                    }
+                    try_honor_experimental(native, &mut out)
                 }
                 Err(preflight_err) => (
                     format!(
@@ -146,29 +124,7 @@ fn process_inner(native: &dyn Native, image: Vec<u8>, options: Options) -> Resul
                 ),
             }
         } else if options.try_private_hdr && honor::preflight(&out.image).is_ok() {
-            match honor::convert(native, &out.image) {
-                Ok(converted) => {
-                    out.image = converted;
-                    out.report
-                        .insert("status".into(), json!("converted-experimental"));
-                    out.report.insert("output".into(), json!("ultra-hdr"));
-                    out.report.insert("profile".into(), json!(honor::PROFILE));
-                    out.report.insert("stops".into(), json!(honor::STOPS));
-                    out.report.insert("offset_sdr".into(), json!(honor::OFFSET));
-                    out.report.insert("offset_hdr".into(), json!(honor::OFFSET));
-                    (
-                        "荣耀 EHDR 已按实验配置转为 Ultra HDR，无需参考图；主图编码及原私有扩展均已保留。已比较四组官方编辑成片，但未证明完整原 HDR 还原，局部差异仍可能存在".to_string(),
-                        true,
-                    )
-                }
-                Err(e) => (
-                    format!(
-                        "{}；原私有 HDR 静态扩展已保留，Apple 设备可能仅显示 SDR",
-                        e.0
-                    ),
-                    true,
-                ),
-            }
+            try_honor_experimental(native, &mut out)
         } else {
             (
                 "私有 HDR 尝试转换已关闭，荣耀静态扩展原样保留；Apple 设备可能仅显示 SDR"
@@ -246,6 +202,32 @@ pub fn summary(report: &Value) -> String {
         report["reason"].as_str().unwrap_or("按实际支持处理")
     )
 }
+fn try_honor_experimental(native: &dyn Native, out: &mut Processed) -> (String, bool) {
+    match honor::convert(native, &out.image) {
+        Ok(converted) => {
+            out.image = converted;
+            out.report
+                .insert("status".into(), json!("converted-experimental"));
+            out.report.insert("output".into(), json!("ultra-hdr"));
+            out.report.insert("profile".into(), json!(honor::PROFILE));
+            out.report.insert("stops".into(), json!(honor::STOPS));
+            out.report.insert("offset_sdr".into(), json!(honor::OFFSET));
+            out.report.insert("offset_hdr".into(), json!(honor::OFFSET));
+            (
+                "荣耀 EHDR 已按实验配置转为 Ultra HDR，无需参考图；主图编码及原私有扩展均已保留。已比较四组官方编辑成片，但未证明完整原 HDR 还原，局部差异仍可能存在".to_string(),
+                true,
+            )
+        }
+        Err(e) => (
+            format!(
+                "{}；原私有 HDR 静态扩展已保留，Apple 设备可能仅显示 SDR",
+                e.0
+            ),
+            true,
+        ),
+    }
+}
+
 pub fn annotate(report: &mut Value) {
     report["policy"] = json!(POLICY);
     report["outcome"] = json!(outcome(report));

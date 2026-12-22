@@ -1082,7 +1082,6 @@ pub fn msgid(code: &str) -> Option<&'static str> {
         "honor_ehdr.motion_photo_absent" => N_("MotionPhoto preservation requested, but source contains no embedded MP4"),
         "honor_ehdr.output_decode_failed" => N_("Generated Ultra HDR image failed native decode verification"),
         "honor_ehdr.output_mpf_count_failed" => N_("Generated Ultra HDR MPF image count verification failed"),
-        "honor_ehdr.converted_reason" => N_("Honor proprietary EHDR reconstructed into universal Ultra HDR + ISO 21496-1 gain map from ISP parameters; primary codestream preserved losslessly and original private trailer remains in the source file"),
         "honor_ehdr.jpeg_empty" => N_("JPEG data is empty"),
         "honor_ehdr.jpeg_missing_soi" => N_("File does not start with JPEG SOI (0xFFD8)"),
         "honor_ehdr.jpeg_missing_marker_prefix" => N_("Expected 0xFF marker prefix at JPEG offset {pos} (got 0x{p1})"),
