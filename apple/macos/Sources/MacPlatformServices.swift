@@ -170,14 +170,8 @@ final class MacPlatformServices: NSObject {
     }
 
     func chooseOutput() {
-        if model.settings.direction == .toApple { chooseDestination(.folder); return }
-        guard !model.isBusy, !model.sharing, !model.isPreview, let parent = settingsDialogParent else { return }
-        let panel = NSOpenPanel(); panel.title = AppText.text("选择输出位置"); panel.prompt = AppText.text("选择")
-        panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.canCreateDirectories = true
-        panel.directoryURL = model.output?.deletingLastPathComponent()
-        panel.beginSheetModal(for: parent) { [weak self] response in
-            if response == .OK, let url = panel.url { self?.model.setOutput(url) }
-        }
+        let target: OutputDestination = model.settings.destination == .folderAndShare ? .folderAndShare : .folder
+        chooseDestination(target)
     }
 
     func importPhotos() {
@@ -447,26 +441,43 @@ final class MacPlatformServices: NSObject {
 
     private var outputChoiceRequest = UUID()
     func chooseDestination(_ destination: OutputDestination) {
-        guard model.settings.direction == .toApple, !model.isBusy, !model.sharing, !model.isPreview,
-              [.folder,.photos,.folderAndPhotos].contains(destination),
-              model.settings.exportMode != .auxiliaryOnly || destination == .folder,
+        guard !model.isBusy, !model.sharing, !model.isPreview,
               let parent = settingsDialogParent else { return }
+        let isToApple = model.settings.direction == .toApple
+        if isToApple {
+            guard [.folder,.photos,.folderAndPhotos].contains(destination),
+                  model.settings.exportMode != .auxiliaryOnly || destination == .folder else { return }
+        } else {
+            guard model.settings.destinations.contains(destination) else { return }
+        }
         let request = UUID(); outputChoiceRequest = request
         let snapshot = model.settings, sources = model.sources
         func commit(_ folder: URL?, _ albumID: String?, _ title: String?) {
             guard self.outputChoiceRequest == request, self.model.settings == snapshot, self.model.sources == sources else { return }
-            self.model.confirmOutput(destination:destination,folder:folder,albumID:albumID,albumTitle:title)
+            if isToApple {
+                self.model.confirmOutput(destination:destination,folder:folder,albumID:albumID,albumTitle:title)
+            } else if destination == .share {
+                self.model.selectDeliveryMode(.share)
+            } else if let folder = folder {
+                let normalized = NativeBatch.normalized(folder)
+                self.model.selectDeliveryMode(destination)
+                self.model.setOutput(folder)
+                if self.model.output != normalized {
+                    self.model.selectDeliveryMode(snapshot.destination)
+                }
+            }
         }
         func album(_ folder: URL?) {
             self.pickAlbum(parent:parent) { id,title in commit(folder,id,title) }
         }
         if destination == .photos { album(nil); return }
+        if destination == .share { commit(nil,nil,nil); return }
         let panel = NSOpenPanel(); panel.title = AppText.text("选择输出文件夹"); panel.prompt = AppText.text("选择")
         panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.canCreateDirectories = true
         panel.directoryURL = model.output
         panel.beginSheetModal(for:parent) { response in
             guard response == .OK, let folder = panel.url else { return }
-            if destination == .folder { commit(folder,nil,nil) }
+            if destination == .folder || destination == .folderAndShare { commit(folder,nil,nil) }
             else { DispatchQueue.main.async { album(folder) } }
         }
     }
