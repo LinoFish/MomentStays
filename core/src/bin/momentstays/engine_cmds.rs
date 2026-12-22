@@ -181,7 +181,7 @@ pub(crate) fn cmd_scan(args: &[String]) -> Result<()> {
 }
 
 /// App-level batch workflow (`engine::batch::run` + `platform::SystemNative`):
-/// `.livephoto` / `.motionphoto` package folders, manifests, resume, bursts,
+/// Apple Live Photo packages, flat media, optional manifests, resume, bursts,
 /// static HDR and bidirectional pairing.
 pub(crate) fn cmd_batch(args: &[String]) -> ExitCode {
     let res = (|| -> Result<ExitCode> {
@@ -243,7 +243,10 @@ pub(crate) fn cmd_batch(args: &[String]) -> ExitCode {
         let jobs = parse_jobs(o.take_any(&["--jobs", "-j"])?)?;
         let legacy_hdr = o.has("--legacy-hdr");
         let honor_ehdr = o.has("--honor-ehdr");
-        let export_data_files = !(o.has("--no-manifest") || o.has("--no-data-files"));
+        let data = o.has("--data-files");
+        let no_manifest = o.has("--no-manifest");
+        let no_data = o.has("--no-data-files");
+        let export_data_files = data && !no_manifest && !no_data;
         let exif_file_times = o.has("--exif-file-times");
         o.reject_unknown_flags()?;
         if o.rest.is_empty() {
@@ -264,6 +267,7 @@ pub(crate) fn cmd_batch(args: &[String]) -> ExitCode {
             video_track: video_track.into(),
             output_mode: output_mode.into(),
             export_data_files,
+            folder_export: true,
             exif_file_times,
             ..ConversionOptions::default()
         };

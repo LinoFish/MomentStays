@@ -258,6 +258,11 @@ pub fn request(req: &Value) -> Value {
             if deliver {
                 let output = text(f, "output");
                 let paths: Vec<String> = match output {
+                    Some(dir) if f["verification"]["flat_namespace"].is_string() => names
+                        .iter()
+                        .filter(|(role, _)| !crate::engine::folder_export::archive(role))
+                        .map(|(_, n)| format!("{}/{}", dir.trim_end_matches('/'), n))
+                        .collect(),
                     Some(dir) => ["still", "static", "motionphoto", "video"]
                         .iter()
                         .filter_map(|r| names.get(*r))

@@ -266,7 +266,7 @@ impl Default for ExportSettings {
             gain_quality: 0.95,
             legacy_hdr: false,
             honor_ehdr: false,
-            export_data_files: true,
+            export_data_files: false,
             exif_file_times: false,
             existing_output: ExistingOutput::Resume,
             live_conversion: true,
@@ -452,10 +452,15 @@ pub fn batch_request(
 
 /// `export-plan` request that freezes the complete resources of photos
 /// exported unchanged (`kind: originals`).
-pub fn originals_plan_request(direction: Direction, rows: &[Value]) -> Value {
+pub fn originals_plan_request(
+    direction: Direction,
+    rows: &[Value],
+    export_data_files: bool,
+) -> Value {
     json!({
         "mode": "export-plan",
         "kind": "originals",
+        "export_data_files": export_data_files,
         "direction": direction.engine(),
         "items": rows.iter().map(|row| json!({
             "source": row["source"],
@@ -488,7 +493,7 @@ mod tests {
         assert!(!s.exif_file_times);
         assert!(!s.photo_time_repair);
         assert!(s.photo_time().is_none());
-        assert!(s.export_data_files);
+        assert!(!s.export_data_files);
         assert!(s.live_conversion && s.burst_conversion);
         assert_eq!(s.direction, Direction::ToApple);
     }
@@ -599,7 +604,7 @@ mod tests {
     #[test]
     fn originals_requests() {
         let row = json!({"source": "/in/a.jpg", "relative": "a.jpg"});
-        let plan = originals_plan_request(Direction::ToApple, std::slice::from_ref(&row));
+        let plan = originals_plan_request(Direction::ToApple, std::slice::from_ref(&row), false);
         assert_eq!(plan["mode"], "export-plan");
         assert_eq!(plan["items"][0]["scan_row"], row);
         assert_eq!(plan["items"][0]["source_kind"], "local");

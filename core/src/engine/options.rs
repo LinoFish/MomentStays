@@ -63,6 +63,8 @@ pub struct ConversionOptions {
     pub output_mode: String,
     pub repair_auxiliary_duration: bool,
     pub export_data_files: bool,
+    /// Publish user folder output rather than internal conversion packages.
+    pub folder_export: bool,
     /// Stamp output files with the photo's EXIF capture time instead of
     /// the source file's modification time (Advanced Settings, default
     /// off). Recorded in the options JSON only when enabled, so existing
@@ -92,6 +94,7 @@ impl Default for ConversionOptions {
             output_mode: "livephoto".into(),
             repair_auxiliary_duration: false,
             export_data_files: true,
+            folder_export: false,
             exif_file_times: false,
             photo_time: None,
             cover_index: None,
@@ -231,7 +234,8 @@ impl ConversionOptions {
             video_track: s("video_track", "primary"),
             output_mode: s("output_mode", "livephoto"),
             repair_auxiliary_duration: b("repair_auxiliary_duration", false),
-            export_data_files: b("export_data_files", true),
+            export_data_files: b("export_data_files", !b("folder_export", false)),
+            folder_export: b("folder_export", false),
             exif_file_times: b("exif_file_times", false),
             photo_time: req.get("photo_time").filter(|v| v.is_object()).cloned(),
             cover_index: req["cover_candidate_index"].as_i64(),

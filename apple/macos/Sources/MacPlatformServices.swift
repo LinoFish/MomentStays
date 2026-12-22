@@ -236,7 +236,9 @@ final class MacPlatformServices: NSObject {
             pendingOriginalExport = nil
             if review.choice != .none {
                 let candidates = model.items.filter { review.readyIDs.contains($0.id) }.map(\.row) + review.originalRows
-                let request = FileExportRequest.originals(candidates,direction:review.settings.direction,photos:Set(origins.keys))
+                let request = FileExportRequest.originals(candidates,direction:review.settings.direction,photos:Set(origins.keys),
+                    folderExport:review.choice == .separateLocation || !review.settings.destination.usesCache,
+                    exportDataFiles:review.settings.exportDataFiles)
                 pendingOriginalExport = FileExportRecord(kind:"originals",output:review.choice == .sameLocation ? "" : review.originalsOutput?.path ?? "",
                     request:try JSONSerialization.data(withJSONObject:request,options:.sortedKeys))
             }
@@ -362,7 +364,7 @@ final class MacPlatformServices: NSObject {
             guard let self = self, response == .OK, let output = panel.url else { return }
             do {
                 try CoreInputSelection.validateOutput(sources:self.model.sources,output:output)
-                let request = try FileExportRequest.results(task.results)
+                let request = try FileExportRequest.results(task.results,exportDataFiles:self.model.settings.exportDataFiles)
                 let record = FileExportRecord(kind:"results",output:output.path,request:try JSONSerialization.data(withJSONObject:request,options:.sortedKeys))
                 self.runResultExport(task,record:record)
             } catch { self.model.errorMessage = error.localizedDescription }

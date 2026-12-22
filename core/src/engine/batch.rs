@@ -1,10 +1,10 @@
 //! Batch queue, bounded scheduling, cancellation, scan delivery and output decisions.
 //! Single-item workflows and output integrity have independent owners.
-use crate::engine::decisions::scheduling;
 use crate::engine::live::{pairing as android, to_android, transfer};
 use crate::engine::options::ConversionOptions;
 use crate::engine::paths::{self, json as s};
 use crate::engine::scanrow::{self, ScanRow, SourceVersion};
+use crate::engine::{decisions::scheduling, folder_export};
 use crate::engine::{failure, io_error, uuid, write_json, Native, StopToken, Timings};
 use crate::Result;
 use serde_json::{json, Value};
@@ -312,8 +312,10 @@ pub struct Plan {
     pub statics: Vec<usize>,
     /// Entries that run, in run order (static entries and followers excluded).
     pub active: Vec<usize>,
-    /// The output package of each `active` entry.
+    /// The output package or shared directory of each `active` entry.
     pub targets: Vec<PathBuf>,
+    /// A flat export targets a directory shared by independently named groups.
+    pub flat_namespaces: Vec<Option<String>>,
     /// Progress total: every entry but the static ones.
     pub total: usize,
     /// Two targets fold to the same path (case-insensitively).
@@ -451,9 +453,35 @@ pub fn plan(
             ))
         })
         .collect();
-    let folded: HashSet<String> = targets
+    let flat_namespaces: Vec<_> = active
         .iter()
-        .map(|t| t.to_string_lossy().to_lowercase())
+        .map(|i| {
+            let flat = options.folder_export
+                && (kinds[*i] != Kind::Convert
+                    || options.direction != "to-apple"
+                    || options.output_mode == "auxiliary-only");
+            flat.then(|| {
+                let key = burst_jobs.get(i).and_then(|(p, _)| p["id"].as_str());
+                folder_export::namespace(suffix, key.unwrap_or(&entries[*i].to_string_lossy()))
+            })
+        })
+        .collect();
+    let targets: Vec<_> = targets
+        .into_iter()
+        .zip(&active)
+        .zip(&flat_namespaces)
+        .map(|((target, index), namespace)| {
+            if namespace.is_some() {
+                roots[*index].clone()
+            } else {
+                target
+            }
+        })
+        .collect();
+    let folded: HashSet<_> = targets
+        .iter()
+        .zip(&flat_namespaces)
+        .map(|(path, namespace)| (path.to_string_lossy().to_lowercase(), namespace))
         .collect();
     let clash = folded.len() != targets.len();
     Plan {
@@ -465,6 +493,7 @@ pub fn plan(
         statics,
         active,
         targets,
+        flat_namespaces,
         total,
         clash,
     }
@@ -620,6 +649,14 @@ pub fn execute(
     if !active.is_empty() {
         std::fs::create_dir_all(destination).map_err(|e| io_error(destination, e))?;
     }
+    let staging_options =
+        plan.flat_namespaces
+            .iter()
+            .any(Option::is_some)
+            .then(|| ConversionOptions {
+                export_data_files: true,
+                ..options.clone()
+            });
     let decision_lock = Mutex::new(());
     let heavy = is_heavy_batch(options, entries, active);
     let workers = ctx.concurrency.unwrap_or_else(|| {
@@ -642,7 +679,19 @@ pub fn execute(
         token,
         |offset| {
             let file = &active_files[offset];
-            let target = &targets[offset];
+            let destination = &targets[offset];
+            let namespace = plan.flat_namespaces[offset].as_deref();
+            let stage = match namespace
+                .map(|_| Stage::new(&destination.join("result")))
+                .transpose()
+            {
+                Ok(stage) => stage,
+                Err(e) => return json!({"status":"failed","source":s(file),"detail":e.0}),
+            };
+            let staged_target = stage.as_ref().map(|s| s.path().join("result"));
+            let target = staged_target.as_ref().unwrap_or(destination);
+            // Keep the checked manifest in private staging until the flat
+            // publication projects it onto the exported subset.
             let mut overwrite = false;
             let mut wait = 0.0;
             if target.exists() {
@@ -673,6 +722,12 @@ pub fn execute(
             let began = Instant::now();
             let timings = Timings::default();
             let kind = plan.kinds[active[offset]];
+            let export_data = options.export_data_files;
+            let options = if namespace.is_some() {
+                staging_options.as_ref().unwrap()
+            } else {
+                options
+            };
             let outcome = if let Some((bplan, indices)) = burst_jobs.get(&active[offset]) {
                 let id = bplan["id"].as_str().unwrap_or("");
                 let choice = options.burst_choices.get(id);
@@ -725,6 +780,28 @@ pub fn execute(
                     _ => convert(native, file, target, options, token, overwrite, &timings),
                 }
             };
+            let outcome = outcome.and_then(|mut result| {
+                if let Some(namespace) = namespace {
+                    if result["status"] == "converted" {
+                        folder_export::batch_publish(
+                            target,
+                            destination,
+                            namespace,
+                            export_data,
+                            &mut result,
+                            token,
+                            |path| {
+                                existing_output.map_or(ExistingOutput::Resume, |decide| {
+                                    let _guard =
+                                        decision_lock.lock().unwrap_or_else(|p| p.into_inner());
+                                    decide(file, path)
+                                })
+                            },
+                        )?;
+                    }
+                }
+                Ok(result)
+            });
             let mut result = outcome.unwrap_or_else(
                 |e| json!({"status": "failed", "source": s(file), "error": e.0, "detail": e.0}),
             );

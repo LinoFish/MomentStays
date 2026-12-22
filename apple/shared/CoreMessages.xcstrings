@@ -205,6 +205,18 @@
         }
       }
     },
+    "All resources were copied unchanged and verified": {
+      "comment": "core:export.resources_copied_verified",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完整资源已原样复制并校验"
+          }
+        }
+      }
+    },
     "Already has capture time; no repair needed": {
       "comment": "core:workspace_state.status_has_time",
       "extractionState": "manual",
@@ -1393,6 +1405,18 @@
         }
       }
     },
+    "Could not restore the output. Backup retained at {p1}: {error}": {
+      "comment": "core:export.restore_output_failed",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复输出失败，备份保留在 {p1}：{error}"
+          }
+        }
+      }
+    },
     "Cover confirmation required": {
       "comment": "core:workspace_state.status_needs_cover",
       "extractionState": "manual",
@@ -2025,6 +2049,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "已有输出校验失败：{name}"
+          }
+        }
+      }
+    },
+    "Existing output is incomplete or differs. Choose Overwrite to replace it": {
+      "comment": "core:export.existing_contents_differ",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有输出不完整或内容不同，请显式选择覆盖"
           }
         }
       }
@@ -5353,6 +5389,18 @@
         }
       }
     },
+    "Invalid export filename": {
+      "comment": "core:export.invalid_output_filename",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出文件名无效"
+          }
+        }
+      }
+    },
     "Invalid export plan scope": {
       "comment": "core:export.invalid_export_plan_scope",
       "extractionState": "manual",
@@ -5673,6 +5721,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "重封装时间尺度无效"
+          }
+        }
+      }
+    },
+    "Invalid result inventory": {
+      "comment": "core:export.invalid_result_inventory",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结果资源清单无效"
           }
         }
       }
@@ -10765,6 +10825,18 @@
         }
       }
     },
+    "The existing target is not a regular file and was left in place": {
+      "comment": "core:export.target_is_not_regular_file",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同名目标不是普通文件，未覆盖"
+          }
+        }
+      }
+    },
     "The existing time processing result differs from this run's settings; convert again explicitly": {
       "comment": "core:static_time.existing_time_processing_result_differs_run",
       "extractionState": "manual",
@@ -10797,6 +10869,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "导出副本资源范围改变或附件缺失"
+          }
+        }
+      }
+    },
+    "The export destination is the source file": {
+      "comment": "core:export.output_is_source",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出目标与来源相同"
           }
         }
       }
@@ -11037,6 +11121,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "人工封面与来源版本、SHA 或主视频轨不匹配，请重新选帧"
+          }
+        }
+      }
+    },
+    "The motion cover was selected manually and the original camera still was preserved": {
+      "comment": "core:to_apple.manual_cover_still_preserved",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人工定位动态封面，保留原相机静态照片"
           }
         }
       }
@@ -11889,6 +11985,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "源视频音频为 PCM，部分安卓相册可能无法识别或播放；已保留音频，未自动转码或静音"
+          }
+        }
+      }
+    },
+    "The staged file could not be read": {
+      "comment": "core:export.staged_file_unreadable",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂存文件不可读取"
           }
         }
       }

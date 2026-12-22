@@ -95,6 +95,7 @@ struct Job {
     ready_rows: Vec<Value>,
     existing: crate::model::settings::ExistingOutput,
     direction: crate::model::settings::Direction,
+    export_data_files: bool,
 }
 
 struct Outcome {
@@ -131,7 +132,7 @@ fn run_job(job: Job, progress: Arc<SharedProgress>, token: Arc<StopToken>) -> Ou
             return Ok(serde_json::json!({"counts": {}, "report_data": {"files": []}}));
         }
         let plan = engine::run(
-            &originals_plan_request(job.direction, &rows),
+            &originals_plan_request(job.direction, &rows, job.export_data_files),
             Arc::default(),
             token.clone(),
         )?;
@@ -203,6 +204,7 @@ pub fn start(app: &Shared) {
         ready_rows: rows,
         existing: settings.existing_output,
         direction: settings.direction,
+        export_data_files: settings.export_data_files,
     };
     let token = Arc::new(StopToken::new());
     let progress = Arc::new(SharedProgress::default());

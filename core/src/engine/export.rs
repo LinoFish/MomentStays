@@ -2,7 +2,7 @@
 //! Uses the existing transaction and host event boundary; no alternate queue.
 use super::{
     batch::{ExistingOutput, Progress},
-    failure,
+    failure, folder_export,
     identity::SourceVersion,
     io_error, output, paths,
     request::{self, Events},
@@ -17,7 +17,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const REVISION: &str = "verified-export-1";
+const REVISION: &str = "verified-export-2";
 const RECEIPT: &str = ".momentstays-export.json";
 const MAX_FILES: usize = 4096;
 
@@ -150,10 +150,15 @@ fn validate_resources(plan: &Value, token: &StopToken) -> Result<()> {
     }
     if plan["kind"] == "results" {
         let folder = Path::new(text(plan, "source")?);
-        let current: HashSet<_> = inventory(folder)?
-            .into_iter()
-            .map(|p| paths::normalized(&p))
-            .collect();
+        let current: HashSet<_> = result_files(
+            folder,
+            &plan["verification"],
+            plan["folder_export"] == true,
+            plan["export_data_files"] == true,
+        )?
+        .into_iter()
+        .map(|p| paths::normalized(&p))
+        .collect();
         let expected: HashSet<_> = resources(plan)?
             .iter()
             .map(|r| PathBuf::from(r["path"].as_str().unwrap_or("")))
@@ -258,8 +263,46 @@ fn original_resources(
     Ok((
         burst.unwrap_or(Value::Null),
         files,
-        json!({"resources":frozen,"directory":paths::json(&paths::normalized(parent)),"directory_version":version(dir_before)}),
+        json!({"apple_live_photo":apple,"resources":frozen,"directory":paths::json(&paths::normalized(parent)),"directory_version":version(dir_before)}),
     ))
+}
+
+fn result_files(
+    folder: &Path,
+    verification: &Value,
+    folder_export: bool,
+    data: bool,
+) -> Result<Vec<PathBuf>> {
+    let flat = verification["flat_namespace"].is_string();
+    if !flat && (!folder_export || data) {
+        let mut files = inventory(folder)?;
+        if folder_export
+            && verification["output_files"]
+                .as_object()
+                .is_some_and(|names| !(names.contains_key("still") && names.contains_key("video")))
+        {
+            // A flat results export writes a new manifest with published names.
+            files.retain(|path| paths::file_name(path) != output::MANIFEST);
+        }
+        return Ok(files);
+    }
+    // Older packages can omit the names map. Verification still gives the
+    // exact file names through its hash keys.
+    let archives: HashSet<_> = verification["output_files"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(role, _)| folder_export::archive(role))
+        .filter_map(|(_, value)| value.as_str())
+        .collect();
+    let hashes = verification["output_sha256"]
+        .as_object()
+        .ok_or_else(|| Error::new("结果资源清单无效"))?;
+    Ok(hashes
+        .keys()
+        .filter(|name| data || !archives.contains(name.as_str()))
+        .map(|name| folder.join(name))
+        .collect())
 }
 
 /// Freeze complete resources and hashes; no output directory is written.
@@ -272,6 +315,8 @@ pub fn plan(native: &dyn Native, token: &StopToken, req: &Value) -> Result<Value
         .as_array()
         .filter(|a| a.len() <= 100_000)
         .ok_or_else(|| Error::new("导出范围无效"))?;
+    let folder_export = req["folder_export"].as_bool().unwrap_or(true);
+    let data = req["export_data_files"].as_bool().unwrap_or(!folder_export);
     let direction = req["direction"].as_str().unwrap_or("to-apple");
     let mut units: BTreeMap<String, Vec<(Value, Vec<PathBuf>)>> = BTreeMap::new();
     let mut failures = Vec::new();
@@ -281,7 +326,10 @@ pub fn plan(native: &dyn Native, token: &StopToken, req: &Value) -> Result<Value
             break;
         }
         let source = item["source"].as_str().unwrap_or("");
-        if !seen.insert(paths::normalized(Path::new(source))) {
+        let scope = item["verification"]["flat_namespace"]
+            .as_str()
+            .unwrap_or("");
+        if !seen.insert((paths::normalized(Path::new(source)), scope)) {
             continue;
         }
         let result = (|| -> Result<(String, Value, Vec<PathBuf>)> {
@@ -298,18 +346,16 @@ pub fn plan(native: &dyn Native, token: &StopToken, req: &Value) -> Result<Value
                 Ok((key, checks, files))
             } else {
                 let folder = Path::new(source);
-                let files = inventory(folder)?;
                 let m = if item["verification"].is_object() {
                     item["verification"].clone()
                 } else {
                     output::verify(folder)?
                 };
                 output::verify_manifest(folder, &m)?;
-                Ok((
-                    paths::normalized(folder).to_string_lossy().into_owned(),
-                    m,
-                    files,
-                ))
+                let files = result_files(folder, &m, folder_export, data)?;
+                let key = paths::normalized(folder);
+                let scope = m["flat_namespace"].as_str().unwrap_or("");
+                Ok((format!("{}{scope}", key.display()), m, files))
             }
         })();
         match result {
@@ -391,7 +437,44 @@ pub fn plan(native: &dyn Native, token: &StopToken, req: &Value) -> Result<Value
                     .as_array()
                     .map_or(1, |a| a.len().max(1))
             };
-            let mut p = json!({"photo_count":photo_count,"revision":REVISION,"kind":kind,"source":source,"sources":sources,"target_name":name,"resources":resources,"verification":unit[0].0["verification"]});
+            let verification = &unit[0].0["verification"];
+            let apple = if kind == "originals" {
+                unit.iter()
+                    .any(|(item, _)| item["verification"]["apple_live_photo"] == true)
+            } else if let Some(names) = verification["output_files"].as_object() {
+                names.contains_key("still") && names.contains_key("video")
+            } else {
+                true // Older verified packages with implicit still/video names.
+            };
+            let flat = folder_export && !apple;
+            let namespace = folder_export::namespace(kind, &key);
+            let output_names: Vec<_> = resources
+                .iter()
+                .filter_map(|r| r["name"].as_str())
+                .map(|n| {
+                    if flat {
+                        folder_export::renamed(
+                            &namespace,
+                            verification["flat_namespace"].as_str(),
+                            n,
+                        )
+                    } else {
+                        n.to_owned()
+                    }
+                })
+                .collect();
+            let data_file = data.then(|| {
+                if !flat {
+                    RECEIPT.to_owned()
+                } else if kind == "results" {
+                    folder_export::name(&namespace, output::MANIFEST)
+                } else {
+                    folder_export::name(&namespace, RECEIPT.trim_start_matches('.'))
+                }
+            });
+            let mut p = json!({"folder_export":folder_export,"export_data_files":data,"flat":flat,
+                "flat_namespace":if flat {Some(namespace)} else {None},"output_names":output_names,"data_file":data_file,
+                "photo_count":photo_count,"revision":REVISION,"kind":kind,"source":source,"sources":sources,"target_name":if flat { &output_names[0] } else { &name },"resources":resources,"verification":unit[0].0["verification"]});
             if kind == "originals" {
                 p["original_checks"] = json!(unit
                     .iter()
@@ -424,7 +507,12 @@ fn verify_copy(folder: &Path, plan: &Value, token: &StopToken) -> Result<()> {
         .iter()
         .filter_map(|r| r["name"].as_str().map(str::to_owned))
         .collect();
-    if actual != expected {
+    let matches = if plan["folder_export"] == true && plan["export_data_files"] == false {
+        actual.is_superset(&expected)
+    } else {
+        actual == expected
+    };
+    if !matches {
         return failure("导出副本资源范围改变或附件缺失");
     }
     for r in resources(plan)? {
@@ -432,9 +520,6 @@ fn verify_copy(folder: &Path, plan: &Value, token: &StopToken) -> Result<()> {
         if SourceVersion::read(&p).is_none() || stream(&p, None, token)? != text(r, "sha256")? {
             return failure("导出副本校验失败或附件缺失");
         }
-    }
-    if plan["kind"] == "results" {
-        output::verify_manifest(folder, &plan["verification"])?;
     }
     Ok(())
 }
@@ -464,19 +549,79 @@ fn execute(
         .collect();
     paths::validate_output(&input_paths, root)?;
     let target = root.join(name);
-    let mut overwrite = false;
-    if std::fs::symlink_metadata(&target).is_ok() {
-        let policy = if req["ask_existing_output"] == true {
-            events.existing_output(source, &target)
+    let decide = |target: &Path| {
+        let choice = if req["ask_existing_output"] == true {
+            events.existing_output(source, target)
         } else {
             None
-        }
-        .unwrap_or(match req["existing_output"].as_str() {
+        };
+        choice.unwrap_or(match req["existing_output"].as_str() {
             Some("overwrite") => ExistingOutput::Overwrite,
             Some("resume") => ExistingOutput::Resume,
             Some("skip") => ExistingOutput::Skip,
             _ => ExistingOutput::Cancel,
+        })
+    };
+    if plan["flat"] == true {
+        let stage = output::Stage::new(&target)?;
+        let namespace = text(plan, "flat_namespace")?;
+        let names = plan["output_names"]
+            .as_array()
+            .filter(|names| names.len() == input_paths.len())
+            .ok_or_else(|| Error::new("导出文件名无效"))?;
+        let mut files = Vec::new();
+        for (resource, name) in resources(plan)?.iter().zip(names) {
+            let name = name
+                .as_str()
+                .filter(|s| safe_name(s))
+                .ok_or_else(|| Error::new("导出文件名无效"))?;
+            let staged = stage.path().join(name);
+            if stream(Path::new(text(resource, "path")?), Some(&staged), token)?
+                != text(resource, "sha256")?
+            {
+                return failure("复制期间来源变化，未发布导出");
+            }
+            let published = root.join(name);
+            if paths::normalized(&published)
+                == paths::normalized(Path::new(text(resource, "path")?))
+            {
+                return failure("导出目标与来源相同");
+            }
+            files.push((staged, published));
+        }
+        if plan["export_data_files"] == true {
+            let results = plan["kind"] == "results";
+            let name = text(plan, "data_file")?;
+            if !safe_name(name) {
+                return failure("导出文件名无效");
+            }
+            let staged = stage.path().join(name);
+            if results {
+                let mut verification =
+                    folder_export::project(&plan["verification"], Some(namespace), true);
+                verification["data_file"] = json!(name);
+                output::verify_manifest(stage.path(), &verification)?;
+                super::write_json(&verification, &staged)?;
+            } else {
+                super::write_json(plan, &staged)?;
+            }
+            files.push((staged, root.join(name)));
+        }
+        validate_resources(plan, token)?;
+        let status = folder_export::publish(&files, token, decide)?;
+        let outputs: Vec<_> = files
+            .iter()
+            .map(|(_, output)| paths::json(output))
+            .collect();
+        return Ok(if status == "skipped" {
+            json!({"status":status,"detail":"已有同名输出，按本次选择跳过"})
+        } else {
+            json!({"status":status,"output":outputs[0],"outputs":outputs,"detail":"完整资源已原样复制并校验"})
         });
+    }
+    let mut overwrite = false;
+    if std::fs::symlink_metadata(&target).is_ok() {
+        let policy = decide(&target);
         check(token)?;
         match policy {
             ExistingOutput::Cancel => {
@@ -496,13 +641,17 @@ fn execute(
                 if SourceVersion::read_directory(&target).is_none() {
                     return failure("已有导出不是普通目录，未复用");
                 }
-                if SourceVersion::read(&target.join(RECEIPT)).is_none_or(|v| v.size > 16 << 20) {
-                    return failure("已有导出校验记录不可读或超过安全上限");
-                }
-                let receipt: Value = serde_json::from_slice(&super::read(&target.join(RECEIPT))?)
-                    .map_err(|_| Error::new("已有导出缺少有效校验记录"))?;
-                if receipt["signature"] != plan["signature"] {
-                    return failure("已有导出与本次来源或范围不同，未复用");
+                if plan["export_data_files"] == true {
+                    if SourceVersion::read(&target.join(RECEIPT)).is_none_or(|v| v.size > 16 << 20)
+                    {
+                        return failure("已有导出校验记录不可读或超过安全上限");
+                    }
+                    let receipt: Value =
+                        serde_json::from_slice(&super::read(&target.join(RECEIPT))?)
+                            .map_err(|_| Error::new("已有导出缺少有效校验记录"))?;
+                    if receipt["signature"] != plan["signature"] {
+                        return failure("已有导出与本次来源或范围不同，未复用");
+                    }
                 }
                 verify_copy(&target, plan, token)?;
                 validate_resources(plan, token)?;
@@ -522,7 +671,9 @@ fn execute(
     }
     verify_copy(stage.path(), plan, token)?;
     validate_resources(plan, token)?;
-    super::write_json(plan, &stage.path().join(RECEIPT))?;
+    if plan["export_data_files"] == true {
+        super::write_json(plan, &stage.path().join(RECEIPT))?;
+    }
     check(token)?;
     output::rename_dir(stage.path(), &target, overwrite).map_err(|e| io_error(&target, e))?;
     Ok(

@@ -654,7 +654,7 @@ msgstr ""
 msgid "Pending continuation (stopped in this run)"
 msgstr ""
 
-#: src/core_messages.rs:172 src/ui/flow.rs:1086
+#: src/core_messages.rs:172 src/ui/flow.rs:1101
 msgid "Export Unchanged"
 msgstr ""
 
@@ -737,3241 +737,4219 @@ msgid "Unknown inspection stage"
 msgstr ""
 
 #: src/core_messages.rs:192
-msgid "The selected video has no unique matching still photo"
+msgid "The source folder was deleted or is unreadable"
 msgstr ""
 
 #: src/core_messages.rs:193
-msgid "Only ordinary photo files are supported."
+msgid "The folder changed during reading. Try again"
 msgstr ""
 
 #: src/core_messages.rs:194
-msgid "Unsupported, damaged, or multi-frame photo."
+msgid "The source changed during inspection. Try again"
 msgstr ""
 
 #: src/core_messages.rs:195
-msgid "Invalid date."
+msgid "Invalid inspection cache state; scan again"
 msgstr ""
 
 #: src/core_messages.rs:196
-msgid "The date is outside the EXIF range."
+msgid "Cannot verify this HONOR private HDR profile"
 msgstr ""
 
 #: src/core_messages.rs:197
-msgid "Cannot create a photo-date plan"
+#, python-brace-format
+msgid "Input file is outside the selected folder: {path} / {root}"
 msgstr ""
 
 #: src/core_messages.rs:198
-msgid "The source has a nonempty date that was not fully carried into the output. No filename or synthetic date was substituted. Check this action combination"
+msgid "The selected video has no unique matching still photo"
 msgstr ""
 
 #: src/core_messages.rs:199
-msgid "Date rewriting for this target motion container is not supported yet. No flattened or incomplete output was published"
+msgid "Only ordinary photo files are supported."
 msgstr ""
 
 #: src/core_messages.rs:200
-msgid "Unknown (select a frame)"
+msgid "Unsupported, damaged, or multi-frame photo."
 msgstr ""
 
 #: src/core_messages.rs:201
-msgid "Not recorded"
+msgid "Invalid date."
 msgstr ""
 
 #: src/core_messages.rs:202
-msgid "Choose an Android Motion Photo JPEG/HEIC or a photo folder"
+msgid "The date is outside the EXIF range."
 msgstr ""
 
 #: src/core_messages.rs:203
-msgid "The input isn't a readable file or folder"
+msgid "Cannot create a photo-date plan"
 msgstr ""
 
 #: src/core_messages.rs:204
-msgid "Cannot read the photo folder"
+msgid "The source has a nonempty date that was not fully carried into the output. No filename or synthetic date was substituted. Check this action combination"
 msgstr ""
 
 #: src/core_messages.rs:205
+msgid "Date rewriting for this target motion container is not supported yet. No flattened or incomplete output was published"
+msgstr ""
+
+#: src/core_messages.rs:206
+msgid "The output file already exists and was not overwritten."
+msgstr ""
+
+#: src/core_messages.rs:207
+msgid "Cannot read a single still photo."
+msgstr ""
+
+#: src/core_messages.rs:208
+msgid "The photo changed after planning. Please regenerate the plan."
+msgstr ""
+
+#: src/core_messages.rs:209
+msgid "The photo already has a nonempty capture date and was not overwritten."
+msgstr ""
+
+#: src/core_messages.rs:210
+msgid "Cannot set capture date metadata."
+msgstr ""
+
+#: src/core_messages.rs:211
+msgid "This image format is not supported for writing."
+msgstr ""
+
+#: src/core_messages.rs:212
+msgid "Lossless format export failed."
+msgstr ""
+
+#: src/core_messages.rs:213
+msgid "Lossless metadata writing is not supported for this format."
+msgstr ""
+
+#: src/core_messages.rs:214
+msgid "Post-write verification failed; this photo was not exported."
+msgstr ""
+
+#: src/core_messages.rs:215
+msgid "Time-zone verification failed; this photo was not exported."
+msgstr ""
+
+#: src/core_messages.rs:216
+msgid "The source changed during writing. Please regenerate the plan."
+msgstr ""
+
+#: src/core_messages.rs:217
+msgid "Invalid file path"
+msgstr ""
+
+#: src/core_messages.rs:218
+msgid "Unknown (select a frame)"
+msgstr ""
+
+#: src/core_messages.rs:219
+msgid "Not recorded"
+msgstr ""
+
+#: src/core_messages.rs:220
+msgid "Choose an Android Motion Photo JPEG/HEIC or a photo folder"
+msgstr ""
+
+#: src/core_messages.rs:221
+msgid "The input isn't a readable file or folder"
+msgstr ""
+
+#: src/core_messages.rs:222
+msgid "Cannot read the photo folder"
+msgstr ""
+
+#: src/core_messages.rs:223
 #, python-brace-format
 msgid "Some folders can't be read: {e}"
 msgstr ""
 
-#: src/core_messages.rs:206
+#: src/core_messages.rs:224
 msgid "Choose photos or a folder"
 msgstr ""
 
-#: src/core_messages.rs:207
+#: src/core_messages.rs:225
 msgid "No complete Live Photo was found"
 msgstr ""
 
-#: src/core_messages.rs:208
+#: src/core_messages.rs:226
 msgid "Choose an output location outside the source folder"
 msgstr ""
 
-#: src/core_messages.rs:209
+#: src/core_messages.rs:227
 msgid "MP4 sample outside the file"
 msgstr ""
 
-#: src/core_messages.rs:210 src/model/plan.rs:228
+#: src/core_messages.rs:228 src/model/plan.rs:235
 msgid "HONOR private HDR failed the profile checks and cannot be converted"
 msgstr ""
 
-#: src/core_messages.rs:211 src/model/plan.rs:239
+#: src/core_messages.rs:229 src/model/plan.rs:246
 msgid "The selected Live Photo auxiliary-output options cannot currently be combined with static HDR. Adjust those options or process separately"
 msgstr ""
 
-#: src/core_messages.rs:212 src/model/plan.rs:252
+#: src/core_messages.rs:230 src/model/plan.rs:259
 msgid "Target JPEG requires HDR reconstruction. HDR cannot be safely preserved while its action is off; change the format or selected features"
 msgstr ""
 
-#: src/core_messages.rs:213 src/model/plan.rs:257
+#: src/core_messages.rs:231 src/model/plan.rs:269
 msgid "HDR-only processing cannot safely preserve the original burst container yet. Enable burst conversion or export unchanged resources"
 msgstr ""
 
-#: src/core_messages.rs:214 src/model/plan.rs:259
+#: src/core_messages.rs:232 src/model/plan.rs:271
 msgid "Burst conversion is not selected; original burst resources are preserved"
 msgstr ""
 
-#: src/core_messages.rs:215 src/model/plan.rs:265
+#: src/core_messages.rs:233 src/model/plan.rs:277
 msgid "HDR-only processing cannot safely preserve this motion container yet. Enable Live Photo conversion or export unchanged resources"
 msgstr ""
 
-#: src/core_messages.rs:216 src/model/plan.rs:267
+#: src/core_messages.rs:234 src/model/plan.rs:279
 msgid "Live Photo conversion is not selected; original motion resources are preserved"
 msgstr ""
 
-#: src/core_messages.rs:217 src/model/plan.rs:272
+#: src/core_messages.rs:235 src/model/plan.rs:284
 msgid "HDR conversion is not selected; original HDR resources are preserved"
 msgstr ""
 
-#: src/core_messages.rs:218
+#: src/core_messages.rs:236
 msgid "This HONOR private HDR source is outside the verified profiles and cannot be converted as HDR"
 msgstr ""
 
-#: src/core_messages.rs:219 src/model/plan.rs:280
+#: src/core_messages.rs:237 src/model/plan.rs:292
 msgid "A custom cover cannot preserve unselected HDR. Restore the original cover or change the selected features"
 msgstr ""
 
-#: src/core_messages.rs:220
+#: src/core_messages.rs:238
 msgid "Stopped; the current export was not published"
 msgstr ""
 
-#: src/core_messages.rs:221
+#: src/core_messages.rs:239
 #, python-brace-format
 msgid "Export is missing {key}"
 msgstr ""
 
-#: src/core_messages.rs:222
+#: src/core_messages.rs:240
 msgid "An export resource is not a regular file or cannot be read"
 msgstr ""
 
-#: src/core_messages.rs:223
+#: src/core_messages.rs:241
 msgid "The original or result changed during the check; check again"
 msgstr ""
 
-#: src/core_messages.rs:224
+#: src/core_messages.rs:242
 msgid "Invalid export resource name or conflict with a reserved name"
 msgstr ""
 
-#: src/core_messages.rs:225
+#: src/core_messages.rs:243
 msgid "Invalid export resource list"
 msgstr ""
 
-#: src/core_messages.rs:226
+#: src/core_messages.rs:244
 msgid "The conversion result is not a readable regular folder"
 msgstr ""
 
-#: src/core_messages.rs:227
+#: src/core_messages.rs:245
 msgid "The number of result resources exceeds the safety limit"
 msgstr ""
 
-#: src/core_messages.rs:228
+#: src/core_messages.rs:246
 msgid "The result contains folders or symbolic links; untrusted resources were not exported"
 msgstr ""
 
-#: src/core_messages.rs:229
+#: src/core_messages.rs:247
 msgid "Missing record of the original resource scope"
 msgstr ""
 
-#: src/core_messages.rs:230
+#: src/core_messages.rs:248
 msgid "The source member scope changed; check again"
 msgstr ""
 
-#: src/core_messages.rs:231
+#: src/core_messages.rs:249
 msgid "Duplicate or unsafe export filename"
 msgstr ""
 
-#: src/core_messages.rs:232
+#: src/core_messages.rs:250
 msgid "The source changed or resources are missing; the export confirmation is no longer valid"
 msgstr ""
 
-#: src/core_messages.rs:233
+#: src/core_messages.rs:251
 msgid "The result resource scope changed; check again"
 msgstr ""
 
-#: src/core_messages.rs:234
+#: src/core_messages.rs:252
 msgid "The original is not a readable regular file"
 msgstr ""
 
-#: src/core_messages.rs:235
+#: src/core_messages.rs:253
 msgid "Checking the original exceeds the 256 MiB safety limit"
 msgstr ""
 
-#: src/core_messages.rs:236
+#: src/core_messages.rs:254
 msgid "Unchanged export lacks the frozen scan record"
 msgstr ""
 
-#: src/core_messages.rs:237
+#: src/core_messages.rs:255
 msgid "The original's scan version is no longer valid; scan again"
 msgstr ""
 
-#: src/core_messages.rs:238
+#: src/core_messages.rs:256
 msgid "Unchanged export accepts only selected photo resources"
 msgstr ""
 
-#: src/core_messages.rs:239
+#: src/core_messages.rs:257
 msgid "Unchanged export lacks the source type"
 msgstr ""
 
-#: src/core_messages.rs:240
+#: src/core_messages.rs:258
 msgid "Still photos from the system Photos library are not in this unchanged export"
 msgstr ""
 
-#: src/core_messages.rs:241
+#: src/core_messages.rs:259
 msgid "Invalid original path"
 msgstr ""
 
-#: src/core_messages.rs:242
+#: src/core_messages.rs:260
 msgid "The source folder cannot be read"
 msgstr ""
 
-#: src/core_messages.rs:243
+#: src/core_messages.rs:261
 msgid "The original changed during the image check"
 msgstr ""
 
-#: src/core_messages.rs:244
+#: src/core_messages.rs:262
 msgid "The original image cannot be fully decoded and was not exported unchanged"
 msgstr ""
 
-#: src/core_messages.rs:245
+#: src/core_messages.rs:263
 msgid "The pairing folder is too large; narrow the source scope"
 msgstr ""
 
-#: src/core_messages.rs:246
+#: src/core_messages.rs:264
 msgid "A pairing candidate cannot be read or is a symbolic link"
 msgstr ""
 
-#: src/core_messages.rs:247
+#: src/core_messages.rs:265
 msgid "Checking the paired video exceeds the safety limit; isolate the complete pair and try again"
 msgstr ""
 
-#: src/core_messages.rs:248
+#: src/core_messages.rs:266
 msgid "The pairing scope changed"
 msgstr ""
 
-#: src/core_messages.rs:249
+#: src/core_messages.rs:267
 msgid "The original resources cannot be proven complete; unknown or damaged photos were not counted as exported unchanged"
 msgstr ""
 
-#: src/core_messages.rs:250
+#: src/core_messages.rs:268
 msgid "The original changed during the check"
 msgstr ""
 
-#: src/core_messages.rs:251
+#: src/core_messages.rs:269
 msgid "The source member scope changed during the check"
 msgstr ""
 
-#: src/core_messages.rs:252
+#: src/core_messages.rs:270
 msgid "Unknown export type"
 msgstr ""
 
-#: src/core_messages.rs:253
+#: src/core_messages.rs:271
 msgid "Invalid export scope"
 msgstr ""
 
-#: src/core_messages.rs:254
+#: src/core_messages.rs:272
 msgid "The unchanged export group exceeds the resource limit"
 msgstr ""
 
-#: src/core_messages.rs:255
+#: src/core_messages.rs:273
 msgid "Frozen original resources are missing"
 msgstr ""
 
-#: src/core_messages.rs:256
+#: src/core_messages.rs:274
 msgid "Original filenames in the same group conflict; resources were not overwritten or split"
 msgstr ""
 
-#: src/core_messages.rs:257
+#: src/core_messages.rs:275
 msgid "The export copy's resource scope changed or attachments are missing"
 msgstr ""
 
-#: src/core_messages.rs:258
+#: src/core_messages.rs:276
 msgid "The export copy failed verification or attachments are missing"
 msgstr ""
 
-#: src/core_messages.rs:259
+#: src/core_messages.rs:277
 msgid "The export plan changed; check again"
 msgstr ""
 
-#: src/core_messages.rs:260
-msgid "Invalid export target name"
-msgstr ""
-
-#: src/core_messages.rs:261
-msgid "Export stopped"
-msgstr ""
-
-#: src/core_messages.rs:262
-msgid "An output with the same name exists; skipped as chosen for this run"
-msgstr ""
-
-#: src/core_messages.rs:263
-msgid "The target with the same name is not a regular folder; not overwritten"
-msgstr ""
-
-#: src/core_messages.rs:264
-msgid "The existing export is not a regular folder; not reused"
-msgstr ""
-
-#: src/core_messages.rs:265
-msgid "The existing export's verification record cannot be read or exceeds the safety limit"
-msgstr ""
-
-#: src/core_messages.rs:266
-msgid "The existing export lacks a valid verification record"
-msgstr ""
-
-#: src/core_messages.rs:267
-msgid "The existing export differs from this run's sources or scope; not reused"
-msgstr ""
-
-#: src/core_messages.rs:268
-msgid "Verified and reused the complete export without copying again"
-msgstr ""
-
-#: src/core_messages.rs:269
-msgid "The source changed during copying; the export was not published"
-msgstr ""
-
-#: src/core_messages.rs:270
-msgid "Complete resources were copied unchanged and verified; not counted as converted"
-msgstr ""
-
-#: src/core_messages.rs:271
-msgid "The export location must be an absolute folder path"
-msgstr ""
-
-#: src/core_messages.rs:272
-msgid "Invalid export plan scope"
-msgstr ""
-
-#: src/core_messages.rs:273
-msgid "JPEG quality must be between 1 and 100%"
-msgstr ""
-
-#: src/core_messages.rs:274
-msgid "HEIC output that keeps the original encoding needs a HEIC original; the JPEG was not re-encoded as HEIC"
-msgstr ""
-
-#: src/core_messages.rs:275
-msgid "All original HEIC image and gain map encodings and properties kept; Android rendering of Apple private HDR is not guaranteed"
-msgstr ""
-
-#: src/core_messages.rs:276
-msgid "Existing Ultra HDR original JPEG and gain map kept; the quality setting applies only when re-encoding"
-msgstr ""
-
-#: src/core_messages.rs:277
-msgid "Unsupported Ultra HDR gain map layout"
-msgstr ""
-
 #: src/core_messages.rs:278
-msgid "Primary image re-encoded at the chosen quality; the existing Ultra HDR gain map and parameters kept"
+msgid "Invalid result inventory"
 msgstr ""
 
 #: src/core_messages.rs:279
-msgid "Apple HDR needs an 8-bit single-channel gain map"
+msgid "Invalid export filename"
 msgstr ""
 
 #: src/core_messages.rs:280
-msgid "Existing Apple gain map converted to Ultra HDR with the Rec.709 model"
+msgid "The export destination is the source file"
 msgstr ""
 
 #: src/core_messages.rs:281
-msgid "The original JPEG contains unknown auxiliary images or HDR parameters; nothing was discarded or guessed"
+msgid "All resources were copied unchanged and verified"
 msgstr ""
 
 #: src/core_messages.rs:282
-msgid "SDR: no gain map generated"
+msgid "Existing output is incomplete or differs. Choose Overwrite to replace it"
 msgstr ""
 
 #: src/core_messages.rs:283
-msgid "The HEIC gain map lacks a verifiable Apple HDR version; keep the original encoding"
+msgid "The existing target is not a regular file and was left in place"
 msgstr ""
 
 #: src/core_messages.rs:284
-msgid "This HEIC gain map is not a supported Apple HDR; keep the original HEIC encoding"
+msgid "The staged file could not be read"
 msgstr ""
 
 #: src/core_messages.rs:285
-msgid "Newer Apple HDR parameters cannot be verified as a supported model; keep the original HEIC encoding"
+msgid "The motion cover was selected manually and the original camera still was preserved"
 msgstr ""
 
 #: src/core_messages.rs:286
-msgid "Apple HEIC HDR gain map or luminance parameters are incomplete; not reduced to SDR and HDR not guessed"
+#, python-brace-format
+msgid "Could not restore the output. Backup retained at {p1}: {error}"
 msgstr ""
 
 #: src/core_messages.rs:287
-msgid "Original Apple HEIC gain map converted to Ultra HDR; the primary JPEG and gain JPEG use separate qualities"
+msgid "Invalid export target name"
 msgstr ""
 
 #: src/core_messages.rs:288
+msgid "Export stopped"
+msgstr ""
+
+#: src/core_messages.rs:289
+msgid "An output with the same name exists; skipped as chosen for this run"
+msgstr ""
+
+#: src/core_messages.rs:290
+msgid "The target with the same name is not a regular folder; not overwritten"
+msgstr ""
+
+#: src/core_messages.rs:291
+msgid "The existing export is not a regular folder; not reused"
+msgstr ""
+
+#: src/core_messages.rs:292
+msgid "The existing export's verification record cannot be read or exceeds the safety limit"
+msgstr ""
+
+#: src/core_messages.rs:293
+msgid "The existing export lacks a valid verification record"
+msgstr ""
+
+#: src/core_messages.rs:294
+msgid "The existing export differs from this run's sources or scope; not reused"
+msgstr ""
+
+#: src/core_messages.rs:295
+msgid "Verified and reused the complete export without copying again"
+msgstr ""
+
+#: src/core_messages.rs:296
+msgid "The source changed during copying; the export was not published"
+msgstr ""
+
+#: src/core_messages.rs:297
+msgid "Complete resources were copied unchanged and verified; not counted as converted"
+msgstr ""
+
+#: src/core_messages.rs:298
+msgid "The export location must be an absolute folder path"
+msgstr ""
+
+#: src/core_messages.rs:299
+msgid "Invalid export plan scope"
+msgstr ""
+
+#: src/core_messages.rs:300
+msgid "JPEG quality must be between 1 and 100%"
+msgstr ""
+
+#: src/core_messages.rs:301
+msgid "HEIC output that keeps the original encoding needs a HEIC original; the JPEG was not re-encoded as HEIC"
+msgstr ""
+
+#: src/core_messages.rs:302
+msgid "All original HEIC image and gain map encodings and properties kept; Android rendering of Apple private HDR is not guaranteed"
+msgstr ""
+
+#: src/core_messages.rs:303
+msgid "Existing Ultra HDR original JPEG and gain map kept; the quality setting applies only when re-encoding"
+msgstr ""
+
+#: src/core_messages.rs:304
+msgid "Unsupported Ultra HDR gain map layout"
+msgstr ""
+
+#: src/core_messages.rs:305
+msgid "Primary image re-encoded at the chosen quality; the existing Ultra HDR gain map and parameters kept"
+msgstr ""
+
+#: src/core_messages.rs:306
+msgid "Apple HDR needs an 8-bit single-channel gain map"
+msgstr ""
+
+#: src/core_messages.rs:307
+msgid "Existing Apple gain map converted to Ultra HDR with the Rec.709 model"
+msgstr ""
+
+#: src/core_messages.rs:308
+msgid "The original JPEG contains unknown auxiliary images or HDR parameters; nothing was discarded or guessed"
+msgstr ""
+
+#: src/core_messages.rs:309
+msgid "SDR: no gain map generated"
+msgstr ""
+
+#: src/core_messages.rs:310
+msgid "The HEIC gain map lacks a verifiable Apple HDR version; keep the original encoding"
+msgstr ""
+
+#: src/core_messages.rs:311
+msgid "This HEIC gain map is not a supported Apple HDR; keep the original HEIC encoding"
+msgstr ""
+
+#: src/core_messages.rs:312
+msgid "Newer Apple HDR parameters cannot be verified as a supported model; keep the original HEIC encoding"
+msgstr ""
+
+#: src/core_messages.rs:313
+msgid "Apple HEIC HDR gain map or luminance parameters are incomplete; not reduced to SDR and HDR not guessed"
+msgstr ""
+
+#: src/core_messages.rs:314
+msgid "Original Apple HEIC gain map converted to Ultra HDR; the primary JPEG and gain JPEG use separate qualities"
+msgstr ""
+
+#: src/core_messages.rs:315
 #, python-brace-format
 msgid "Experimental HONOR EHDR conversion was not applied: {reason}"
 msgstr ""
 
-#: src/core_messages.rs:289
+#: src/core_messages.rs:316
 msgid "Unsupported JPEG frame structure"
 msgstr ""
 
-#: src/core_messages.rs:290
+#: src/core_messages.rs:317
 msgid "Unsupported JPEG bit depth or component structure"
 msgstr ""
 
-#: src/core_messages.rs:291
+#: src/core_messages.rs:318
 msgid "HONOR device information is missing"
 msgstr ""
 
-#: src/core_messages.rs:292
+#: src/core_messages.rs:319
 msgid "Invalid HONOR device information type"
 msgstr ""
 
-#: src/core_messages.rs:293
+#: src/core_messages.rs:320
 msgid "HONOR device information out of range"
 msgstr ""
 
-#: src/core_messages.rs:294
+#: src/core_messages.rs:321
 msgid "Invalid HONOR device information encoding"
 msgstr ""
 
-#: src/core_messages.rs:295
+#: src/core_messages.rs:322
 msgid "No EHDR extension was found"
 msgstr ""
 
-#: src/core_messages.rs:296
+#: src/core_messages.rs:323
 msgid "The source has no luminance JPEG"
 msgstr ""
 
-#: src/core_messages.rs:297
+#: src/core_messages.rs:324
 msgid "Auxiliary images already exist; private HDR reconstruction will not be added"
 msgstr ""
 
-#: src/core_messages.rs:298
+#: src/core_messages.rs:325
 msgid "The camera model, firmware, or color declaration is outside the calibrated profiles"
 msgstr ""
 
-#: src/core_messages.rs:299
+#: src/core_messages.rs:326
 msgid "The EHDR parameter header, including ISO/exposure fields, does not match the four calibrated profiles. Standard gain parameters cannot be established, so it was not wrapped as Ultra HDR"
 msgstr ""
 
-#: src/core_messages.rs:300
+#: src/core_messages.rs:327
 msgid "The main-image and luminance-image dimensions are outside the calibrated profiles"
 msgstr ""
 
-#: src/core_messages.rs:301
+#: src/core_messages.rs:328
 msgid "Cannot decode the single-channel luminance image"
 msgstr ""
 
-#: src/core_messages.rs:302
+#: src/core_messages.rs:329
 msgid "Cannot decode the sRGB main-image pixels"
 msgstr ""
 
-#: src/core_messages.rs:303
+#: src/core_messages.rs:330
 msgid "Decoded main-image or luminance-image dimensions do not match"
 msgstr ""
 
-#: src/core_messages.rs:304
+#: src/core_messages.rs:331
 msgid "HONOR EHDR gain map encoding check failed"
 msgstr ""
 
-#: src/core_messages.rs:305
+#: src/core_messages.rs:332
 msgid "The primary image or private extension failed verification after the HONOR EHDR conversion"
 msgstr ""
 
-#: src/core_messages.rs:306
+#: src/core_messages.rs:333
 msgid "HONOR EHDR experimental conversion not performed: invalid luminance map or sRGB primary pixel range"
 msgstr ""
 
-#: src/core_messages.rs:307
+#: src/core_messages.rs:334
 msgid "HONOR EHDR experimental conversion not performed: luminance code values outside the verified 0–141 range"
 msgstr ""
 
-#: src/core_messages.rs:308
+#: src/core_messages.rs:335
 msgid "HONOR EHDR experimental conversion not performed: the primary image must be an opaque sRGB JPEG"
 msgstr ""
 
-#: src/core_messages.rs:309
+#: src/core_messages.rs:336
 msgid "Ultra HDR metadata added to the existing ISO gain map; neither the primary image nor the gain map was re-encoded"
 msgstr ""
 
-#: src/core_messages.rs:310
+#: src/core_messages.rs:337
 msgid "ISO HDR data kept; no verifiable single gain map layout, conversion not guessed"
 msgstr ""
 
-#: src/core_messages.rs:311
+#: src/core_messages.rs:338
 msgid "Existing legacy Apple gain map converted; the primary image was not re-encoded"
 msgstr ""
 
-#: src/core_messages.rs:312
+#: src/core_messages.rs:339
 msgid "Legacy HDR lacks an ICC or explicit sRGB color declaration; original format kept"
 msgstr ""
 
-#: src/core_messages.rs:313
+#: src/core_messages.rs:340
 msgid "Invalid XMP RDF structure"
 msgstr ""
 
-#: src/core_messages.rs:314
+#: src/core_messages.rs:341
 msgid "Image check failed after the legacy HDR conversion"
 msgstr ""
 
-#: src/core_messages.rs:315
+#: src/core_messages.rs:342
 msgid "Invalid Ultra HDR gain parameters"
 msgstr ""
 
-#: src/core_messages.rs:316
+#: src/core_messages.rs:343
 msgid "This ISO HDR gain map version is not supported yet; the original data was kept"
 msgstr ""
 
-#: src/core_messages.rs:317
+#: src/core_messages.rs:344
 msgid "The ISO HDR color space or inverse gain is not suitable for adding Ultra HDR metadata losslessly; original format kept"
 msgstr ""
 
-#: src/core_messages.rs:318
+#: src/core_messages.rs:345
 msgid "ISO HDR parameter denominator is zero"
 msgstr ""
 
-#: src/core_messages.rs:319
+#: src/core_messages.rs:346
 msgid "ISO HDR gain parameters are invalid or outside the supported range; the original data was kept"
 msgstr ""
 
-#: src/core_messages.rs:320
+#: src/core_messages.rs:347
 msgid "ISO HDR gain map compressed data changed"
 msgstr ""
 
-#: src/core_messages.rs:321
+#: src/core_messages.rs:348
 msgid "HEIC image encoding, color and orientation properties kept unchanged; no HDR added or converted, unknown HDR not rebuilt"
 msgstr ""
 
-#: src/core_messages.rs:322
+#: src/core_messages.rs:349
 msgid "Ultra HDR primary image and gain map kept unchanged"
 msgstr ""
 
-#: src/core_messages.rs:323
+#: src/core_messages.rs:350
 msgid "HONOR EHDR converted to Ultra HDR with the experimental profile, no reference image needed; the primary image encoding and the original private extension are kept. Compared with four official edited images, but full recovery of the original HDR is not proven and local differences may remain"
 msgstr ""
 
-#: src/core_messages.rs:324
+#: src/core_messages.rs:351
 #, python-brace-format
 msgid "{p1}; the original private HDR still extension is kept, Apple devices may show only SDR"
 msgstr ""
 
-#: src/core_messages.rs:325
+#: src/core_messages.rs:352
+#, python-brace-format
+msgid "{p1}; the original private HDR still extension is kept, and the output keeps its motion photo container"
+msgstr ""
+
+#: src/core_messages.rs:353
 msgid "Private HDR conversion is off; the HONOR still extension is kept unchanged, Apple devices may show only SDR"
 msgstr ""
 
-#: src/core_messages.rs:326
+#: src/core_messages.rs:354
 msgid "Legacy HDR conversion is off"
 msgstr ""
 
-#: src/core_messages.rs:327
+#: src/core_messages.rs:355
 msgid "The legacy HDR conversion attempt did not complete; original format kept"
 msgstr ""
 
-#: src/core_messages.rs:328
+#: src/core_messages.rs:356
 msgid "Independent photo exported unchanged"
 msgstr ""
 
-#: src/core_messages.rs:329
+#: src/core_messages.rs:357
 msgid "HDR not processed: independent photo written with its original bytes"
 msgstr ""
 
-#: src/core_messages.rs:330
+#: src/core_messages.rs:358
 msgid "HDR processed per member"
 msgstr ""
 
-#: src/core_messages.rs:331
+#: src/core_messages.rs:359
 msgid "HDR converted"
 msgstr ""
 
-#: src/core_messages.rs:332
+#: src/core_messages.rs:360
 msgid "HDR kept"
 msgstr ""
 
-#: src/core_messages.rs:333
+#: src/core_messages.rs:361
 msgid "SDR, no HDR generated"
 msgstr ""
 
-#: src/core_messages.rs:334
+#: src/core_messages.rs:362
 msgid "HDR ignored"
 msgstr ""
 
-#: src/core_messages.rs:335
+#: src/core_messages.rs:363
 msgid "Processed as actually supported"
 msgstr ""
 
-#: src/core_messages.rs:336
+#: src/core_messages.rs:364
 msgid "The primary image cannot be decoded; ignoring HDR cannot bypass the primary resource check"
 msgstr ""
 
-#: src/core_messages.rs:337
+#: src/core_messages.rs:365
 msgid "HDR gain map decoding is unavailable; original resources kept, continuing with the other supported steps"
 msgstr ""
 
-#: src/core_messages.rs:338
+#: src/core_messages.rs:366
 msgid "HDR gain map decoding is unavailable"
 msgstr ""
 
-#: src/core_messages.rs:339
+#: src/core_messages.rs:367
 msgid "Unknown or conflicting HDR version; HDR conversion ignored, original image and auxiliary resources kept, not rewritten as Ultra HDR 1.0"
 msgstr ""
 
-#: src/core_messages.rs:340
+#: src/core_messages.rs:368
 msgid "Existing ISO HDR image, gain map and parameters kept unchanged; no private HDR reconstruction"
 msgstr ""
 
-#: src/core_messages.rs:341
+#: src/core_messages.rs:369
 msgid "No HDR detected; no gain map generated"
 msgstr ""
 
-#: src/core_messages.rs:342
+#: src/core_messages.rs:370
 msgid "Keeping HEIC output needs a HEIC original; a JPEG is not disguised as HEIC"
 msgstr ""
 
-#: src/core_messages.rs:343
+#: src/core_messages.rs:371
 msgid "The primary image cannot be decoded"
 msgstr ""
 
-#: src/core_messages.rs:344
+#: src/core_messages.rs:372
 #, python-brace-format
 msgid "{p1}; the HDR-preserving path keeps the primary image encoding, the JPEG re-encoding quality was not applied"
 msgstr ""
 
-#: src/core_messages.rs:345
+#: src/core_messages.rs:373
 msgid "SDR primary image written in the chosen container; no gain map generated"
 msgstr ""
 
-#: src/core_messages.rs:346
+#: src/core_messages.rs:374
 msgid "Private HDR conversion is off; the target JPEG contains only the primary image, the source resources are unchanged"
 msgstr ""
 
-#: src/core_messages.rs:347
+#: src/core_messages.rs:375
 msgid "HONOR → Google supports only recognized HONOR Live Photo JPEGs, not HEIC"
 msgstr ""
 
-#: src/core_messages.rs:348
+#: src/core_messages.rs:376
 msgid "HONOR → Google needs an explicit HONOR source; other vendors or unknown sources are not accepted"
 msgstr ""
 
-#: src/core_messages.rs:349
+#: src/core_messages.rs:377
 msgid "The source carries an Apple Live Photo pairing identifier; use Apple Live Photo → Google and provide the complete paired resources"
 msgstr ""
 
-#: src/core_messages.rs:350
+#: src/core_messages.rs:378
 msgid "The HONOR primary image cannot be decoded"
 msgstr ""
 
-#: src/core_messages.rs:351
+#: src/core_messages.rs:379
 msgid "The HONOR Live Photo lacks a trusted cover time or frame number"
 msgstr ""
 
-#: src/core_messages.rs:352
+#: src/core_messages.rs:380
 msgid "The existing HONOR → Google result differs in source or HDR policy; overwrite explicitly"
 msgstr ""
 
-#: src/core_messages.rs:353
+#: src/core_messages.rs:381
 #, python-brace-format
 msgid "Live Photo reused; {p1}"
 msgstr ""
 
-#: src/core_messages.rs:354
+#: src/core_messages.rs:382
 msgid "HONOR → Google read-back failed: primary image, HDR, video or cover differ"
 msgstr ""
 
-#: src/core_messages.rs:355
+#: src/core_messages.rs:383
 #, python-brace-format
 msgid "HONOR → Google Live Photo converted; {p1}"
 msgstr ""
 
-#: src/core_messages.rs:356
+#: src/core_messages.rs:384
 msgid "The photo has no Apple Live Photo content identifier; export the unmodified original with its paired video from Photos"
 msgstr ""
 
-#: src/core_messages.rs:357
+#: src/core_messages.rs:385
 msgid "The video has no unique Live Photo content identifier"
 msgstr ""
 
-#: src/core_messages.rs:358
+#: src/core_messages.rs:386
 msgid "No video with a matching content identifier found; a shared still alone cannot restore a Live Photo"
 msgstr ""
 
-#: src/core_messages.rs:359
+#: src/core_messages.rs:387
 msgid "Several videos use the same content identifier; put the correct pair in a folder of its own"
 msgstr ""
 
-#: src/core_messages.rs:360
+#: src/core_messages.rs:388
 msgid "The Live Photo video lacks a unique valid still-image-time cover marker"
 msgstr ""
 
-#: src/core_messages.rs:361
+#: src/core_messages.rs:389
 msgid "The Live Photo lacks a video track"
 msgstr ""
 
-#: src/core_messages.rs:362
+#: src/core_messages.rs:390
 msgid "The video has no valid frames"
 msgstr ""
 
-#: src/core_messages.rs:363
+#: src/core_messages.rs:391
 msgid "The cover time is out of range or the edit timeline is ambiguous; the midpoint was not guessed, check the advanced time domain option"
 msgstr ""
 
-#: src/core_messages.rs:364
+#: src/core_messages.rs:392
 #, python-brace-format
 msgid "{p1} s"
 msgstr ""
 
-#: src/core_messages.rs:365
+#: src/core_messages.rs:393
 msgid "Live Photo content identifiers match; cover from the video's timed metadata"
 msgstr ""
 
-#: src/core_messages.rs:366
+#: src/core_messages.rs:394
 msgid "Apple"
 msgstr ""
 
-#: src/core_messages.rs:367
+#: src/core_messages.rs:395
 msgid "Paired by: Apple ContentIdentifier"
 msgstr ""
 
-#: src/core_messages.rs:368
+#: src/core_messages.rs:396
 msgid "Apple / to be checked"
 msgstr ""
 
-#: src/core_messages.rs:369
+#: src/core_messages.rs:397
 msgid "Invalid Android target vendor or container"
 msgstr ""
 
-#: src/core_messages.rs:370
+#: src/core_messages.rs:398
 msgid "There is no verifiable HEIC motion layout for this vendor yet; choose JPEG"
 msgstr ""
 
-#: src/core_messages.rs:371
+#: src/core_messages.rs:399
 msgid "The existing output uses the old HDR layout; choose Overwrite to fix it"
 msgstr ""
 
-#: src/core_messages.rs:372
+#: src/core_messages.rs:400
 msgid "The existing HONOR output uses the old private trailer, which may rotate the video wrongly; choose Overwrite to fix it"
 msgstr ""
 
-#: src/core_messages.rs:373
+#: src/core_messages.rs:401
 msgid "The existing output uses the old video layout; choose Overwrite and convert again"
 msgstr ""
 
-#: src/core_messages.rs:374
+#: src/core_messages.rs:402
 msgid "The existing output uses the old XMP form; choose Overwrite and convert again"
 msgstr ""
 
-#: src/core_messages.rs:375
+#: src/core_messages.rs:403
 msgid "The existing output has different inputs or settings; choose Overwrite or Skip"
 msgstr ""
 
-#: src/core_messages.rs:376
+#: src/core_messages.rs:404
 #, python-brace-format
 msgid "Verified Android motion photo; {p1}"
 msgstr ""
 
-#: src/core_messages.rs:377
+#: src/core_messages.rs:405
 msgid "Android container read-back failed: image or video data differ"
 msgstr ""
 
-#: src/core_messages.rs:378
+#: src/core_messages.rs:406
 msgid "Vendor cover frame number check failed"
 msgstr ""
 
-#: src/core_messages.rs:379
+#: src/core_messages.rs:407
 msgid "Android cover time check failed"
 msgstr ""
 
-#: src/core_messages.rs:380
+#: src/core_messages.rs:408
 msgid "Original HEIC HDR encoding kept; display compatibility of Apple private HDR on the target Android vendor needs testing on a device"
 msgstr ""
 
-#: src/core_messages.rs:381
+#: src/core_messages.rs:409
 msgid "The vendor container passed local parsing checks; recognition by different phone firmware and HDR display still need testing on a device"
 msgstr ""
 
-#: src/core_messages.rs:382
+#: src/core_messages.rs:410
 msgid "The source video's audio is PCM, which some Android galleries may not recognize or play; the audio was kept, not transcoded or muted"
 msgstr ""
 
-#: src/core_messages.rs:383
+#: src/core_messages.rs:411
 msgid "The HONOR format is only a fallback; for newer HONOR phones choose Google / Generic. This compatibility applies to files exported by MomentStays, not to Google Camera originals"
 msgstr ""
 
-#: src/core_messages.rs:384
+#: src/core_messages.rs:412
 msgid "The paired video changed during conversion; not published"
 msgstr ""
 
-#: src/core_messages.rs:385
+#: src/core_messages.rs:413
 #, python-brace-format
 msgid "Exported {p1} {p2} motion photo; cover {p3} s; {p4}"
 msgstr ""
 
-#: src/core_messages.rs:386
+#: src/core_messages.rs:414
 msgid "Invalid track or export mode"
 msgstr ""
 
-#: src/core_messages.rs:387
+#: src/core_messages.rs:415
 msgid "The photo cover cannot be changed when exporting only the auxiliary track"
 msgstr ""
 
-#: src/core_messages.rs:388
+#: src/core_messages.rs:416
 msgid "A high-resolution candidate cover needs the primary motion track"
 msgstr ""
 
-#: src/core_messages.rs:389
+#: src/core_messages.rs:417
 msgid "Invalid delivery format for the candidate photo"
 msgstr ""
 
-#: src/core_messages.rs:390
+#: src/core_messages.rs:418
 msgid "The old Huawei still is damaged; manual selection cannot repair the input"
 msgstr ""
 
-#: src/core_messages.rs:391
+#: src/core_messages.rs:419
 msgid "The old-style Huawei cover is undetermined; choose a primary video frame manually, the original two numbers or the midpoint are not guessed"
 msgstr ""
 
-#: src/core_messages.rs:392
+#: src/core_messages.rs:420
 msgid "Manual frame selection for old-style Huawei supports only a Live Photo with the primary video and the original still; auxiliary track candidates are not used"
 msgstr ""
 
-#: src/core_messages.rs:393
+#: src/core_messages.rs:421
 msgid "The original has no valid cover timestamp or cover frame number; no guessed position was used"
 msgstr ""
 
-#: src/core_messages.rs:394
+#: src/core_messages.rs:422
 msgid "The original has no high-resolution auxiliary candidates; use the original cover"
 msgstr ""
 
-#: src/core_messages.rs:395
+#: src/core_messages.rs:423
 msgid "The repaired auxiliary track's compressed data differs from the original"
 msgstr ""
 
-#: src/core_messages.rs:396
+#: src/core_messages.rs:424
 msgid "; zero durations repaired as set, frame data unchanged"
 msgstr ""
 
-#: src/core_messages.rs:397
+#: src/core_messages.rs:425
 #, python-brace-format
 msgid "Auxiliary track exported separately: {p1} × {p2}, {p3} frames, {p4} s; no audio, not re-encoded{repaired}"
 msgstr ""
 
-#: src/core_messages.rs:398
+#: src/core_messages.rs:426
 msgid "Zero durations of the separate auxiliary video repaired per the advanced setting; compressed frames and the primary cover time unchanged"
 msgstr ""
 
-#: src/core_messages.rs:399
+#: src/core_messages.rs:427
 msgid "High-resolution auxiliary frame decoded as a JPEG cover; the primary motion track keeps its encoding, the original cover's HDR gain map was not copied"
 msgstr ""
 
-#: src/core_messages.rs:400
+#: src/core_messages.rs:428
 msgid "HONOR private HDR still extension byte check failed"
 msgstr ""
 
-#: src/core_messages.rs:401
+#: src/core_messages.rs:429
 msgid "The exported still still contains data outside the image"
 msgstr ""
 
-#: src/core_messages.rs:402
+#: src/core_messages.rs:430
 msgid "The still primary image's compressed data changed"
 msgstr ""
 
-#: src/core_messages.rs:403
+#: src/core_messages.rs:431
 msgid "Primary XMP missing; the original cover time was recovered from the embedded video metadata"
 msgstr ""
 
-#: src/core_messages.rs:404
+#: src/core_messages.rs:432
 msgid "Apple native audio decoding check failed; a Live Photo result that might be silent was not published"
 msgstr ""
 
-#: src/core_messages.rs:405
+#: src/core_messages.rs:433
 msgid "Apple native audio decoding check failed; the candidate Live Photo result was not published"
 msgstr ""
 
-#: src/core_messages.rs:406
+#: src/core_messages.rs:434
 msgid "Motion cover located manually, original camera still kept; the original EXIF, private blocks and trailer are in the output folder's auxiliary data, Photos receives only the JPEG/MOV"
 msgstr ""
 
-#: src/core_messages.rs:407
+#: src/core_messages.rs:435
 msgid "Converted and verified"
 msgstr ""
 
-#: src/core_messages.rs:408
+#: src/core_messages.rs:436
 #, python-brace-format
 msgid "Live Photo converted; {p1}; {p2}"
 msgstr ""
 
-#: src/core_messages.rs:409
+#: src/core_messages.rs:437
 #, python-brace-format
 msgid "; {p1} more saved as {p2}"
 msgstr ""
 
-#: src/core_messages.rs:410
+#: src/core_messages.rs:438
 msgid "independent Live Photos"
 msgstr ""
 
-#: src/core_messages.rs:411
+#: src/core_messages.rs:439
 msgid "independent high-resolution stills"
 msgstr ""
 
-#: src/core_messages.rs:412
+#: src/core_messages.rs:440
 msgid "Damaged file"
 msgstr ""
 
-#: src/core_messages.rs:413
+#: src/core_messages.rs:441
 msgid "Cover time unclear"
 msgstr ""
 
-#: src/core_messages.rs:414
+#: src/core_messages.rs:442
 msgid "The structure cannot be kept losslessly"
 msgstr ""
 
-#: src/core_messages.rs:415
+#: src/core_messages.rs:443
 #, python-brace-format
 msgid "Damaged file: {p1}"
 msgstr ""
 
-#: src/core_messages.rs:416
+#: src/core_messages.rs:444
 msgid "Unsupported source: only Google → HONOR Motion Photo JPEGs are supported for now, not HEIC"
 msgstr ""
 
-#: src/core_messages.rs:417
+#: src/core_messages.rs:445
 msgid "Damaged file: the JPEG image cannot be read completely"
 msgstr ""
 
-#: src/core_messages.rs:418
+#: src/core_messages.rs:446
 msgid "Unsupported source: Google Motion Photo declaration missing"
 msgstr ""
 
-#: src/core_messages.rs:419
+#: src/core_messages.rs:447
 msgid "Damaged file: conflicting Google motion declarations"
 msgstr ""
 
-#: src/core_messages.rs:420
+#: src/core_messages.rs:448
 msgid "Unsupported source: unknown Google motion version"
 msgstr ""
 
-#: src/core_messages.rs:421
+#: src/core_messages.rs:449
 msgid "Unsupported source: another vendor's motion structure detected"
 msgstr ""
 
-#: src/core_messages.rs:422
+#: src/core_messages.rs:450
 msgid "The structure cannot be kept losslessly: unknown gain map version"
 msgstr ""
 
-#: src/core_messages.rs:423
+#: src/core_messages.rs:451
 msgid "Unsupported source: not a standard Google motion layout"
 msgstr ""
 
-#: src/core_messages.rs:424
+#: src/core_messages.rs:452
 msgid "The structure cannot be kept losslessly: an additional image cannot be confirmed as a gain map"
 msgstr ""
 
-#: src/core_messages.rs:425
+#: src/core_messages.rs:453
 msgid "The structure cannot be kept losslessly: unexplained payload between images"
 msgstr ""
 
-#: src/core_messages.rs:426
+#: src/core_messages.rs:454
 msgid "The structure cannot be kept losslessly: extra trailers, gaps or unexplained payload"
 msgstr ""
 
-#: src/core_messages.rs:427
+#: src/core_messages.rs:455
 msgid "Damaged file: the legacy offset conflicts with the video length"
 msgstr ""
 
-#: src/core_messages.rs:428
+#: src/core_messages.rs:456
 msgid "The structure cannot be kept losslessly: Google directory missing or duplicated"
 msgstr ""
 
-#: src/core_messages.rs:429
+#: src/core_messages.rs:457
 msgid "The structure cannot be kept losslessly: the directory contains unknown fields"
 msgstr ""
 
-#: src/core_messages.rs:430
+#: src/core_messages.rs:458
 msgid "The structure cannot be kept losslessly: the directory contains unknown attributes"
 msgstr ""
 
-#: src/core_messages.rs:431
+#: src/core_messages.rs:459
 msgid "The structure cannot be kept losslessly: the directory contains unknown or duplicate payloads"
 msgstr ""
 
-#: src/core_messages.rs:432
+#: src/core_messages.rs:460
 msgid "Damaged file: duplicate or conflicting directory attributes"
 msgstr ""
 
-#: src/core_messages.rs:433
+#: src/core_messages.rs:461
 msgid "Damaged file: directory length, type or padding does not match the actual payload"
 msgstr ""
 
-#: src/core_messages.rs:434
+#: src/core_messages.rs:462
 msgid "Cover time unclear: time missing, invalid or conflicting declarations"
 msgstr ""
 
-#: src/core_messages.rs:435
+#: src/core_messages.rs:463
 msgid "The structure cannot be kept losslessly: image, EXIF, gain map or required metadata check failed"
 msgstr ""
 
-#: src/core_messages.rs:436
+#: src/core_messages.rs:464
 msgid "Damaged file: the video lacks a picture track"
 msgstr ""
 
-#: src/core_messages.rs:437
+#: src/core_messages.rs:465
 #, python-brace-format
 msgid "Cover time unclear: {p1}"
 msgstr ""
 
-#: src/core_messages.rs:438
+#: src/core_messages.rs:466
 msgid "Google → HONOR; original video and source cover unchanged"
 msgstr ""
 
-#: src/core_messages.rs:439
+#: src/core_messages.rs:467
 msgid "Google standard"
 msgstr ""
 
-#: src/core_messages.rs:440
+#: src/core_messages.rs:468
 msgid "Based on XMP, the directory and the actual media structure"
 msgstr ""
 
-#: src/core_messages.rs:441
+#: src/core_messages.rs:469
 msgid "The existing output has a different source or settings; choose Overwrite or Skip"
 msgstr ""
 
-#: src/core_messages.rs:442
+#: src/core_messages.rs:470
 msgid "Google → HONOR result verified; repeated conversion skipped"
 msgstr ""
 
-#: src/core_messages.rs:443
+#: src/core_messages.rs:471
 msgid "JPEG, EXIF, original video, source cover and gain map unchanged"
 msgstr ""
 
-#: src/core_messages.rs:444
+#: src/core_messages.rs:472
 msgid "Google → HONOR: original video and source cover kept losslessly and verified"
 msgstr ""
 
-#: src/core_messages.rs:445
+#: src/core_messages.rs:473
 msgid "The old-style Huawei trailer is not ASCII"
 msgstr ""
 
-#: src/core_messages.rs:446
+#: src/core_messages.rs:474
 msgid "Invalid old-style Huawei trailer field"
 msgstr ""
 
-#: src/core_messages.rs:447
+#: src/core_messages.rs:475
 msgid "Invalid old-style Huawei trailer number"
 msgstr ""
 
-#: src/core_messages.rs:448
+#: src/core_messages.rs:476
 msgid "Old-style Huawei trailer number overflow"
 msgstr ""
 
-#: src/core_messages.rs:449
+#: src/core_messages.rs:477
 msgid "Invalid Huawei/HONOR LIVE_ trailer"
 msgstr ""
 
-#: src/core_messages.rs:450
+#: src/core_messages.rs:478
 msgid "The old-style Huawei trailer lacks the two-number field"
 msgstr ""
 
-#: src/core_messages.rs:451
+#: src/core_messages.rs:479
 msgid "Old-style Huawei LIVE_ trailer missing"
 msgstr ""
 
-#: src/core_messages.rs:452
+#: src/core_messages.rs:480
 msgid "Old-style Huawei video length out of range"
 msgstr ""
 
-#: src/core_messages.rs:453
+#: src/core_messages.rs:481
 msgid "The old-style Huawei video overlaps the still image"
 msgstr ""
 
-#: src/core_messages.rs:454
+#: src/core_messages.rs:482
 msgid "Old-style Huawei XMP or additional image structure not verified yet"
 msgstr ""
 
-#: src/core_messages.rs:455
+#: src/core_messages.rs:483
 msgid "Old-style Huawei ctrace trailer box or length not verified"
 msgstr ""
 
-#: src/core_messages.rs:456
+#: src/core_messages.rs:484
 msgid "The old-style Huawei video lacks a unique ftyp/moov or mdat"
 msgstr ""
 
-#: src/core_messages.rs:457
+#: src/core_messages.rs:485
 msgid "Invalid old-style Huawei video sample range"
 msgstr ""
 
-#: src/core_messages.rs:458
+#: src/core_messages.rs:486
 msgid "The source does not exist or cannot be read"
 msgstr ""
 
-#: src/core_messages.rs:459
+#: src/core_messages.rs:487
 msgid "The manual cover does not match the source version, SHA or primary video track; choose the frame again"
 msgstr ""
 
-#: src/core_messages.rs:460
+#: src/core_messages.rs:488
 msgid "This input does not use the old Huawei manual frame selection"
 msgstr ""
 
-#: src/core_messages.rs:461
+#: src/core_messages.rs:489
 msgid "This input needs no old Huawei manual primary track frame selection"
 msgstr ""
 
-#: src/core_messages.rs:462
+#: src/core_messages.rs:490
 msgid "The source changed or has no selectable frames"
 msgstr ""
 
-#: src/core_messages.rs:463
+#: src/core_messages.rs:491
 msgid "The source changed; read the candidates again"
 msgstr ""
 
-#: src/core_messages.rs:464
+#: src/core_messages.rs:492
 msgid "The source field is out of range when tried as milliseconds"
 msgstr ""
 
-#: src/core_messages.rs:465
+#: src/core_messages.rs:493
 msgid "The possible times of the source field are outside the visible samples"
 msgstr ""
 
-#: src/core_messages.rs:466
+#: src/core_messages.rs:494
 #, python-brace-format
 msgid "JSON encoding failed: {e}"
 msgstr ""
 
-#: src/core_messages.rs:467
+#: src/core_messages.rs:495
 msgid "EXIF capture time is before the Unix epoch"
 msgstr ""
 
-#: src/core_messages.rs:468
+#: src/core_messages.rs:496
 msgid "The output path contains NUL"
 msgstr ""
 
-#: src/core_messages.rs:469
+#: src/core_messages.rs:497
 msgid "The cover time maps to different frames on the media and presentation timelines"
 msgstr ""
 
-#: src/core_messages.rs:470
+#: src/core_messages.rs:498
 msgid "The cover time is not on the video media timeline"
 msgstr ""
 
-#: src/core_messages.rs:471
+#: src/core_messages.rs:499
 msgid "The auxiliary track cannot match the original cover time; the cover was not changed or replaced by the primary track. The auxiliary track can be exported separately"
 msgstr ""
 
-#: src/core_messages.rs:472
+#: src/core_messages.rs:500
 msgid "Unknown video track choice"
 msgstr ""
 
-#: src/core_messages.rs:473
+#: src/core_messages.rs:501
 msgid "The original has no auxiliary video track; choose the primary track"
 msgstr ""
 
-#: src/core_messages.rs:474
+#: src/core_messages.rs:502
 #, python-brace-format
 msgid "The auxiliary track has only {p1} frames and cannot be used as motion video; use the primary track or export the auxiliary track separately"
 msgstr ""
 
-#: src/core_messages.rs:475
+#: src/core_messages.rs:503
 msgid "The original Huawei/HONOR cover frame number is outside the video; the cover position was not guessed"
 msgstr ""
 
-#: src/core_messages.rs:476
+#: src/core_messages.rs:504
 msgid "The original has no unique auxiliary video track and cannot be exported separately"
 msgstr ""
 
-#: src/core_messages.rs:477
+#: src/core_messages.rs:505
 msgid "The system cannot read valid samples of the auxiliary track; if they are zero-duration samples, allow the repair in Advanced settings and export separately"
 msgstr ""
 
-#: src/core_messages.rs:478
+#: src/core_messages.rs:506
 msgid "Auxiliary video track count check failed"
 msgstr ""
 
-#: src/core_messages.rs:479
+#: src/core_messages.rs:507
 msgid "Auxiliary video compressed data check failed"
 msgstr ""
 
-#: src/core_messages.rs:480
+#: src/core_messages.rs:508
 #, python-brace-format
 msgid "Google video metadata lacks a unique {p1}"
 msgstr ""
 
-#: src/core_messages.rs:481
+#: src/core_messages.rs:509
 msgid "Google video metadata table is truncated"
 msgstr ""
 
-#: src/core_messages.rs:482
+#: src/core_messages.rs:510
 msgid "The layout of the zero-duration auxiliary track cannot be repaired safely"
 msgstr ""
 
-#: src/core_messages.rs:483
+#: src/core_messages.rs:511
 msgid "Invalid zero-duration auxiliary track offset"
 msgstr ""
 
-#: src/core_messages.rs:484
+#: src/core_messages.rs:512
 msgid "Invalid compressed sample range of the zero-duration auxiliary track"
 msgstr ""
 
-#: src/core_messages.rs:485
+#: src/core_messages.rs:513
 msgid "Invalid primary track frame duration table"
 msgstr ""
 
-#: src/core_messages.rs:486
+#: src/core_messages.rs:514
 msgid "Cannot determine a valid frame duration from the primary track"
 msgstr ""
 
-#: src/core_messages.rs:487
-msgid "The repaired auxiliary track duration exceeds the container's range"
-msgstr ""
-
-#: src/core_messages.rs:488
-#, python-brace-format
-msgid "Needs native processing: {what}"
-msgstr ""
-
-#: src/core_messages.rs:489
-msgid "Decode HDR grayscale resource"
-msgstr ""
-
-#: src/core_messages.rs:490
-msgid "Decode sRGB primary pixels"
-msgstr ""
-
-#: src/core_messages.rs:491
-msgid "The current host does not provide PhotoTime date writing; the result was not published"
-msgstr ""
-
-#: src/core_messages.rs:492
-msgid "Time processing lacks the resource role"
-msgstr ""
-
-#: src/core_messages.rs:493
-msgid "The burst sources changed during time processing; the group was not published"
-msgstr ""
-
-#: src/core_messages.rs:494
-msgid "The original paired video changed during time processing; not published"
-msgstr ""
-
-#: src/core_messages.rs:495
-msgid "The original changed during conversion; the result was not published"
-msgstr ""
-
-#: src/core_messages.rs:496
-msgid "Stopped; the current staged result was not published"
-msgstr ""
-
-#: src/core_messages.rs:497
-#, python-brace-format
-msgid "Cannot publish the result (a file with the same name may exist or permissions are insufficient): {e}"
-msgstr ""
-
-#: src/core_messages.rs:498
-msgid "Invalid verification list of the existing output"
-msgstr ""
-
-#: src/core_messages.rs:499
-msgid "The old Huawei original auxiliary data list is missing"
-msgstr ""
-
-#: src/core_messages.rs:500
-msgid "Verification of the old Huawei original backup or manual policy failed"
-msgstr ""
-
-#: src/core_messages.rs:501
-msgid "Static HDR output must not contain video or pairing roles"
-msgstr ""
-
-#: src/core_messages.rs:502
-msgid "Invalid static HDR output list"
-msgstr ""
-
-#: src/core_messages.rs:503
-msgid "Invalid paired filename of the existing output"
-msgstr ""
-
-#: src/core_messages.rs:504
-msgid "Invalid output file extension"
-msgstr ""
-
-#: src/core_messages.rs:505
-#, python-brace-format
-msgid "Existing output failed verification: {name}"
-msgstr ""
-
-#: src/core_messages.rs:506
-msgid "Stopped; the original filenames were not changed"
-msgstr ""
-
-#: src/core_messages.rs:507
-#, python-brace-format
-msgid "Cannot restore the output filenames; the original result was kept: {e}"
-msgstr ""
-
-#: src/core_messages.rs:508
-msgid "The existing Live Photo result did not apply the current HDR policy; overwrite explicitly"
-msgstr ""
-
-#: src/core_messages.rs:509
-msgid "An output with the same name exists with different content or settings; not overwritten, choose a new output folder"
-msgstr ""
-
-#: src/core_messages.rs:510
-msgid "The existing output uses another HONOR EHDR experimental profile; choose Overwrite to apply the current profile"
-msgstr ""
-
-#: src/core_messages.rs:511
-msgid "The older Live Photo did not pass the current Apple audio compatibility check; overwrite explicitly to process again, the old audio layout was not reused"
-msgstr ""
-
-#: src/core_messages.rs:512
-msgid "The older output did not keep the HONOR private HDR still extension; choose Overwrite and convert again"
-msgstr ""
-
-#: src/core_messages.rs:513
-msgid "The existing output was made by the older HDR process; choose Overwrite to try the HONOR EHDR experimental conversion"
-msgstr ""
-
-#: src/core_messages.rs:514
-msgid "The existing output filenames differ from the chosen mode; use a new output location"
-msgstr ""
-
 #: src/core_messages.rs:515
-msgid "Original filenames restored; images and videos were not re-encoded"
+msgid "The repaired auxiliary track duration exceeds the container's range"
 msgstr ""
 
 #: src/core_messages.rs:516
 #, python-brace-format
-msgid "Verified; {p1}"
+msgid "Needs native processing: {what}"
 msgstr ""
 
 #: src/core_messages.rs:517
+msgid "Decode HDR grayscale resource"
+msgstr ""
+
+#: src/core_messages.rs:518
+msgid "Decode sRGB primary pixels"
+msgstr ""
+
+#: src/core_messages.rs:519
+msgid "The current host does not provide PhotoTime date writing; the result was not published"
+msgstr ""
+
+#: src/core_messages.rs:520
+msgid "Time processing lacks the resource role"
+msgstr ""
+
+#: src/core_messages.rs:521
+msgid "The burst sources changed during time processing; the group was not published"
+msgstr ""
+
+#: src/core_messages.rs:522
+msgid "The original paired video changed during time processing; not published"
+msgstr ""
+
+#: src/core_messages.rs:523
+msgid "The original changed during conversion; the result was not published"
+msgstr ""
+
+#: src/core_messages.rs:524
+msgid "Stopped; the current staged result was not published"
+msgstr ""
+
+#: src/core_messages.rs:525
+#, python-brace-format
+msgid "Cannot publish the result (a file with the same name may exist or permissions are insufficient): {e}"
+msgstr ""
+
+#: src/core_messages.rs:526
+msgid "Invalid verification list of the existing output"
+msgstr ""
+
+#: src/core_messages.rs:527
+msgid "The old Huawei original auxiliary data list is missing"
+msgstr ""
+
+#: src/core_messages.rs:528
+msgid "Verification of the old Huawei original backup or manual policy failed"
+msgstr ""
+
+#: src/core_messages.rs:529
+msgid "Static HDR output must not contain video or pairing roles"
+msgstr ""
+
+#: src/core_messages.rs:530
+msgid "Invalid static HDR output list"
+msgstr ""
+
+#: src/core_messages.rs:531
+msgid "Invalid paired filename of the existing output"
+msgstr ""
+
+#: src/core_messages.rs:532
+msgid "Invalid output file extension"
+msgstr ""
+
+#: src/core_messages.rs:533
+#, python-brace-format
+msgid "Existing output failed verification: {name}"
+msgstr ""
+
+#: src/core_messages.rs:534
+msgid "Stopped; the original filenames were not changed"
+msgstr ""
+
+#: src/core_messages.rs:535
+#, python-brace-format
+msgid "Cannot restore the output filenames; the original result was kept: {e}"
+msgstr ""
+
+#: src/core_messages.rs:536
+msgid "The existing Live Photo result did not apply the current HDR policy; overwrite explicitly"
+msgstr ""
+
+#: src/core_messages.rs:537
+msgid "An output with the same name exists with different content or settings; not overwritten, choose a new output folder"
+msgstr ""
+
+#: src/core_messages.rs:538
+msgid "The existing output uses another HONOR EHDR experimental profile; choose Overwrite to apply the current profile"
+msgstr ""
+
+#: src/core_messages.rs:539
+msgid "The older Live Photo did not pass the current Apple audio compatibility check; overwrite explicitly to process again, the old audio layout was not reused"
+msgstr ""
+
+#: src/core_messages.rs:540
+msgid "The older output did not keep the HONOR private HDR still extension; choose Overwrite and convert again"
+msgstr ""
+
+#: src/core_messages.rs:541
+msgid "The existing output was made by the older HDR process; choose Overwrite to try the HONOR EHDR experimental conversion"
+msgstr ""
+
+#: src/core_messages.rs:542
+msgid "The existing output filenames differ from the chosen mode; use a new output location"
+msgstr ""
+
+#: src/core_messages.rs:543
+msgid "Original filenames restored; images and videos were not re-encoded"
+msgstr ""
+
+#: src/core_messages.rs:544
+#, python-brace-format
+msgid "Verified; {p1}"
+msgstr ""
+
+#: src/core_messages.rs:545
 #, python-brace-format
 msgid "The input file is outside the selected folder: {s} / {p1}"
 msgstr ""
 
-#: src/core_messages.rs:518
+#: src/core_messages.rs:546
 msgid "Unknown"
 msgstr ""
 
-#: src/core_messages.rs:519
+#: src/core_messages.rs:547
 msgid "Apple native audio decoding failed; convert again before delivering, the old result that might be silent was not imported"
 msgstr ""
 
-#: src/core_messages.rs:520
+#: src/core_messages.rs:548
 msgid "This platform lacks native audio verification"
 msgstr ""
 
-#: src/core_messages.rs:521
+#: src/core_messages.rs:549
 msgid "Missing source"
 msgstr ""
 
-#: src/core_messages.rs:522
+#: src/core_messages.rs:550
 msgid "Bursts must run through a batch group plan so the complete members and the group transaction are checked"
 msgstr ""
 
-#: src/core_messages.rs:523
+#: src/core_messages.rs:551
 msgid "The still image still contains embedded video or extra payload"
 msgstr ""
 
-#: src/core_messages.rs:524
+#: src/core_messages.rs:552
 msgid "Generate test media (H.264 encoding)"
 msgstr ""
 
-#: src/core_messages.rs:525
+#: src/core_messages.rs:553
 msgid "No video track available for preview"
 msgstr ""
 
-#: src/core_messages.rs:526
+#: src/core_messages.rs:554
 msgid "The video has no previewable frames"
 msgstr ""
 
-#: src/core_messages.rs:527
+#: src/core_messages.rs:555
 msgid "The source changed during the scan; scan again"
 msgstr ""
 
-#: src/core_messages.rs:528
+#: src/core_messages.rs:556
 msgid "Burst image over the safety limit; not read or converted"
 msgstr ""
 
-#: src/core_messages.rs:529 src/ui/direction.rs:30
+#: src/core_messages.rs:557 src/ui/direction.rs:30
 msgid "Huawei"
 msgstr ""
 
-#: src/core_messages.rs:530
+#: src/core_messages.rs:558
 msgid "Old-style Huawei motion photo; the original cover time is undetermined, choose a primary video frame manually; the original still and original auxiliary data are kept"
 msgstr ""
 
-#: src/core_messages.rs:531
+#: src/core_messages.rs:559
 msgid "N/A"
 msgstr ""
 
-#: src/core_messages.rs:532
+#: src/core_messages.rs:560
 msgid "Experimental OPPO UHDR, exported only toward Apple as ISO HDR HEIC; primary image and gain map encodings kept, Apple HDR display compatibility to be verified"
 msgstr ""
 
-#: src/core_messages.rs:533
+#: src/core_messages.rs:561
 msgid "Static HDR; can be processed and exported as a still image"
 msgstr ""
 
-#: src/core_messages.rs:534
+#: src/core_messages.rs:562
 msgid "Google JPEG burst member (experimental); kept in the original frame order, check the whole group and the representative frame"
 msgstr ""
 
-#: src/core_messages.rs:535
+#: src/core_messages.rs:563
 msgid "Huawei JPEG burst member (same format as known HONOR); compatibility with newer versions not promised"
 msgstr ""
 
-#: src/core_messages.rs:536
+#: src/core_messages.rs:564
 msgid "Samsung JPEG burst member (experimental); choose a representative frame explicitly"
 msgstr ""
 
-#: src/core_messages.rs:537
+#: src/core_messages.rs:565
 msgid "HONOR JPEG burst member; kept in the original frame order, check the whole group and the representative frame"
 msgstr ""
 
-#: src/core_messages.rs:538
+#: src/core_messages.rs:566
 msgid "Unsupported burst combination"
 msgstr ""
 
-#: src/core_messages.rs:539
+#: src/core_messages.rs:567
 msgid "The original JPEG cannot be decoded"
 msgstr ""
 
-#: src/core_messages.rs:540
+#: src/core_messages.rs:568
 msgid "OPPO UHDR primary image is damaged"
 msgstr ""
 
-#: src/core_messages.rs:541
+#: src/core_messages.rs:569
 msgid "The image carries an Apple Live Photo pairing identifier; the complete pair must be checked, it cannot be processed as an independent static HDR"
 msgstr ""
 
-#: src/core_messages.rs:542
+#: src/core_messages.rs:570
 msgid "Unknown or incomplete static HEIC HDR; processing not guessed"
 msgstr ""
 
-#: src/core_messages.rs:543
+#: src/core_messages.rs:571
 msgid "Static Ultra HDR lacks a unique valid gain map"
 msgstr ""
 
-#: src/core_messages.rs:544
+#: src/core_messages.rs:572
 msgid "Static ISO HDR lacks a unique valid gain map"
 msgstr ""
 
-#: src/core_messages.rs:545
+#: src/core_messages.rs:573
 msgid "The still contains unknown HDR or auxiliary resources; nothing was guessed or discarded"
 msgstr ""
 
-#: src/core_messages.rs:546
+#: src/core_messages.rs:574
 msgid "The static HDR image is damaged"
 msgstr ""
 
-#: src/core_messages.rs:547
+#: src/core_messages.rs:575
 msgid "Static HDR does not support video track, auxiliary track or cover choices; use the original still mode"
 msgstr ""
 
-#: src/core_messages.rs:548
+#: src/core_messages.rs:576
 msgid "The first OPPO UHDR standardization is available only toward Apple"
 msgstr ""
 
-#: src/core_messages.rs:549
+#: src/core_messages.rs:577
 msgid "The source is not a processable static HDR"
 msgstr ""
 
-#: src/core_messages.rs:550
+#: src/core_messages.rs:578
 msgid "Static HEIC output needs a HEIC original; the JPEG was not re-encoded as HEIC"
 msgstr ""
 
-#: src/core_messages.rs:551
+#: src/core_messages.rs:579
 msgid "The existing still output differs in source or settings; choose Overwrite explicitly"
 msgstr ""
 
-#: src/core_messages.rs:552
+#: src/core_messages.rs:580
 msgid "Private HDR conversion is off; the OPPO UHDR original file is kept"
 msgstr ""
 
-#: src/core_messages.rs:553
+#: src/core_messages.rs:581
 #, python-brace-format
 msgid "{p1}; no still conversion can be performed, it can be exported unchanged with the chosen policy"
 msgstr ""
 
-#: src/core_messages.rs:554
+#: src/core_messages.rs:582
 msgid "The static private HDR extension was not kept completely"
 msgstr ""
 
-#: src/core_messages.rs:555
+#: src/core_messages.rs:583
 msgid "The static HDR output cannot be decoded"
 msgstr ""
 
-#: src/core_messages.rs:556
+#: src/core_messages.rs:584
 msgid "The still primary image encoding changed unexpectedly"
 msgstr ""
 
-#: src/core_messages.rs:557
+#: src/core_messages.rs:585
 msgid "Static HDR exported unchanged, the existing gain map kept directly, HDR not rebuilt"
 msgstr ""
 
-#: src/core_messages.rs:558
+#: src/core_messages.rs:586
 msgid "Still image processed"
 msgstr ""
 
-#: src/core_messages.rs:559
+#: src/core_messages.rs:587
 msgid "The existing time processing result differs from this run's settings; convert again explicitly"
 msgstr ""
 
-#: src/core_messages.rs:560
+#: src/core_messages.rs:588
 msgid "Time-processed copy verified"
 msgstr ""
 
-#: src/core_messages.rs:561
+#: src/core_messages.rs:589
 msgid "Date filling accepts only confirmed stills and does not split motion containers"
 msgstr ""
 
-#: src/core_messages.rs:562
+#: src/core_messages.rs:590
 msgid "PhotoTime processed missing dates in the output copy; motion was not converted and HDR was not reconstructed"
 msgstr ""
 
-#: src/core_messages.rs:563
+#: src/core_messages.rs:591
 msgid "The JPEG contains several EXIF segments"
 msgstr ""
 
-#: src/core_messages.rs:564
+#: src/core_messages.rs:592
 msgid "Gain map byte check failed"
 msgstr ""
 
-#: src/core_messages.rs:565
+#: src/core_messages.rs:593
 msgid "Not a supported motion photo"
 msgstr ""
 
-#: src/core_messages.rs:566
+#: src/core_messages.rs:594
 msgid "Motion video length missing"
 msgstr ""
 
-#: src/core_messages.rs:567
+#: src/core_messages.rs:595
 msgid "Conflicting motion video lengths"
 msgstr ""
 
-#: src/core_messages.rs:568
+#: src/core_messages.rs:596
 msgid "Cannot locate the motion video from XMP"
 msgstr ""
 
-#: src/core_messages.rs:569
+#: src/core_messages.rs:597
 msgid "Invalid OPPO video length"
 msgstr ""
 
-#: src/core_messages.rs:570
+#: src/core_messages.rs:598
 msgid "The video overlaps the JPEG image"
 msgstr ""
 
-#: src/core_messages.rs:571
+#: src/core_messages.rs:599
 msgid "The XMP offset does not point to an MP4 video"
 msgstr ""
 
-#: src/core_messages.rs:572
+#: src/core_messages.rs:600
 msgid "The video lacks moov/mdat"
 msgstr ""
 
-#: src/core_messages.rs:573
+#: src/core_messages.rs:601
 msgid "The original lacks the primary XMP and the embedded video records no valid cover time; the cover position cannot be restored losslessly"
 msgstr ""
 
-#: src/core_messages.rs:574
+#: src/core_messages.rs:602
 msgid "Declared as Ultra HDR, but the MPF gain map is missing"
 msgstr ""
 
-#: src/core_messages.rs:575
+#: src/core_messages.rs:603
 msgid "HEIC top-level box is truncated"
 msgstr ""
 
-#: src/core_messages.rs:576
+#: src/core_messages.rs:604
 msgid "Invalid HEIC top-level box length"
 msgstr ""
 
-#: src/core_messages.rs:577
+#: src/core_messages.rs:605
 msgid "Inconsistent mpvd/SEF video bounds in the Samsung HEIC"
 msgstr ""
 
-#: src/core_messages.rs:578
+#: src/core_messages.rs:606
 msgid "The HEIC lacks a unique motion photo XMP item"
 msgstr ""
 
-#: src/core_messages.rs:579
+#: src/core_messages.rs:607
 msgid "The Samsung HEIC's sefd does not extend to the end of the file"
 msgstr ""
 
-#: src/core_messages.rs:580
+#: src/core_messages.rs:608
 msgid "Inconsistent sefd/SEF video bounds in the Samsung HEIC"
 msgstr ""
 
-#: src/core_messages.rs:581
+#: src/core_messages.rs:609
 msgid "Conflicting HEIC cover times"
 msgstr ""
 
-#: src/core_messages.rs:582
+#: src/core_messages.rs:610
 msgid "Invalid HEIC motion video"
 msgstr ""
 
-#: src/core_messages.rs:583
+#: src/core_messages.rs:611
 msgid "Invalid HONOR private HDR still extension range; the original data was not discarded"
 msgstr ""
 
-#: src/core_messages.rs:584
+#: src/core_messages.rs:612
 msgid "This HONOR private HDR extension version is not supported yet; the original data was not discarded"
 msgstr ""
 
-#: src/core_messages.rs:585
+#: src/core_messages.rs:613
 msgid "Invalid HONOR private HDR extension length; the original data was not discarded"
 msgstr ""
 
-#: src/core_messages.rs:586
+#: src/core_messages.rs:614
 msgid "Invalid HONOR private HDR luminance JPEG range; the original data was not discarded"
 msgstr ""
 
-#: src/core_messages.rs:587
+#: src/core_messages.rs:615
 msgid "Unsupported HEIC still container structure, or it still contains video"
 msgstr ""
 
-#: src/core_messages.rs:588
+#: src/core_messages.rs:616
 msgid "Unsupported HEIC meta version"
 msgstr ""
 
-#: src/core_messages.rs:589
+#: src/core_messages.rs:617
 #, python-brace-format
 msgid "HEIC lacks a unique {p1}"
 msgstr ""
 
-#: src/core_messages.rs:590
+#: src/core_messages.rs:618
 msgid "The HEIC is not a still image container"
 msgstr ""
 
-#: src/core_messages.rs:591
+#: src/core_messages.rs:619
 msgid "HEIC iinf is truncated"
 msgstr ""
 
-#: src/core_messages.rs:592
+#: src/core_messages.rs:620
 msgid "Unsupported HEIC iinf version"
 msgstr ""
 
-#: src/core_messages.rs:593
+#: src/core_messages.rs:621
 msgid "Invalid HEIC item count"
 msgstr ""
 
-#: src/core_messages.rs:594
+#: src/core_messages.rs:622
 msgid "Invalid HEIC infe"
 msgstr ""
 
-#: src/core_messages.rs:595
+#: src/core_messages.rs:623
 msgid "Unsupported HEIC infe version"
 msgstr ""
 
-#: src/core_messages.rs:596
+#: src/core_messages.rs:624
 msgid "Encrypted HEIC items are not supported"
 msgstr ""
 
-#: src/core_messages.rs:597
+#: src/core_messages.rs:625
 msgid "The HEIC contains unknown or duplicate items; processing not guessed"
 msgstr ""
 
-#: src/core_messages.rs:598
+#: src/core_messages.rs:626
 msgid "HEIC MIME item is truncated"
 msgstr ""
 
-#: src/core_messages.rs:599
+#: src/core_messages.rs:627
 msgid "Unknown HEIC MIME items are not supported"
 msgstr ""
 
-#: src/core_messages.rs:600
+#: src/core_messages.rs:628
 msgid "HEIC iloc field is truncated"
 msgstr ""
 
-#: src/core_messages.rs:601
+#: src/core_messages.rs:629
 msgid "Unsupported HEIC iloc version"
 msgstr ""
 
-#: src/core_messages.rs:602
+#: src/core_messages.rs:630
 msgid "Unsupported HEIC iloc field width"
 msgstr ""
 
-#: src/core_messages.rs:603
+#: src/core_messages.rs:631
 msgid "HEIC item descriptions and the location table differ in count"
 msgstr ""
 
-#: src/core_messages.rs:604
+#: src/core_messages.rs:632
 msgid "Unsupported HEIC item reference or storage method"
 msgstr ""
 
-#: src/core_messages.rs:605
+#: src/core_messages.rs:633
 msgid "Invalid HEIC extent count"
 msgstr ""
 
-#: src/core_messages.rs:606
+#: src/core_messages.rs:634
 msgid "Unsupported HEIC extent index"
 msgstr ""
 
-#: src/core_messages.rs:607
+#: src/core_messages.rs:635
 msgid "HEIC idat is not unique"
 msgstr ""
 
-#: src/core_messages.rs:608
+#: src/core_messages.rs:636
 msgid "HEIC extent offset out of range"
 msgstr ""
 
-#: src/core_messages.rs:609
+#: src/core_messages.rs:637
 msgid "HEIC extent is outside the image data"
 msgstr ""
 
-#: src/core_messages.rs:610
+#: src/core_messages.rs:638
 msgid "HEIC item data overlaps"
 msgstr ""
 
-#: src/core_messages.rs:611
+#: src/core_messages.rs:639
 msgid "Invalid HEIC iloc trailing data"
 msgstr ""
 
-#: src/core_messages.rs:612
+#: src/core_messages.rs:640
 msgid "The HEIC lacks a unique EXIF item; a new item is not created for now"
 msgstr ""
 
-#: src/core_messages.rs:613
+#: src/core_messages.rs:641
 msgid "Unsupported HEIC iref version"
 msgstr ""
 
-#: src/core_messages.rs:614
+#: src/core_messages.rs:642
 #, python-brace-format
 msgid "HEIC lacks a unique {what}"
 msgstr ""
 
-#: src/core_messages.rs:615
+#: src/core_messages.rs:643
 msgid "Invalid HEIC primary image reference"
 msgstr ""
 
-#: src/core_messages.rs:616
+#: src/core_messages.rs:644
 msgid "HEIC lacks ftyp"
 msgstr ""
 
-#: src/core_messages.rs:617
+#: src/core_messages.rs:645
 msgid "HEIC metadata reference ID over the limit"
 msgstr ""
 
-#: src/core_messages.rs:618
+#: src/core_messages.rs:646
 msgid "HEIC image, gain map or orientation/color properties changed"
 msgstr ""
 
-#: src/core_messages.rs:619
+#: src/core_messages.rs:647
 msgid "The HEIC contains unknown top-level structures; encodings and private references were not risked"
 msgstr ""
 
-#: src/core_messages.rs:620
+#: src/core_messages.rs:648
 msgid "HEIC metadata reference is truncated"
 msgstr ""
 
-#: src/core_messages.rs:621
+#: src/core_messages.rs:649
 msgid "Invalid HEIC metadata reference length"
 msgstr ""
 
-#: src/core_messages.rs:622
+#: src/core_messages.rs:650
 msgid "The HEIC primary image has several XMP items; replacement not guessed"
 msgstr ""
 
-#: src/core_messages.rs:623
+#: src/core_messages.rs:651
 msgid "HEIC item count over the limit"
 msgstr ""
 
-#: src/core_messages.rs:624
+#: src/core_messages.rs:652
 msgid "The EXIF identification result lacks the Exif header"
 msgstr ""
 
-#: src/core_messages.rs:625
+#: src/core_messages.rs:653
 msgid "Not a HEIC file"
 msgstr ""
 
-#: src/core_messages.rs:626
+#: src/core_messages.rs:654
 msgid "The HEIC has several EXIF items; replacement not guessed"
 msgstr ""
 
-#: src/core_messages.rs:627
+#: src/core_messages.rs:655
 msgid "There is no verifiable HEIC motion layout for this vendor yet; choose Google or Samsung"
 msgstr ""
 
-#: src/core_messages.rs:628
+#: src/core_messages.rs:656
 msgid "Invalid HEIC cover time"
 msgstr ""
 
-#: src/core_messages.rs:629
+#: src/core_messages.rs:657
 msgid "The HEIC motion video exceeds 4 GB and cannot be written as a 32-bit mpvd"
 msgstr ""
 
-#: src/core_messages.rs:630
+#: src/core_messages.rs:658
 msgid "Not a JPEG file"
 msgstr ""
 
-#: src/core_messages.rs:631
+#: src/core_messages.rs:659
 msgid "Invalid JPEG marker"
 msgstr ""
 
-#: src/core_messages.rs:632
+#: src/core_messages.rs:660
 msgid "Unexpected standalone marker in the JPEG"
 msgstr ""
 
-#: src/core_messages.rs:633
+#: src/core_messages.rs:661
 msgid "JPEG segment is truncated"
 msgstr ""
 
-#: src/core_messages.rs:634
+#: src/core_messages.rs:662
 msgid "JPEG scan data does not end"
 msgstr ""
 
-#: src/core_messages.rs:635
+#: src/core_messages.rs:663
 msgid "JPEG scan marker is truncated"
 msgstr ""
 
-#: src/core_messages.rs:636
+#: src/core_messages.rs:664
 msgid "Missing JPEG end marker"
 msgstr ""
 
-#: src/core_messages.rs:637
+#: src/core_messages.rs:665
 msgid "A JPEG metadata segment exceeds 64 KiB and cannot be written safely"
 msgstr ""
 
-#: src/core_messages.rs:638
+#: src/core_messages.rs:666
 msgid "MPF image is truncated"
 msgstr ""
 
-#: src/core_messages.rs:639
+#: src/core_messages.rs:667
 msgid "Invalid MPF image index"
 msgstr ""
 
-#: src/core_messages.rs:640
+#: src/core_messages.rs:668
 msgid "MPF image index is truncated"
 msgstr ""
 
-#: src/core_messages.rs:641
+#: src/core_messages.rs:669
 msgid "The JPEG contains several MPF indexes"
 msgstr ""
 
-#: src/core_messages.rs:642
+#: src/core_messages.rs:670
 msgid "Invalid MPF primary image offset"
 msgstr ""
 
-#: src/core_messages.rs:643
+#: src/core_messages.rs:671
 msgid "MPF additional image out of range"
 msgstr ""
 
-#: src/core_messages.rs:644
+#: src/core_messages.rs:672
 msgid "An MPF additional image contains non-image data or overlapping ranges"
 msgstr ""
 
-#: src/core_messages.rs:645
+#: src/core_messages.rs:673
 msgid "The content identifier must not be empty"
 msgstr ""
 
-#: src/core_messages.rs:646
+#: src/core_messages.rs:674
 msgid "Live Photo video read-back failed: different content identifier"
 msgstr ""
 
-#: src/core_messages.rs:647
+#: src/core_messages.rs:675
 msgid "Live Photo video read-back failed: different cover marker time"
 msgstr ""
 
-#: src/core_messages.rs:648
+#: src/core_messages.rs:676
 msgid "Live Photo video read-back failed: the cover marker is not on the original cover frame"
 msgstr ""
 
-#: src/core_messages.rs:649
+#: src/core_messages.rs:677
 msgid "Live Photo still read-back failed: different image encoding data"
 msgstr ""
 
-#: src/core_messages.rs:650
+#: src/core_messages.rs:678
 msgid "Live Photo still read-back failed: different content identifier"
 msgstr ""
 
-#: src/core_messages.rs:651
+#: src/core_messages.rs:679
 msgid "Live Photo still read-back failed: still contains motion photo data"
 msgstr ""
 
-#: src/core_messages.rs:652
+#: src/core_messages.rs:680
 msgid "The video has no samples; the cover cannot be determined"
 msgstr ""
 
-#: src/core_messages.rs:653
+#: src/core_messages.rs:681
 msgid "The video contains negative-time samples; lossless conversion is not available yet"
 msgstr ""
 
-#: src/core_messages.rs:654
+#: src/core_messages.rs:682
 msgid "Video edit list duration out of range"
 msgstr ""
 
-#: src/core_messages.rs:655
+#: src/core_messages.rs:683
 msgid "The cover time is not within the video media timeline or edit list; another frame is not used automatically"
 msgstr ""
 
-#: src/core_messages.rs:656
+#: src/core_messages.rs:684
 msgid "The cover time maps to different frames on the media and presentation timelines and is ambiguous; specify --time-domain media or presentation"
 msgstr ""
 
-#: src/core_messages.rs:657
+#: src/core_messages.rs:685
 msgid "The cover frame is outside the video's edit list and not visible in the Live Photo"
 msgstr ""
 
-#: src/core_messages.rs:658
+#: src/core_messages.rs:686
 msgid "MakerNote out of range"
 msgstr ""
 
-#: src/core_messages.rs:659
+#: src/core_messages.rs:687
 msgid "Apple MakerNote is truncated"
 msgstr ""
 
-#: src/core_messages.rs:660
+#: src/core_messages.rs:688
 msgid "Apple MakerNote content identifier out of range"
 msgstr ""
 
-#: src/core_messages.rs:661
+#: src/core_messages.rs:689
 #, python-brace-format
 msgid "still-image-time lacks a unique {what}"
 msgstr ""
 
-#: src/core_messages.rs:662
+#: src/core_messages.rs:690
 msgid "Several still-image-time tracks"
 msgstr ""
 
-#: src/core_messages.rs:663
+#: src/core_messages.rs:691
 msgid "Unexpected number of still-image-time markers"
 msgstr ""
 
-#: src/core_messages.rs:664
+#: src/core_messages.rs:692
 msgid "Invalid still-image-time track timescale"
 msgstr ""
 
-#: src/core_messages.rs:665
+#: src/core_messages.rs:693
 msgid "The still-image-time marker is outside the edit list"
 msgstr ""
 
-#: src/core_messages.rs:666
+#: src/core_messages.rs:694
 msgid "The still-image-time marker time is negative"
 msgstr ""
 
-#: src/core_messages.rs:667
+#: src/core_messages.rs:695
 msgid "The still-image-time marker time is out of range"
 msgstr ""
 
-#: src/core_messages.rs:668
+#: src/core_messages.rs:696
 msgid "Cover time or frame number missing; cannot convert losslessly"
 msgstr ""
 
-#: src/core_messages.rs:669
+#: src/core_messages.rs:697
 msgid "Extended XMP lacks the main packet and cannot be rewritten safely"
 msgstr ""
 
-#: src/core_messages.rs:670
+#: src/core_messages.rs:698
 msgid "Auxiliary image data changed"
 msgstr ""
 
-#: src/core_messages.rs:671
+#: src/core_messages.rs:699
 msgid "Samsung SEF exceeds the 4 GiB range"
 msgstr ""
 
-#: src/core_messages.rs:672
+#: src/core_messages.rs:700
 msgid "Vendor trailer value over the limit"
 msgstr ""
 
-#: src/core_messages.rs:673
+#: src/core_messages.rs:701
 #, python-brace-format
 msgid "{label} container read-back failed: different video data"
 msgstr ""
 
-#: src/core_messages.rs:674
+#: src/core_messages.rs:702
 #, python-brace-format
 msgid "{label} container read-back failed: different image encoding data"
 msgstr ""
 
-#: src/core_messages.rs:675
+#: src/core_messages.rs:703
 #, python-brace-format
 msgid "{label} container read-back failed: different cover time"
 msgstr ""
 
-#: src/core_messages.rs:676
+#: src/core_messages.rs:704
 #, python-brace-format
 msgid "{label} container read-back failed: different cover frame number"
 msgstr ""
 
-#: src/core_messages.rs:677
+#: src/core_messages.rs:705
 msgid "The motion photo contains several auxiliary JPEGs; a directory cannot be built safely"
 msgstr ""
 
-#: src/core_messages.rs:678
+#: src/core_messages.rs:706
 msgid "Android"
 msgstr ""
 
-#: src/core_messages.rs:679
+#: src/core_messages.rs:707
 msgid "Huawei/HONOR targets need a cover frame number; time → frame number conversion is not implemented yet"
 msgstr ""
 
-#: src/core_messages.rs:680
+#: src/core_messages.rs:708
 msgid "The target vendor needs a cover time; frame number → time conversion is not implemented yet"
 msgstr ""
 
-#: src/core_messages.rs:681
+#: src/core_messages.rs:709
 msgid "Invalid MP4 metadata range"
 msgstr ""
 
-#: src/core_messages.rs:682
+#: src/core_messages.rs:710
 msgid "MP4 metadata header is truncated"
 msgstr ""
 
-#: src/core_messages.rs:683
+#: src/core_messages.rs:711
 msgid "MP4 extended data header is truncated"
 msgstr ""
 
-#: src/core_messages.rs:684
+#: src/core_messages.rs:712
 msgid "Invalid MP4 metadata length"
 msgstr ""
 
-#: src/core_messages.rs:685
+#: src/core_messages.rs:713
 msgid "Google cover descriptor is truncated"
 msgstr ""
 
-#: src/core_messages.rs:686
+#: src/core_messages.rs:714
 msgid "Invalid Google cover descriptor length"
 msgstr ""
 
-#: src/core_messages.rs:687
+#: src/core_messages.rs:715
 msgid "Google cover metadata is not a single-sample layout"
 msgstr ""
 
-#: src/core_messages.rs:688
+#: src/core_messages.rs:716
 msgid "Invalid Google cover chunk offset"
 msgstr ""
 
-#: src/core_messages.rs:689
+#: src/core_messages.rs:717
 msgid "Google cover sample is outside the media data"
 msgstr ""
 
-#: src/core_messages.rs:690
+#: src/core_messages.rs:718
 msgid "Invalid Google cover root descriptor"
 msgstr ""
 
-#: src/core_messages.rs:691
+#: src/core_messages.rs:719
 msgid "Invalid Google cover score descriptor"
 msgstr ""
 
-#: src/core_messages.rs:692
+#: src/core_messages.rs:720
 msgid "Invalid Google original cover time descriptor"
 msgstr ""
 
-#: src/core_messages.rs:693
+#: src/core_messages.rs:721
 msgid "Duplicate Google high-resolution candidate time descriptor"
 msgstr ""
 
-#: src/core_messages.rs:694
+#: src/core_messages.rs:722
 msgid "Google high-resolution candidate time descriptor is truncated"
 msgstr ""
 
-#: src/core_messages.rs:695
+#: src/core_messages.rs:723
 msgid "Google high-resolution candidate frame count does not match the time descriptor"
 msgstr ""
 
-#: src/core_messages.rs:696
+#: src/core_messages.rs:724
 msgid "Google high-resolution candidate times are not in order"
 msgstr ""
 
-#: src/core_messages.rs:697
+#: src/core_messages.rs:725
 msgid "Conflicting cover time descriptors in the video"
 msgstr ""
 
-#: src/core_messages.rs:698
+#: src/core_messages.rs:726
 #, python-brace-format
 msgid "MP4 sample table lacks a unique {p1}"
 msgstr ""
 
-#: src/core_messages.rs:699
+#: src/core_messages.rs:727
 #, python-brace-format
 msgid "MP4 sample table repeats {p1}"
 msgstr ""
 
-#: src/core_messages.rs:700
+#: src/core_messages.rs:728
 msgid "MP4 sample table is truncated"
 msgstr ""
 
-#: src/core_messages.rs:701
+#: src/core_messages.rs:729
 msgid "MP4 lacks moov"
 msgstr ""
 
-#: src/core_messages.rs:702
+#: src/core_messages.rs:730
 msgid "The video lacks the selected video track"
 msgstr ""
 
-#: src/core_messages.rs:703
+#: src/core_messages.rs:731
 msgid "MP4 sample table has both stco and co64"
 msgstr ""
 
-#: src/core_messages.rs:704
+#: src/core_messages.rs:732
 msgid "MP4 sample table lacks chunk offsets"
 msgstr ""
 
-#: src/core_messages.rs:705
+#: src/core_messages.rs:733
 msgid "MP4 sample count exceeds the safe resource limit"
 msgstr ""
 
-#: src/core_messages.rs:706
+#: src/core_messages.rs:734
 msgid "Inconsistent MP4 sample table sample counts"
 msgstr ""
 
-#: src/core_messages.rs:707
+#: src/core_messages.rs:735
 msgid "MP4 timestamp out of range"
 msgstr ""
 
-#: src/core_messages.rs:708
+#: src/core_messages.rs:736
 msgid "MP4 sample table lacks the sample-to-chunk map"
 msgstr ""
 
-#: src/core_messages.rs:709
+#: src/core_messages.rs:737
 msgid "Invalid MP4 sample table chunk map"
 msgstr ""
 
-#: src/core_messages.rs:710
+#: src/core_messages.rs:738
 msgid "MP4 sample table chunk map out of range"
 msgstr ""
 
-#: src/core_messages.rs:711
+#: src/core_messages.rs:739
 msgid "MP4 sample table chunk count does not match the chunk offset count"
 msgstr ""
 
-#: src/core_messages.rs:712
+#: src/core_messages.rs:740
 msgid "MP4 sample table chunk sample counts do not match the total sample count"
 msgstr ""
 
-#: src/core_messages.rs:713
+#: src/core_messages.rs:741
 msgid "MP4 sample table sync sample out of range"
 msgstr ""
 
-#: src/core_messages.rs:714
+#: src/core_messages.rs:742
 msgid "MP4 sample lies outside the file"
 msgstr ""
 
-#: src/core_messages.rs:715
+#: src/core_messages.rs:743
 #, python-brace-format
 msgid "{prefix} data header is truncated"
 msgstr ""
 
-#: src/core_messages.rs:716
+#: src/core_messages.rs:744
 #, python-brace-format
 msgid "Invalid {prefix} box length"
 msgstr ""
 
-#: src/core_messages.rs:717
+#: src/core_messages.rs:745
 msgid "MP4 track repeats edts"
 msgstr ""
 
-#: src/core_messages.rs:718
+#: src/core_messages.rs:746
 msgid "MP4 edit list lacks a unique elst"
 msgstr ""
 
-#: src/core_messages.rs:719
+#: src/core_messages.rs:747
 msgid "MP4 elst is truncated"
 msgstr ""
 
-#: src/core_messages.rs:720
+#: src/core_messages.rs:748
 msgid "Unsupported MP4 elst version"
 msgstr ""
 
-#: src/core_messages.rs:721
+#: src/core_messages.rs:749
 msgid "MP4 edit duration out of range"
 msgstr ""
 
-#: src/core_messages.rs:722
+#: src/core_messages.rs:750
 msgid "MP4 lacks a unique mvhd"
 msgstr ""
 
-#: src/core_messages.rs:723
+#: src/core_messages.rs:751
 msgid "MP4 mvhd is truncated"
 msgstr ""
 
-#: src/core_messages.rs:724
+#: src/core_messages.rs:752
 msgid "Invalid MP4 movie timescale"
 msgstr ""
 
-#: src/core_messages.rs:725
+#: src/core_messages.rs:753
 msgid "The OPPO HEIF image structure lacks a unique required box"
 msgstr ""
 
-#: src/core_messages.rs:726
+#: src/core_messages.rs:754
 msgid "HEIF pitm is truncated"
 msgstr ""
 
-#: src/core_messages.rs:727
+#: src/core_messages.rs:755
 msgid "Invalid HEIF pitm version"
 msgstr ""
 
-#: src/core_messages.rs:728
+#: src/core_messages.rs:756
 msgid "Invalid HEIF pitm length"
 msgstr ""
 
-#: src/core_messages.rs:729
+#: src/core_messages.rs:757
 msgid "Unsupported HEIF primary image encoding"
 msgstr ""
 
-#: src/core_messages.rs:730
+#: src/core_messages.rs:758
 msgid "Unsupported HEIF property association"
 msgstr ""
 
-#: src/core_messages.rs:731
+#: src/core_messages.rs:759
 msgid "Too many HEIF properties"
 msgstr ""
 
-#: src/core_messages.rs:732
+#: src/core_messages.rs:760
 msgid "Unsupported HEIF ipma version or flags"
 msgstr ""
 
-#: src/core_messages.rs:733
+#: src/core_messages.rs:761
 msgid "Too many HEIF ipma entries"
 msgstr ""
 
-#: src/core_messages.rs:734
+#: src/core_messages.rs:762
 msgid "HEIF ipma is truncated"
 msgstr ""
 
-#: src/core_messages.rs:735
+#: src/core_messages.rs:763
 msgid "Invalid HEIF ipma item"
 msgstr ""
 
-#: src/core_messages.rs:736
+#: src/core_messages.rs:764
 msgid "HEIF property index out of range"
 msgstr ""
 
-#: src/core_messages.rs:737
+#: src/core_messages.rs:765
 msgid "Invalid HEIF ipma trailer"
 msgstr ""
 
-#: src/core_messages.rs:738
+#: src/core_messages.rs:766
 msgid "HEIF iref is not unique"
 msgstr ""
 
-#: src/core_messages.rs:739
+#: src/core_messages.rs:767
 msgid "Invalid HEIF iref"
 msgstr ""
 
-#: src/core_messages.rs:740
+#: src/core_messages.rs:768
 msgid "HEIF reference is truncated"
 msgstr ""
 
-#: src/core_messages.rs:741
+#: src/core_messages.rs:769
 msgid "Invalid HEIF reference length"
 msgstr ""
 
-#: src/core_messages.rs:742
+#: src/core_messages.rs:770
 msgid "A HEIF reference points to a missing item"
 msgstr ""
 
-#: src/core_messages.rs:743
+#: src/core_messages.rs:771
 msgid "The HEIF primary image lacks properties"
 msgstr ""
 
-#: src/core_messages.rs:744
+#: src/core_messages.rs:772
 msgid "Invalid HEIF primary image size property"
 msgstr ""
 
-#: src/core_messages.rs:745
+#: src/core_messages.rs:773
 msgid "HEIF primary image size out of range"
 msgstr ""
 
-#: src/core_messages.rs:746
+#: src/core_messages.rs:774
 msgid "HEIF item ID missing"
 msgstr ""
 
-#: src/core_messages.rs:747
+#: src/core_messages.rs:775
 msgid "This OPPO or gain map HEIF image structure is not supported yet"
 msgstr ""
 
-#: src/core_messages.rs:748
+#: src/core_messages.rs:776
 msgid "The OPPO original primary image must be HEVC/grid"
 msgstr ""
 
-#: src/core_messages.rs:749
+#: src/core_messages.rs:777
 msgid "OPPO primary image and gain map ratios or coded sizes do not match"
 msgstr ""
 
-#: src/core_messages.rs:750
+#: src/core_messages.rs:778
 msgid "The first OPPO UHDR version does not handle rotated, mirrored, cropped or high bit depth primary images"
 msgstr ""
 
-#: src/core_messages.rs:751
+#: src/core_messages.rs:779
 msgid "OPPO UHDR needs one explicit primary image color declaration"
 msgstr ""
 
-#: src/core_messages.rs:752
+#: src/core_messages.rs:780
 msgid "Incomplete OPPO primary image color property association"
 msgstr ""
 
-#: src/core_messages.rs:753
+#: src/core_messages.rs:781
 msgid "HEIF item ID over the limit"
 msgstr ""
 
-#: src/core_messages.rs:754
+#: src/core_messages.rs:782
 msgid "HEIF property index over the limit"
 msgstr ""
 
-#: src/core_messages.rs:755
+#: src/core_messages.rs:783
 msgid "Invalid HEIF ftyp brand declaration"
 msgstr ""
 
-#: src/core_messages.rs:756
+#: src/core_messages.rs:784
 msgid "The OPPO primary image ID changed"
 msgstr ""
 
-#: src/core_messages.rs:757
+#: src/core_messages.rs:785
 msgid "OPPO original resources lost"
 msgstr ""
 
-#: src/core_messages.rs:758
+#: src/core_messages.rs:786
 msgid "The OPPO original encoding or metadata changed"
 msgstr ""
 
-#: src/core_messages.rs:759
+#: src/core_messages.rs:787
 msgid "The OPPO original color, orientation or decoding properties changed"
 msgstr ""
 
-#: src/core_messages.rs:760
+#: src/core_messages.rs:788
 msgid "OPPO original references lost"
 msgstr ""
 
-#: src/core_messages.rs:761
+#: src/core_messages.rs:789
 msgid "The OPPO PCM gain map and primary image are expected to exceed the 240 MiB output limit"
 msgstr ""
 
-#: src/core_messages.rs:762
+#: src/core_messages.rs:790
 #, python-brace-format
 msgid "OPPO gain JPEG decoding failed: {e}"
 msgstr ""
 
-#: src/core_messages.rs:763
+#: src/core_messages.rs:791
 msgid "OPPO gain JPEG lacks a size"
 msgstr ""
 
-#: src/core_messages.rs:764
+#: src/core_messages.rs:792
 msgid "Unsupported OPPO gain JPEG pixel format"
 msgstr ""
 
-#: src/core_messages.rs:765
+#: src/core_messages.rs:793
 msgid "OPPO gain JPEG decoded size mismatch"
 msgstr ""
 
-#: src/core_messages.rs:766
+#: src/core_messages.rs:794
 #, python-brace-format
 msgid "OPPO gain HEVC software encoding failed: {e}"
 msgstr ""
 
-#: src/core_messages.rs:767
+#: src/core_messages.rs:795
 msgid "Inconsistent gain HEVC tile configuration"
 msgstr ""
 
-#: src/core_messages.rs:768
+#: src/core_messages.rs:796
 msgid "Unsupported HEVC PCM NAL layout"
 msgstr ""
 
-#: src/core_messages.rs:769
+#: src/core_messages.rs:797
 msgid "Unsupported HEVC PCM NAL type"
 msgstr ""
 
-#: src/core_messages.rs:770
+#: src/core_messages.rs:798
 msgid "Invalid HEVC PCM SPS temporal configuration"
 msgstr ""
 
-#: src/core_messages.rs:771
+#: src/core_messages.rs:799
 msgid "HEVC parameter sets over the limit"
 msgstr ""
 
-#: src/core_messages.rs:772
+#: src/core_messages.rs:800
 msgid "OPPO UHDR exceeds the 256 MiB safety limit"
 msgstr ""
 
-#: src/core_messages.rs:773
+#: src/core_messages.rs:801
 msgid "Invalid OPPO private trailer length"
 msgstr ""
 
-#: src/core_messages.rs:774
+#: src/core_messages.rs:802
 msgid "Invalid OPPO private trailer directory or duplicate fields"
 msgstr ""
 
-#: src/core_messages.rs:775
+#: src/core_messages.rs:803
 msgid "Invalid OPPO private trailer entry count"
 msgstr ""
 
-#: src/core_messages.rs:776
+#: src/core_messages.rs:804
 msgid "Invalid OPPO private entry version, name or range"
 msgstr ""
 
-#: src/core_messages.rs:777
+#: src/core_messages.rs:805
 msgid "OPPO private entries overlap"
 msgstr ""
 
-#: src/core_messages.rs:778
+#: src/core_messages.rs:806
 msgid "The OPPO private directory contains unverified resources; the first version does not handle Live Photo, portrait or unknown auxiliary data"
 msgstr ""
 
-#: src/core_messages.rs:779
+#: src/core_messages.rs:807
 msgid "OPPO UHDR gain map or parameters missing"
 msgstr ""
 
-#: src/core_messages.rs:780
+#: src/core_messages.rs:808
 msgid "OPPO HEIF extension length is truncated"
 msgstr ""
 
-#: src/core_messages.rs:781
+#: src/core_messages.rs:809
 msgid "OPPO HEIF length overflow"
 msgstr ""
 
-#: src/core_messages.rs:782
+#: src/core_messages.rs:810
 msgid "Invalid OPPO HEIF prefix length"
 msgstr ""
 
-#: src/core_messages.rs:783
+#: src/core_messages.rs:811
 msgid "OPPO private payload overlaps the HEIF"
 msgstr ""
 
-#: src/core_messages.rs:784
+#: src/core_messages.rs:812
 msgid "The OPPO original already contains standard HDR; a second gain map is not added"
 msgstr ""
 
-#: src/core_messages.rs:785
+#: src/core_messages.rs:813
 msgid "The first OPPO UHDR version accepts only complete still HEICs without a Live Photo declaration"
 msgstr ""
 
-#: src/core_messages.rs:786
+#: src/core_messages.rs:814
 msgid "This OPPO UHDR parameter block length is not supported yet"
 msgstr ""
 
-#: src/core_messages.rs:787
+#: src/core_messages.rs:815
 msgid "The OPPO UHDR parameters are not a verified shared gain configuration; RGB, gamma or offsets were not guessed"
 msgstr ""
 
-#: src/core_messages.rs:788
+#: src/core_messages.rs:816
 msgid "The OPPO UHDR gain map is not one complete JPEG"
 msgstr ""
 
-#: src/core_messages.rs:789
+#: src/core_messages.rs:817
 msgid "Invalid OPPO UHDR gain map JPEG frame"
 msgstr ""
 
-#: src/core_messages.rs:790
+#: src/core_messages.rs:818
 msgid "The OPPO UHDR gain map supports only 8-bit single-channel or RGB JPEGs"
 msgstr ""
 
-#: src/core_messages.rs:791
+#: src/core_messages.rs:819
 msgid "OPPO UHDR gain map size outside the supported range"
 msgstr ""
 
-#: src/core_messages.rs:792
+#: src/core_messages.rs:820
 msgid "Invalid OPPO UHDR source parameters or size"
 msgstr ""
 
-#: src/core_messages.rs:793
+#: src/core_messages.rs:821
 msgid "The OPPO UHDR primary image or gain map could not complete native decoding verification"
 msgstr ""
 
-#: src/core_messages.rs:794
+#: src/core_messages.rs:822
 msgid "The OPPO HEVC 4:4:4 gain map could not complete native decoding verification"
 msgstr ""
 
-#: src/core_messages.rs:795
+#: src/core_messages.rs:823
 msgid "The OPPO standard HDR HEIC output cannot be decoded"
 msgstr ""
 
-#: src/core_messages.rs:796
+#: src/core_messages.rs:824
 msgid "OPPO UHDR converted experimentally to ISO HDR HEIC; the primary HEVC is kept and the gain map is software-encoded as HEVC 4:4:4 PCM, keeping the decoded RGB pixels but making the file noticeably larger; Apple HDR display compatibility is still to be tested, the original private trailer stays only in the source file"
 msgstr ""
 
-#: src/core_messages.rs:797
+#: src/core_messages.rs:825
 #, python-brace-format
 msgid "Invalid output path: {p1}"
 msgstr ""
 
-#: src/core_messages.rs:798
+#: src/core_messages.rs:826
 #, python-brace-format
 msgid "The output path must differ from the input: {p1}"
 msgstr ""
 
-#: src/core_messages.rs:799
+#: src/core_messages.rs:827
 msgid "Writing failed"
 msgstr ""
 
-#: src/core_messages.rs:800
+#: src/core_messages.rs:828
 msgid "Reading back failed"
 msgstr ""
 
-#: src/core_messages.rs:801
+#: src/core_messages.rs:829
 msgid "Write verification failed: different file length"
 msgstr ""
 
-#: src/core_messages.rs:802
+#: src/core_messages.rs:830
 msgid "Write verification failed: different file content"
 msgstr ""
 
-#: src/core_messages.rs:803
+#: src/core_messages.rs:831
 msgid "Image data too large"
 msgstr ""
 
-#: src/core_messages.rs:804
+#: src/core_messages.rs:832
 msgid "Invalid image length"
 msgstr ""
 
-#: src/core_messages.rs:805
+#: src/core_messages.rs:833
 msgid "Image exceeds the 256 MiB limit"
 msgstr ""
 
-#: src/core_messages.rs:806
+#: src/core_messages.rs:834
 msgid "Image data missing"
 msgstr ""
 
-#: src/core_messages.rs:807
+#: src/core_messages.rs:835
 msgid "Cannot read the image"
 msgstr ""
 
-#: src/core_messages.rs:808
+#: src/core_messages.rs:836
 msgid "Invalid image size or row stride"
 msgstr ""
 
-#: src/core_messages.rs:809
+#: src/core_messages.rs:837
 msgid "Image decoding failed"
 msgstr ""
 
-#: src/core_messages.rs:810
+#: src/core_messages.rs:838
 msgid "Image decoding incomplete"
 msgstr ""
 
-#: src/core_messages.rs:811
+#: src/core_messages.rs:839
 msgid "Invalid JPEG quality"
 msgstr ""
 
-#: src/core_messages.rs:812
+#: src/core_messages.rs:840
 msgid "Cannot create JPEG"
 msgstr ""
 
-#: src/core_messages.rs:813
+#: src/core_messages.rs:841
 msgid "JPEG encoding failed"
 msgstr ""
 
-#: src/core_messages.rs:814
+#: src/core_messages.rs:842
 msgid "The gain map lacks pixels"
 msgstr ""
 
-#: src/core_messages.rs:815
+#: src/core_messages.rs:843
 msgid "gain map pixels"
 msgstr ""
 
-#: src/core_messages.rs:816
+#: src/core_messages.rs:844
 msgid "Gain map pixels are truncated"
 msgstr ""
 
-#: src/core_messages.rs:817
+#: src/core_messages.rs:845
 msgid "Primary image row stride overflow"
 msgstr ""
 
-#: src/core_messages.rs:818
+#: src/core_messages.rs:846
 msgid "Cannot create the sRGB primary image decoding context"
 msgstr ""
 
-#: src/core_messages.rs:819
+#: src/core_messages.rs:847
 msgid "gain map provider"
 msgstr ""
 
-#: src/core_messages.rs:820
+#: src/core_messages.rs:848
 msgid "grayscale color space"
 msgstr ""
 
-#: src/core_messages.rs:821
+#: src/core_messages.rs:849
 msgid "grayscale image"
 msgstr ""
 
-#: src/core_messages.rs:822
+#: src/core_messages.rs:850
 msgid "image properties"
 msgstr ""
 
-#: src/core_messages.rs:823
+#: src/core_messages.rs:851
 msgid "audio check URL"
 msgstr ""
 
-#: src/core_messages.rs:824
+#: src/core_messages.rs:852
 msgid "The audio check cannot open the MOV"
 msgstr ""
 
-#: src/core_messages.rs:825
+#: src/core_messages.rs:853
 msgid "The audio check's track count exceeds the limit"
 msgstr ""
 
-#: src/core_messages.rs:826
+#: src/core_messages.rs:854
 msgid "PCM format"
 msgstr ""
 
-#: src/core_messages.rs:827
+#: src/core_messages.rs:855
 msgid "Cannot create the audio decoder"
 msgstr ""
 
-#: src/core_messages.rs:828
+#: src/core_messages.rs:856
 msgid "Cannot create the PCM decoding output"
 msgstr ""
 
-#: src/core_messages.rs:829
+#: src/core_messages.rs:857
 msgid "Native audio verification exceeded the resource limit; the result was not published"
 msgstr ""
 
-#: src/core_messages.rs:830
+#: src/core_messages.rs:858
 msgid "Invalid video frame time"
 msgstr ""
 
-#: src/core_messages.rs:831
+#: src/core_messages.rs:859
 msgid "video URL"
 msgstr ""
 
-#: src/core_messages.rs:832
+#: src/core_messages.rs:860
 msgid "Cannot open the video"
 msgstr ""
 
-#: src/core_messages.rs:833
+#: src/core_messages.rs:861
 msgid "The video track does not exist"
 msgstr ""
 
-#: src/core_messages.rs:834
+#: src/core_messages.rs:862
 msgid "The video frame time cannot be located uniquely"
 msgstr ""
 
-#: src/core_messages.rs:835
+#: src/core_messages.rs:863
 msgid "Cannot create the video decoding track"
 msgstr ""
 
-#: src/core_messages.rs:836
+#: src/core_messages.rs:864
 msgid "Reading the video track failed"
 msgstr ""
 
-#: src/core_messages.rs:837
+#: src/core_messages.rs:865
 msgid "Cannot create the video frame decoder"
 msgstr ""
 
-#: src/core_messages.rs:838
+#: src/core_messages.rs:866
 msgid "Video frame decoding failed"
 msgstr ""
 
-#: src/core_messages.rs:839
+#: src/core_messages.rs:867
 msgid "Cannot create the sRGB color profile"
 msgstr ""
 
-#: src/core_messages.rs:840
+#: src/core_messages.rs:868
 msgid "Cannot generate the sRGB ICC"
 msgstr ""
 
-#: src/core_messages.rs:841
+#: src/core_messages.rs:869
 msgid "Invalid embedded ICC color profile"
 msgstr ""
 
-#: src/core_messages.rs:842
+#: src/core_messages.rs:870
 msgid "Pixel buffer is truncated"
 msgstr ""
 
-#: src/core_messages.rs:843
-msgid "Cannot build a color conversion to sRGB"
-msgstr ""
-
-#: src/core_messages.rs:844
-#, python-brace-format
-msgid "GStreamer is unavailable: {e}"
-msgstr ""
-
-#: src/core_messages.rs:845
-msgid "Video frame decoding timed out"
-msgstr ""
-
-#: src/core_messages.rs:846
-msgid "Frame buffer is truncated"
-msgstr ""
-
-#: src/core_messages.rs:847
-#, python-brace-format
-msgid "The system lacks a video decoder; the high-resolution auxiliary track frame cannot be decoded ({detail})"
-msgstr ""
-
-#: src/core_messages.rs:848
-#, python-brace-format
-msgid "Video frame decoding failed: {detail}"
-msgstr ""
-
-#: src/core_messages.rs:849
-#, python-brace-format
-msgid "The system lacks a HEIF/HEVC decoder: {m}"
-msgstr ""
-
-#: src/core_messages.rs:850
-#, python-brace-format
-msgid "HEIC decoding failed: {m}"
-msgstr ""
-
-#: src/core_messages.rs:851
-msgid "Cannot allocate the HEIF context"
-msgstr ""
-
-#: src/core_messages.rs:852
-msgid "Cannot allocate decoding options"
-msgstr ""
-
-#: src/core_messages.rs:853
-msgid "The decoding result is empty"
-msgstr ""
-
-#: src/core_messages.rs:854
-msgid "Not 8-bit pixels"
-msgstr ""
-
-#: src/core_messages.rs:855
-msgid "Re-encoding CMYK JPEGs is not supported yet"
-msgstr ""
-
-#: src/core_messages.rs:856
-msgid "Converting CMYK JPEGs to sRGB is not supported yet"
-msgstr ""
-
-#: src/core_messages.rs:857
-msgid "Re-encoding this image format is not supported yet"
-msgstr ""
-
-#: src/core_messages.rs:858
-msgid "Cannot initialize the JPEG decoder"
-msgstr ""
-
-#: src/core_messages.rs:859
-msgid "JPEG encoding or decoding failed"
-msgstr ""
-
-#: src/core_messages.rs:860
-#, python-brace-format
-msgid "Cannot read the image: {p1}"
-msgstr ""
-
-#: src/core_messages.rs:861
-#, python-brace-format
-msgid "Image decoding failed: {message}"
-msgstr ""
-
-#: src/core_messages.rs:862
-msgid "Cannot initialize the JPEG encoder"
-msgstr ""
-
-#: src/core_messages.rs:863
-#, python-brace-format
-msgid "JPEG encoding failed: {p1}"
-msgstr ""
-
-#: src/core_messages.rs:864
-msgid "The video track transform is not a 90° multiple rotation or mirror; not decoded"
-msgstr ""
-
-#: src/core_messages.rs:865
-msgid "Invalid pixel row stride"
-msgstr ""
-
-#: src/core_messages.rs:866
-msgid "tkhd is truncated"
-msgstr ""
-
-#: src/core_messages.rs:867
-msgid "stsd is truncated"
-msgstr ""
-
-#: src/core_messages.rs:868
-msgid "stsd has no sample description"
-msgstr ""
-
-#: src/core_messages.rs:869
-msgid "Video sample description is truncated"
-msgstr ""
-
-#: src/core_messages.rs:870
-msgid "The video track has no decodable frames"
-msgstr ""
-
 #: src/core_messages.rs:871
-msgid "The video frame time is before the first frame"
+msgid "Cannot build a color conversion to sRGB"
 msgstr ""
 
 #: src/core_messages.rs:872
 #, python-brace-format
-msgid "Video codec {p1} is not supported; not decoded"
+msgid "GStreamer is unavailable: {e}"
 msgstr ""
 
 #: src/core_messages.rs:873
-msgid "The video sample description lacks a decoder configuration"
+msgid "Video frame decoding timed out"
 msgstr ""
 
 #: src/core_messages.rs:874
-msgid "Video decoder configuration is truncated"
+msgid "Frame buffer is truncated"
 msgstr ""
 
 #: src/core_messages.rs:875
-msgid "Video sample outside the file"
+#, python-brace-format
+msgid "The system lacks a video decoder; the high-resolution auxiliary track frame cannot be decoded ({detail})"
 msgstr ""
 
 #: src/core_messages.rs:876
-msgid "ICC color profile too large"
+#, python-brace-format
+msgid "Video frame decoding failed: {detail}"
 msgstr ""
 
 #: src/core_messages.rs:877
-msgid "Invalid JPEG encoding result"
+#, python-brace-format
+msgid "The system lacks a HEIF/HEVC decoder: {m}"
 msgstr ""
 
 #: src/core_messages.rs:878
-msgid "HEIC stills do not support Live→Motion cleaning yet; HEIC writing support is needed"
+#, python-brace-format
+msgid "HEIC decoding failed: {m}"
 msgstr ""
 
 #: src/core_messages.rs:879
-msgid "The image range is not contiguous; cleaning refused"
+msgid "Cannot allocate the HEIF context"
 msgstr ""
 
 #: src/core_messages.rs:880
-msgid "Recovery conversion not confirmed; no output written"
+msgid "Cannot allocate decoding options"
 msgstr ""
 
 #: src/core_messages.rs:881
-msgid "Unexpected container length or incomplete trailer; this is a recovery parse result and does not mean the media is complete or convertible"
+msgid "The decoding result is empty"
 msgstr ""
 
 #: src/core_messages.rs:882
-msgid "No recoverable MP4 box"
+msgid "Not 8-bit pixels"
 msgstr ""
 
 #: src/core_messages.rs:883
-msgid "Unrecognized trailing data; not discarded and no repair guessed"
+msgid "Re-encoding CMYK JPEGs is not supported yet"
 msgstr ""
 
 #: src/core_messages.rs:884
-msgid "The damaged range cannot be recovered safely"
+msgid "Converting CMYK JPEGs to sRGB is not supported yet"
 msgstr ""
 
 #: src/core_messages.rs:885
-msgid "The last box declares a length beyond the file; only the length field was corrected, no media bytes were added or removed. The media encoding itself was not decoded for verification"
+msgid "Re-encoding this image format is not supported yet"
 msgstr ""
 
 #: src/core_messages.rs:886
-msgid "Still no valid MP4 container structure after recovery"
+msgid "Cannot initialize the JPEG decoder"
 msgstr ""
 
 #: src/core_messages.rs:887
-msgid "No verifiable video samples after recovery"
+msgid "JPEG encoding or decoding failed"
 msgstr ""
 
 #: src/core_messages.rs:888
-msgid "Recovery conversion accepts only one video track and audio tracks; other tracks were not risked being dropped"
+#, python-brace-format
+msgid "Cannot read the image: {p1}"
 msgstr ""
 
 #: src/core_messages.rs:889
-msgid "Unknown top-level payload; recovery conversion not risked"
+#, python-brace-format
+msgid "Image decoding failed: {message}"
 msgstr ""
 
 #: src/core_messages.rs:890
-msgid "Sample range overflow"
+msgid "Cannot initialize the JPEG encoder"
 msgstr ""
 
 #: src/core_messages.rs:891
-msgid "Samples are not within a complete mdat payload; recovery conversion not attempted"
+#, python-brace-format
+msgid "JPEG encoding failed: {p1}"
 msgstr ""
 
 #: src/core_messages.rs:892
-msgid "Media samples overlap; recovery conversion not attempted"
+msgid "The video track transform is not a 90° multiple rotation or mirror; not decoded"
 msgstr ""
 
 #: src/core_messages.rs:893
+msgid "Invalid pixel row stride"
+msgstr ""
+
+#: src/core_messages.rs:894
+msgid "tkhd is truncated"
+msgstr ""
+
+#: src/core_messages.rs:895
+msgid "stsd is truncated"
+msgstr ""
+
+#: src/core_messages.rs:896
+msgid "stsd has no sample description"
+msgstr ""
+
+#: src/core_messages.rs:897
+msgid "Video sample description is truncated"
+msgstr ""
+
+#: src/core_messages.rs:898
+msgid "The video track has no decodable frames"
+msgstr ""
+
+#: src/core_messages.rs:899
+msgid "The video frame time is before the first frame"
+msgstr ""
+
+#: src/core_messages.rs:900
+#, python-brace-format
+msgid "Video codec {p1} is not supported; not decoded"
+msgstr ""
+
+#: src/core_messages.rs:901
+msgid "The video sample description lacks a decoder configuration"
+msgstr ""
+
+#: src/core_messages.rs:902
+msgid "Video decoder configuration is truncated"
+msgstr ""
+
+#: src/core_messages.rs:903
+msgid "Video sample outside the file"
+msgstr ""
+
+#: src/core_messages.rs:904
+msgid "ICC color profile too large"
+msgstr ""
+
+#: src/core_messages.rs:905
+msgid "Invalid JPEG encoding result"
+msgstr ""
+
+#: src/core_messages.rs:906
+msgid "HEIC stills do not support Live→Motion cleaning yet; HEIC writing support is needed"
+msgstr ""
+
+#: src/core_messages.rs:907
+msgid "The image range is not contiguous; cleaning refused"
+msgstr ""
+
+#: src/core_messages.rs:908
+msgid "Recovery conversion not confirmed; no output written"
+msgstr ""
+
+#: src/core_messages.rs:909
+msgid "Unexpected container length or incomplete trailer; this is a recovery parse result and does not mean the media is complete or convertible"
+msgstr ""
+
+#: src/core_messages.rs:910
+msgid "No recoverable MP4 box"
+msgstr ""
+
+#: src/core_messages.rs:911
+msgid "Unrecognized trailing data; not discarded and no repair guessed"
+msgstr ""
+
+#: src/core_messages.rs:912
+msgid "The damaged range cannot be recovered safely"
+msgstr ""
+
+#: src/core_messages.rs:913
+msgid "The last box declares a length beyond the file; only the length field was corrected, no media bytes were added or removed. The media encoding itself was not decoded for verification"
+msgstr ""
+
+#: src/core_messages.rs:914
+msgid "Still no valid MP4 container structure after recovery"
+msgstr ""
+
+#: src/core_messages.rs:915
+msgid "No verifiable video samples after recovery"
+msgstr ""
+
+#: src/core_messages.rs:916
+msgid "Recovery conversion accepts only one video track and audio tracks; other tracks were not risked being dropped"
+msgstr ""
+
+#: src/core_messages.rs:917
+msgid "Unknown top-level payload; recovery conversion not risked"
+msgstr ""
+
+#: src/core_messages.rs:918
+msgid "Sample range overflow"
+msgstr ""
+
+#: src/core_messages.rs:919
+msgid "Samples are not within a complete mdat payload; recovery conversion not attempted"
+msgstr ""
+
+#: src/core_messages.rs:920
+msgid "Media samples overlap; recovery conversion not attempted"
+msgstr ""
+
+#: src/core_messages.rs:921
 #, python-brace-format
 msgid "Remuxing lacks a unique {what}"
 msgstr ""
 
-#: src/core_messages.rs:894
+#: src/core_messages.rs:922
 msgid "Remux tkhd is truncated"
 msgstr ""
 
-#: src/core_messages.rs:895
+#: src/core_messages.rs:923
 msgid "Invalid remux timescale"
 msgstr ""
 
-#: src/core_messages.rs:896
+#: src/core_messages.rs:924
 msgid "Remux duration exceeds the MOV version 0 range"
 msgstr ""
 
-#: src/core_messages.rs:897
+#: src/core_messages.rs:925
 msgid "Remux repeats edts"
 msgstr ""
 
-#: src/core_messages.rs:898
+#: src/core_messages.rs:926
 msgid "Remux edit list lacks a unique elst"
 msgstr ""
 
-#: src/core_messages.rs:899
+#: src/core_messages.rs:927
 msgid "Remux elst is truncated"
 msgstr ""
 
-#: src/core_messages.rs:900
+#: src/core_messages.rs:928
 msgid "Unsupported remux elst version"
 msgstr ""
 
-#: src/core_messages.rs:901
+#: src/core_messages.rs:929
 msgid "Remux edit duration overflow"
 msgstr ""
 
-#: src/core_messages.rs:902
+#: src/core_messages.rs:930
 msgid "Remux edit duration out of range"
 msgstr ""
 
-#: src/core_messages.rs:903
+#: src/core_messages.rs:931
 msgid "Remux tracks do not match the sample tables"
 msgstr ""
 
-#: src/core_messages.rs:904
+#: src/core_messages.rs:932
 msgid "The video has no samples and cannot be remuxed"
 msgstr ""
 
-#: src/core_messages.rs:905
+#: src/core_messages.rs:933
 msgid "The video contains negative-time samples; lossless remuxing is not available yet"
 msgstr ""
 
-#: src/core_messages.rs:906
+#: src/core_messages.rs:934
 msgid "Remux mdhd is truncated"
 msgstr ""
 
-#: src/core_messages.rs:907
+#: src/core_messages.rs:935
 msgid "Remuxing did not find the selected video track"
 msgstr ""
 
-#: src/core_messages.rs:908
+#: src/core_messages.rs:936
 msgid "Remux chunk offsets exceed the 32-bit range; use a 64-bit source file"
 msgstr ""
 
-#: src/core_messages.rs:909
+#: src/core_messages.rs:937
 msgid "The content identifier is not UTF-8"
 msgstr ""
 
-#: src/core_messages.rs:910
+#: src/core_messages.rs:938
 msgid "QuickTime keys are truncated"
 msgstr ""
 
-#: src/core_messages.rs:911
+#: src/core_messages.rs:939
 msgid "The cover time is outside the still-image-time edit list"
 msgstr ""
 
-#: src/core_messages.rs:912
+#: src/core_messages.rs:940
 msgid "The edit timeline cannot be normalized safely"
 msgstr ""
 
-#: src/core_messages.rs:913
+#: src/core_messages.rs:941
 msgid "Remux track number out of range"
 msgstr ""
 
-#: src/core_messages.rs:914
+#: src/core_messages.rs:942
 msgid "This QuickTime PCM description cannot be converted losslessly"
 msgstr ""
 
-#: src/core_messages.rs:915
+#: src/core_messages.rs:943
 msgid "The PCM layout cannot be written safely to MP4 without transcoding"
 msgstr ""
 
-#: src/core_messages.rs:916
+#: src/core_messages.rs:944
 msgid "Unsupported Live Photo video track layout"
 msgstr ""
 
-#: src/core_messages.rs:917
+#: src/core_messages.rs:945
 msgid "Media data exceeds 4 GB and cannot be written as a 32-bit mdat"
 msgstr ""
 
-#: src/core_messages.rs:918
+#: src/core_messages.rs:946
 msgid "Remux verification failed: different track count"
 msgstr ""
 
-#: src/core_messages.rs:919
+#: src/core_messages.rs:947
 msgid "Remux verification failed: different track type or timescale"
 msgstr ""
 
-#: src/core_messages.rs:920
+#: src/core_messages.rs:948
 msgid "Remux verification failed: different sample count"
 msgstr ""
 
-#: src/core_messages.rs:921
+#: src/core_messages.rs:949
 msgid "Remux verification failed: different sample size"
 msgstr ""
 
-#: src/core_messages.rs:922
+#: src/core_messages.rs:950
 msgid "Remux verification failed: presentation time drift"
 msgstr ""
 
-#: src/core_messages.rs:923
+#: src/core_messages.rs:951
 msgid "Remux verification failed: different sample data"
 msgstr ""
 
-#: src/core_messages.rs:924
+#: src/core_messages.rs:952
 msgid "Unsupported AAC audio description; the audio track was not dropped or re-encoded"
 msgstr ""
 
-#: src/core_messages.rs:925
+#: src/core_messages.rs:953
 msgid "AAC lacks a decoder configuration"
 msgstr ""
 
-#: src/core_messages.rs:926
+#: src/core_messages.rs:954
 msgid "esds is truncated"
 msgstr ""
 
-#: src/core_messages.rs:927
+#: src/core_messages.rs:955
 msgid "ES descriptor is truncated"
 msgstr ""
 
-#: src/core_messages.rs:928
+#: src/core_messages.rs:956
 msgid "Huawei/HONOR LIVE_"
 msgstr ""
 
-#: src/core_messages.rs:929
+#: src/core_messages.rs:957
 msgid "Samsung SEF"
 msgstr ""
 
-#: src/core_messages.rs:930
+#: src/core_messages.rs:958
 msgid "Google compatible"
 msgstr ""
 
-#: src/core_messages.rs:931
+#: src/core_messages.rs:959
 msgid "HONOR"
 msgstr ""
 
-#: src/core_messages.rs:932 src/ui/direction.rs:28
+#: src/core_messages.rs:960 src/ui/direction.rs:28
 msgid "Xiaomi"
 msgstr ""
 
-#: src/core_messages.rs:933
+#: src/core_messages.rs:961
 msgid "Redmi"
 msgstr ""
 
-#: src/core_messages.rs:934 src/ui/direction.rs:29
+#: src/core_messages.rs:962 src/ui/direction.rs:29
 msgid "Samsung"
 msgstr ""
 
-#: src/core_messages.rs:935
+#: src/core_messages.rs:963
 msgid "OnePlus"
 msgstr ""
 
-#: src/core_messages.rs:936
+#: src/core_messages.rs:964
 msgid "realme"
 msgstr ""
 
-#: src/core_messages.rs:937
+#: src/core_messages.rs:965
 #, python-brace-format
 msgid "Vendor evidence: original EXIF Make; {camera}\nMotion format: {name}"
 msgstr ""
 
-#: src/core_messages.rs:938
+#: src/core_messages.rs:966
 msgid "Huawei/HONOR"
 msgstr ""
 
-#: src/core_messages.rs:939
+#: src/core_messages.rs:967
 #, python-brace-format
 msgid "Vendor evidence: motion photo format (not a device identification)\nEXIF: {p1}\nMotion format: {name}"
 msgstr ""
 
-#: src/core_messages.rs:940
+#: src/core_messages.rs:968
 #, python-brace-format
 msgid "No confirmable vendor field found\nEXIF: {p1}\nMotion format: {p2}. A Google-compatible format does not mean a Google device."
 msgstr ""
 
-#: src/core_messages.rs:941
+#: src/core_messages.rs:969
 #, python-brace-format
 msgid "Original frame {n} (0-based)"
 msgstr ""
 
-#: src/core_messages.rs:942
+#: src/core_messages.rs:970
 msgid "HONOR private HDR: the still extension is kept and cannot be converted to Ultra HDR yet; Apple devices show SDR"
 msgstr ""
 
-#: src/core_messages.rs:943
-msgid "Cover time missing; not converted by default"
-msgstr ""
-
-#: src/core_messages.rs:944
-#, python-brace-format
-msgid "{format}: waiting for conversion"
-msgstr ""
-
-#: src/core_messages.rs:945
-msgid "Still photo without motion content; not converted"
-msgstr ""
-
-#: src/core_messages.rs:946
-msgid "TIFF header is truncated"
-msgstr ""
-
-#: src/core_messages.rs:947
-msgid "Invalid TIFF byte order"
-msgstr ""
-
-#: src/core_messages.rs:948
-msgid "Invalid TIFF version"
-msgstr ""
-
-#: src/core_messages.rs:949
-msgid "Invalid TIFF directory offset"
-msgstr ""
-
-#: src/core_messages.rs:950
-msgid "TIFF directory is truncated"
-msgstr ""
-
-#: src/core_messages.rs:951
-msgid "The Huawei/HONOR video range overlaps the still image"
-msgstr ""
-
-#: src/core_messages.rs:952
-msgid "Invalid Huawei/HONOR private data length"
-msgstr ""
-
-#: src/core_messages.rs:953
-msgid "Invalid Huawei/HONOR private data record"
-msgstr ""
-
-#: src/core_messages.rs:954
-msgid "The Samsung motion video entry is not unique or has a wrong name"
-msgstr ""
-
-#: src/core_messages.rs:955
-msgid "Samsung mpv2 video pointer out of range"
-msgstr ""
-
-#: src/core_messages.rs:956
-msgid "Invalid Samsung SEF directory length"
-msgstr ""
-
-#: src/core_messages.rs:957
-msgid "Invalid Samsung SEFH directory header"
-msgstr ""
-
-#: src/core_messages.rs:958
-msgid "Samsung SEF directory out of range"
-msgstr ""
-
-#: src/core_messages.rs:959
-msgid "Invalid Samsung SEF data range"
-msgstr ""
-
-#: src/core_messages.rs:960
-msgid "Samsung SEF records overlap or headers are inconsistent"
-msgstr ""
-
-#: src/core_messages.rs:961
-msgid "Samsung SEF name out of range"
-msgstr ""
-
-#: src/core_messages.rs:962
-msgid "XMP is not valid UTF-8"
-msgstr ""
-
-#: src/core_messages.rs:963
-#, python-brace-format
-msgid "XMP parsing failed: {e}"
-msgstr ""
-
-#: src/core_messages.rs:964
-msgid "Extended XMP data header is truncated"
-msgstr ""
-
-#: src/core_messages.rs:965
-msgid "Invalid Extended XMP identifier"
-msgstr ""
-
-#: src/core_messages.rs:966
-msgid "Invalid Extended XMP chunk offset"
-msgstr ""
-
-#: src/core_messages.rs:967
-msgid "Extended XMP chunks missing, overlapping or conflicting in length"
-msgstr ""
-
-#: src/core_messages.rs:968
-msgid "Extended XMP chunks incomplete"
-msgstr ""
-
-#: src/core_messages.rs:969
-msgid "Extended XMP verification failed"
-msgstr ""
-
-#: src/core_messages.rs:970
-#, python-brace-format
-msgid "Extended data referenced by XMP is missing: {g}"
-msgstr ""
-
 #: src/core_messages.rs:971
-#, python-brace-format
-msgid "Invalid XMP time or offset value: {name}"
+msgid "Cover time missing; not converted by default"
 msgstr ""
 
 #: src/core_messages.rs:972
 #, python-brace-format
-msgid "Conflicting XMP field: {name}"
+msgid "{format}: waiting for conversion"
 msgstr ""
 
 #: src/core_messages.rs:973
+msgid "Still photo without motion content; not converted"
+msgstr ""
+
+#: src/core_messages.rs:974
+msgid "TIFF header is truncated"
+msgstr ""
+
+#: src/core_messages.rs:975
+msgid "Invalid TIFF byte order"
+msgstr ""
+
+#: src/core_messages.rs:976
+msgid "Invalid TIFF version"
+msgstr ""
+
+#: src/core_messages.rs:977
+msgid "Invalid TIFF directory offset"
+msgstr ""
+
+#: src/core_messages.rs:978
+msgid "TIFF directory is truncated"
+msgstr ""
+
+#: src/core_messages.rs:979
+msgid "The Huawei/HONOR video range overlaps the still image"
+msgstr ""
+
+#: src/core_messages.rs:980
+msgid "Invalid Huawei/HONOR private data length"
+msgstr ""
+
+#: src/core_messages.rs:981
+msgid "Invalid Huawei/HONOR private data record"
+msgstr ""
+
+#: src/core_messages.rs:982
+msgid "The Samsung motion video entry is not unique or has a wrong name"
+msgstr ""
+
+#: src/core_messages.rs:983
+msgid "Samsung mpv2 video pointer out of range"
+msgstr ""
+
+#: src/core_messages.rs:984
+msgid "Invalid Samsung SEF directory length"
+msgstr ""
+
+#: src/core_messages.rs:985
+msgid "Invalid Samsung SEFH directory header"
+msgstr ""
+
+#: src/core_messages.rs:986
+msgid "Samsung SEF directory out of range"
+msgstr ""
+
+#: src/core_messages.rs:987
+msgid "Invalid Samsung SEF data range"
+msgstr ""
+
+#: src/core_messages.rs:988
+msgid "Samsung SEF records overlap or headers are inconsistent"
+msgstr ""
+
+#: src/core_messages.rs:989
+msgid "Samsung SEF name out of range"
+msgstr ""
+
+#: src/core_messages.rs:990
+msgid "XMP is not valid UTF-8"
+msgstr ""
+
+#: src/core_messages.rs:991
+#, python-brace-format
+msgid "XMP parsing failed: {e}"
+msgstr ""
+
+#: src/core_messages.rs:992
+msgid "Extended XMP data header is truncated"
+msgstr ""
+
+#: src/core_messages.rs:993
+msgid "Invalid Extended XMP identifier"
+msgstr ""
+
+#: src/core_messages.rs:994
+msgid "Invalid Extended XMP chunk offset"
+msgstr ""
+
+#: src/core_messages.rs:995
+msgid "Extended XMP chunks missing, overlapping or conflicting in length"
+msgstr ""
+
+#: src/core_messages.rs:996
+msgid "Extended XMP chunks incomplete"
+msgstr ""
+
+#: src/core_messages.rs:997
+msgid "Extended XMP verification failed"
+msgstr ""
+
+#: src/core_messages.rs:998
+#, python-brace-format
+msgid "Extended data referenced by XMP is missing: {g}"
+msgstr ""
+
+#: src/core_messages.rs:999
+#, python-brace-format
+msgid "Invalid XMP time or offset value: {name}"
+msgstr ""
+
+#: src/core_messages.rs:1000
+#, python-brace-format
+msgid "Conflicting XMP field: {name}"
+msgstr ""
+
+#: src/core_messages.rs:1001
 #, python-brace-format
 msgid "Invalid vendor XMP value: {name}"
 msgstr ""
 
-#: src/core_messages.rs:974
+#: src/core_messages.rs:1002
 #, python-brace-format
 msgid "Conflicting vendor XMP field: {name}"
 msgstr ""
 
-#: src/core_messages.rs:975
+#: src/core_messages.rs:1003
 #, python-brace-format
 msgid "Converted {p1} · Unchanged {p2} · Existing {p3} · Still {p4} · Skipped {p5} · Failed {p6}"
 msgstr ""
 
-#: src/core_messages.rs:976
+#: src/core_messages.rs:1004
 msgid "Task stopped"
 msgstr ""
 
-#: src/core_messages.rs:977
+#: src/core_messages.rs:1005
 msgid "Finished; some files need attention"
 msgstr ""
 
-#: src/core_messages.rs:978
+#: src/core_messages.rs:1006
 msgid "Processing complete"
 msgstr ""
 
-#: src/core_messages.rs:979
+#: src/core_messages.rs:1007
+msgid "Honor proprietary EHDR converted to Ultra HDR"
+msgstr ""
+
+#: src/core_messages.rs:1008
+msgid "MPF secondary image offset underflow"
+msgstr ""
+
+#: src/core_messages.rs:1009
+msgid "Primary JPEG exceeds MPF 32-bit length limit"
+msgstr ""
+
+#: src/core_messages.rs:1010
+msgid "Gain Map JPEG exceeds MPF 32-bit length limit"
+msgstr ""
+
+#: src/core_messages.rs:1011
+msgid "Gain Map MPF offset exceeds 32-bit limit"
+msgstr ""
+
+#: src/core_messages.rs:1012
+msgid "Invalid MPF signature"
+msgstr ""
+
+#: src/core_messages.rs:1013
+msgid "MPF must use a big-endian MM\\0* header"
+msgstr ""
+
+#: src/core_messages.rs:1014
+msgid "MPF IFD offset out of bounds"
+msgstr ""
+
+#: src/core_messages.rs:1015
+#, python-brace-format
+msgid "Expected 3 MPF tags, found {tag_count}"
+msgstr ""
+
+#: src/core_messages.rs:1016
+msgid "MPF tag table is truncated"
+msgstr ""
+
+#: src/core_messages.rs:1017
+msgid "MPF tag IDs are not in ascending order"
+msgstr ""
+
+#: src/core_messages.rs:1018
+msgid "Invalid MPF Version tag"
+msgstr ""
+
+#: src/core_messages.rs:1019
+msgid "Invalid MPF NumberOfImages tag"
+msgstr ""
+
+#: src/core_messages.rs:1020
+msgid "Invalid MPF MPEntry tag"
+msgstr ""
+
+#: src/core_messages.rs:1021
+#, python-brace-format
+msgid "Unknown MPF tag 0x{other}"
+msgstr ""
+
+#: src/core_messages.rs:1022
+msgid "MPF next_IFD offset is truncated"
+msgstr ""
+
+#: src/core_messages.rs:1023
+msgid "MPF IFD structure validation failed"
+msgstr ""
+
+#: src/core_messages.rs:1024
+#, python-brace-format
+msgid "MPF tag 0xB002 offset must be strictly 50, found {mp_entry_off}"
+msgstr ""
+
+#: src/core_messages.rs:1025
+msgid "MPF MPEntry array out of bounds"
+msgstr ""
+
+#: src/core_messages.rs:1026
+msgid "Invalid MPF primary image entry attributes"
+msgstr ""
+
+#: src/core_messages.rs:1027
+msgid "Invalid MPF secondary image entry attributes"
+msgstr ""
+
+#: src/core_messages.rs:1028
+#, python-brace-format
+msgid "MPF primary size mismatch: declared {p_sz}, actual {primary_eoi}"
+msgstr ""
+
+#: src/core_messages.rs:1029
+msgid "MPF secondary offset does not point immediately after primary EOI"
+msgstr ""
+
+#: src/core_messages.rs:1030
+#, python-brace-format
+msgid "MPF secondary size mismatch: declared {s_sz}, actual {secondary_len}"
+msgstr ""
+
+#: src/core_messages.rs:1031
+msgid "expected_scale_div must be >= 1"
+msgstr ""
+
+#: src/core_messages.rs:1032
+msgid "Primary JPEG first segment must be APP0 JFIF"
+msgstr ""
+
+#: src/core_messages.rs:1033
+msgid "Primary JPEG is missing DQT"
+msgstr ""
+
+#: src/core_messages.rs:1034
+msgid "Primary JPEG is missing SOF"
+msgstr ""
+
+#: src/core_messages.rs:1035
+msgid "Primary JPEG DQT must precede SOF"
+msgstr ""
+
+#: src/core_messages.rs:1036
+msgid "Secondary Gain Map does not start with JPEG SOI"
+msgstr ""
+
+#: src/core_messages.rs:1037
+msgid "Primary XMP is not valid UTF-8"
+msgstr ""
+
+#: src/core_messages.rs:1038
+msgid "Primary EXIF still contains an embedded JPEG thumbnail (FF D8 / FF D9)"
+msgstr ""
+
+#: src/core_messages.rs:1039
+#, python-brace-format
+msgid "EXIF Orientation not preserved: expected {exp_ori}, actual {out_orientation}"
+msgstr ""
+
+#: src/core_messages.rs:1040
+msgid "Primary JPEG is missing sRGB ICC Profile"
+msgstr ""
+
+#: src/core_messages.rs:1041
+msgid "Primary JPEG is missing ISO 21496-1 version header"
+msgstr ""
+
+#: src/core_messages.rs:1042
+msgid "MPF segment must precede DQT"
+msgstr ""
+
+#: src/core_messages.rs:1043
+msgid "Primary JPEG is missing MPF segment"
+msgstr ""
+
+#: src/core_messages.rs:1044
+msgid "Primary JPEG is missing XMP"
+msgstr ""
+
+#: src/core_messages.rs:1045
+msgid "Primary XMP is missing <?xpacket?> wrapper"
+msgstr ""
+
+#: src/core_messages.rs:1046
+msgid "Primary XMP is missing rdf:Description"
+msgstr ""
+
+#: src/core_messages.rs:1047
+msgid "Primary XMP is missing hdrgm:Version=\"1.0\""
+msgstr ""
+
+#: src/core_messages.rs:1048
+msgid "Primary XMP Container:Directory is missing GainMap item"
+msgstr ""
+
+#: src/core_messages.rs:1049
+msgid "Invalid GainMap Item:Length in Primary XMP"
+msgstr ""
+
+#: src/core_messages.rs:1050
+#, python-brace-format
+msgid "Primary XMP GainMap length mismatch: declared {xmp_gm_len}, actual {s_eoi}"
+msgstr ""
+
+#: src/core_messages.rs:1051
+msgid "Missing MotionPhoto item in Container:Directory"
+msgstr ""
+
+#: src/core_messages.rs:1052
+msgid "Container:Directory order in MotionPhoto mode must be Primary -> GainMap -> MotionPhoto"
+msgstr ""
+
+#: src/core_messages.rs:1053
+msgid "MotionPhoto Item:Mime must be video/mp4"
+msgstr ""
+
+#: src/core_messages.rs:1054
+msgid "Invalid MotionPhoto Item:Length"
+msgstr ""
+
+#: src/core_messages.rs:1055
+msgid "MotionPhoto byte length does not match XMP declaration"
+msgstr ""
+
+#: src/core_messages.rs:1056
+msgid "Primary XMP is missing GCamera:MotionPhoto=\"1\" or MotionPhotoVersion=\"1\""
+msgstr ""
+
+#: src/core_messages.rs:1057
+msgid "MotionPhoto MP4 box chain is incomplete or does not reach EOF"
+msgstr ""
+
+#: src/core_messages.rs:1058
+msgid "Static Ultra HDR Container:Directory must be Primary -> GainMap"
+msgstr ""
+
+#: src/core_messages.rs:1059
+#, python-brace-format
+msgid "Unexpected trailing bytes ({p1} B) after Secondary GainMap EOI"
+msgstr ""
+
+#: src/core_messages.rs:1060
+msgid "Secondary JPEG first segment must be APP0 JFIF"
+msgstr ""
+
+#: src/core_messages.rs:1061
+msgid "Secondary JPEG is missing DQT"
+msgstr ""
+
+#: src/core_messages.rs:1062
+msgid "Secondary JPEG is missing SOF0"
+msgstr ""
+
+#: src/core_messages.rs:1063
+msgid "All Secondary JPEG DQT segments must precede SOF0"
+msgstr ""
+
+#: src/core_messages.rs:1064
+msgid "Secondary JPEG DHT must follow SOF0"
+msgstr ""
+
+#: src/core_messages.rs:1065
+msgid "Secondary JPEG DRI must follow DHT"
+msgstr ""
+
+#: src/core_messages.rs:1066
+msgid "Secondary XMP is not valid UTF-8"
+msgstr ""
+
+#: src/core_messages.rs:1067
+#, python-brace-format
+msgid "Expected 61-byte secondary ISO 21496-1 payload, found {p1}"
+msgstr ""
+
+#: src/core_messages.rs:1068
+msgid "Zero denominator in ISO 21496-1 metadata"
+msgstr ""
+
+#: src/core_messages.rs:1069
+msgid "Secondary JPEG is missing XMP"
+msgstr ""
+
+#: src/core_messages.rs:1070
+msgid "Secondary XMP is missing <?xpacket?> wrapper"
+msgstr ""
+
+#: src/core_messages.rs:1071
+msgid "Secondary XMP is missing rdf:Description"
+msgstr ""
+
+#: src/core_messages.rs:1072
+msgid "Secondary XMP is missing hdrgm:Version=\"1.0\""
+msgstr ""
+
+#: src/core_messages.rs:1073
+msgid "Secondary JPEG is missing ISO 21496-1 metadata"
+msgstr ""
+
+#: src/core_messages.rs:1074
+#, python-brace-format
+msgid "Gain Map must be 1-channel grayscale, found {gm_components} channels"
+msgstr ""
+
+#: src/core_messages.rs:1075
+#, python-brace-format
+msgid "Gain Map dimensions do not align with primary coded grid: expected {expected_gm_w}x{expected_gm_h}, actual {gm_w}x{gm_h}"
+msgstr ""
+
+#: src/core_messages.rs:1076
+msgid "Gain Map downscale divisor must be >= 1"
+msgstr ""
+
+#: src/core_messages.rs:1077
+msgid "Invalid decoded primary image dimensions"
+msgstr ""
+
+#: src/core_messages.rs:1078
+msgid "Primary image pixel buffer overflow"
+msgstr ""
+
+#: src/core_messages.rs:1079
+msgid "Primary sRGB pixel buffer is truncated"
+msgstr ""
+
+#: src/core_messages.rs:1080
+msgid "Invalid Gain Map gain parameters"
+msgstr ""
+
+#: src/core_messages.rs:1081
+msgid "Gain Map dimensions overflow"
+msgstr ""
+
+#: src/core_messages.rs:1082
+msgid "Honor EHDR conversion skipped: enabled HiHonor_EhdrEn metadata not found"
+msgstr ""
+
+#: src/core_messages.rs:1083
+msgid "Honor EHDR conversion skipped: missing valid calibration magic or APP7/APP9 ISP parameters"
+msgstr ""
+
+#: src/core_messages.rs:1084
+msgid "Honor EHDR conversion skipped: primary image already has an auxiliary image"
+msgstr ""
+
+#: src/core_messages.rs:1085
+msgid "Gain Map JPEG quality must be in (0, 1]"
+msgstr ""
+
+#: src/core_messages.rs:1086
+msgid "Gain Map scale_div must be >= 1"
+msgstr ""
+
+#: src/core_messages.rs:1087
+msgid "Enabled Honor proprietary EHDR metadata (HiHonor_ExtInfo / HiHonor_EhdrEn) not found"
+msgstr ""
+
+#: src/core_messages.rs:1088
+msgid "Source image already contains an MPF auxiliary image; refusing to add another gain map"
+msgstr ""
+
+#: src/core_messages.rs:1089
+msgid "Unable to decode Honor primary JPEG to 8-bit sRGB pixels"
+msgstr ""
+
+#: src/core_messages.rs:1090
+#, python-brace-format
+msgid "Decoded primary dimensions ({p1}x{p2}) do not match SOF coded grid ({p3}x{p4})"
+msgstr ""
+
+#: src/core_messages.rs:1091
+msgid "MotionPhoto preservation requested, but source contains no embedded MP4"
+msgstr ""
+
+#: src/core_messages.rs:1092
+msgid "Generated Ultra HDR image failed native decode verification"
+msgstr ""
+
+#: src/core_messages.rs:1093
+msgid "Generated Ultra HDR MPF image count verification failed"
+msgstr ""
+
+#: src/core_messages.rs:1094
+msgid "JPEG data is empty"
+msgstr ""
+
+#: src/core_messages.rs:1095
+msgid "File does not start with JPEG SOI (0xFFD8)"
+msgstr ""
+
+#: src/core_messages.rs:1096
+#, python-brace-format
+msgid "Expected 0xFF marker prefix at JPEG offset {pos} (got 0x{p1})"
+msgstr ""
+
+#: src/core_messages.rs:1097
+#, python-brace-format
+msgid "Truncated JPEG marker at offset {seg_start}"
+msgstr ""
+
+#: src/core_messages.rs:1098
+msgid "Encountered EOI (0xFFD9) before SOS"
+msgstr ""
+
+#: src/core_messages.rs:1099
+msgid "Truncated JPEG SOS segment length"
+msgstr ""
+
+#: src/core_messages.rs:1100
+#, python-brace-format
+msgid "Invalid JPEG SOS segment length ({seg_len})"
+msgstr ""
+
+#: src/core_messages.rs:1101
+msgid "JPEG is missing EOI (0xFFD9)"
+msgstr ""
+
+#: src/core_messages.rs:1102
+#, python-brace-format
+msgid "Truncated length for JPEG segment 0xFF{marker} at offset {seg_start}"
+msgstr ""
+
+#: src/core_messages.rs:1103
+#, python-brace-format
+msgid "Invalid length ({seg_len}) for JPEG segment 0xFF{marker} at offset {seg_start}"
+msgstr ""
+
+#: src/core_messages.rs:1104
+msgid "Failed to locate JPEG SOS/EOI"
+msgstr ""
+
+#: src/core_messages.rs:1105
+msgid "Primary JPEG is missing valid SOF width/height"
+msgstr ""
+
+#: src/core_messages.rs:1106
+msgid "APP7 @332 float32 ADRC gain is missing or out of range (strict ISP mode)"
+msgstr ""
+
+#: src/core_messages.rs:1107
+#, python-brace-format
+msgid "APP7 @332 ADRC missing or invalid; fell back to HiHonor_EhdrEn quantized ADRC ({quant}x)"
+msgstr ""
+
+#: src/core_messages.rs:1108
+msgid "APP7 @332 and quantized ADRC missing or invalid; fell back to 1.0x"
+msgstr ""
+
+#: src/core_messages.rs:1109
+msgid "APP9 Tag 0x3a (LUT2/CCM) is missing or truncated (strict ISP mode)"
+msgstr ""
+
+#: src/core_messages.rs:1110
+msgid "APP9 Tag 0x3a missing or truncated; fell back to flat LUT2 (pure Inverse-Reinhard curve)"
+msgstr ""
+
+#: src/core_messages.rs:1111
+msgid "Secondary XMP OffsetSDR does not match ISO 21496-1"
+msgstr ""
+
+#: src/core_messages.rs:1112
+msgid "Secondary XMP OffsetHDR does not match ISO 21496-1"
+msgstr ""
+
+#: src/core_messages.rs:1113
+msgid "Embedded luma map dimensions do not match the primary coded grid"
+msgstr ""
+
+#: src/core_messages.rs:1114
+msgid "Embedded luma map buffer overflow"
+msgstr ""
+
+#: src/core_messages.rs:1115
+msgid "Embedded luma map pixel buffer is truncated"
+msgstr ""
+
+#: src/core_messages.rs:1116
+msgid "Failed to decode Honor embedded luma JPEG to 8-bit grayscale pixels"
+msgstr ""
+
+#: src/core_messages.rs:1117
+#, python-brace-format
+msgid "Decoded embedded luma dimensions ({p1}x{p2}) do not match primary coded grid ({p3}x{p4})"
+msgstr ""
+
+#: src/core_messages.rs:1118
+msgid "Honor private EHDR reconstructed into universal Ultra HDR + ISO 21496-1 gain map using the dual-track ground-truth model; primary JPEG bitstream preserved losslessly, original private trailer remains in source file"
+msgstr ""
+
+#: src/core_messages.rs:1119
+msgid "Honor embedded luma JPEG is too short"
+msgstr ""
+
+#: src/core_messages.rs:1120
+msgid "Honor obfuscated luma JPEG has invalid start/end markers"
+msgstr ""
+
+#: src/core_messages.rs:1121
+msgid "Honor obfuscated luma JPEG segment structure is corrupted"
+msgstr ""
+
+#: src/core_messages.rs:1122
+msgid "Honor obfuscated luma JPEG marker is truncated"
+msgstr ""
+
+#: src/core_messages.rs:1123
+msgid "Honor obfuscated luma JPEG contains an illegal SOI/EOI marker"
+msgstr ""
+
+#: src/core_messages.rs:1124
+msgid "Honor obfuscated luma JPEG segment length is truncated"
+msgstr ""
+
+#: src/core_messages.rs:1125
+msgid "Honor obfuscated luma JPEG segment length is invalid"
+msgstr ""
+
+#: src/core_messages.rs:1126
+msgid "Honor obfuscated luma JPEG is missing scan entropy data"
+msgstr ""
+
+#: src/core_messages.rs:1127
+msgid "Honor obfuscated luma JPEG is missing the SOS segment"
+msgstr ""
+
+#: src/core_messages.rs:1128
+msgid "Pending share"
+msgstr ""
+
+#: src/core_messages.rs:1129
+msgid "Pending"
+msgstr ""
+
+#: src/core_messages.rs:1130
+#, python-brace-format
+msgid "Output files changed or lack verification records. Convert again: {file_name}"
+msgstr ""
+
+#: src/core_messages.rs:1131
+#, python-brace-format
+msgid "{photos} photos · {groups} bursts"
+msgstr ""
+
+#: src/core_messages.rs:1132
+#, python-brace-format
+msgid "{photos} photos"
+msgstr ""
+
+#: src/core_messages.rs:1133
+#, python-brace-format
+msgid "Converted {p1} · Original {p2} · Existing {p3} · Skipped {p4} · Failed {p5}"
+msgstr ""
+
+#: src/core_messages.rs:1134
+msgid "Invalid task identifier"
+msgstr ""
+
+#: src/core_messages.rs:1135
+msgid "Invalid task path"
+msgstr ""
+
+#: src/core_messages.rs:1136
+msgid "The library deduplication record is unreadable. Writes stopped to avoid duplicate imports. Preserve the record and investigate."
+msgstr ""
+
+#: src/core_messages.rs:1137
+msgid "The task is still reading or sharing resources and cannot be cleared yet"
+msgstr ""
+
+#: src/core_messages.rs:1138
+msgid "Sharing preparation stopped; files are preserved"
+msgstr ""
+
+#: src/core_messages.rs:1139
+msgid "Invalid auxiliary data path"
+msgstr ""
+
+#: src/core_messages.rs:1140
+msgid "Auxiliary data share copy verification failed"
+msgstr ""
+
+#: src/core_messages.rs:1141
+msgid "Full result sharing preparation did not finish; original output is preserved"
+msgstr ""
+
+#: src/core_messages.rs:1142
+msgid "The sharing cache does not match the output. Create a new task"
+msgstr ""
+
+#: src/core_messages.rs:1143
+msgid "Share copy verification failed"
+msgstr ""
+
+#: src/core_messages.rs:1144
+#, python-brace-format
+msgid "Invalid burst delivery record: {e}"
+msgstr ""
+
+#: src/core_messages.rs:1145
+msgid "Missing Live Photo output information"
+msgstr ""
+
+#: src/core_messages.rs:1146
+#, python-brace-format
+msgid "Conversion output is incomplete and not delivered: {name}"
+msgstr ""
+
+#: src/core_messages.rs:1147
+msgid "The delivery record key is invalid"
+msgstr ""
+
+#: src/core_messages.rs:1148
+#, python-brace-format
+msgid "Invalid task record: {e}"
+msgstr ""
+
+#: src/core_messages.rs:1149
+#, python-brace-format
+msgid "Invalid delivered file record: {e}"
+msgstr ""
+
+#: src/core_messages.rs:1150
+#, python-brace-format
+msgid "Invalid library deduplication record: {e}"
+msgstr ""
+
+#: src/core_messages.rs:1151
+msgid "Unknown library import transition event"
+msgstr ""
+
+#: src/core_messages.rs:1152
+#, python-brace-format
+msgid "Unknown delivery store action: {action}"
+msgstr ""
+
+#: src/core_messages.rs:1153
+msgid "Only some members are selected; select the whole group or explicitly export as independent photos"
+msgstr ""
+
+#: src/core_messages.rs:1154
+msgid "Please select a representative frame"
+msgstr ""
+
+#: src/core_messages.rs:1155
+#, python-brace-format
+msgid "Will not convert: {reason}"
+msgstr ""
+
+#: src/core_messages.rs:1156
+msgid "Partially executable: HDR cannot be converted"
+msgstr ""
+
+#: src/core_messages.rs:1157
+msgid "May fail; verification required during execution"
+msgstr ""
+
+#: src/core_messages.rs:1158
+msgid "Ready to convert"
+msgstr ""
+
+#: src/core_messages.rs:1159
+msgid "Already has capture time; no repair needed"
+msgstr ""
+
+#: src/core_messages.rs:1160
+msgid "Cover confirmation required"
+msgstr ""
+
+#: src/core_messages.rs:1161
+msgid "Valid result already exists"
+msgstr ""
+
+#: src/core_messages.rs:1162
+msgid "Will export original as-is"
+msgstr ""
+
+#: src/core_messages.rs:1163 src/model/plan.rs:377 src/ui/inspector.rs:234 src/ui/queue.rs:744
+msgid "Not converted in this run"
+msgstr ""
+
+#: src/core_messages.rs:1164
+msgid "Will export complete original resources; required resources will still be checked for readability."
+msgstr ""
+
+#: src/core_messages.rs:1165
+msgid "No converted output will be generated; see the current plan for details."
+msgstr ""
+
+#: src/core_messages.rs:1166
+msgid "Expected output: static photo copy with repaired capture time, keeping original format"
+msgstr ""
+
+#: src/core_messages.rs:1167
+msgid "Expected output: target motion format and required paired resources"
+msgstr ""
+
+#: src/core_messages.rs:1168
+msgid "Expected output: selected burst members and group resources"
+msgstr ""
+
+#: src/core_messages.rs:1169
+msgid "Expected output: static HDR still image without Live Photo video"
+msgstr ""
+
+#: src/core_messages.rs:1170
+msgid "Unix timestamp"
+msgstr ""
+
+#: src/core_messages.rs:1171
+msgid "Filename candidate; please verify"
+msgstr ""
+
+#: src/core_messages.rs:1172
+#, python-brace-format
+msgid "Expected time: {formatted} · {origin} · {zone_id}"
+msgstr ""
+
+#: src/core_messages.rs:1173
+msgid "Synthetic time generated from frozen baseline and original filename order; not real capture time."
+msgstr ""
+
+#: src/core_messages.rs:1174
+msgid "No reliable time available; original metadata preserved and not counted as repaired."
+msgstr ""
+
+#: src/core_messages.rs:1175
+msgid "Photo was already exported as original resource and not counted as converted. Verified result exists; skipped in this run."
+msgstr ""
+
+#: src/core_messages.rs:1176
+msgid "Verified result already exists; not treated as a new conversion"
+msgstr ""
+
+#: src/core_messages.rs:1177
+msgid "Static images from the Photos library are not currently converted or exported as-is; save the original to Files first and add it."
+msgstr ""
+
+#: src/core_messages.rs:1178
+msgid "Export selected photos independently as-is without burst markers"
+msgstr ""
+
+#: src/core_messages.rs:1179
+msgid "Burst marker conversion · preserves existing original indices and all selected frames; allows missing frames without guessing total count"
+msgstr ""
+
+#: src/core_messages.rs:1180
+msgid "Manual cover confirmation required; unconfirmed items can be skipped in this run while keeping the original still"
+msgstr ""
+
+#: src/core_messages.rs:1181
+msgid "PhotoTime: only fills missing capture time on the output copy, preserving original encoding and features; does not write capture time without a reliable date unless synthetic ordering is enabled."
+msgstr ""
+
+#: src/core_messages.rs:1182
+msgid "Capture time writing does not yet support safe remuxing for the target motion container; disable time repair or change route; will not silently split into a static photo."
+msgstr ""
+
+#: src/core_messages.rs:1183
+msgid "Currently cannot be converted; can be exported as-is without target compatibility guarantee"
+msgstr ""
+
+#: src/core_messages.rs:1184
+msgid "Static HDR: processed as a standalone image without video, cover, or Live Photo pairing"
+msgstr ""
+
+#: src/core_messages.rs:1185
+msgid "Convert motion photo to Apple paired Live Photo resources"
+msgstr ""
+
+#: src/core_messages.rs:1186
+msgid "Convert motion photo to target motion format"
+msgstr ""
+
+#: src/core_messages.rs:1187
+msgid "Preserve motion, audio, and trusted cover"
+msgstr ""
+
+#: src/core_messages.rs:1188
+msgid "HONOR EHDR (experimental) enabled: will losslessly convert to standard Ultra HDR via dual-track"
+msgstr ""
+
+#: src/core_messages.rs:1189
+msgid "HONOR EHDR (experimental) disabled: only remux motion photo and preserve proprietary EHDR extension as-is"
+msgstr ""
+
+#: src/core_messages.rs:1190
+msgid "HONOR proprietary HDR is not in calibrated profiles: preserve proprietary extension as-is without blocking motion conversion"
+msgstr ""
+
+#: src/core_messages.rs:1191
+msgid "HDR processed according to capability; legacy and experimental proprietary HDR conversion enabled; unsupported cases are recorded without blocking other supported steps"
+msgstr ""
+
+#: src/core_messages.rs:1192
+msgid "HDR processed via standard compatibility path; legacy and experimental proprietary HDR conversion is disabled or not applicable"
+msgstr ""
+
+#: src/core_messages.rs:1193
+msgid "Custom high-res cover is JPEG and does not preserve original cover HDR"
+msgstr ""
+
+#: src/core_messages.rs:1194
+msgid "Selected sources changed; please rescan and confirm your selection"
+msgstr ""
+
+#: src/core_messages.rs:1195
+msgid "No selected convertible photos; unconfirmed manual items remain in the queue"
+msgstr ""
+
+#: src/core_messages.rs:1196
+msgid "These sources are already in the list"
+msgstr ""
+
+#: src/core_messages.rs:1197
+msgid "Execution did not start; please check and try again"
+msgstr ""
+
+#: src/core_messages.rs:1198
+msgid "Sources changed for this run; please re-check the migration plan"
+msgstr ""
+
+#: src/core_messages.rs:1199
+msgid "Source changed; please rescan and select a frame"
+msgstr ""
+
+#: src/core_messages.rs:1200
+msgid "Task stopped; completed results are preserved"
+msgstr ""
+
+#: src/core_messages.rs:1201
+msgid "Conversion and delivery completed"
+msgstr ""
+
+#: src/core_messages.rs:1202
+msgid "Local JPEG / HEIC motion photos, supported HDR, and bursts; regular static photos can repair capture time or export as-is in the next step. Photos library sources are checked by available original resources."
+msgstr ""
+
+#: src/core_messages.rs:1203
+msgid "Import complete Apple Live Photos (still and sibling MOV) or pick Live Photos from the Photos library; static HDR is handled according to supported capability."
+msgstr ""
+
+#: src/core_messages.rs:1204
+msgid "Only verified Google Motion Photo JPEG to HONOR is supported; import from local files; HEIC and Photos library sources are not supported."
+msgstr ""
+
+#: src/core_messages.rs:1205
+msgid "Only recognized HONOR Motion Photo and static HDR JPEGs to Google are supported (HONOR EHDR to Ultra HDR is experimental and off by default); import from local files; HEIC and Photos library sources are not supported."
+msgstr ""
+
+#: src/core_messages.rs:1206
+#, python-brace-format
+msgid "Original export: {title}"
+msgstr ""
+
+#: src/core_messages.rs:1207
+#, python-brace-format
+msgid "Original export: {title} · {d}"
+msgstr ""
+
+#: src/core_messages.rs:1208
+msgid "Copy created"
+msgstr ""
+
+#: src/core_messages.rs:1209
+msgid "Verified and reused"
+msgstr ""
+
+#: src/core_messages.rs:1210
+msgid "Skipped"
+msgstr ""
+
+#: src/core_messages.rs:1211
+msgid "Failed"
+msgstr ""
+
+#: src/core_messages.rs:1212
+#, python-brace-format
+msgid "{p1} files/folders"
+msgstr ""
+
+#: src/core_messages.rs:1213
+#, python-brace-format
+msgid "Multiple sources · {p1} items"
+msgstr ""
+
+#: src/core_messages.rs:1214
 #, python-brace-format
 msgid "{first}\n{rest}"
 msgstr ""
 
-#: src/core_messages.rs:980
+#: src/core_messages.rs:1215
 #, python-brace-format
 msgid "{first}; {rest}"
 msgstr ""
 
-#: src/core_messages.rs:981
+#: src/core_messages.rs:1216
 #, python-brace-format
 msgid "{first} · {rest}"
 msgstr ""
 
-#: src/core_messages.rs:982
+#: src/core_messages.rs:1217
 #, python-brace-format
 msgid "{first}: {rest}"
 msgstr ""
 
-#: src/core_messages.rs:983
+#: src/core_messages.rs:1218
 #, python-brace-format
 msgid "{first}. {rest}"
 msgstr ""
 
-#: src/core_messages.rs:984
+#: src/core_messages.rs:1219
 #, python-brace-format
 msgid "{first}, {rest}"
 msgstr ""
@@ -4147,103 +5125,111 @@ msgstr ""
 msgid "Select a representative frame"
 msgstr ""
 
-#: src/model/plan.rs:343
+#: src/model/plan.rs:356
 msgid "Will not convert: "
 msgstr ""
 
-#: src/model/plan.rs:348
+#: src/model/plan.rs:361
 msgid "Partly executable: HDR cannot be converted"
 msgstr ""
 
-#: src/model/plan.rs:350
+#: src/model/plan.rs:363
 msgid "May fail; execution-time verification required"
 msgstr ""
 
-#: src/model/plan.rs:356
+#: src/model/plan.rs:369
 msgid "Expected to Run"
 msgstr ""
 
-#: src/model/plan.rs:359
+#: src/model/plan.rs:372
 msgid "Date already present; no repair needed"
 msgstr ""
 
-#: src/model/plan.rs:362
+#: src/model/plan.rs:375
 msgid "Planned unchanged export"
 msgstr ""
 
-#: src/model/plan.rs:364 src/ui/inspector.rs:234 src/ui/queue.rs:744
-msgid "Not converted in this run"
-msgstr ""
-
-#: src/model/plan.rs:371
+#: src/model/plan.rs:384
 msgid "Plan to export complete original resources; required resources still need readability checks."
 msgstr ""
 
-#: src/model/plan.rs:373
+#: src/model/plan.rs:386
 msgid "No converted output will be generated. See the plan for the reason."
 msgstr ""
 
-#: src/model/plan.rs:377
+#: src/model/plan.rs:390
 msgid "Planned output: date-repaired still copy in the original format"
 msgstr ""
 
-#: src/model/plan.rs:379
+#: src/model/plan.rs:392
 msgid "Planned output: target motion format and required paired resources"
 msgstr ""
 
-#: src/model/plan.rs:381
+#: src/model/plan.rs:394
 msgid "Planned output: selected burst members and group resources"
 msgstr ""
 
-#: src/model/plan.rs:383
+#: src/model/plan.rs:396
 msgid "Planned output: one static HDR image, without Live Photo video"
 msgstr ""
 
-#: src/model/plan.rs:402
+#: src/model/plan.rs:415
 msgid "Export selected photos independently without writing burst markers"
 msgstr ""
 
-#: src/model/plan.rs:404
+#: src/model/plan.rs:417
 msgid "Convert burst markers; preserve existing indices and all selected frames. Missing frames are allowed; the original total is not inferred"
 msgstr ""
 
-#: src/model/plan.rs:410
+#: src/model/plan.rs:423
 msgid "PhotoTime fills only missing capture dates in output copies, preserving image encoding and other features. Without a reliable date or explicit synthetic-time option, no capture date is written."
 msgstr ""
 
-#: src/model/plan.rs:417
+#: src/model/plan.rs:430
 msgid "Capture-date rewriting cannot safely rebuild this target motion container yet. Disable date repair or choose another route; it will not be silently flattened into a still image."
 msgstr ""
 
-#: src/model/plan.rs:421
+#: src/model/plan.rs:434
 msgid "Cannot convert with the current settings. Unchanged export may be available; target compatibility is not guaranteed"
 msgstr ""
 
-#: src/model/plan.rs:427
+#: src/model/plan.rs:440
 msgid "Static HDR: process as one image, without video, cover time, or Live Photo pairing"
 msgstr ""
 
-#: src/model/plan.rs:434
+#: src/model/plan.rs:447
 msgid "Convert motion photos into Apple paired resources"
 msgstr ""
 
-#: src/model/plan.rs:436
+#: src/model/plan.rs:449
 msgid "Convert Live Photos into the target motion format"
 msgstr ""
 
-#: src/model/plan.rs:439
+#: src/model/plan.rs:452
 msgid "Preserve motion, audio, and a trusted cover"
 msgstr ""
 
-#: src/model/plan.rs:443
-msgid "HDR follows available capabilities. Private HDR conversion is experimental; unsupported HDR is reported and ignored without blocking other supported actions"
+#: src/model/plan.rs:457
+msgid "Honor EHDR (experimental) is enabled: will convert losslessly to standard Ultra HDR"
 msgstr ""
 
-#: src/model/plan.rs:445
-msgid "HDR follows the standard compatibility path. Private HDR conversion is off or does not apply to this output"
+#: src/model/plan.rs:459
+msgid "Honor EHDR (experimental) is off: packages Live Photo only and preserves the private EHDR extension"
 msgstr ""
 
-#: src/model/plan.rs:453
+#: src/model/plan.rs:462
+msgid "Honor private HDR is outside calibrated profiles: preserves the private extension without blocking Live Photo conversion"
+msgstr ""
+
+#: src/model/plan.rs:466
+msgid "HDR follows available capabilities. Legacy and experimental private HDR conversion is enabled; unsupported HDR is reported and ignored without blocking other supported actions"
+msgstr ""
+
+#: src/model/plan.rs:468
+msgid "HDR follows the standard compatibility path. Other legacy and experimental private HDR conversions are off or do not apply to this output"
+msgstr ""
+
+#: src/model/plan.rs:476
 msgid "The custom high-resolution cover is JPEG and does not preserve the original cover's HDR"
 msgstr ""
 
@@ -4406,292 +5392,308 @@ msgstr ""
 msgid "Finish the earlier steps to open {step}"
 msgstr ""
 
-#: src/ui/flow.rs:439
+#: src/ui/flow.rs:441
 msgid "Choose a source and target on the left. Import options depend on this direction; choose processing features after importing."
 msgstr ""
 
-#: src/ui/flow.rs:445
+#: src/ui/flow.rs:447
 msgid "Changing direction reuses valid inspection data and rechecks eligibility. Sources and selections are retained; incompatible items show a reason."
 msgstr ""
 
-#: src/ui/flow.rs:471
+#: src/ui/flow.rs:473
 msgid "Sources"
 msgstr ""
 
-#: src/ui/flow.rs:475
+#: src/ui/flow.rs:477
 msgid "Rescan Sources"
 msgstr ""
 
-#: src/ui/flow.rs:477
+#: src/ui/flow.rs:479
 msgid "Clear Sources and List"
 msgstr ""
 
-#: src/ui/flow.rs:483
+#: src/ui/flow.rs:485
 msgid "Rescan or clear sources"
 msgstr ""
 
-#: src/ui/flow.rs:487
+#: src/ui/flow.rs:489
 msgid "Source Actions"
 msgstr ""
 
-#: src/ui/flow.rs:511
+#: src/ui/flow.rs:513
 msgid "Add folders of photos; subfolders are included."
 msgstr ""
 
-#: src/ui/flow.rs:520
+#: src/ui/flow.rs:522
 msgid "Clear All Sources"
 msgstr ""
 
-#: src/ui/flow.rs:524
+#: src/ui/flow.rs:526
 msgid "Clear this run's list only; never delete source files"
 msgstr ""
 
-#: src/ui/flow.rs:535
+#: src/ui/flow.rs:537
 #, python-brace-format
 msgid "{sources} sources · {photos} photos"
 msgstr ""
 
-#: src/ui/flow.rs:547
+#: src/ui/flow.rs:549
 msgid "All Sources"
 msgstr ""
 
-#: src/ui/flow.rs:569 src/ui/flow.rs:571
+#: src/ui/flow.rs:571 src/ui/flow.rs:573
 msgid "Watch for Changes"
 msgstr ""
 
-#: src/ui/flow.rs:582
+#: src/ui/flow.rs:584
 msgid "Remove Folder"
 msgstr ""
 
-#: src/ui/flow.rs:700 src/ui/queue.rs:924
+#: src/ui/flow.rs:703 src/ui/queue.rs:924
 msgid "Live Photo"
 msgstr ""
 
-#: src/ui/flow.rs:709
+#: src/ui/flow.rs:712
 msgid "Format, Video, and Cover Options"
 msgstr ""
 
-#: src/ui/flow.rs:732 src/ui/queue.rs:915 src/ui/queue.rs:917
+#: src/ui/flow.rs:735 src/ui/queue.rs:915 src/ui/queue.rs:917
 msgid "Burst"
 msgstr ""
 
-#: src/ui/flow.rs:741
+#: src/ui/flow.rs:744
 msgid "Choose Burst Members and Representative…"
 msgstr ""
 
-#: src/ui/flow.rs:753
+#: src/ui/flow.rs:756
 msgid "Export Unchanged Photos"
 msgstr ""
 
-#: src/ui/flow.rs:765
+#: src/ui/flow.rs:768
 msgid "Export complete, unchanged source resources. Choose the location in Export Preview."
 msgstr ""
 
-#: src/ui/flow.rs:772
+#: src/ui/flow.rs:775
 msgid "Photo Dates"
 msgstr ""
 
-#: src/ui/flow.rs:773
+#: src/ui/flow.rs:776
 msgid "Enable only when photo dates appear out of order in Photos. Source files are not modified."
 msgstr ""
 
-#: src/ui/flow.rs:789
+#: src/ui/flow.rs:792
 msgid "Fill missing capture dates (PhotoTime)"
 msgstr ""
 
-#: src/ui/flow.rs:790
+#: src/ui/flow.rs:793
 msgid "Recognize a date or Unix timestamp from the original filename. Fill missing dates only in output copies; existing nonempty dates stay unchanged."
 msgstr ""
 
-#: src/ui/flow.rs:805
+#: src/ui/flow.rs:808
 msgid "Generate synthetic ordering dates when recognition fails"
 msgstr ""
 
-#: src/ui/flow.rs:808
+#: src/ui/flow.rs:811
 msgid "Synthetic dates are not actual capture dates. They follow natural filename order at one-second intervals. Time zone: "
 msgstr ""
 
-#: src/ui/flow.rs:814
+#: src/ui/flow.rs:817
 msgid "If a motion container or HDR resource cannot be fully verified, it is not published or split into a still; see Export Preview for the reason."
 msgstr ""
 
-#: src/ui/flow.rs:818
+#: src/ui/flow.rs:821
 msgid "Set output file dates from EXIF"
 msgstr ""
 
-#: src/ui/flow.rs:819
+#: src/ui/flow.rs:822
 msgid "Independently set creation and modification dates; off by default. After repair, read actual EXIF dates. Without usable EXIF, keep source file dates."
 msgstr ""
 
-#: src/ui/flow.rs:830
-msgid "HDR (experimental, off by default)"
+#: src/ui/flow.rs:833
+msgid "Honor EHDR to Ultra HDR (experimental, off by default)"
 msgstr ""
 
-#: src/ui/flow.rs:831
-msgid "Only supported HDR profiles are attempted. Unsupported items are listed in preview; the original device's HDR appearance is not guaranteed."
+#: src/ui/flow.rs:834
+msgid "Independent of Live Photo conversion; converts calibrated static and live Honor EHDR losslessly to standard Ultra HDR. When off, Live Photos are packaged normally with the private extension preserved."
 msgstr ""
 
-#: src/ui/flow.rs:856
+#: src/ui/flow.rs:844
+msgid "Other HDR conversion (legacy / experimental, off by default)"
+msgstr ""
+
+#: src/ui/flow.rs:845
+msgid "Covers legacy Apple HDR, experimental OPPO UHDR, and similar paths, independent of the Honor EHDR switch. Unsupported items are listed in preview."
+msgstr ""
+
+#: src/ui/flow.rs:870
 msgid "Output content"
 msgstr ""
 
-#: src/ui/flow.rs:867
+#: src/ui/flow.rs:881
 msgid "Main photo live, other covers still"
 msgstr ""
 
-#: src/ui/flow.rs:871
+#: src/ui/flow.rs:885
 msgid "Export Every Cover as a Live Photo"
 msgstr ""
 
-#: src/ui/flow.rs:876
+#: src/ui/flow.rs:890
 msgid "High-resolution Cover Output"
 msgstr ""
 
-#: src/ui/flow.rs:898
+#: src/ui/flow.rs:912
 msgid "Video Source"
 msgstr ""
 
-#: src/ui/flow.rs:912
+#: src/ui/flow.rs:926
 msgid "A high-resolution cover is selected; the motion video is required."
 msgstr ""
 
-#: src/ui/flow.rs:931
+#: src/ui/flow.rs:945
 msgid "Use Choose Cover beside a photo to select a high-resolution candidate. New covers are JPEG and do not preserve the original cover's HDR."
 msgstr ""
 
-#: src/ui/flow.rs:941
+#: src/ui/flow.rs:955
 msgid "Target Format"
 msgstr ""
 
-#: src/ui/flow.rs:948
+#: src/ui/flow.rs:962
 msgid "Return to step 1, Conversion Direction, to change the route or target brand."
 msgstr ""
 
-#: src/ui/flow.rs:952
+#: src/ui/flow.rs:966
 msgid "Google / General is recommended for newer HONOR devices. HONOR format is a fallback."
 msgstr ""
 
-#: src/ui/flow.rs:955
+#: src/ui/flow.rs:969
 msgid "Newer HONOR devices have been verified with the Google format exported by MomentStays. This does not imply support for Google Camera originals."
 msgstr ""
 
-#: src/ui/flow.rs:963
+#: src/ui/flow.rs:977
 msgid "Photo Format"
 msgstr ""
 
-#: src/ui/flow.rs:971
+#: src/ui/flow.rs:985
 msgid "This vendor supports JPEG only."
 msgstr ""
 
-#: src/ui/flow.rs:977
+#: src/ui/flow.rs:991
 msgid "Preserve original JPEG encoding"
 msgstr ""
 
-#: src/ui/flow.rs:985
+#: src/ui/flow.rs:999
 msgid "Main image quality"
 msgstr ""
 
-#: src/ui/flow.rs:986
+#: src/ui/flow.rs:1000
 msgid "Gain-map quality"
 msgstr ""
 
-#: src/ui/flow.rs:1004
+#: src/ui/flow.rs:1018
 msgid "JPEG preservation avoids recompression. HEIC-to-JPEG uses main image quality; gain-map quality applies only when re-encoding."
 msgstr ""
 
-#: src/ui/flow.rs:1005
+#: src/ui/flow.rs:1019
 msgid "HDR uses Ultra HDR. SDR stays unchanged."
 msgstr ""
 
-#: src/ui/flow.rs:1010
+#: src/ui/flow.rs:1024
 msgid "Preserve original HEIC encoding"
 msgstr ""
 
-#: src/ui/flow.rs:1014
+#: src/ui/flow.rs:1028
 msgid "No quality adjustment is needed. Check compatibility and HDR display on the target phone."
 msgstr ""
 
-#: src/ui/flow.rs:1042
+#: src/ui/flow.rs:1056
 msgid "Choose Folder…"
 msgstr ""
 
-#: src/ui/flow.rs:1051
+#: src/ui/flow.rs:1065
 msgid "Output Location"
 msgstr ""
 
-#: src/ui/flow.rs:1055
+#: src/ui/flow.rs:1069
 msgid "Folder"
 msgstr ""
 
-#: src/ui/flow.rs:1057
+#: src/ui/flow.rs:1071
 msgid "Not selected"
 msgstr ""
 
-#: src/ui/flow.rs:1065
+#: src/ui/flow.rs:1074
+msgid "Media files go directly into the selected folder. Apple Live Photos keep their paired folders."
+msgstr ""
+
+#: src/ui/flow.rs:1080
 msgid "Export to the Same Location"
 msgstr ""
 
-#: src/ui/flow.rs:1069
+#: src/ui/flow.rs:1084
 msgid "Export to a Different Location"
 msgstr ""
 
-#: src/ui/flow.rs:1074
+#: src/ui/flow.rs:1089
 msgid "Unchanged-export location"
 msgstr ""
 
-#: src/ui/flow.rs:1088
+#: src/ui/flow.rs:1103
 msgid "Choose a different folder for unchanged resources"
 msgstr ""
 
-#: src/ui/flow.rs:1092
-msgid "Use this run's output location, with a separate folder for original resources. Sources are not overwritten, and unchanged exports do not count as conversions."
-msgstr ""
-
-#: src/ui/flow.rs:1097
-msgid "When a Result Exists"
+#: src/ui/flow.rs:1107
+msgid "Use this conversion’s output location. Unchanged exports are counted separately."
 msgstr ""
 
 #: src/ui/flow.rs:1114
+msgid "When a Result Exists"
+msgstr ""
+
+#: src/ui/flow.rs:1131
 msgid "Existing Output"
 msgstr ""
 
-#: src/ui/flow.rs:1121
-msgid "Verify and Reuse checks sources, scope, settings, and output files, and continues without reprocessing when they match."
+#: src/ui/flow.rs:1138
+msgid "Verify and Reuse keeps complete results that match the current export."
 msgstr ""
 
-#: src/ui/flow.rs:1126
-msgid "Write Report Files"
+#: src/ui/flow.rs:1145
+msgid "Export Additional Data Files"
 msgstr ""
 
-#: src/ui/flow.rs:1127
-msgid "Save the manifest and JSON report next to the results."
+#: src/ui/flow.rs:1146
+msgid "Save available reports, manifests, and source archives with the media."
 msgstr ""
 
-#: src/ui/flow.rs:1154 src/ui/window.rs:467
+#: src/ui/flow.rs:1173 src/ui/window.rs:467
 #, python-brace-format
 msgid "Processed {done} / {total}"
 msgstr ""
 
-#: src/ui/flow.rs:1176
+#: src/ui/flow.rs:1195
 #, python-brace-format
 msgid "Converted {converted} · Unchanged {copied} · Existing {resumed} · Skipped {skipped} · Failed {failed}"
 msgstr ""
 
-#: src/ui/flow.rs:1190
+#: src/ui/flow.rs:1209
 #, python-brace-format
 msgid "Unchanged export: new {copied} · reused {resumed} · skipped {skipped} · failed {failed}"
 msgstr ""
 
-#: src/ui/flow.rs:1203 src/ui/window.rs:45
+#: src/ui/flow.rs:1222 src/ui/window.rs:45
 msgid "Open Output Folder"
 msgstr ""
 
-#: src/ui/flow.rs:1209
+#: src/ui/flow.rs:1228
 msgid "View Full Report"
 msgstr ""
 
-#: src/ui/flow.rs:1215
+#: src/ui/flow.rs:1234
 msgid "File generation and unchanged exports are recorded separately; the report in the output folder lists every photo."
+msgstr ""
+
+#: src/ui/flow.rs:1236 src/ui/window.rs:558
+msgid "File generation and unchanged exports are recorded separately. Click a photo for its actual result and reason."
 msgstr ""
 
 #: src/ui/inspector.rs:50 src/ui/inspector.rs:121 src/ui/queue.rs:148 src/ui/queue.rs:242
@@ -4862,7 +5864,7 @@ msgstr ""
 msgid "This folder cannot be opened as a local folder."
 msgstr ""
 
-#: src/ui/run.rs:46 src/ui/run.rs:172
+#: src/ui/run.rs:46 src/ui/run.rs:173
 msgid "Choose an output folder outside the source folders."
 msgstr ""
 
@@ -4870,11 +5872,11 @@ msgstr ""
 msgid "Choose Output Folder"
 msgstr ""
 
-#: src/ui/run.rs:235
+#: src/ui/run.rs:237
 msgid "The conversion stopped unexpectedly."
 msgstr ""
 
-#: src/ui/run.rs:295
+#: src/ui/run.rs:297
 #, python-brace-format
 msgid "Results are in “{folder}”."
 msgstr ""
@@ -4960,10 +5962,6 @@ msgstr ""
 #: src/ui/window.rs:551
 #, python-brace-format
 msgid "{count} photos expected to run. Click a photo for output resources and reasons. Estimates do not guarantee success."
-msgstr ""
-
-#: src/ui/window.rs:558
-msgid "File generation and unchanged exports are recorded separately. Click a photo for its actual result and reason."
 msgstr ""
 
 #: src/ui/window.rs:572

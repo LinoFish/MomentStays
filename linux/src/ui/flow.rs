@@ -1071,6 +1071,7 @@ fn delivery_panel(app: &Shared) -> gtk::Widget {
         &gettext("Not selected"),
         "win.choose-output",
     );
+    g.add(&note_row(&gettext("Media files go directly into the selected folder. Apple Live Photos keep their paired folders.")));
     let unconverted = app.unconverted.get();
     if unconverted != Unconverted::None {
         let items = [
@@ -1103,7 +1104,9 @@ fn delivery_panel(app: &Shared) -> gtk::Widget {
                 "win.choose-unconverted-output",
             );
         } else {
-            g.add(&note_row(&gettext("Use this run's output location, with a separate folder for original resources. Sources are not overwritten, and unchanged exports do not count as conversions.")));
+            g.add(&note_row(&gettext(
+                "Use this conversion’s output location. Unchanged exports are counted separately.",
+            )));
         }
     }
     b.append(&g);
@@ -1132,14 +1135,16 @@ fn delivery_panel(app: &Shared) -> gtk::Widget {
             a.settings.borrow_mut().existing_output = v;
         },
     );
-    row.set_subtitle(&glib::markup_escape_text(&gettext("Verify and Reuse checks sources, scope, settings, and output files, and continues without reprocessing when they match.")));
+    row.set_subtitle(&glib::markup_escape_text(&gettext(
+        "Verify and Reuse keeps complete results that match the current export.",
+    )));
     row.set_subtitle_lines(0);
     g.add(&row);
     g.add(&switch_row(
         app,
-        &gettext("Write Report Files"),
+        &gettext("Export Additional Data Files"),
         Some(&gettext(
-            "Save the manifest and JSON report next to the results.",
+            "Save available reports, manifests, and source archives with the media.",
         )),
         s.export_data_files,
         |a, v| a.settings.borrow_mut().export_data_files = v,
@@ -1225,9 +1230,11 @@ fn results_panel(app: &Shared) -> gtk::Widget {
         report.set_action_name(Some("win.open-report"));
         b.append(&report);
     }
-    b.append(&label(
-        &gettext("File generation and unchanged exports are recorded separately; the report in the output folder lists every photo."),
-        &["caption", "dim-label"],
-    ));
+    let detail = if last.as_ref().is_some_and(|l| l.summary.report.is_some()) {
+        gettext("File generation and unchanged exports are recorded separately; the report in the output folder lists every photo.")
+    } else {
+        gettext("File generation and unchanged exports are recorded separately. Click a photo for its actual result and reason.")
+    };
+    b.append(&label(&detail, &["caption", "dim-label"]));
     b.upcast()
 }

@@ -745,8 +745,17 @@ pub fn verify(folder: &Path, manifest: &Value) -> Result<()> {
     let format = source_format(manifest);
     let valid_revision = manifest["implementation"] == revision(format)?
         || (format == "honor-burst" && manifest["implementation"] == "honor-burst-1");
-    if names.len() != members.len() * 2 || !valid_revision {
+    let archives = manifest["archives_omitted"] != true;
+    if names.len() != members.len() * if archives { 2 } else { 1 } || !valid_revision {
         return failure("连拍输出缺少成员或原片归档");
+    }
+    if !archives {
+        for (i, member) in members.iter().enumerate() {
+            if names.get(&format!("burst_frame_{i:03}")) != member.get("file") {
+                return failure("连拍成员角色不匹配");
+            }
+        }
+        return Ok(());
     }
     let marked = burst["independent"] == false && members.len() > 1;
     let mut ids = HashSet::new();
@@ -758,13 +767,19 @@ pub fn verify(folder: &Path, manifest: &Value) -> Result<()> {
         let name = m["file"]
             .as_str()
             .ok_or_else(|| Error::new("连拍文件名无效"))?;
-        if names.get(&role) != Some(&json!(name))
-            || names.get(&original_role) != Some(&json!(format!("source-burst-{i:03}.bin")))
-        {
+        if names.get(&role) != Some(&json!(name)) {
+            return failure("连拍成员角色不匹配");
+        }
+        let original_name = format!("source-burst-{i:03}.bin");
+        let original_name = manifest["flat_namespace"].as_str().map_or_else(
+            || original_name.clone(),
+            |namespace| super::folder_export::name(namespace, &original_name),
+        );
+        if names.get(&original_role) != Some(&json!(original_name)) {
             return failure("连拍成员角色不匹配");
         }
         let out = image_read(&folder.join(name))?;
-        let original = image_read(&folder.join(format!("source-burst-{i:03}.bin")))?;
+        let original = image_read(&folder.join(original_name))?;
         let source = m["source"]
             .as_str()
             .ok_or_else(|| Error::new("连拍原片身份无效"))?;

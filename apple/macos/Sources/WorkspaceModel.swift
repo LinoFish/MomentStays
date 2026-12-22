@@ -1003,6 +1003,7 @@ final class WorkspaceModel: ObservableObject {
         let destination: URL
         do { destination = try prepareConversion(capturedSettings,output) } catch { errorMessage = error.localizedDescription; return }
         var options = capturedSettings.options
+        options.folderExport = !capturedSettings.destination.usesCache
         options.photoTimeOriginalNames = sourceOrigins.mapValues { $0.filename }; options.burstPlans = burstGroups
         for group in burstGroups { options.burstChoices[group.id] = burstChoice(group) }
         let job = ConversionJob(sources: targets.map(\.source), output: destination, options: options, scanRows: targets.map(\.row))
