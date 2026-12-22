@@ -210,13 +210,13 @@ The repository is split by platform. Each platform directory owns its UI, build 
 
 | Area | Location |
 | --- | --- |
-| Cross-platform Rust core (parsing, remux, vendor writers, C ABI) | `core/` |
-| Swift bridge and system interfaces shared by macOS and iOS | `apple/shared/` |
+| Cross-platform Rust core (parsing, remux, vendor writers, CLI, C ABI) | `core/` |
+| Swift bridge and system interfaces for Apple platforms | `apple/shared/` |
 | macOS app: SwiftUI, task state, Photos and sharing | `apple/macos/Sources/` |
 | macOS build scripts, regression checks and test fixtures | `apple/macos/scripts/`, `apple/macos/tests/`, `apple/shared/tests/` |
 | macOS app metadata, DMG layout and icon drawing | `apple/macos/packaging/` |
-| iOS app, share extension and Swift packages (work in progress) | `apple/ios/` |
-| Windows and Android apps (planned) | `windows/`, `android/` |
+| Linux GNOME desktop app | `linux/` |
+| Windows CLI (`momentstays`) | `core/` |
 | Repository-wide tools (publication audit, website sync) | `scripts/` |
 | Project icon and README artwork | [Brand assets](docs/branding/README.md) |
 
@@ -224,7 +224,7 @@ New to MomentStays? Start with the **[User Guide](docs/USER_GUIDE.md)** ([简体
 
 Further technical documentation is currently in Chinese: [implementation](docs/development/SwiftUI实现说明.md), [library integration](docs/design/图库识别与自动入册规范.md), [sharing](docs/design/输出位置与系统共享规范.md), and [local fixtures/privacy](docs/development/本地样片与隐私.md).
 
-iOS is not currently shipped. Complex timelines, unknown HEIF structures, and unsupported private HDR may be rejected explicitly. Actual Photos playback/import, iCloud, third-party sharing, phone-gallery HDR, and ARM/iOS hardware are not covered by the synthetic regression suite.
+Complex timelines, unknown HEIF structures, and unsupported private HDR may be rejected explicitly. Actual Photos playback/import, iCloud, third-party sharing, phone-gallery HDR, and ARM hardware are not covered by the synthetic regression suite.
 
 ## FAQ
 

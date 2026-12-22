@@ -272,17 +272,15 @@ extension RustCore {
     }
     static func run(sources: [URL], output: URL, options: ConversionOptions, token: StopToken, scanRows: [ScanRow]?,
                     concurrency: Int?, existing: ((URL,URL)->ExistingOutputDecision)?, outputTimes: OutputTimeProcessor? = nil,
-                    outcome: [String:Any]? = nil, progress: @escaping (BatchProgress)->Void) throws -> BatchOutcome {
+                    progress: @escaping (BatchProgress)->Void) throws -> BatchOutcome {
         var req = batchRequest(options)
         req["inputs"] = sources.map { $0.path }; req["output"] = output.path; req["include_report_data"] = true
         CoreScheduling.apply(concurrency,to:&req)
         req["ask_existing_output"] = existing != nil
         if let rows = scanRows { req["scan_rows"] = rows.map(rowJSON) }
-        if let outcome { req["outcome"] = outcome }
         let v = try engine(req,token:token,progress:progress,existing:existing,outputTimes:outputTimes)
         return BatchOutcome(counts:v["counts"] as? [String:Int] ?? [:],report:(v["report"] as? String).map { URL(fileURLWithPath:$0) },
-            reportData:v["report_data"] as? [String:Any] ?? [:],cancelled:v["cancelled"] as? Bool ?? false,
-            outcome:v["outcome"] as? [String:Any])
+            reportData:v["report_data"] as? [String:Any] ?? [:],cancelled:v["cancelled"] as? Bool ?? false)
     }
 
     /// Per-track sample facts read from MP4/MOV sample tables by the shared
@@ -486,10 +484,5 @@ enum CoreText {
     /// A core text in English, or nil when its code is not known.
     static func english(_ text: String, plain: (String) -> String = { $0 }) -> String? {
         message(for: text).flatMap { render($0, chinese: false, plain: plain) }
-    }
-    /// A core text in the app's language (the text itself for Chinese).
-    static func display(_ text: String) -> String {
-        let language = Bundle.main.preferredLocalizations.first ?? Locale.preferredLanguages.first ?? "en"
-        return language.hasPrefix("zh") ? text : english(text) ?? text
     }
 }
