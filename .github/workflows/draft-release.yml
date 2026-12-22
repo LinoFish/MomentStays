@@ -1,0 +1,165 @@
+name: Draft Release
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - '.github/workflows/draft-release.yml'
+      - 'scripts/draft_release.py'
+      - 'apple/macos/**'
+      - 'apple/shared/**'
+      - 'core/**'
+      - 'linux/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: draft-release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      product: ${{ steps.version.outputs.product }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: version
+        run: python3 scripts/draft_release.py version
+
+  macos:
+    needs: version
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      PRODUCT_VERSION: ${{ needs.version.outputs.product }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Prepare Rust targets and locked dependencies
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          cargo fetch --locked --manifest-path core/Cargo.toml
+      - name: Build, package and verify
+        run: |
+          bash apple/macos/scripts/build_app.sh --universal
+          xcrun lipo -verify_arch arm64 x86_64 dist/MomentStays.app/Contents/MacOS/MomentStays
+          python3 -m pip install --target .build/dmg-tools -r apple/macos/packaging/dmg-requirements.txt
+          bash apple/macos/scripts/make_dmg.sh
+          (
+            cd dist
+            shasum -a 256 -c SHA256SUMS.txt
+            hdiutil verify "MomentStays-$PRODUCT_VERSION-universal.dmg"
+            unzip -tq "MomentStays-$PRODUCT_VERSION-universal.zip"
+          )
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-macos
+          path: |
+            dist/MomentStays-${{ env.PRODUCT_VERSION }}-universal.dmg
+            dist/MomentStays-${{ env.PRODUCT_VERSION }}-universal.zip
+          if-no-files-found: error
+          overwrite: true
+
+  flatpak:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-50
+      options: --privileged
+    env:
+      ARCH: ${{ matrix.arch }}
+      PRODUCT_VERSION: ${{ needs.version.outputs.product }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install the Rust SDK extension
+        run: |
+          flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install -y --noninteractive flathub org.freedesktop.Sdk.Extension.rust-stable//25.08
+      - name: Build and verify the native Flatpak
+        run: |
+          test "$(flatpak --default-arch)" = "$ARCH"
+          app=com.linofish.MomentStays
+          bundle="MomentStays-$PRODUCT_VERSION-linux-$ARCH.flatpak"
+          # Disable rofiles-fuse for the runner's overlay filesystem, as in gnome-ui.
+          flatpak-builder --disable-rofiles-fuse --force-clean --repo=repo \
+            build-dir linux/flatpak/com.linofish.MomentStays.yml
+          flatpak build-bundle --arch="$ARCH" --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+            repo "$bundle" "$app"
+          ostree init --repo=verify-repo --mode=archive
+          flatpak build-import-bundle verify-repo "$bundle"
+          ostree --repo=verify-repo rev-parse "app/$app/$ARCH/master"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-linux-${{ matrix.arch }}
+          path: MomentStays-${{ env.PRODUCT_VERSION }}-linux-${{ matrix.arch }}.flatpak
+          if-no-files-found: error
+          overwrite: true
+
+  verify:
+    needs: [version, macos, flatpak]
+    runs-on: ubuntu-24.04
+    env:
+      PRODUCT_VERSION: ${{ needs.version.outputs.product }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          path: packages
+      - run: python3 scripts/draft_release.py collect packages release-assets
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: release-assets/
+          if-no-files-found: error
+          overwrite: true
+
+  draft:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [version, verify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      PRODUCT_VERSION: ${{ needs.version.outputs.product }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: release-assets
+      - name: Attach packages to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/draft_release.py draft release-assets
