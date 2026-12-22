@@ -3,7 +3,7 @@
 GTK 4 + libadwaita app (`momentstays-gnome`, binary `momentstays`) on top of
 `momentstays-core` (`../core`, public API only: `engine::request::handle`
 with the same JSON requests as the macOS app). Ships only as a Flatpak on
-`org.gnome.Platform//50`. App ID: `com.linofish.MomentStays` (`src/config.rs`).
+`org.gnome.Platform//51`. App ID: `com.linofish.MomentStays` (`src/config.rs`).
 
 ## Layout
 
@@ -18,10 +18,10 @@ with the same JSON requests as the macOS app). Ships only as a Flatpak on
 
 ## Build and test
 
-Inside the GNOME 50 SDK (what CI does, see `.github/workflows/gnome-ui.yml`):
+Inside the GNOME 51 SDK (what CI does, see `.github/workflows/gnome-ui.yml`):
 
 ```sh
-flatpak run --share=network --filesystem=$PWD --command=sh org.gnome.Sdk//50 -c \
+flatpak run --share=network --filesystem=$PWD --command=sh org.gnome.Sdk//51 -c \
   '. /usr/lib/sdk/rust-stable/enable.sh && cd linux && cargo clippy --all-targets -- -D warnings && cargo test'
 flatpak-builder --force-clean --user --install build-dir linux/flatpak/com.linofish.MomentStays.yml
 ```

@@ -1,5 +1,6 @@
 //! Window layout (macOS `WorkspaceView`): the queue canvas and the
-//! workflow column, header rows, task feedback, status bar, breakpoints.
+//! workflow column, header rows, task feedback, status bar, breakpoints,
+//! keyboard shortcuts, and graceful close handling.
 
 use super::{direction, flow, inspector, queue, App, Shared, Widgets};
 use crate::config::{APP_ID, NATIVE_CODECS, VERSION};
@@ -10,8 +11,10 @@ use crate::model::queue::Base;
 use crate::model::settings::Unconverted;
 use adw::prelude::*;
 use gtk::{gio, glib};
+use momentstays_core::engine::inspection_cache::InspectionCache;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::Arc;
 
 /// The queue column's chrome around the browser.
 pub struct Canvas {
@@ -37,8 +40,6 @@ pub struct Canvas {
 }
 
 fn result_menu() -> gio::Menu {
-    // macOS result menu (`checkmark.rectangle.stack`); the app menu's
-    // Keyboard Shortcuts and About live here too, as GNOME has no menu bar.
     let menu = gio::Menu::new();
     let results = gio::Menu::new();
     results.append(
@@ -51,6 +52,7 @@ fn result_menu() -> gio::Menu {
     );
     menu.append_section(None, &results);
     let app = gio::Menu::new();
+    app.append(Some(&gettext("User Guide")), Some("win.user-guide"));
     app.append(Some(&gettext("_Export Settings")), Some("win.preferences"));
     app.append(Some(&gettext("_Keyboard Shortcuts")), Some("win.shortcuts"));
     app.append(Some(&gettext("_About MomentStays")), Some("app.about"));
@@ -73,14 +75,16 @@ pub fn build(application: &adw::Application) -> adw::ApplicationWindow {
     let window = adw::ApplicationWindow::builder()
         .application(application)
         .title(gettext("MomentStays"))
-        .default_width(1120)
-        .default_height(720)
+        .default_width(1160)
+        .default_height(740)
         .width_request(360)
         .height_request(294)
         .build();
 
-    // ---- Queue column header (the title-bar row) ------------------------
-    let title = gtk::Label::builder().xalign(0.0).build();
+    let title = gtk::Label::builder()
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .build();
     title.add_css_class("heading");
     let detail = gtk::Label::builder()
         .xalign(0.0)
@@ -115,7 +119,6 @@ pub fn build(application: &adw::Application) -> adw::ApplicationWindow {
     header.pack_end(&flow_toggle);
     header.pack_end(&result_button);
 
-    // ---- Queue toolbar, feedback, hint ----------------------------------
     let queue_view = queue::QueueView::new(&window);
 
     let feedback_icon = gtk::Image::from_icon_name("dialog-information-symbolic");
@@ -142,8 +145,9 @@ pub fn build(application: &adw::Application) -> adw::ApplicationWindow {
     feedback_secondary.add_css_class("caption");
     feedback_secondary.add_css_class("dim-label");
     let feedback_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    feedback_box.set_margin_start(16);
-    feedback_box.set_margin_end(16);
+    feedback_box.add_css_class("feedback-bar");
+    feedback_box.set_margin_start(14);
+    feedback_box.set_margin_end(14);
     feedback_box.set_margin_top(8);
     feedback_box.set_margin_bottom(8);
     feedback_box.append(&feedback_row);
@@ -160,24 +164,23 @@ pub fn build(application: &adw::Application) -> adw::ApplicationWindow {
     let review_label = caption("");
     review_label.set_hexpand(true);
     let review_hint = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    review_hint.set_margin_start(12);
-    review_hint.set_margin_end(12);
-    review_hint.set_margin_top(4);
-    review_hint.set_margin_bottom(4);
+    review_hint.add_css_class("review-banner");
+    review_hint.set_margin_start(14);
+    review_hint.set_margin_end(14);
+    review_hint.set_margin_top(7);
+    review_hint.set_margin_bottom(7);
     review_hint.append(&review_icon);
     review_hint.append(&review_label);
 
     let banner = adw::Banner::new(&gettext(claims::NO_NATIVE_CODECS));
     banner.set_revealed(!NATIVE_CODECS);
 
-    // Bars that belong to the queue (hidden in step 1, as on macOS).
     let queue_bars = gtk::Box::new(gtk::Orientation::Vertical, 0);
     queue_bars.append(&queue_view.heading);
     queue_bars.append(&queue_view.search_below);
     queue_bars.append(&feedback);
     queue_bars.append(&review_hint);
 
-    // ---- Status bar -----------------------------------------------------
     let selection_summary = gtk::Label::builder()
         .xalign(0.0)
         .ellipsize(gtk::pango::EllipsizeMode::End)
@@ -205,7 +208,6 @@ pub fn build(application: &adw::Application) -> adw::ApplicationWindow {
     status_bar.append(&showing);
     status_bar.append(&preview_export);
 
-    // ---- Queue column ---------------------------------------------------
     let direction = direction::DirectionCanvas::new();
     let inspector = inspector::Inspector::new();
     inspector.root.prepend(&queue_view.inspector_back);
@@ -218,22 +220,22 @@ pub fn build(application: &adw::Application) -> adw::ApplicationWindow {
     stack.add_named(&queue_view.inspector_split, Some("queue"));
 
     let canvas_view = adw::ToolbarView::new();
+    canvas_view.set_top_bar_style(adw::ToolbarStyle::Flat);
+    canvas_view.set_bottom_bar_style(adw::ToolbarStyle::RaisedBorder);
     canvas_view.add_top_bar(&header);
     canvas_view.add_top_bar(&banner);
     canvas_view.add_top_bar(&queue_bars);
     canvas_view.set_content(Some(&stack));
     canvas_view.add_bottom_bar(&status_bar);
 
-    // ---- Workflow column -------------------------------------------------
     let flow_column = flow::FlowColumn::new();
 
-    // macOS: the workflow column is 300 pt, 264 pt below 900 pt.
     let split = adw::OverlaySplitView::builder()
         .content(&canvas_view)
         .sidebar(&flow_column.root)
         .sidebar_position(gtk::PackType::End)
-        .min_sidebar_width(300.0)
-        .max_sidebar_width(300.0)
+        .min_sidebar_width(320.0)
+        .max_sidebar_width(340.0)
         .sidebar_width_fraction(1.0)
         .enable_hide_gesture(false)
         .enable_show_gesture(false)
@@ -249,7 +251,15 @@ pub fn build(application: &adw::Application) -> adw::ApplicationWindow {
     toasts.set_child(Some(&split));
     window.set_content(Some(&toasts));
 
-    breakpoints(&window, &split, &header, &flow_toggle, &queue_view);
+    breakpoints(&window, &split, &header, &detail, &flow_toggle, &queue_view);
+
+    let time_zone = glib::TimeZone::local().identifier().to_string();
+    let initial_settings = crate::model::settings::ExportSettings {
+        photo_time_zone: time_zone.clone(),
+        ..Default::default()
+    };
+    let initial_sig = initial_settings.options_signature();
+    let cache = Arc::new(InspectionCache::new());
 
     let canvas = Canvas {
         title,
@@ -283,20 +293,26 @@ pub fn build(application: &adw::Application) -> adw::ApplicationWindow {
             direction,
             flow: flow_column,
         },
+        cache,
         sources: RefCell::default(),
         queue: RefCell::default(),
-        settings: RefCell::new(crate::model::settings::ExportSettings {
-            photo_time_zone: glib::TimeZone::local().identifier().to_string(),
-            ..Default::default()
-        }),
+        settings: RefCell::new(initial_settings),
+        last_options_sig: RefCell::new(initial_sig),
+        plan: RefCell::default(),
         flow: Cell::default(),
         target_confirmed: Cell::new(false),
+        show_experimental: Cell::new(false),
         unconverted: Cell::new(Unconverted::None),
         unconverted_location: Cell::new(Unconverted::SameLocation),
         unconverted_output: RefCell::default(),
         output: RefCell::default(),
+        output_by_direction: RefCell::default(),
         groups: RefCell::default(),
+        groups_revision: Cell::new(0),
+        expanded_burst_groups: RefCell::default(),
+        cover_caps: RefCell::default(),
         scan_generation: Cell::new(0),
+        scan_complete: Cell::new(false),
         scanning: Cell::new(false),
         scan_token: RefCell::default(),
         running: RefCell::default(),
@@ -311,6 +327,7 @@ pub fn build(application: &adw::Application) -> adw::ApplicationWindow {
         prefers_grid: Cell::new(true),
         search_expanded: Cell::new(false),
         panel_key: RefCell::default(),
+        time_zone,
     });
 
     queue::connect(&app);
@@ -325,9 +342,21 @@ pub fn build(application: &adw::Application) -> adw::ApplicationWindow {
             dialog.add_response("ok", &gettext("OK"));
             dialog.present(Some(&a.w.window));
         } else {
-            super::run::open_report(&a);
+            super::report::present(&a);
         }
     });
+    let a = app.clone();
+    window.connect_close_request(move |_| {
+        if a.busy() {
+            super::run::stop(&a);
+            a.toast(&gettext("Stopping task before closing…"));
+            return glib::Propagation::Stop;
+        }
+        a.w.inspector.media.cancel();
+        a.cache.remove_folder();
+        glib::Propagation::Proceed
+    });
+
     install_actions(&app);
     super::run::install(&app);
     demo(&app);
@@ -343,10 +372,10 @@ fn breakpoints(
     window: &adw::ApplicationWindow,
     split: &adw::OverlaySplitView,
     header: &adw::HeaderBar,
+    detail: &gtk::Label,
     flow_toggle: &gtk::ToggleButton,
     q: &queue::QueueView,
 ) {
-    // Queue narrower than 860 pt (window < 1160): search moves below the tools.
     if let Ok(c) = adw::BreakpointCondition::parse("max-width: 1160sp") {
         let bp = adw::Breakpoint::new(c);
         bp.add_setters(&[
@@ -355,7 +384,6 @@ fn breakpoints(
         ]);
         window.add_breakpoint(bp);
     }
-    // Queue narrower than 660 pt (window < 960): tabs and tools on two rows.
     if let Ok(c) = adw::BreakpointCondition::parse("max-width: 960sp") {
         let bp = adw::Breakpoint::new(c);
         bp.add_setters(&[
@@ -369,14 +397,11 @@ fn breakpoints(
         ]);
         window.add_breakpoint(bp);
     }
-    // Window below 900 pt: the workflow column is 264 pt and the queue is
-    // under 600 pt, so the inspector replaces the photo list (macOS
-    // `narrowInspectorExpanded`).
     if let Ok(c) = adw::BreakpointCondition::parse("max-width: 900sp") {
         let bp = adw::Breakpoint::new(c);
         bp.add_setters(&[
-            (&obj(split), "min-sidebar-width", 264.0.to_value()),
-            (&obj(split), "max-sidebar-width", 264.0.to_value()),
+            (&obj(split), "min-sidebar-width", 276.0.to_value()),
+            (&obj(split), "max-sidebar-width", 276.0.to_value()),
             (&obj(&q.search_inline), "visible", false.to_value()),
             (&obj(&q.search_below), "visible", true.to_value()),
             (
@@ -399,16 +424,15 @@ fn breakpoints(
         ]);
         window.add_breakpoint(bp);
     }
-    // Phone width (narrower than any macOS window): the workflow column
-    // overlays the queue and a header button shows it.
     if let Ok(c) = adw::BreakpointCondition::parse("max-width: 600sp") {
         let bp = adw::Breakpoint::new(c);
         bp.add_setters(&[
             (&obj(split), "collapsed", true.to_value()),
-            (&obj(split), "min-sidebar-width", 264.0.to_value()),
+            (&obj(split), "min-sidebar-width", 276.0.to_value()),
             (&obj(split), "max-sidebar-width", 320.0.to_value()),
             (&obj(header), "show-end-title-buttons", true.to_value()),
             (&obj(flow_toggle), "visible", true.to_value()),
+            (&obj(detail), "visible", false.to_value()),
             (&obj(&q.search_inline), "visible", false.to_value()),
             (&obj(&q.search_below), "visible", true.to_value()),
             (
@@ -433,12 +457,13 @@ fn breakpoints(
     }
 }
 
-/// Header row, feedback, review hint and status bar for the current state.
 pub(crate) fn sync(app: &Shared) {
     let c = &app.w.canvas;
     let flow = app.flow.get();
     let step = flow.step();
-    c.title.set_label(&gettext(step.title()));
+    let title = gettext(step.title());
+    c.title.set_label(&title);
+    c.title.set_tooltip_text(Some(&title));
     c.detail.set_label(&gettext(step.detail()));
     c.detail.set_tooltip_text(Some(&gettext(step.detail())));
     let queue_visible = step != Step::Direction;
@@ -447,12 +472,11 @@ pub(crate) fn sync(app: &Shared) {
     c.queue_bars.set_visible(queue_visible);
     c.status_bar.set_visible(queue_visible);
 
-    // Task feedback (macOS `WorkspaceTaskFeedback`).
     let error = app.error.borrow().clone();
     let running = app.busy();
     let scanning = app.scanning.get();
     let last = app.last.borrow().clone();
-    let failed = last.as_ref().map_or(0, |l| l.summary.failed);
+    let failed = last.as_ref().map_or(0, |l| l.report.failed());
     let (visible, icon, message) = if let Some(e) = &error {
         (true, "dialog-error-symbolic", e.clone())
     } else if running {
@@ -483,16 +507,20 @@ pub(crate) fn sync(app: &Shared) {
     } else if let (Some(l), Step::Results) = (&last, step) {
         (
             true,
-            if l.summary.cancelled {
+            if l.report.cancelled {
                 "media-playback-stop-symbolic"
             } else {
                 "object-select-symbolic"
             },
-            gettext(if l.summary.cancelled {
-                "Stopped"
+            if !l.report.status.is_empty() {
+                l.report.status.clone()
             } else {
-                "Conversion Complete"
-            }),
+                gettext(if l.report.cancelled {
+                    "Stopped"
+                } else {
+                    "Conversion Complete"
+                })
+            },
         )
     } else {
         (false, "dialog-information-symbolic", String::new())
@@ -541,8 +569,7 @@ pub(crate) fn sync(app: &Shared) {
     c.feedback_button.set_visible(button.is_some());
     c.feedback_button.set_label(&button.unwrap_or_default());
 
-    // Review hint (macOS `reviewHint`) in steps 4 and 5.
-    let ready = app.with_plan(|p| p.ready().len());
+    let ready = app.with_plan(|p| p.ready_indices().len());
     match step {
         Step::Preview => {
             c.review_hint.set_visible(true);
@@ -562,7 +589,6 @@ pub(crate) fn sync(app: &Shared) {
         _ => c.review_hint.set_visible(false),
     }
 
-    // Status bar (macOS `queueStatusBar`).
     let base = app.base();
     let queue = app.queue.borrow();
     let shown = queue.visible(base).len();
@@ -628,12 +654,29 @@ pub(crate) fn sync(app: &Shared) {
     };
     let has_output = last.is_some() || app.output.borrow().is_some();
     enable("open-output", has_output && !running);
-    enable(
-        "open-report",
-        last.as_ref().is_some_and(|l| l.summary.report.is_some()) && !running,
-    );
+    enable("open-report", last.is_some() && !running);
     enable("review", facts.can_review());
     enable("restore-scope", !running);
+    enable("stop", running && !app.stopping.get());
+    enable(
+        "rescan",
+        !running && !scanning && !app.sources.borrow().paths().is_empty(),
+    );
+    enable(
+        "select-all",
+        !running && !scanning && matches!(step, Step::Import | Step::Features) && shown > 0,
+    );
+}
+
+fn user_guide_url() -> &'static str {
+    let zh = glib::language_names()
+        .iter()
+        .any(|l| l.to_lowercase().starts_with("zh"));
+    if zh {
+        "https://linofish.github.io/MomentStays/guide-zh.html"
+    } else {
+        "https://linofish.github.io/MomentStays/guide.html"
+    }
 }
 
 fn install_actions(app: &Shared) {
@@ -648,11 +691,16 @@ fn install_actions(app: &Shared) {
         "add-folder",
         Box::new(move || super::sources::choose_folder(&a)),
     );
-    let add_path = gio::SimpleAction::new("add-folder-path", Some(glib::VariantTy::STRING));
+    let a = app.clone();
+    add(
+        "add-files",
+        Box::new(move || super::sources::choose_files(&a)),
+    );
+    let add_path = gio::SimpleAction::new("add-path", Some(glib::VariantTy::STRING));
     let a = app.clone();
     add_path.connect_activate(move |_, arg| {
         if let Some(path) = arg.and_then(|v| v.get::<String>()) {
-            super::sources::add_folder(&a, path.into());
+            super::sources::add_paths(&a, vec![path.into()]);
         }
     });
     window.add_action(&add_path);
@@ -694,7 +742,15 @@ fn install_actions(app: &Shared) {
     let a = app.clone();
     add("open-output", Box::new(move || super::run::open_output(&a)));
     let a = app.clone();
-    add("open-report", Box::new(move || super::run::open_report(&a)));
+    add("open-report", Box::new(move || super::report::present(&a)));
+    let a = app.clone();
+    add(
+        "user-guide",
+        Box::new(move || {
+            let launcher = gtk::UriLauncher::new(user_guide_url());
+            launcher.launch(Some(&a.w.window), gio::Cancellable::NONE, |_| {});
+        }),
+    );
     let a = app.clone();
     add(
         "shortcuts",
@@ -708,6 +764,17 @@ fn install_actions(app: &Shared) {
         Box::new(move || {
             let t = &a.w.queue.inspector_toggle;
             t.set_active(!t.is_active());
+        }),
+    );
+    let a = app.clone();
+    add(
+        "select-all",
+        Box::new(move || {
+            if a.busy() {
+                return;
+            }
+            a.queue.borrow_mut().select_visible(Base::All);
+            super::sync(&a);
         }),
     );
     let a = app.clone();
@@ -733,25 +800,26 @@ fn install_actions(app: &Shared) {
         Box::new(move || super::queue::clear_filters(&a)),
     );
     let a = app.clone();
-    add("rescan", Box::new(move || super::queue::scan(&a)));
+    add("rescan", Box::new(move || super::queue::scan(&a, true)));
     let a = app.clone();
     add("clear-sources", Box::new(move || super::sources::clear(&a)));
     let a = app.clone();
     add("burst-review", Box::new(move || super::burst::present(&a)));
     if let Some(gtk_app) = window.application() {
         gtk_app.set_accels_for_action("win.add-folder", &["<Control>o"]);
+        gtk_app.set_accels_for_action("win.add-files", &["<Control><Shift>o"]);
         gtk_app.set_accels_for_action("win.search", &["<Control>f"]);
-        gtk_app.set_accels_for_action("win.preferences", &["<Control>comma"]);
         gtk_app.set_accels_for_action("win.start", &["<Control>Return"]);
+        gtk_app.set_accels_for_action("win.stop", &["<Control>period"]);
+        gtk_app.set_accels_for_action("win.rescan", &["<Control>r"]);
+        gtk_app.set_accels_for_action("win.select-all", &["<Control>a"]);
+        gtk_app.set_accels_for_action("win.preferences", &["<Control>comma"]);
         gtk_app.set_accels_for_action("win.inspector", &["<Control><Alt>p"]);
         gtk_app.set_accels_for_action("win.shortcuts", &["<Control>question"]);
         gtk_app.set_accels_for_action("app.quit", &["<Control>q"]);
     }
 }
 
-/// Debug builds only: `MOMENTSTAYS_UI_DEMO=<step>[,<width>x<height>]` opens
-/// the window at a step with the Apple route chosen, for UI screenshots
-/// (the macOS app's `UI_DIAGNOSTICS` launch arguments).
 fn demo(app: &Shared) {
     if !cfg!(debug_assertions) {
         return;
@@ -773,7 +841,6 @@ fn demo(app: &Shared) {
         _ => Step::Import,
     };
     let a = app.clone();
-    // Wait for the command-line folders to be scanned.
     glib::timeout_add_local(std::time::Duration::from_millis(200), move || {
         if a.scanning.get() {
             return glib::ControlFlow::Continue;
@@ -781,7 +848,7 @@ fn demo(app: &Shared) {
         a.update_flow(|f| f.set_step(step));
         a.w.flow.live_expanded.set(step == Step::Features);
         if let Some(i) = a.queue.borrow().visible(Base::All).first() {
-            a.w.queue.selection.set_selected(*i as u32);
+            super::queue::focus_index(&a, *i);
         }
         super::sync(&a);
         glib::ControlFlow::Break
@@ -794,8 +861,12 @@ fn shortcuts_window(parent: &adw::ApplicationWindow) -> gtk::ShortcutsWindow {
         .build();
     for (accel, title) in [
         ("<Control>o", gettext("Add Source Folder")),
+        ("<Control><Shift>o", gettext("Add Photo Files")),
         ("<Control>f", gettext("Search Photos")),
+        ("<Control>a", gettext("Select Shown Photos")),
+        ("<Control>r", gettext("Rescan Sources")),
         ("<Control>Return", gettext("Next Step")),
+        ("<Control>period", gettext("Stop Task")),
         (
             "<Control><Alt>p",
             gettext("Show or Hide the Photo Inspector"),

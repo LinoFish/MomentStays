@@ -17,15 +17,272 @@
  * every light libadwaita surface; amber itself is only 2.1:1 on white.
  */
 
-/* libadwaita >= 1.6 CSS variables; dark values are in style-dark.css,
- * which AdwApplication loads on top of this file in dark mode. */
+/* libadwaita >= 1.6 CSS variables; dark values use @media (prefers-color-scheme: dark). */
 :root {
   --accent-bg-color: #F0A43C;
   --accent-fg-color: #1F2933;
   --accent-color: #935A0B;
 }
 
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent-bg-color: #F4B860;
+    --accent-fg-color: #1F2933;
+    --accent-color: #F4B860;
+  }
+}
+
 /* Named-colour fallback for older stylesheets. */
 @define-color accent_bg_color #F0A43C;
 @define-color accent_fg_color #1F2933;
 @define-color accent_color #935A0B;
+
+/* Native libadwaita utility classes matching macOS WorkspaceView hierarchy. */
+button.direction-card {
+  border-radius: 12px;
+  padding: 7px 11px;
+  border: 1px solid color-mix(in srgb, var(--window-fg-color) 11%, transparent);
+  background-color: var(--card-bg-color);
+  box-shadow: 0 1px 2px color-mix(in srgb, #000000 5%, transparent);
+  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+
+button.direction-card:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 6%, var(--card-bg-color));
+  border-color: color-mix(in srgb, var(--accent-bg-color) 46%, transparent);
+}
+
+button.direction-card.selected-card {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 11%, var(--card-bg-color));
+  border-color: var(--accent-bg-color);
+  box-shadow: inset 0 0 0 1px var(--accent-bg-color);
+}
+
+.direction-icon-badge {
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 9px;
+  background-color: color-mix(in srgb, var(--accent-bg-color) 14%, transparent);
+  color: var(--accent-color);
+}
+
+button.direction-card .direction-icon-badge {
+  min-width: 28px;
+  min-height: 28px;
+}
+
+/* Reserve the same space for one badge row and up to two description lines. */
+.direction-card-title,
+.direction-card-mark {
+  min-height: 28px;
+}
+
+.direction-card-tags {
+  min-height: 24px;
+}
+
+.direction-card-tags > label {
+  padding: 2px 5px;
+}
+
+.direction-card-note {
+  min-height: 34px;
+}
+
+.direction-icon-badge.selected {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 22%, transparent);
+}
+
+.tag {
+  font-size: 0.78em;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background-color: color-mix(in srgb, var(--window-fg-color) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--window-fg-color) 12%, transparent);
+  color: color-mix(in srgb, var(--window-fg-color) 86%, transparent);
+}
+
+.tag-muted {
+  font-size: 0.78em;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background-color: color-mix(in srgb, var(--window-fg-color) 4%, transparent);
+  border: 1px solid color-mix(in srgb, var(--window-fg-color) 10%, transparent);
+  color: color-mix(in srgb, var(--window-fg-color) 66%, transparent);
+}
+
+.status-chip {
+  font-size: 0.78em;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--window-fg-color) 8%, transparent);
+  color: color-mix(in srgb, var(--window-fg-color) 80%, transparent);
+}
+
+.status-chip.ready {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 16%, transparent);
+  color: var(--accent-color);
+}
+
+.status-chip.warning {
+  background-color: color-mix(in srgb, var(--warning-color) 16%, transparent);
+  color: var(--warning-color);
+}
+
+.status-chip.error {
+  background-color: color-mix(in srgb, var(--error-color) 15%, transparent);
+  color: var(--error-color);
+}
+
+.status-chip.success {
+  background-color: color-mix(in srgb, var(--success-color) 15%, transparent);
+  color: var(--success-color);
+}
+
+.step-badge {
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: 999px;
+  font-size: 0.8em;
+  font-weight: 700;
+  background-color: color-mix(in srgb, var(--window-fg-color) 9%, transparent);
+  color: color-mix(in srgb, var(--window-fg-color) 70%, transparent);
+}
+
+.step-badge.current {
+  background-color: var(--accent-bg-color);
+  color: var(--accent-fg-color);
+}
+
+gridview.photo-grid {
+  padding: 14px;
+  background: transparent;
+}
+
+gridview.photo-grid > child {
+  padding: 6px;
+  border-radius: 14px;
+  background: transparent;
+}
+
+gridview.photo-grid > child:hover,
+gridview.photo-grid > child:selected,
+gridview.photo-grid > child:active {
+  background: transparent;
+}
+
+.photo-card {
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--window-fg-color) 11%, transparent);
+  background-color: var(--card-bg-color);
+  box-shadow: 0 1px 2px color-mix(in srgb, #000000 5%, transparent);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.photo-card:hover {
+  border-color: color-mix(in srgb, var(--window-fg-color) 24%, transparent);
+}
+
+.photo-card.photo-focused {
+  border-color: color-mix(in srgb, var(--window-fg-color) 48%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--window-fg-color) 28%, transparent);
+}
+
+.photo-card.photo-selected {
+  border-color: var(--accent-bg-color);
+  box-shadow: inset 0 0 0 1px var(--accent-bg-color);
+}
+
+.photo-card-footer {
+  min-height: 44px;
+}
+
+.media-stage {
+  background-color: color-mix(in srgb, var(--window-fg-color) 6%, var(--card-bg-color));
+}
+
+.list-thumb {
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--window-fg-color) 10%, transparent);
+}
+
+.media-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.75em;
+  font-weight: 600;
+}
+
+button.media-pill-btn {
+  padding: 3px 9px;
+  min-height: 0;
+  border-radius: 999px;
+  font-size: 0.76em;
+  font-weight: 600;
+}
+
+.inspector-card {
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--window-fg-color) 10%, transparent);
+  background-color: var(--card-bg-color);
+}
+
+.banner-card {
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent-bg-color) 28%, transparent);
+  background-color: color-mix(in srgb, var(--accent-bg-color) 7%, var(--card-bg-color));
+}
+
+togglebutton.cover-option-card {
+  padding: 0;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--window-fg-color) 11%, transparent);
+  background-color: var(--card-bg-color);
+  transition: border-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+}
+
+togglebutton.cover-option-card:hover {
+  border-color: color-mix(in srgb, var(--accent-bg-color) 46%, transparent);
+}
+
+togglebutton.cover-option-card:checked {
+  border-color: var(--accent-bg-color);
+  box-shadow: inset 0 0 0 1px var(--accent-bg-color);
+  background-color: color-mix(in srgb, var(--accent-bg-color) 9%, var(--card-bg-color));
+}
+
+.feedback-bar {
+  background-color: color-mix(in srgb, var(--window-fg-color) 4%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--window-fg-color) 9%, transparent);
+}
+
+.review-banner {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 7%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--accent-bg-color) 18%, transparent);
+}
+
+.bucket-header {
+  margin-top: 6px;
+  margin-bottom: 2px;
+}
+
+.list-headings {
+  padding: 6px 18px 6px 14px;
+}
+
+.drop-target {
+  box-shadow: inset 0 0 0 2px var(--accent-bg-color);
+}
+
+button.burst-thumb {
+  padding: 0;
+  border-radius: 6px;
+  border: 2px solid transparent;
+}
+
+button.burst-thumb.current {
+  border-color: var(--accent-bg-color);
+}

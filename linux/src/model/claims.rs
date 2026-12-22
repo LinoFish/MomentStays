@@ -11,16 +11,20 @@ pub const fn N_(s: &'static str) -> &'static str {
 }
 
 /// Step 1 card: Android → Apple.
+#[cfg(test)]
 pub const APPLE_ROUTE: &str = N_(
     "Motion photos; local static HDR; HONOR/Huawei JPEG bursts. Google/Samsung bursts are experimental. Private HDR supports only specific profiles.",
 );
 /// Step 1 cards: Apple → Android vendors (after the format list).
+#[cfg(test)]
 pub const ANDROID_ROUTE_TAIL: &str =
     N_("; local static HDR supports verified types only; burst conversion is unsupported.");
 /// Step 1 note on the experimental private HDR route.
+#[cfg(test)]
 pub const ROUTES_NOTE: &str = N_(
     "Only the verified routes below are supported. Available Live Photo, HDR, and burst actions depend on inspection and preview. Private HDR is experimental and off by default. Arbitrary Android-to-Android transfers are unsupported.",
 );
+#[cfg(test)]
 pub const READ_ONLY_NOTE: &str = N_(
     "Conversion changes the format or metadata of output copies. Keep source photos archived and backed up. Source files remain read-only.",
 );

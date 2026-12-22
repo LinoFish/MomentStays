@@ -1,18 +1,20 @@
-//! Source folders (folders only; there is no photo-library source on Linux).
+//! Source entries: local files and folders (no Apple Photos library on Linux).
 
+use momentstays_core::engine::paths::normalized;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SourceFolder {
+pub struct SourceEntry {
     pub path: PathBuf,
-    /// Rescan automatically when files in the folder change.
+    pub is_dir: bool,
+    /// Rescan automatically when files in the folder change (directories only).
     pub monitoring: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum AddOutcome {
     Added,
-    /// The folder replaced this many folders it contains.
+    /// The folder replaced this many entries it contains.
     Merged(usize),
 }
 
@@ -24,7 +26,7 @@ pub enum AddError {
 
 #[derive(Default, Debug)]
 pub struct Sources {
-    folders: Vec<SourceFolder>,
+    entries: Vec<SourceEntry>,
 }
 
 fn inside(path: &Path, folder: &Path) -> bool {
@@ -32,26 +34,41 @@ fn inside(path: &Path, folder: &Path) -> bool {
 }
 
 impl Sources {
-    pub fn folders(&self) -> &[SourceFolder] {
-        &self.folders
+    pub fn entries(&self) -> &[SourceEntry] {
+        &self.entries
     }
     #[cfg(test)]
     pub fn is_empty(&self) -> bool {
-        self.folders.is_empty()
+        self.entries.is_empty()
     }
     pub fn paths(&self) -> Vec<PathBuf> {
-        self.folders.iter().map(|f| f.path.clone()).collect()
+        self.entries.iter().map(|e| e.path.clone()).collect()
     }
 
     pub fn add(&mut self, path: PathBuf) -> Result<AddOutcome, AddError> {
-        if let Some(cover) = self.folders.iter().find(|f| inside(&path, &f.path)) {
+        let is_dir = path.is_dir();
+        self.add_with_kind(path, is_dir)
+    }
+
+    pub fn add_with_kind(&mut self, path: PathBuf, is_dir: bool) -> Result<AddOutcome, AddError> {
+        let path = normalized(&path);
+        if let Some(cover) = self
+            .entries
+            .iter()
+            .find(|e| (e.is_dir && inside(&path, &e.path)) || (!e.is_dir && e.path == path))
+        {
             return Err(AddError::AlreadyCovered(cover.path.clone()));
         }
-        let before = self.folders.len();
-        self.folders.retain(|f| !inside(&f.path, &path));
-        let merged = before - self.folders.len();
-        self.folders.push(SourceFolder {
+        let merged = if is_dir {
+            let before = self.entries.len();
+            self.entries.retain(|e| !inside(&e.path, &path));
+            before - self.entries.len()
+        } else {
+            0
+        };
+        self.entries.push(SourceEntry {
             path,
+            is_dir,
             monitoring: false,
         });
         Ok(if merged > 0 {
@@ -61,25 +78,34 @@ impl Sources {
         })
     }
 
-    pub fn remove(&mut self, path: &Path) -> Option<SourceFolder> {
-        let i = self.folders.iter().position(|f| f.path == path)?;
-        Some(self.folders.remove(i))
+    pub fn remove(&mut self, path: &Path) -> Option<SourceEntry> {
+        let path = normalized(path);
+        let i = self.entries.iter().position(|e| e.path == path)?;
+        Some(self.entries.remove(i))
     }
 
     pub fn set_monitoring(&mut self, path: &Path, on: bool) -> bool {
-        match self.folders.iter_mut().find(|f| f.path == path) {
-            Some(f) if f.monitoring != on => {
-                f.monitoring = on;
+        let path = normalized(path);
+        match self.entries.iter_mut().find(|e| e.path == path && e.is_dir) {
+            Some(e) if e.monitoring != on => {
+                e.monitoring = on;
                 true
             }
             _ => false,
         }
     }
 
-    /// The output folder must be outside every source folder (the core
-    /// refuses it too: "请选择原片文件夹之外的输出位置"); checked early for the UI.
+    /// Fast pre-check; runtime validation also calls `engine::validate_output`.
+    #[cfg(test)]
     pub fn conflicts_with_output(&self, output: &Path) -> bool {
-        self.folders.iter().any(|f| inside(output, &f.path))
+        let out = normalized(output);
+        self.entries.iter().any(|e| {
+            if e.is_dir {
+                inside(&out, &e.path)
+            } else {
+                e.path.parent().is_some_and(|p| p == out) || e.path == out
+            }
+        })
     }
 }
 
@@ -88,21 +114,39 @@ mod tests {
     use super::*;
 
     #[test]
-    fn add_remove_and_dedupe() {
+    fn add_remove_merge_files_and_folders() {
         let mut s = Sources::default();
-        assert_eq!(s.add("/photos/a".into()), Ok(AddOutcome::Added));
-        assert_eq!(s.add("/photos/b".into()), Ok(AddOutcome::Added));
         assert_eq!(
-            s.add("/photos/a".into()),
+            s.add_with_kind("/photos/a".into(), true),
+            Ok(AddOutcome::Added)
+        );
+        assert_eq!(
+            s.add_with_kind("/photos/b.jpg".into(), false),
+            Ok(AddOutcome::Added)
+        );
+        // Exact duplicate file and file inside listed folder are rejected.
+        assert_eq!(
+            s.add_with_kind("/photos/b.jpg".into(), false),
+            Err(AddError::AlreadyCovered("/photos/b.jpg".into()))
+        );
+        assert_eq!(
+            s.add_with_kind("/photos/a/sub.jpg".into(), false),
             Err(AddError::AlreadyCovered("/photos/a".into()))
         );
         assert_eq!(
-            s.add("/photos/a/sub".into()),
+            s.add_with_kind("/photos/a/sub".into(), true),
             Err(AddError::AlreadyCovered("/photos/a".into()))
         );
-        // A sibling whose name only shares a prefix is not nested.
-        assert_eq!(s.add("/photos/ab".into()), Ok(AddOutcome::Added));
-        assert_eq!(s.add("/photos".into()), Ok(AddOutcome::Merged(3)));
+        // Sibling sharing a string prefix is not nested.
+        assert_eq!(
+            s.add_with_kind("/photos/ab".into(), true),
+            Ok(AddOutcome::Added)
+        );
+        // Parent folder merges all children (folder + file).
+        assert_eq!(
+            s.add_with_kind("/photos".into(), true),
+            Ok(AddOutcome::Merged(3))
+        );
         assert_eq!(s.paths(), vec![PathBuf::from("/photos")]);
         assert!(s.remove(Path::new("/photos")).is_some());
         assert!(s.is_empty());
@@ -110,23 +154,29 @@ mod tests {
     }
 
     #[test]
-    fn monitoring_toggle() {
+    fn monitoring_only_for_directories() {
         let mut s = Sources::default();
-        s.add("/a".into()).ok();
-        assert!(!s.folders()[0].monitoring);
+        s.add_with_kind("/a".into(), true).ok();
+        s.add_with_kind("/f.jpg".into(), false).ok();
+        assert!(!s.entries()[0].monitoring);
         assert!(s.set_monitoring(Path::new("/a"), true));
         assert!(!s.set_monitoring(Path::new("/a"), true));
-        assert!(s.folders()[0].monitoring);
+        assert!(!s.set_monitoring(Path::new("/f.jpg"), true));
+        assert!(s.entries()[0].monitoring);
+        assert!(!s.entries()[1].monitoring);
         assert!(!s.set_monitoring(Path::new("/missing"), true));
     }
 
     #[test]
-    fn output_inside_source_conflicts() {
+    fn output_conflict_checks_folders_and_file_parents() {
         let mut s = Sources::default();
-        s.add("/photos".into()).ok();
+        s.add_with_kind("/photos".into(), true).ok();
+        s.add_with_kind("/single/a.jpg".into(), false).ok();
         assert!(s.conflicts_with_output(Path::new("/photos")));
         assert!(s.conflicts_with_output(Path::new("/photos/out")));
         assert!(!s.conflicts_with_output(Path::new("/photos-out")));
+        assert!(s.conflicts_with_output(Path::new("/single")));
+        assert!(!s.conflicts_with_output(Path::new("/single/out")));
         assert!(!s.conflicts_with_output(Path::new("/export")));
     }
 }

@@ -2,10 +2,10 @@
 
 状态：计划（尚未开始 GTK 界面）。核心前置工作见 `core/LINUX_NATIVE.md`（`--features linux-native` 编解码后端）与 `core/src/engine/decisions/`（macOS 与 GNOME 共用的界面决策）。
 
-## 1. 分发方式：只发 Flatpak，运行时 `org.gnome.Platform//50`
+## 1. 分发方式：只发 Flatpak，运行时 `org.gnome.Platform//51`
 
 - 只提供 Flatpak（Flathub），不做 deb/rpm/AppImage/Snap，避免多套系统库组合。
-- 选 GNOME 运行时而非 `org.freedesktop.Platform`：GTK4、libadwaita、GStreamer、libheif、libjpeg-turbo、lcms2 都已在运行时内（GNOME 50 基于 freedesktop-sdk 25.08），无需自己打包这些 LGPL 库。
+- 选 GNOME 运行时而非 `org.freedesktop.Platform`：GTK4、libadwaita、GStreamer、libheif、libjpeg-turbo、lcms2 都已在运行时内（GNOME 51 基于 freedesktop-sdk 26.08），无需自己打包这些 LGPL 库。
 - HEVC/H.264/AAC 解码来自运行时自动安装的扩展 `org.freedesktop.Platform.codecs-extra`（FFmpeg 解码器、libde265/libx265、libheif HEVC 插件）。应用不捆绑任何编解码器。
 - 协议：项目改为 GPL-3.0-only；LGPL 系统库（GTK、GStreamer、libheif 等）一律由运行时提供、动态链接；Rust 依赖仅允许 MIT/Apache-2.0/BSD/ISC/Zlib/MPL-2.0 等宽松协议（当前清单见 `core/LINUX_NATIVE.md` 与 `THIRD_PARTY_NOTICES.md`，CI 以 `cargo deny check licenses` 检查）。
 
@@ -20,7 +20,7 @@ Flathub 验证该 ID 需要掌控 `linofish.com` 域名（Flathub 会要求在 `
 ```yaml
 id: com.linofish.MomentStays
 runtime: org.gnome.Platform
-runtime-version: '50'
+runtime-version: '51'
 sdk: org.gnome.Sdk
 sdk-extensions: [org.freedesktop.Sdk.Extension.rust-stable]
 command: momentstays
@@ -107,7 +107,7 @@ modules:
 ## 11. 风险
 
 - **HEVC 只能来自 codecs-extra**：用户禁用扩展或离线安装时无 HEVC/AAC 解码。核心已降级处理：`image_decodes` 返回“未知”，取帧/重编码返回 `Unsupported`，音频校验记为“不可用”；界面需明确提示，而不是报“文件损坏”。
-- **运行时约每 6 个月升级**（GNOME 50 → 51 …）：libheif/GStreamer/FFmpeg 版本变化可能改变解码细节；每次升级在 CI 跑 `linux-native` 测试与公开样片回归，旧运行时 EOL 前完成迁移。
+- **运行时约每 6 个月升级**（GNOME 51 → 52 …）：libheif/GStreamer/FFmpeg 版本变化可能改变解码细节；每次升级在 CI 跑 `linux-native` 测试与公开样片回归，旧运行时 EOL 前完成迁移。
 - **与 Apple 后端的像素差异**：JPEG 质量映射、IDCT 舍入、ICC 字节、EXIF 改写方式不同（见 `core/LINUX_NATIVE.md`）；HDR 视频帧不做色调映射。输出可用但非逐字节一致。
 - **Portal 文件访问**：只能访问用户选过的文件/文件夹；Documents portal 的 FUSE 路径上 `GFileMonitor` 可能收不到事件、`inode`/`ctime` 版本信息可能不稳定（影响“来源已变化”检测与复用），需实测并准备手动刷新。
 - **内存预算**：`/proc/meminfo` 是宿主总内存，不反映 cgroup 限制。

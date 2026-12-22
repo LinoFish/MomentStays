@@ -1,21 +1,12 @@
 //! Burst review (macOS `BurstReviewSheet`): members, the representative
-//! frame and independent export for each burst group.
+//! frame and independent export for each burst group, driven by `WorkspacePlan`.
 
 use super::Shared;
 use crate::i18n::{fill, gettext};
-use crate::model::plan::{burst_choice, BurstChoice, BurstGroup, Plan};
+use crate::model::plan::{burst_choice_update, BurstChoice, BurstGroup};
 use adw::prelude::*;
 use gtk::glib;
 use std::path::Path;
-
-fn set_choice(app: &Shared, group: &BurstGroup, f: impl FnOnce(&mut BurstChoice)) {
-    let mut choice = burst_choice(&app.settings.borrow(), group);
-    f(&mut choice);
-    app.settings
-        .borrow_mut()
-        .burst_choices
-        .insert(group.id.clone(), choice.json());
-}
 
 fn file_name(source: &str) -> String {
     Path::new(source)
@@ -24,29 +15,55 @@ fn file_name(source: &str) -> String {
         .unwrap_or_else(|| source.to_string())
 }
 
+fn update_choice(
+    app: &Shared,
+    group: &BurstGroup,
+    representative: Option<&str>,
+    independent: Option<bool>,
+) {
+    let groups = app.groups.borrow().clone();
+    let choices = app.settings.borrow().burst_choices.clone();
+    if let Some(updated) =
+        burst_choice_update(group, &groups, &choices, representative, independent)
+    {
+        app.update_settings(|s| {
+            s.burst_choices.insert(group.id.clone(), updated.json());
+        });
+    }
+}
+
 fn page(app: &Shared) -> adw::PreferencesPage {
+    app.refresh_plan();
     let page = adw::PreferencesPage::new();
     let intro = adw::PreferencesGroup::builder()
         .description(glib::markup_escape_text(&gettext("Trusted HONOR JPEG → Apple only. Missing frames are allowed; existing frame indices are preserved. No frames or video are synthesized. Filenames cannot establish the camera's original total; only currently available members are checked.")))
         .build();
     page.add(&intro);
     let groups = app.groups.borrow().clone();
+    let scope_ids: Vec<String> = app.with_plan(|p| {
+        let q = app.queue.borrow();
+        p.scope_indices()
+            .iter()
+            .filter_map(|&i| q.get(i).map(|it| it.id.clone()))
+            .collect()
+    });
     for group in &groups {
-        let (selected, reason) = {
-            let queue = app.queue.borrow();
-            let settings = app.settings.borrow();
-            let plan = Plan {
-                queue: &queue,
-                settings: &settings,
-                groups: &groups,
-                unconverted: app.unconverted.get(),
-            };
-            (
-                plan.burst_selected_count(group),
-                plan.burst_blocking_reason(group),
-            )
-        };
-        let choice = burst_choice(&app.settings.borrow(), group);
+        let (selected, choice, reason) = app.with_plan(|p| match p.burst(&group.id) {
+            Some(b) => (
+                b.selected_count,
+                b.choice.clone(),
+                b.blocking_reason.clone(),
+            ),
+            None => (
+                0,
+                BurstChoice {
+                    signature: group.signature.clone(),
+                    representative: group.representative.clone(),
+                    independent: false,
+                },
+                None,
+            ),
+        });
         let g = adw::PreferencesGroup::builder()
             .title(glib::markup_escape_text(&fill(
                 &gettext("{label} · {frames} frames · {selected} selected"),
@@ -57,9 +74,16 @@ fn page(app: &Shared) -> adw::PreferencesPage {
                 ],
             )))
             .build();
-        if let Some(r) = &reason {
-            g.set_description(Some(&glib::markup_escape_text(&gettext(r))));
-        }
+        let desc = if let Some(r) = &reason {
+            r.clone()
+        } else if choice.independent {
+            gettext("Independent photos · Originals preserved")
+        } else if group.has_gaps {
+            gettext("Missing frames allowed · Original indices preserved · Atomic group output")
+        } else {
+            gettext("Original frame order · Atomic group output")
+        };
+        g.set_description(Some(&glib::markup_escape_text(&desc)));
         let all = selected == group.members.len();
         let toggle_all = gtk::Button::builder()
             .label(gettext(if all {
@@ -69,60 +93,59 @@ fn page(app: &Shared) -> adw::PreferencesPage {
             }))
             .valign(gtk::Align::Center)
             .css_classes(["flat"])
+            .sensitive(group.supported)
             .build();
         let a = app.clone();
-        let members = group.members.clone();
+        let members = group.member_ids();
+        let sids = scope_ids.clone();
         toggle_all.connect_clicked(move |_| {
-            {
-                let mut q = a.queue.borrow_mut();
-                for m in &members {
-                    if let Some(i) = q.position(Path::new(m)) {
-                        q.set_checked(i, !all);
-                    }
-                }
-            }
+            a.queue.borrow_mut().select_burst(&sids, &members, !all);
             refresh(&a);
         });
         g.set_header_suffix(Some(&toggle_all));
         let mut radio_group: Option<gtk::CheckButton> = None;
         for (n, member) in group.members.iter().enumerate() {
+            let sub = if member.source_cover {
+                format!(
+                    "{} · {}",
+                    fill(
+                        &gettext("Frame {index}"),
+                        &[("index", &(n + 1).to_string())]
+                    ),
+                    gettext("Original COVER")
+                )
+            } else {
+                fill(
+                    &gettext("Frame {index}"),
+                    &[("index", &(n + 1).to_string())],
+                )
+            };
             let row = adw::ActionRow::builder()
-                .title(glib::markup_escape_text(&file_name(member)))
-                .subtitle(glib::markup_escape_text(
-                    &if group.representative.as_deref() == Some(member.as_str()) {
-                        format!(
-                            "{} · {}",
-                            fill(
-                                &gettext("Frame {index}"),
-                                &[("index", &(n + 1).to_string())]
-                            ),
-                            gettext("Original COVER")
-                        )
-                    } else {
-                        fill(
-                            &gettext("Frame {index}"),
-                            &[("index", &(n + 1).to_string())],
-                        )
-                    },
-                ))
+                .title(glib::markup_escape_text(&file_name(&member.source)))
+                .subtitle(glib::markup_escape_text(&sub))
                 .build();
-            let index = app.queue.borrow().position(Path::new(member));
+            let index = app.queue.borrow().position(Path::new(&member.source));
+            let checked = index.is_some_and(|i| app.queue.borrow().is_checked(i));
             let include = gtk::CheckButton::builder()
-                .active(index.is_some_and(|i| app.queue.borrow().is_checked(i)))
+                .active(checked)
                 .valign(gtk::Align::Center)
+                .sensitive(group.supported)
                 .tooltip_text(gettext("Select this photo"))
                 .build();
             let a = app.clone();
+            let mid = member.source.clone();
+            let sids = scope_ids.clone();
             include.connect_toggled(move |c| {
-                if let Some(i) = index {
-                    a.queue.borrow_mut().set_checked(i, c.is_active());
-                    refresh(&a);
-                }
+                a.queue
+                    .borrow_mut()
+                    .set_burst_member(&sids, &mid, c.is_active());
+                refresh(&a);
             });
             row.add_prefix(&include);
             let rep = gtk::CheckButton::builder()
-                .active(choice.representative.as_deref() == Some(member.as_str()))
+                .active(choice.representative.as_deref() == Some(member.source.as_str()))
                 .valign(gtk::Align::Center)
+                .sensitive(!choice.independent && group.supported)
                 .tooltip_text(fill(
                     &gettext("Set frame {index} as representative"),
                     &[("index", &(n + 1).to_string())],
@@ -135,10 +158,10 @@ fn page(app: &Shared) -> adw::PreferencesPage {
             }
             let a = app.clone();
             let gr = group.clone();
-            let m = member.clone();
+            let m = member.source.clone();
             rep.connect_toggled(move |c| {
                 if c.is_active() {
-                    set_choice(&a, &gr, |ch| ch.representative = Some(m.clone()));
+                    update_choice(&a, &gr, Some(&m), None);
                     refresh(&a);
                 }
             });
@@ -150,13 +173,13 @@ fn page(app: &Shared) -> adw::PreferencesPage {
                 "Export selected photos independently (no burst markers)",
             ))
             .active(choice.independent)
+            .sensitive(group.supported)
             .title_lines(0)
             .build();
         let a = app.clone();
         let gr = group.clone();
         independent.connect_active_notify(move |r| {
-            let on = r.is_active();
-            set_choice(&a, &gr, |ch| ch.independent = on);
+            update_choice(&a, &gr, None, Some(r.is_active()));
             refresh(&a);
         });
         g.add(&independent);
@@ -188,7 +211,7 @@ pub fn present(app: &Shared) {
     }
     let dialog = adw::Dialog::builder()
         .title(gettext("Burst Conversion Plan"))
-        .content_width(560)
+        .content_width(580)
         .content_height(600)
         .build();
     let header = adw::HeaderBar::new();
