@@ -150,7 +150,7 @@ msgstr "多个来源映射到同一输出路径，请分批转换"
 msgid "Output exists and was skipped as chosen; the existing file is unchanged"
 msgstr "输出已存在，已按选择跳过；已有文件未改动"
 
-#: src/core_messages.rs:46 src/model/plan.rs:136
+#: src/core_messages.rs:46
 msgid "Burst conversion currently supports Apple targets only"
 msgstr "连拍目前仅支持 Apple 目标"
 
@@ -660,7 +660,7 @@ msgstr "未完成"
 msgid "Pending continuation (stopped in this run)"
 msgstr "待继续（本轮已停止）"
 
-#: src/core_messages.rs:172 src/ui/flow.rs:1101
+#: src/core_messages.rs:172 src/ui/flow.rs:1148
 msgid "Export Unchanged"
 msgstr "原样导出"
 
@@ -888,35 +888,35 @@ msgstr "请选择原片文件夹之外的输出位置"
 msgid "MP4 sample outside the file"
 msgstr "MP4 采样超出文件范围"
 
-#: src/core_messages.rs:228 src/model/plan.rs:235
+#: src/core_messages.rs:228
 msgid "HONOR private HDR failed the profile checks and cannot be converted"
 msgstr "荣耀私有 HDR 未通过配置检查，不能转换"
 
-#: src/core_messages.rs:229 src/model/plan.rs:246
+#: src/core_messages.rs:229
 msgid "The selected Live Photo auxiliary-output options cannot currently be combined with static HDR. Adjust those options or process separately"
 msgstr "本轮实况附加输出选项与静态 HDR 的组合尚未支持；请调整实况选项或分批处理"
 
-#: src/core_messages.rs:230 src/model/plan.rs:259
+#: src/core_messages.rs:230
 msgid "Target JPEG requires HDR reconstruction. HDR cannot be safely preserved while its action is off; change the format or selected features"
 msgstr "目标 JPEG 需要 HDR 重建，未选择 HDR 时不能安全保留；请调整格式或特性"
 
-#: src/core_messages.rs:231 src/model/plan.rs:269
+#: src/core_messages.rs:231
 msgid "HDR-only processing cannot safely preserve the original burst container yet. Enable burst conversion or export unchanged resources"
 msgstr "仅 HDR 尚不能安全保留原连拍封装；请启用连拍或原样输出"
 
-#: src/core_messages.rs:232 src/model/plan.rs:271
+#: src/core_messages.rs:232
 msgid "Burst conversion is not selected; original burst resources are preserved"
 msgstr "未选择连拍转换；原连拍资源保持不变"
 
-#: src/core_messages.rs:233 src/model/plan.rs:277
+#: src/core_messages.rs:233
 msgid "HDR-only processing cannot safely preserve this motion container yet. Enable Live Photo conversion or export unchanged resources"
 msgstr "仅 HDR 尚不能安全保留此原动态封装；请启用实况或原样输出"
 
-#: src/core_messages.rs:234 src/model/plan.rs:279
+#: src/core_messages.rs:234
 msgid "Live Photo conversion is not selected; original motion resources are preserved"
 msgstr "未选择实况转换；原动态资源保持不变"
 
-#: src/core_messages.rs:235 src/model/plan.rs:284
+#: src/core_messages.rs:235
 msgid "HDR conversion is not selected; original HDR resources are preserved"
 msgstr "未选择 HDR 转换；原 HDR 资源保持不变"
 
@@ -924,7 +924,7 @@ msgstr "未选择 HDR 转换；原 HDR 资源保持不变"
 msgid "This HONOR private HDR source is outside the verified profiles and cannot be converted as HDR"
 msgstr "当前荣耀私有 HDR 不在已验证配置内，不能转换 HDR"
 
-#: src/core_messages.rs:237 src/model/plan.rs:292
+#: src/core_messages.rs:237
 msgid "A custom cover cannot preserve unselected HDR. Restore the original cover or change the selected features"
 msgstr "自选封面不能保留未选择转换的 HDR；请恢复原封面或调整特性"
 
@@ -2217,7 +2217,7 @@ msgstr "生成测试素材（H.264 编码）"
 msgid "No video track available for preview"
 msgstr "没有可预览的视频轨"
 
-#: src/core_messages.rs:554
+#: src/core_messages.rs:554 src/ui/motion_preview.rs:141 src/ui/motion_preview.rs:167
 msgid "The video has no previewable frames"
 msgstr "视频没有可预览的画面"
 
@@ -2229,7 +2229,7 @@ msgstr "扫描期间来源发生变化，请重新扫描"
 msgid "Burst image over the safety limit; not read or converted"
 msgstr "连拍单图超过安全上限，未读取或转换"
 
-#: src/core_messages.rs:557 src/ui/direction.rs:30
+#: src/core_messages.rs:557 src/ui/direction.rs:42
 msgid "Huawei"
 msgstr "华为"
 
@@ -3867,7 +3867,7 @@ msgstr "Google 兼容"
 msgid "HONOR"
 msgstr "荣耀"
 
-#: src/core_messages.rs:960 src/ui/direction.rs:28
+#: src/core_messages.rs:960 src/ui/direction.rs:40
 msgid "Xiaomi"
 msgstr "小米"
 
@@ -3875,7 +3875,7 @@ msgstr "小米"
 msgid "Redmi"
 msgstr "红米"
 
-#: src/core_messages.rs:962 src/ui/direction.rs:29
+#: src/core_messages.rs:962 src/ui/direction.rs:41
 msgid "Samsung"
 msgstr "三星"
 
@@ -4574,7 +4574,7 @@ msgstr "荣耀混淆亮度图缺少 SOS 扫描段"
 msgid "Pending share"
 msgstr "待共享"
 
-#: src/core_messages.rs:1129
+#: src/core_messages.rs:1129 src/model/queue.rs:49
 msgid "Pending"
 msgstr "待处理"
 
@@ -4721,7 +4721,7 @@ msgstr "已有有效结果"
 msgid "Will export original as-is"
 msgstr "预计原样输出"
 
-#: src/core_messages.rs:1163 src/model/plan.rs:377 src/ui/inspector.rs:234 src/ui/queue.rs:744
+#: src/core_messages.rs:1163 src/ui/inspector.rs:463 src/ui/queue.rs:1498 src/ui/queue.rs:1507
 msgid "Not converted in this run"
 msgstr "本轮不转换"
 
@@ -4912,11 +4912,11 @@ msgstr "已生成副本"
 msgid "Verified and reused"
 msgstr "已校验复用"
 
-#: src/core_messages.rs:1210
+#: src/core_messages.rs:1210 src/model/queue.rs:54 src/ui/report.rs:58
 msgid "Skipped"
 msgstr "已跳过"
 
-#: src/core_messages.rs:1211
+#: src/core_messages.rs:1211 src/model/queue.rs:56 src/ui/report.rs:59
 msgid "Failed"
 msgstr "失败"
 
@@ -4960,27 +4960,27 @@ msgstr "{first}。{rest}"
 msgid "{first}, {rest}"
 msgstr "{first}，{rest}"
 
-#: src/main.rs:21 src/ui/window.rs:75 src/ui/window.rs:829
+#: src/main.rs:21 src/ui/window.rs:77 src/ui/window.rs:900
 msgid "MomentStays"
 msgstr "留刻"
 
-#: src/model/claims.rs:14
+#: src/model/claims.rs:15
 msgid "Motion photos; local static HDR; HONOR/Huawei JPEG bursts. Google/Samsung bursts are experimental. Private HDR supports only specific profiles."
 msgstr "实况；本地静态 HDR；荣耀/华为 JPEG 连拍。Google/三星连拍为实验支持。私有 HDR 仅部分配置。"
 
-#: src/model/claims.rs:19
+#: src/model/claims.rs:21
 msgid "; local static HDR supports verified types only; burst conversion is unsupported."
 msgstr "；静态 HDR 仅本地已支持类型；不支持连拍转换。"
 
-#: src/model/claims.rs:21
+#: src/model/claims.rs:24
 msgid "Only the verified routes below are supported. Available Live Photo, HDR, and burst actions depend on inspection and preview. Private HDR is experimental and off by default. Arbitrary Android-to-Android transfers are unsupported."
 msgstr "仅支持下列已验证路线。实况、HDR、连拍的实际可执行范围以扫描和预览为准；私有 HDR 为实验功能，默认关闭，不支持任意安卓互转。"
 
-#: src/model/claims.rs:24
+#: src/model/claims.rs:28
 msgid "Conversion changes the format or metadata of output copies. Keep source photos archived and backed up. Source files remain read-only."
 msgstr "转换会修改输出副本的格式或元数据；建议保留原图存档备份。源文件保持只读。"
 
-#: src/model/claims.rs:27
+#: src/model/claims.rs:31
 msgid "This build has no Linux codec backend: static HDR checks, burst checks and image re-encoding are unavailable."
 msgstr "此版本未包含 Linux 编解码后端：无法进行静态 HDR 检查、连拍检查和图像重新编码。"
 
@@ -5036,7 +5036,7 @@ msgstr "可查看"
 msgid "Upcoming"
 msgstr "待进行"
 
-#: src/model/flow.rs:281 src/ui/window.rs:463
+#: src/model/flow.rs:281 src/ui/window.rs:487
 msgid "Stopping"
 msgstr "停止中"
 
@@ -5062,7 +5062,7 @@ msgstr "原样导出 {count} 张"
 msgid "Run on {count} Photos"
 msgstr "开始执行 {count} 张"
 
-#: src/model/flow.rs:303
+#: src/model/flow.rs:303 src/ui/queue.rs:432
 msgid "Back to Import Photos"
 msgstr "返回导入照片"
 
@@ -5111,7 +5111,7 @@ msgstr "只选择本轮处理特性，转换方向在第一步更改"
 msgid "Choose this run's output location"
 msgstr "请选择本轮输出位置"
 
-#: src/model/flow.rs:361 src/ui/run.rs:76
+#: src/model/flow.rs:361 src/ui/run.rs:80
 msgid "Choose an unchanged-export folder"
 msgstr "请选择原样导出目录"
 
@@ -5123,914 +5123,1210 @@ msgstr "按本轮就绪范围执行，预估不代表实际成功"
 msgid "Keep this run's results and return to photos"
 msgstr "保留本轮结果，可返回查看照片"
 
-#: src/model/plan.rs:146
-msgid "Only some members are selected. Select the whole group or explicitly export independent photos"
-msgstr "只选择了部分成员；请选择全组，或显式按独立照片导出"
-
-#: src/model/plan.rs:159
-msgid "Select a representative frame"
-msgstr "请选择代表帧"
-
-#: src/model/plan.rs:356
-msgid "Will not convert: "
-msgstr "不会转换："
-
-#: src/model/plan.rs:361
-msgid "Partly executable: HDR cannot be converted"
-msgstr "部分可执行：HDR 不可转换"
-
-#: src/model/plan.rs:363
-msgid "May fail; execution-time verification required"
-msgstr "可能失败，需执行校验"
-
-#: src/model/plan.rs:369
+#: src/model/plan.rs:133
 msgid "Expected to Run"
 msgstr "预计可执行"
 
-#: src/model/plan.rs:372
-msgid "Date already present; no repair needed"
-msgstr "已有时间，无需补缺"
+#: src/model/plan.rs:134
+msgid "May Fail / Partly Executable"
+msgstr "可能失败／部分可执行"
 
-#: src/model/plan.rs:375
-msgid "Planned unchanged export"
-msgstr "预计原样输出"
+#: src/model/plan.rs:135
+msgid "Will Not Convert"
+msgstr "明确不会转换"
 
-#: src/model/plan.rs:384
-msgid "Plan to export complete original resources; required resources still need readability checks."
-msgstr "预计按完整原资源输出；仍需检查必要资源是否可读。"
+#: src/model/plan.rs:555
+msgid "Local JPEG/HEIC motion photos, supported HDR, and bursts. Ordinary stills can be processed for dates only or exported unchanged in the next step."
+msgstr "本地 JPEG／HEIC 实况照片、受支持的 HDR 与连拍。普通静态照片可在下一步仅处理时间或原样导出。"
 
-#: src/model/plan.rs:386
-msgid "No converted output will be generated. See the plan for the reason."
-msgstr "不生成转换成片；原因见本次计划。"
+#: src/model/plan.rs:556
+msgid "Import complete Apple Live Photos (image and adjacent MOV). Static HDR follows the supported processing path."
+msgstr "导入完整的 Apple 实况照片（图片和同目录下的 MOV）。静态 HDR 按已支持的方式处理。"
 
-#: src/model/plan.rs:390
-msgid "Planned output: date-repaired still copy in the original format"
-msgstr "预计输出：补缺时间的静态照片副本，保持原格式"
+#: src/model/plan.rs:557
+msgid "Verified Google Motion Photo JPEG → HONOR only, from local files. HEIC is unsupported."
+msgstr "仅支持已验证的本地 Google 实况 JPEG 转到荣耀。不支持 HEIC。"
 
-#: src/model/plan.rs:392
-msgid "Planned output: target motion format and required paired resources"
-msgstr "预计输出：目标动态格式与必要配对资源"
+#: src/model/plan.rs:558
+msgid "Recognized HONOR Motion Photo JPEG → Google only, from local files. HEIC is unsupported."
+msgstr "仅支持已识别的本地荣耀实况 JPEG 转到 Google。不支持 HEIC。"
 
-#: src/model/plan.rs:394
-msgid "Planned output: selected burst members and group resources"
-msgstr "预计输出：所选连拍成员与组资源"
+#: src/model/queue.rs:48
+msgid "Manual"
+msgstr "需人工"
 
-#: src/model/plan.rs:396
-msgid "Planned output: one static HDR image, without Live Photo video"
-msgstr "预计输出：静态 HDR 单图，不生成实况视频"
+#: src/model/queue.rs:50
+msgid "Needs Check"
+msgstr "待检查"
 
-#: src/model/plan.rs:415
-msgid "Export selected photos independently without writing burst markers"
-msgstr "原样输出所选独立照片，不写连拍标记"
+#: src/model/queue.rs:51 src/ui/report.rs:54
+msgid "Converted"
+msgstr "已转换"
 
-#: src/model/plan.rs:417
-msgid "Convert burst markers; preserve existing indices and all selected frames. Missing frames are allowed; the original total is not inferred"
-msgstr "连拍标记转换 · 保留现有原序号与全部所选帧；允许缺帧，不猜原总数"
+#: src/model/queue.rs:52 src/ui/report.rs:56
+msgid "Existing Result"
+msgstr "已有结果"
 
-#: src/model/plan.rs:423
-msgid "PhotoTime fills only missing capture dates in output copies, preserving image encoding and other features. Without a reliable date or explicit synthetic-time option, no capture date is written."
-msgstr "PhotoTime：只补全输出副本的缺失拍摄时间，保留原编码与其他特性；没有可靠日期且未选合成排序时间时不写拍摄时间。"
+#: src/model/queue.rs:53 src/ui/report.rs:55
+msgid "Unchanged export"
+msgstr "原样输出"
 
-#: src/model/plan.rs:430
-msgid "Capture-date rewriting cannot safely rebuild this target motion container yet. Disable date repair or choose another route; it will not be silently flattened into a still image."
-msgstr "时间写入尚不支持当前目标动态容器的安全重封装；请关闭补缺选项或更改路线，不会静默拆为静态图。"
+#: src/model/queue.rs:55 src/ui/report.rs:57
+msgid "Still Photo"
+msgstr "静态照片"
 
-#: src/model/plan.rs:434
-msgid "Cannot convert with the current settings. Unchanged export may be available; target compatibility is not guaranteed"
-msgstr "当前不能转换；可选择原样导出，不承诺目标兼容"
-
-#: src/model/plan.rs:440
-msgid "Static HDR: process as one image, without video, cover time, or Live Photo pairing"
-msgstr "静态 HDR：独立单图处理；没有视频、封面或实况配对"
-
-#: src/model/plan.rs:447
-msgid "Convert motion photos into Apple paired resources"
-msgstr "实况转换为 Apple 配对资源"
-
-#: src/model/plan.rs:449
-msgid "Convert Live Photos into the target motion format"
-msgstr "实况转换为目标动态格式"
-
-#: src/model/plan.rs:452
-msgid "Preserve motion, audio, and a trusted cover"
-msgstr "保留动态、声音与可信封面"
-
-#: src/model/plan.rs:457
-msgid "Honor EHDR (experimental) is enabled: will convert losslessly to standard Ultra HDR"
-msgstr "荣耀 EHDR（实验性）已启用：将按双轨道无损转为标准 Ultra HDR"
-
-#: src/model/plan.rs:459
-msgid "Honor EHDR (experimental) is off: packages Live Photo only and preserves the private EHDR extension"
-msgstr "荣耀 EHDR（实验性）未启用：仅执行实况封装，原样保留私有 EHDR 扩展"
-
-#: src/model/plan.rs:462
-msgid "Honor private HDR is outside calibrated profiles: preserves the private extension without blocking Live Photo conversion"
-msgstr "荣耀私有 HDR 不在已标定范围内：原样保留私有扩展，仍可转换实况"
-
-#: src/model/plan.rs:466
-msgid "HDR follows available capabilities. Legacy and experimental private HDR conversion is enabled; unsupported HDR is reported and ignored without blocking other supported actions"
-msgstr "按现有能力处理 HDR。已开启旧版和实验性私有 HDR 转换，不支持的 HDR 会记录并跳过，其他受支持的操作可继续"
-
-#: src/model/plan.rs:468
-msgid "HDR follows the standard compatibility path. Other legacy and experimental private HDR conversions are off or do not apply to this output"
-msgstr "按标准兼容流程处理 HDR。其他旧版和实验性私有 HDR 转换已关闭或不适用于此输出"
-
-#: src/model/plan.rs:476
-msgid "The custom high-resolution cover is JPEG and does not preserve the original cover's HDR"
-msgstr "自选高清封面为 JPEG，不保留原封面的 HDR"
-
-#: src/ui/burst.rs:30
+#: src/ui/burst.rs:39
 msgid "Trusted HONOR JPEG → Apple only. Missing frames are allowed; existing frame indices are preserved. No frames or video are synthesized. Filenames cannot establish the camera's original total; only currently available members are checked."
 msgstr "仅支持可信荣耀 JPEG → Apple。允许缺帧，保留现有成员的原始帧序号，不补帧、不合成视频。文件名不能证明相机原始总帧数；这里只核对当前来源中可见的成员。"
 
-#: src/ui/burst.rs:52
+#: src/ui/burst.rs:69
 #, python-brace-format
 msgid "{label} · {frames} frames · {selected} selected"
 msgstr "{label} · {frames} 帧 · 已选 {selected} 帧"
 
-#: src/ui/burst.rs:96 src/ui/burst.rs:103
+#: src/ui/burst.rs:80
+msgid "Independent photos · Originals preserved"
+msgstr "独立照片 · 原件保留"
+
+#: src/ui/burst.rs:82
+msgid "Missing frames allowed · Original indices preserved · Atomic group output"
+msgstr "允许缺帧 · 保留原序号 · 整组原子输出"
+
+#: src/ui/burst.rs:84
+msgid "Original frame order · Atomic group output"
+msgstr "按原始帧序 · 整组原子输出"
+
+#: src/ui/burst.rs:112 src/ui/burst.rs:119
 #, python-brace-format
 msgid "Frame {index}"
 msgstr "第 {index} 帧"
 
-#: src/ui/burst.rs:99
+#: src/ui/burst.rs:115
 msgid "Original COVER"
 msgstr "原始 COVER"
 
-#: src/ui/burst.rs:113 src/ui/queue.rs:827
+#: src/ui/burst.rs:133 src/ui/queue.rs:1612
 msgid "Select this photo"
 msgstr "勾选此照片"
 
-#: src/ui/burst.rs:127
+#: src/ui/burst.rs:150
 #, python-brace-format
 msgid "Set frame {index} as representative"
 msgstr "将第 {index} 帧设为代表帧"
 
-#: src/ui/burst.rs:149
+#: src/ui/burst.rs:172
 msgid "Export selected photos independently (no burst markers)"
 msgstr "按所选独立照片导出（不写连拍标记）"
 
-#: src/ui/burst.rs:190
+#: src/ui/burst.rs:213
 msgid "Burst Conversion Plan"
 msgstr "连拍迁移计划"
 
-#: src/ui/burst.rs:195 src/ui/cover.rs:72
+#: src/ui/burst.rs:218 src/ui/cover.rs:94 src/ui/report.rs:36
 msgid "Done"
 msgstr "完成"
 
-#: src/ui/burst.rs:197
+#: src/ui/burst.rs:220
 msgid "Save selection and return to workspace"
 msgstr "保存选择并返回工作台"
 
-#: src/ui/cover.rs:67
+#: src/ui/cover.rs:89
 msgid "Choose Cover"
 msgstr "选择封面"
 
-#: src/ui/cover.rs:86
+#: src/ui/cover.rs:108
 msgid "Reading high-resolution cover…"
 msgstr "正在读取高清封面…"
 
-#: src/ui/cover.rs:119 src/ui/cover.rs:126
+#: src/ui/cover.rs:144 src/ui/cover.rs:151 src/ui/motion_preview.rs:648
 msgid "No other high-resolution covers found"
 msgstr "未找到其他高清封面"
 
-#: src/ui/cover.rs:145
+#: src/ui/cover.rs:181 src/ui/motion_preview.rs:723
 msgid "Source cover"
 msgstr "源封面"
 
-#: src/ui/cover.rs:161
+#: src/ui/cover.rs:195 src/ui/motion_preview.rs:636 src/ui/motion_preview.rs:733
 #, python-brace-format
 msgid "Cover {seconds} s"
 msgstr "封面 {seconds} 秒"
 
-#: src/ui/cover.rs:204
+#: src/ui/cover.rs:243
+msgid "Sources changed. Scan again before selecting a cover"
+msgstr "来源已变化，请重新扫描后再选择封面"
+
+#: src/ui/cover.rs:256
 msgid "Changing the cover does not affect the motion video. New covers are JPEG and do not preserve the original cover's HDR."
 msgstr "更换封面不影响动态视频。新封面为 JPEG，不保留原封面的 HDR。"
 
-#: src/ui/direction.rs:17
-msgid "Apple photos"
-msgstr "Apple 照片"
+#: src/ui/cover.rs:358 src/ui/cover.rs:725
+msgid "No selectable main-video frames found"
+msgstr "未找到可选的主视频帧"
 
-#: src/ui/direction.rs:18 src/ui/direction.rs:27
+#: src/ui/cover.rs:396
+msgid "Select Dynamic Cover Manually"
+msgstr "手动选择动态封面"
+
+#: src/ui/cover.rs:401
+msgid "Cancel"
+msgstr "取消"
+
+#: src/ui/cover.rs:402
+msgid "Confirm This Frame"
+msgstr "确认此帧"
+
+#: src/ui/cover.rs:419
+msgid "The original cover timestamp could not be determined. Choose a motion marker frame and confirm it; the original camera still remains unchanged."
+msgstr "无法确定原封面时间。请选择一个动态标记帧并确认；相机原始静态图保持不变。"
+
+#: src/ui/cover.rs:448
+msgid "Previous Frame"
+msgstr "上一帧"
+
+#: src/ui/cover.rs:457
+msgid "Next Frame"
+msgstr "下一帧"
+
+#: src/ui/cover.rs:469
+msgid "Reading main video sample table…"
+msgstr "正在读取主视频样本表…"
+
+#: src/ui/cover.rs:547 src/ui/cover.rs:732
+msgid "Sources changed. Close this dialog and scan again"
+msgstr "来源已变化，请关闭此对话框并重新扫描"
+
+#: src/ui/cover.rs:565
+#, python-brace-format
+msgid "Frame {frame} · {time} s (true PTS mapping)"
+msgstr "第 {frame} 帧 · {time} s（真实 PTS 映射）"
+
+#: src/ui/cover.rs:749
+#, python-brace-format
+msgid "{kind} {seconds} s"
+msgstr "{kind} {seconds} s"
+
+#: src/ui/cover.rs:780
+#, python-brace-format
+msgid "Source trailer: {raw}"
+msgstr "来源尾块：{raw}"
+
+#: src/ui/cover.rs:785
+msgid "Source hints could not be placed; step through frames manually."
+msgstr "无法定位来源提示位置，请手动逐帧选择。"
+
+#: src/ui/cover.rs:790
+msgid "Some source hints could not be placed in the visible sample range."
+msgstr "部分来源提示未能落在可见样本范围内。"
+
+#: src/ui/direction.rs:29
+msgid "Android → Apple"
+msgstr "安卓 → Apple"
+
+#: src/ui/direction.rs:30 src/ui/direction.rs:39
 msgid "Google / General"
 msgstr "Google / 通用"
 
-#: src/ui/direction.rs:20
+#: src/ui/direction.rs:32
 msgid "Google → HONOR"
 msgstr "Google → 荣耀"
 
-#: src/ui/direction.rs:21
+#: src/ui/direction.rs:33
 msgid "HONOR → Google"
 msgstr "荣耀 → Google"
 
-#: src/ui/direction.rs:31
+#: src/ui/direction.rs:43
 msgid "HONOR (Fallback)"
 msgstr "荣耀（备用）"
 
-#: src/ui/direction.rs:40
+#: src/ui/direction.rs:52
 msgid "Supported photos → Apple (Live / HDR / Burst)"
 msgstr "受支持照片 → Apple（实况 / HDR / 连拍）"
 
-#: src/ui/direction.rs:41
+#: src/ui/direction.rs:53
 msgid "Apple Live Photos → "
 msgstr "苹果实况 → "
 
-#: src/ui/direction.rs:42
+#: src/ui/direction.rs:54
 msgid "Google → HONOR (JPEG)"
 msgstr "Google → 荣耀（JPEG）"
 
-#: src/ui/direction.rs:43
+#: src/ui/direction.rs:55
 msgid "HONOR → Google (JPEG)"
 msgstr "荣耀 → Google（JPEG）"
 
-#: src/ui/direction.rs:50
-msgid "Verified Google Motion Photo JPEG → HONOR only. HEIC, Photos library sources, and bursts are unsupported."
-msgstr "仅 Google 实况 JPEG → 荣耀；不支持 HEIC、相册来源或连拍。"
+#: src/ui/direction.rs:62 src/ui/direction.rs:68 src/ui/direction.rs:75
+msgid "Live"
+msgstr "实况"
 
-#: src/ui/direction.rs:51
-msgid "Recognized HONOR Motion Photo JPEG → Google only. HEIC, Photos library sources, and bursts are unsupported."
-msgstr "仅已识别荣耀实况 JPEG → Google；不支持 HEIC、相册来源或连拍。"
+#: src/ui/direction.rs:63 src/ui/direction.rs:69
+msgid "Static HDR"
+msgstr "静态 HDR"
 
-#: src/ui/direction.rs:54
-msgid "Apple Live Photos · "
-msgstr "Apple 实况 · "
+#: src/ui/direction.rs:64 src/ui/flow.rs:788 src/ui/queue.rs:1747 src/ui/queue.rs:1749 src/ui/queue.rs:1872 src/ui/queue.rs:1874
+msgid "Burst"
+msgstr "连拍"
 
-#: src/ui/direction.rs:89
-msgid "Android to Apple"
-msgstr "安卓到苹果"
+#: src/ui/direction.rs:65 src/ui/direction.rs:71
+msgid "Exp. EHDR"
+msgstr "实验性 EHDR"
 
-#: src/ui/direction.rs:90
+#: src/ui/direction.rs:70 src/ui/direction.rs:76
+msgid "JPEG Only"
+msgstr "仅 JPEG"
+
+#: src/ui/direction.rs:74 src/ui/direction.rs:79 src/ui/direction.rs:216 src/ui/flow.rs:458
+msgid "Experimental"
+msgstr "实验"
+
+#: src/ui/direction.rs:94
+msgid "Android Motion Photos, static HDR, and HONOR/Huawei JPEG bursts"
+msgstr "安卓实况照片、静态 HDR 和荣耀／华为 JPEG 连拍"
+
+#: src/ui/direction.rs:96
+msgid "Local files only; HEIC and bursts are unsupported"
+msgstr "仅支持本地 JPEG 文件，不支持 HEIC 或连拍。"
+
+#: src/ui/direction.rs:98 src/ui/direction.rs:309
+msgid "Apple Live Photos · Static HDR · Bursts unsupported"
+msgstr "Apple 实况 · 静态 HDR · 不支持连拍"
+
+#: src/ui/direction.rs:245
+msgid "Originals stay read-only; keep backups. Only the verified routes below are supported. Actual scope depends on inspection preview, and experimental HDR is off by default."
+msgstr "原文件保持只读，请保留备份。仅支持下方已验证路线；实际范围以检查预览为准，实验性 HDR 默认关闭。"
+
+#: src/ui/direction.rs:266
+msgid "Common Directions"
+msgstr "常用方向"
+
+#: src/ui/direction.rs:268
+msgid "Verified primary migration routes"
+msgstr "已验证的主要迁移路线"
+
+#: src/ui/direction.rs:278
+msgid "Show experimental directions"
+msgstr "显示实验性方向"
+
+#: src/ui/direction.rs:283
+msgid "Includes Apple to Android and Google → HONOR"
+msgstr "包含苹果到安卓与 Google → 荣耀"
+
+#: src/ui/direction.rs:298
+msgid "An experimental direction is currently selected. Continue on the right, or click a card above to switch."
+msgstr "当前选择了实验性方向。可在右侧继续操作，或点击上方卡片切换。"
+
+#: src/ui/direction.rs:307
 msgid "Apple to Android"
 msgstr "苹果到安卓"
 
-#: src/ui/direction.rs:91
+#: src/ui/direction.rs:316
 msgid "Android to Android"
 msgstr "安卓到安卓"
 
-#: src/ui/flow.rs:49 src/ui/window.rs:109
+#: src/ui/direction.rs:318
+msgid "Targeted JPEG route only"
+msgstr "仅限特定 JPEG 路线"
+
+#: src/ui/flow.rs:50 src/ui/window.rs:113
 msgid "Workflow"
 msgstr "操作步骤"
 
-#: src/ui/flow.rs:61
+#: src/ui/flow.rs:62
 msgid "Complete workflow in five steps"
 msgstr "完整操作流程，共五步"
 
-#: src/ui/flow.rs:88
+#: src/ui/flow.rs:92
 msgid "Back"
 msgstr "返回"
 
-#: src/ui/flow.rs:89
+#: src/ui/flow.rs:93
 msgid "Go back one step, keeping the current selection and settings"
 msgstr "返回上一步，保留当前选择和设置"
 
-#: src/ui/flow.rs:218
+#: src/ui/flow.rs:226
 #, python-brace-format
 msgid "Step {step} of {count}"
 msgstr "第 {step} 步 / 共 {count} 步"
 
-#: src/ui/flow.rs:240
+#: src/ui/flow.rs:248
 #, python-brace-format
 msgid "View {step}, keeping the current selection and settings"
 msgstr "查看{step}，保留当前选择和设置"
 
-#: src/ui/flow.rs:245
+#: src/ui/flow.rs:253
 #, python-brace-format
 msgid "Finish the earlier steps to open {step}"
 msgstr "完成前面的步骤后进入{step}"
 
-#: src/ui/flow.rs:441
+#: src/ui/flow.rs:431
+msgid "Selected Direction"
+msgstr "已选方向"
+
+#: src/ui/flow.rs:433 src/ui/queue.rs:1132
+msgid "Choose a conversion direction first"
+msgstr "先选择转换方向"
+
+#: src/ui/flow.rs:467
+msgid "Import Scope"
+msgstr "可导入范围"
+
+#: src/ui/flow.rs:479
 msgid "Choose a source and target on the left. Import options depend on this direction; choose processing features after importing."
 msgstr "在左侧选择来源与目标。导入入口会按此方向开放，照片特性在导入后单独选择。"
 
-#: src/ui/flow.rs:447
+#: src/ui/flow.rs:494
 msgid "Changing direction reuses valid inspection data and rechecks eligibility. Sources and selections are retained; incompatible items show a reason."
 msgstr "更改方向后复用有效解析，重新检查适用范围；保留来源和勾选，不兼容项会说明原因。"
 
-#: src/ui/flow.rs:473
+#: src/ui/flow.rs:511
 msgid "Sources"
 msgstr "来源"
 
-#: src/ui/flow.rs:477
+#: src/ui/flow.rs:515 src/ui/window.rs:867
 msgid "Rescan Sources"
 msgstr "重新检查来源"
 
-#: src/ui/flow.rs:479
+#: src/ui/flow.rs:517
 msgid "Clear Sources and List"
 msgstr "清空来源与列表"
 
-#: src/ui/flow.rs:485
+#: src/ui/flow.rs:523
 msgid "Rescan or clear sources"
 msgstr "重新检查或清空来源"
 
-#: src/ui/flow.rs:489
+#: src/ui/flow.rs:527
 msgid "Source Actions"
 msgstr "来源操作"
 
-#: src/ui/flow.rs:513
-msgid "Add folders of photos; subfolders are included."
-msgstr "添加照片文件夹；包含子文件夹。"
+#: src/ui/flow.rs:532
+msgid "Add Folder…"
+msgstr "添加文件夹…"
 
-#: src/ui/flow.rs:522
+#: src/ui/flow.rs:533
+msgid "Add Photo Files…"
+msgstr "添加照片文件…"
+
+#: src/ui/flow.rs:561
+msgid "Add files or folders, or drop them into the photo area on the left."
+msgstr "添加文件或文件夹，或拖放到左侧照片区域。"
+
+#: src/ui/flow.rs:570
 msgid "Clear All Sources"
 msgstr "清空所有来源"
 
-#: src/ui/flow.rs:526
+#: src/ui/flow.rs:574
 msgid "Clear this run's list only; never delete source files"
 msgstr "只清空本轮列表，不删除原片"
 
-#: src/ui/flow.rs:537
+#: src/ui/flow.rs:585
 #, python-brace-format
 msgid "{sources} sources · {photos} photos"
 msgstr "{sources} 个入口 · {photos} 张"
 
-#: src/ui/flow.rs:549
+#: src/ui/flow.rs:597
 msgid "All Sources"
 msgstr "全部来源"
 
-#: src/ui/flow.rs:571 src/ui/flow.rs:573
+#: src/ui/flow.rs:624 src/ui/flow.rs:626
 msgid "Watch for Changes"
 msgstr "监测变化"
 
-#: src/ui/flow.rs:584
-msgid "Remove Folder"
-msgstr "移除文件夹"
+#: src/ui/flow.rs:639
+msgid "Remove Source"
+msgstr "移除来源"
 
-#: src/ui/flow.rs:703 src/ui/queue.rs:924
+#: src/ui/flow.rs:758 src/ui/queue.rs:1756
 msgid "Live Photo"
 msgstr "实况照片"
 
-#: src/ui/flow.rs:712
+#: src/ui/flow.rs:765
 msgid "Format, Video, and Cover Options"
 msgstr "格式、视频与封面选项"
 
-#: src/ui/flow.rs:735 src/ui/queue.rs:915 src/ui/queue.rs:917
-msgid "Burst"
-msgstr "连拍"
-
-#: src/ui/flow.rs:744
+#: src/ui/flow.rs:795
 msgid "Choose Burst Members and Representative…"
 msgstr "选择连拍成员与代表照片…"
 
-#: src/ui/flow.rs:756
+#: src/ui/flow.rs:807
 msgid "Export Unchanged Photos"
 msgstr "输出未修改的照片"
 
-#: src/ui/flow.rs:768
+#: src/ui/flow.rs:819
 msgid "Export complete, unchanged source resources. Choose the location in Export Preview."
 msgstr "完整输出未转换的原资源；位置在导出预览中选择。"
 
-#: src/ui/flow.rs:775
+#: src/ui/flow.rs:826
 msgid "Photo Dates"
 msgstr "照片时间"
 
-#: src/ui/flow.rs:776
+#: src/ui/flow.rs:827
 msgid "Enable only when photo dates appear out of order in Photos. Source files are not modified."
 msgstr "仅在相册中的照片时间错乱时开启。原片不改写。"
 
-#: src/ui/flow.rs:792
+#: src/ui/flow.rs:842
 msgid "Fill missing capture dates (PhotoTime)"
 msgstr "补全缺失的拍摄时间（PhotoTime）"
 
-#: src/ui/flow.rs:793
+#: src/ui/flow.rs:843
 msgid "Recognize a date or Unix timestamp from the original filename. Fill missing dates only in output copies; existing nonempty dates stay unchanged."
 msgstr "从原文件名识别日期或 Unix 时间，只补全输出副本中的缺失时间；已有非空时间保持不变。"
 
-#: src/ui/flow.rs:808
+#: src/ui/flow.rs:858
 msgid "Generate synthetic ordering dates when recognition fails"
 msgstr "无法识别时生成合成排序时间"
 
-#: src/ui/flow.rs:811
+#: src/ui/flow.rs:861
 msgid "Synthetic dates are not actual capture dates. They follow natural filename order at one-second intervals. Time zone: "
 msgstr "合成时间不是真实拍摄时间；按原文件名自然顺序逐张增加一秒。时区："
 
-#: src/ui/flow.rs:817
+#: src/ui/flow.rs:867
 msgid "If a motion container or HDR resource cannot be fully verified, it is not published or split into a still; see Export Preview for the reason."
 msgstr "动态容器或 HDR 资源无法完整验证时不发布，也不会拆成静态图；请在导出预览查看原因。"
 
-#: src/ui/flow.rs:821
+#: src/ui/flow.rs:871
 msgid "Set output file dates from EXIF"
 msgstr "将 EXIF 时间写入输出文件时间"
 
-#: src/ui/flow.rs:822
+#: src/ui/flow.rs:872
 msgid "Independently set creation and modification dates; off by default. After repair, read actual EXIF dates. Without usable EXIF, keep source file dates."
 msgstr "独立控制创建和修改时间，默认关闭；补缺后读取实际 EXIF，无可用 EXIF 时沿用来源文件时间。"
 
-#: src/ui/flow.rs:833
+#: src/ui/flow.rs:883
 msgid "Honor EHDR to Ultra HDR (experimental, off by default)"
-msgstr "荣耀 EHDR 转通用 Ultra HDR（实验性，默认关闭）"
+msgstr "荣耀 EHDR 转 Ultra HDR（实验性，默认关闭）"
 
-#: src/ui/flow.rs:834
+#: src/ui/flow.rs:884
 msgid "Independent of Live Photo conversion; converts calibrated static and live Honor EHDR losslessly to standard Ultra HDR. When off, Live Photos are packaged normally with the private extension preserved."
-msgstr "独立于实况转换开关；开启后将已标定的静态与动态荣耀 EHDR 按双轨道无损转为标准 Ultra HDR，关闭时仅做正常实况封装并原样保留私有扩展。"
+msgstr "独立于实况转换；将已标定的静态和实况荣耀 EHDR 无损转为标准 Ultra HDR。关闭时，实况照片正常封装并保留私有扩展。"
 
-#: src/ui/flow.rs:844
+#: src/ui/flow.rs:894
 msgid "Other HDR conversion (legacy / experimental, off by default)"
 msgstr "其他 HDR 转换（旧版 / 实验性，默认关闭）"
 
-#: src/ui/flow.rs:845
+#: src/ui/flow.rs:895
 msgid "Covers legacy Apple HDR, experimental OPPO UHDR, and similar paths, independent of the Honor EHDR switch. Unsupported items are listed in preview."
-msgstr "支持旧版 Apple HDR、实验性 OPPO UHDR 等，与荣耀 EHDR 开关独立。不支持的项目会在预览中列出。"
+msgstr "涵盖旧版 Apple HDR、实验性 OPPO UHDR 等路径，独立于荣耀 EHDR 开关。不支持的项目会在预览中列出。"
 
-#: src/ui/flow.rs:870
+#: src/ui/flow.rs:920
 msgid "Output content"
 msgstr "导出内容"
 
-#: src/ui/flow.rs:881
+#: src/ui/flow.rs:929
 msgid "Main photo live, other covers still"
 msgstr "主照片实况，其余静态照片"
 
-#: src/ui/flow.rs:885
+#: src/ui/flow.rs:933
 msgid "Export Every Cover as a Live Photo"
 msgstr "每张都导出为 Live Photo"
 
-#: src/ui/flow.rs:890
+#: src/ui/flow.rs:938
 msgid "High-resolution Cover Output"
 msgstr "高清封面输出"
 
-#: src/ui/flow.rs:912
+#: src/ui/flow.rs:958
 msgid "Video Source"
 msgstr "视频来源"
 
-#: src/ui/flow.rs:926
+#: src/ui/flow.rs:970
 msgid "A high-resolution cover is selected; the motion video is required."
 msgstr "已选择高清封面，固定使用动态视频。"
 
-#: src/ui/flow.rs:945
+#: src/ui/flow.rs:995
 msgid "Use Choose Cover beside a photo to select a high-resolution candidate. New covers are JPEG and do not preserve the original cover's HDR."
 msgstr "点击照片旁的「选择封面…」更换高清封面。新封面为 JPEG，不保留原封面的 HDR。"
 
-#: src/ui/flow.rs:955
+#: src/ui/flow.rs:1005
 msgid "Target Format"
 msgstr "目标格式"
 
-#: src/ui/flow.rs:962
+#: src/ui/flow.rs:1012
 msgid "Return to step 1, Conversion Direction, to change the route or target brand."
 msgstr "更换转换方向或目标厂商，请返回第一步「转换方向」。"
 
-#: src/ui/flow.rs:966
+#: src/ui/flow.rs:1016
 msgid "Google / General is recommended for newer HONOR devices. HONOR format is a fallback."
 msgstr "新款荣耀推荐选择 Google / 通用；荣耀格式仅作备用。"
 
-#: src/ui/flow.rs:969
+#: src/ui/flow.rs:1019
 msgid "Newer HONOR devices have been verified with the Google format exported by MomentStays. This does not imply support for Google Camera originals."
 msgstr "新款荣耀已验证可识别留刻导出的 Google 格式，不代表能识别 Google 相机拍摄的原片。"
 
-#: src/ui/flow.rs:977
+#: src/ui/flow.rs:1027
 msgid "Photo Format"
 msgstr "照片格式"
 
-#: src/ui/flow.rs:985
+#: src/ui/flow.rs:1033
 msgid "This vendor supports JPEG only."
 msgstr "此厂商仅支持 JPEG。"
 
-#: src/ui/flow.rs:991
+#: src/ui/flow.rs:1038
 msgid "Preserve original JPEG encoding"
 msgstr "保留 JPEG 原图编码"
 
-#: src/ui/flow.rs:999
+#: src/ui/flow.rs:1044
 msgid "Main image quality"
 msgstr "主图质量"
 
-#: src/ui/flow.rs:1000
+#: src/ui/flow.rs:1045
 msgid "Gain-map quality"
 msgstr "增益图质量"
 
-#: src/ui/flow.rs:1018
+#: src/ui/flow.rs:1064
 msgid "JPEG preservation avoids recompression. HEIC-to-JPEG uses main image quality; gain-map quality applies only when re-encoding."
 msgstr "保留 JPEG 时不重压原图。HEIC 转 JPEG 使用主图质量；增益图质量仅在重编码时生效。"
 
-#: src/ui/flow.rs:1019
+#: src/ui/flow.rs:1065
 msgid "HDR uses Ultra HDR. SDR stays unchanged."
 msgstr "HDR 使用 Ultra HDR，SDR 保持不变。"
 
-#: src/ui/flow.rs:1024
+#: src/ui/flow.rs:1070
 msgid "Preserve original HEIC encoding"
 msgstr "保留 HEIC 原始编码"
 
-#: src/ui/flow.rs:1028
+#: src/ui/flow.rs:1074
 msgid "No quality adjustment is needed. Check compatibility and HDR display on the target phone."
 msgstr "无需调整质量。兼容性和 HDR 显示需在目标手机确认。"
 
-#: src/ui/flow.rs:1056
+#: src/ui/flow.rs:1101
 msgid "Choose Folder…"
 msgstr "选择文件夹…"
 
-#: src/ui/flow.rs:1065
+#: src/ui/flow.rs:1110
 msgid "Output Location"
 msgstr "输出位置"
 
-#: src/ui/flow.rs:1069
+#: src/ui/flow.rs:1114
 msgid "Folder"
 msgstr "文件夹"
 
-#: src/ui/flow.rs:1071
+#: src/ui/flow.rs:1116
 msgid "Not selected"
 msgstr "尚未选择"
 
-#: src/ui/flow.rs:1074
+#: src/ui/flow.rs:1119
 msgid "Media files go directly into the selected folder. Apple Live Photos keep their paired folders."
 msgstr "媒体直接写入所选文件夹，Apple Live Photo 保留配对目录。"
 
-#: src/ui/flow.rs:1080
+#: src/ui/flow.rs:1127
 msgid "Export to the Same Location"
 msgstr "导出到相同位置"
 
-#: src/ui/flow.rs:1084
+#: src/ui/flow.rs:1131
 msgid "Export to a Different Location"
 msgstr "导出到不同位置"
 
-#: src/ui/flow.rs:1089
+#: src/ui/flow.rs:1136
 msgid "Unchanged-export location"
 msgstr "原样导出位置"
 
-#: src/ui/flow.rs:1103
+#: src/ui/flow.rs:1150
 msgid "Choose a different folder for unchanged resources"
 msgstr "请选择不同的原文件导出目录"
 
-#: src/ui/flow.rs:1107
+#: src/ui/flow.rs:1154
 msgid "Use this conversion’s output location. Unchanged exports are counted separately."
 msgstr "使用本次转换的输出位置。原样导出单独计数。"
 
-#: src/ui/flow.rs:1114
+#: src/ui/flow.rs:1161
 msgid "When a Result Exists"
 msgstr "已有输出时"
 
-#: src/ui/flow.rs:1131
+#: src/ui/flow.rs:1178
 msgid "Existing Output"
 msgstr "已有输出时"
 
-#: src/ui/flow.rs:1138
+#: src/ui/flow.rs:1183
 msgid "Verify and Reuse keeps complete results that match the current export."
 msgstr "校验并复用会保留与本次导出一致的完整结果。"
 
-#: src/ui/flow.rs:1145
+#: src/ui/flow.rs:1190
 msgid "Export Additional Data Files"
 msgstr "导出附加数据文件"
 
-#: src/ui/flow.rs:1146
+#: src/ui/flow.rs:1191
 msgid "Save available reports, manifests, and source archives with the media."
 msgstr "将可用的报告、清单和源文件归档与媒体一同保存。"
 
-#: src/ui/flow.rs:1173 src/ui/window.rs:467
+#: src/ui/flow.rs:1222 src/ui/window.rs:491
 #, python-brace-format
 msgid "Processed {done} / {total}"
 msgstr "已处理 {done} / {total}"
 
-#: src/ui/flow.rs:1195
-#, python-brace-format
-msgid "Converted {converted} · Unchanged {copied} · Existing {resumed} · Skipped {skipped} · Failed {failed}"
-msgstr "已转换 {converted} · 原样 {copied} · 已有 {resumed} · 跳过 {skipped} · 失败 {failed}"
-
-#: src/ui/flow.rs:1209
+#: src/ui/flow.rs:1275
 #, python-brace-format
 msgid "Unchanged export: new {copied} · reused {resumed} · skipped {skipped} · failed {failed}"
 msgstr "原样导出：新增 {copied} · 复用 {resumed} · 跳过 {skipped} · 失败 {failed}"
 
-#: src/ui/flow.rs:1222 src/ui/window.rs:45
+#: src/ui/flow.rs:1294 src/ui/window.rs:46
 msgid "Open Output Folder"
 msgstr "打开输出文件夹"
 
-#: src/ui/flow.rs:1228
+#: src/ui/flow.rs:1301
 msgid "View Full Report"
 msgstr "查看完整报告"
 
-#: src/ui/flow.rs:1234
-msgid "File generation and unchanged exports are recorded separately; the report in the output folder lists every photo."
-msgstr "文件生成与原样输出分别记录；输出文件夹中的报告列出每张照片。"
-
-#: src/ui/flow.rs:1236 src/ui/window.rs:558
+#: src/ui/flow.rs:1309 src/ui/window.rs:585
 msgid "File generation and unchanged exports are recorded separately. Click a photo for its actual result and reason."
 msgstr "文件生成与原样输出分别记录；点击照片查看实际结果与原因。"
 
-#: src/ui/inspector.rs:50 src/ui/inspector.rs:121 src/ui/queue.rs:148 src/ui/queue.rs:242
+#: src/ui/inspector.rs:66 src/ui/inspector.rs:201 src/ui/queue.rs:281 src/ui/queue.rs:477
 msgid "Photo Inspector"
 msgstr "照片检查器"
 
-#: src/ui/inspector.rs:66 src/ui/queue.rs:817
+#: src/ui/inspector.rs:81
+msgid "Click a frame to inspect the burst member"
+msgstr "点击帧以检查连拍成员"
+
+#: src/ui/inspector.rs:102 src/ui/queue.rs:1601
 msgid "Choose Cover…"
 msgstr "选择封面…"
 
-#: src/ui/inspector.rs:71
+#: src/ui/inspector.rs:105
+msgid "Return to Choose Features to Confirm Cover"
+msgstr "返回“选择功能”确认封面"
+
+#: src/ui/inspector.rs:109
+msgid "Show Output File"
+msgstr "显示输出文件"
+
+#: src/ui/inspector.rs:112
+msgid "Show Unchanged Output"
+msgstr "显示原样输出"
+
+#: src/ui/inspector.rs:120
 msgid "Source and Resources"
 msgstr "来源与资源"
 
-#: src/ui/inspector.rs:77
+#: src/ui/inspector.rs:126
 msgid "Previewing does not change global selection. Conversion and unchanged export create separate copies; sources stay unchanged."
 msgstr "查看预览不改变全局勾选。转换与原样导出生成独立副本，原片保持不变。"
 
-#: src/ui/inspector.rs:123
+#: src/ui/inspector.rs:202
 msgid "Add sources, then open a photo preview to inspect features and the plan."
 msgstr "添加来源后，使用照片的“预览”查看特性和处理计划。"
 
-#: src/ui/inspector.rs:225
+#: src/ui/inspector.rs:453
 msgid "Result"
 msgstr "结果"
 
-#: src/ui/inspector.rs:239
+#: src/ui/inspector.rs:475
 msgid "Planned Output"
 msgstr "本次预计输出"
 
-#: src/ui/inspector.rs:250
+#: src/ui/inspector.rs:494
 msgid "Features and This Run's Plan"
 msgstr "特性与本次计划"
 
-#: src/ui/inspector.rs:258
+#: src/ui/inspector.rs:514
 #, python-brace-format
 msgid "Original burst index: {index}; the camera's original total is unknown."
 msgstr "连拍原序号：{index}；相机原始总帧数未知。"
 
-#: src/ui/inspector.rs:266
+#: src/ui/inspector.rs:522
 msgid "Still image: no video, motion cover, or Live Photo pair is generated."
 msgstr "静态图片：不生成视频、动态封面或实况配对。"
 
-#: src/ui/inspector.rs:274
+#: src/ui/inspector.rs:525
 #, python-brace-format
 msgid "High-resolution cover selected: candidate {index}"
 msgstr "已选择高清候选封面：第 {index} 个"
 
-#: src/ui/queue.rs:98
+#: src/ui/inspector.rs:541
+msgid "Legacy Huawei original cover position is undetermined. Choose a main video frame; the camera's original still is kept unchanged."
+msgstr "旧式华为原封面位置未确定。请选择主视频帧；相机原始静态图保持不变。"
+
+#: src/ui/inspector.rs:548
+#, python-brace-format
+msgid "Confirmed frame {frame} · Choose Again…"
+msgstr "已确认第 {frame} 帧 · 重新选择…"
+
+#: src/ui/inspector.rs:552 src/ui/queue.rs:584
+msgid "Choose Main Video Frame…"
+msgstr "选择主视频帧…"
+
+#: src/ui/inspector.rs:559
+msgid "The original cover timestamp is undetermined. Choose an available high-resolution cover or confirm using the video midpoint."
+msgstr "原封面时间未确定。请选择可用的高清封面，或确认使用视频中点。"
+
+#: src/ui/inspector.rs:560
+msgid "Confirm Using Video Midpoint (Keep Original Still)"
+msgstr "确认使用视频中点（保留原静态图）"
+
+#: src/ui/inspector.rs:567
+msgid "Manual policy: using video midpoint while keeping the original still; original cover timestamp remains undetermined."
+msgstr "人工策略：使用视频中点并保留原静态图；原封面时间仍未确定。"
+
+#: src/ui/motion_preview.rs:73 src/ui/motion_preview.rs:114
+msgid "Preview cancelled"
+msgstr "预览已取消"
+
+#: src/ui/motion_preview.rs:121
+msgid "No previewable video track"
+msgstr "没有可预览的视频轨"
+
+#: src/ui/motion_preview.rs:148
+msgid "Could not determine preview frame duration"
+msgstr "无法确定预览帧时长"
+
+#: src/ui/motion_preview.rs:154
+msgid "Invalid video duration; preview unavailable"
+msgstr "视频时长无效，预览不可用"
+
+#: src/ui/motion_preview.rs:285 src/ui/motion_preview.rs:587
+msgid "Motion Photo"
+msgstr "动态照片"
+
+#: src/ui/motion_preview.rs:323
+msgid "Original motion photo timeline"
+msgstr "原动态照片时间轴"
+
+#: src/ui/motion_preview.rs:605
+msgid "Reading video…"
+msgstr "正在读取视频…"
+
+#: src/ui/motion_preview.rs:614 src/ui/motion_preview.rs:626 src/ui/motion_preview.rs:666
+msgid "Video preview unavailable"
+msgstr "视频预览不可用"
+
+#: src/ui/motion_preview.rs:639
+msgid "Cover position unavailable"
+msgstr "封面位置不可用"
+
+#: src/ui/motion_preview.rs:650
+msgid "Changing the cover does not affect the motion video"
+msgstr "更换封面不影响动态视频"
+
+#: src/ui/motion_preview.rs:653
+msgid "Move pointer to preview; amber bar marks the cover"
+msgstr "移动指针即可预览；琥珀色竖线为封面位置"
+
+#: src/ui/motion_preview.rs:720
+msgid "Original"
+msgstr "原图"
+
+#: src/ui/motion_preview.rs:728
+#, python-brace-format
+msgid "HD {index}"
+msgstr "高清 {index}"
+
+#: src/ui/motion_preview.rs:823
+#, python-brace-format
+msgid "Preview {seconds} s"
+msgstr "预览 {seconds} s"
+
+#: src/ui/queue.rs:231
 msgid "Clear Feature Filters"
 msgstr "清除特性筛选"
 
-#: src/ui/queue.rs:104 src/ui/queue.rs:532
+#: src/ui/queue.rs:237 src/ui/queue.rs:1081
 msgid "Filter"
 msgstr "筛选"
 
-#: src/ui/queue.rs:107
+#: src/ui/queue.rs:240
 msgid "Filter by photo features. Multiple choices show photos matching all selected features without changing task scope"
 msgstr "按照片特性筛选；多项勾选时只显示同时具备的照片，不改变本轮处理范围"
 
-#: src/ui/queue.rs:113
+#: src/ui/queue.rs:246
 msgid "Inspect Burst Groups"
 msgstr "检查连拍组"
 
-#: src/ui/queue.rs:115 src/ui/window.rs:797
+#: src/ui/queue.rs:248 src/ui/window.rs:865
 msgid "Search Photos"
 msgstr "搜索照片"
 
-#: src/ui/queue.rs:119 src/ui/queue.rs:127
+#: src/ui/queue.rs:252 src/ui/queue.rs:260
 msgid "Search filenames, sources, or devices"
 msgstr "搜索文件名、来源或设备"
 
-#: src/ui/queue.rs:145
+#: src/ui/queue.rs:278
 msgid "Show or hide the photo inspector (Ctrl+Alt+P)"
 msgstr "展开或收起照片检查器（Ctrl+Alt+P）"
 
-#: src/ui/queue.rs:151
+#: src/ui/queue.rs:284
 msgid "Switch to List"
 msgstr "切换为列表"
 
-#: src/ui/queue.rs:155
+#: src/ui/queue.rs:288
 msgid "Select Filtered Photos"
 msgstr "选择当前筛选结果"
 
-#: src/ui/queue.rs:158
+#: src/ui/queue.rs:291
 msgid "Deselect All"
-msgstr "取消全部勾选"
+msgstr "取消全选"
 
-#: src/ui/queue.rs:160
+#: src/ui/queue.rs:293
 msgid "Restore Default Processing Scope"
 msgstr "恢复默认处理范围"
 
-#: src/ui/queue.rs:166
+#: src/ui/queue.rs:299 src/ui/queue.rs:448
 msgid "Clear Filters and View All"
 msgstr "清除筛选并查看全部"
 
-#: src/ui/queue.rs:173
+#: src/ui/queue.rs:306
 msgid "Selection and filtering actions"
 msgstr "勾选与筛选操作"
 
-#: src/ui/queue.rs:217
-msgid "Add Photos"
-msgstr "添加照片"
+#: src/ui/queue.rs:347
+msgid "Filename"
+msgstr "文件名"
 
-#: src/ui/queue.rs:218
-msgid "Add files, folders, or Photos library items, or drop them into the photo area"
-msgstr "添加文件、文件夹或图库照片，也可直接拖进左侧照片区"
+#: src/ui/queue.rs:352
+msgid "Format / HDR"
+msgstr "格式 / HDR"
 
-#: src/ui/queue.rs:224 src/ui/window.rs:476
+#: src/ui/queue.rs:357
+msgid "Cover Time"
+msgstr "封面时间"
+
+#: src/ui/queue.rs:362
+msgid "Status"
+msgstr "状态"
+
+#: src/ui/queue.rs:389
+msgid "Import from Folder"
+msgstr "从文件夹导入"
+
+#: src/ui/queue.rs:400
+msgid "Import Photo Files"
+msgstr "导入照片文件"
+
+#: src/ui/queue.rs:412
+msgid "Processed locally; originals stay read-only"
+msgstr "本地处理，原件保持只读"
+
+#: src/ui/queue.rs:427
+msgid "Import Photos to Process"
+msgstr "导入待处理照片"
+
+#: src/ui/queue.rs:437
+msgid "No photos selected for this run"
+msgstr "本轮没有选定照片"
+
+#: src/ui/queue.rs:443 src/ui/window.rs:500
 msgid "Recognizing photos"
 msgstr "正在识别照片"
 
-#: src/ui/queue.rs:229
+#: src/ui/queue.rs:444
+msgid "Photos will appear here as they are scanned"
+msgstr "扫描后照片将显示在这里"
+
+#: src/ui/queue.rs:454
 msgid "No Matching Photos"
 msgstr "没有匹配的照片"
 
-#: src/ui/queue.rs:230
+#: src/ui/queue.rs:455
 msgid "Try another filter or search."
 msgstr "请尝试其他筛选或搜索。"
 
-#: src/ui/queue.rs:240
+#: src/ui/queue.rs:475
 msgid "Back to Photo List"
 msgstr "返回照片列表"
 
-#: src/ui/queue.rs:473
+#: src/ui/queue.rs:578
+msgid "Inspect Burst Group and Representative…"
+msgstr "检查连拍组与代表帧…"
+
+#: src/ui/queue.rs:586
+msgid "Choose High-Resolution Cover…"
+msgstr "选择高清封面…"
+
+#: src/ui/queue.rs:591
+msgid "Preview and Plan"
+msgstr "预览与计划"
+
+#: src/ui/queue.rs:594
+msgid "Copy File Path"
+msgstr "复制文件路径"
+
+#: src/ui/queue.rs:596
+msgid "Show Original File"
+msgstr "显示原文件"
+
+#: src/ui/queue.rs:599 src/ui/report.rs:117
+msgid "Copy Details"
+msgstr "复制详情"
+
+#: src/ui/queue.rs:689 src/ui/queue.rs:701 src/ui/report.rs:266
+msgid "Copied to clipboard"
+msgstr "已复制到剪贴板"
+
+#: src/ui/queue.rs:898
 msgid "The scan stopped unexpectedly."
 msgstr "扫描意外中止。"
 
-#: src/ui/queue.rs:534
+#: src/ui/queue.rs:1083
 #, python-brace-format
 msgid "Filter {count}"
 msgstr "筛选 {count}"
 
-#: src/ui/queue.rs:546
+#: src/ui/queue.rs:1095
 #, python-brace-format
 msgid "Inspect burst groups: {groups} groups · {frames} frames"
 msgstr "检查连拍组：{groups} 组 · {frames} 帧"
 
-#: src/ui/queue.rs:648
+#: src/ui/queue.rs:1336 src/ui/report.rs:53
 msgid "All"
 msgstr "全部"
 
-#: src/ui/queue.rs:702
+#: src/ui/queue.rs:1390
 msgid "Filter the view only, without changing this run's scope"
 msgstr "只筛选显示，不改变本轮处理范围"
 
-#: src/ui/queue.rs:754
-msgid "Will Not Convert"
-msgstr "明确不会转换"
+#: src/ui/queue.rs:1485
+msgid "Conversion failed · Exported unchanged"
+msgstr "转换失败 · 已原样输出"
 
-#: src/ui/queue.rs:906
+#: src/ui/queue.rs:1524
+msgid "Partly executable; expand to inspect"
+msgstr "部分可执行，展开查看"
+
+#: src/ui/queue.rs:1526
+msgid "Mixed results; expand to inspect"
+msgstr "结果混合，展开查看"
+
+#: src/ui/queue.rs:1738
 msgid "Cover: "
 msgstr "封面："
 
-#: src/ui/queue.rs:932 src/ui/queue.rs:934
+#: src/ui/queue.rs:1763
+msgid "Private HDR"
+msgstr "私有 HDR"
+
+#: src/ui/queue.rs:1771 src/ui/queue.rs:1773 src/ui/queue.rs:1831
 msgid "Missing Date"
 msgstr "缺失时间"
 
-#: src/ui/queue.rs:961
+#: src/ui/queue.rs:1811
 msgid "Current preview"
 msgstr "当前预览"
 
-#: src/ui/run.rs:32
+#: src/ui/queue.rs:1899
+#, python-brace-format
+msgid "{count} photos · Preview for members"
+msgstr "{count} 张 · 展开查看成员"
+
+#: src/ui/queue.rs:1947
+#, python-brace-format
+msgid "Burst · {count} photos"
+msgstr "连拍 · {count} 张"
+
+#: src/ui/queue.rs:1954
+#, python-brace-format
+msgid "{selected} selected"
+msgstr "已选 {selected} 张"
+
+#: src/ui/report.rs:90
+msgid "No files in this category"
+msgstr "此分类没有文件"
+
+#: src/ui/report.rs:110
+msgid "Select a file to see the full reason and output location"
+msgstr "选择文件查看完整原因与输出位置"
+
+#: src/ui/report.rs:118
+msgid "Show Result"
+msgstr "显示结果"
+
+#: src/ui/report.rs:119
+msgid "Show JSON Report"
+msgstr "显示 JSON 报告"
+
+#: src/ui/run.rs:35
 msgid "_Select"
 msgstr "选择(_S)"
 
-#: src/ui/run.rs:42 src/ui/sources.rs:27
+#: src/ui/run.rs:45 src/ui/sources.rs:35
 msgid "This folder cannot be opened as a local folder."
 msgstr "无法将此文件夹作为本地文件夹打开。"
 
-#: src/ui/run.rs:46 src/ui/run.rs:173
-msgid "Choose an output folder outside the source folders."
-msgstr "请选择来源文件夹之外的输出文件夹。"
-
-#: src/ui/run.rs:61
+#: src/ui/run.rs:65
 msgid "Choose Output Folder"
 msgstr "选择输出文件夹"
 
-#: src/ui/run.rs:237
+#: src/ui/run.rs:301
 msgid "The conversion stopped unexpectedly."
 msgstr "转换意外中止。"
 
-#: src/ui/run.rs:297
+#: src/ui/run.rs:361
 #, python-brace-format
 msgid "Results are in “{folder}”."
 msgstr "结果已保存到“{folder}”。"
 
-#: src/ui/sources.rs:19 src/ui/window.rs:796
+#: src/ui/sources.rs:19 src/ui/window.rs:863
 msgid "Add Source Folder"
 msgstr "添加来源文件夹"
 
-#: src/ui/sources.rs:20
+#: src/ui/sources.rs:20 src/ui/sources.rs:64
 msgid "_Add"
 msgstr "添加(_A)"
 
-#: src/ui/sources.rs:39
-msgid "Folders inside the new folder were merged into it."
-msgstr "新文件夹内已有的文件夹已合并。"
+#: src/ui/sources.rs:48
+msgid "Photos and Live Photo Videos"
+msgstr "照片与实况视频"
 
-#: src/ui/sources.rs:45
+#: src/ui/sources.rs:56
+msgid "All Files"
+msgstr "所有文件"
+
+#: src/ui/sources.rs:63 src/ui/window.rs:864
+msgid "Add Photo Files"
+msgstr "添加照片文件"
+
+#: src/ui/sources.rs:81
+msgid "These files cannot be opened as local paths."
+msgstr "这些文件无法作为本地路径打开。"
+
+#: src/ui/sources.rs:120
+msgid "Items inside the added folder were merged into it."
+msgstr "已添加文件夹内的项目已自动合并。"
+
+#: src/ui/sources.rs:126
 #, python-brace-format
 msgid "Already included in “{folder}”."
 msgstr "已包含在“{folder}”中。"
 
-#: src/ui/sources.rs:138
+#: src/ui/sources.rs:225
 #, python-brace-format
 msgid "Cannot watch “{folder}”: {error}"
 msgstr "无法监视“{folder}”：{error}"
 
-#: src/ui/window.rs:49
+#: src/ui/window.rs:50
 msgid "Processing Report…"
 msgstr "处理报告…"
 
-#: src/ui/window.rs:54
+#: src/ui/window.rs:55
+msgid "User Guide"
+msgstr "使用手册"
+
+#: src/ui/window.rs:56
 msgid "_Export Settings"
 msgstr "导出设置(_E)"
 
-#: src/ui/window.rs:55
+#: src/ui/window.rs:57
 msgid "_Keyboard Shortcuts"
 msgstr "键盘快捷键(_K)"
 
-#: src/ui/window.rs:56
+#: src/ui/window.rs:58
 msgid "_About MomentStays"
 msgstr "关于留刻(_A)"
 
-#: src/ui/window.rs:99
+#: src/ui/window.rs:103
 msgid "Export, share, reveal outputs, reports, and recent results without converting again"
 msgstr "导出、共享、打开输出、处理报告与最近结果；不重新转换"
 
-#: src/ui/window.rs:104
+#: src/ui/window.rs:108
 msgid "Results and Delivery"
 msgstr "结果与交付"
 
-#: src/ui/window.rs:153
+#: src/ui/window.rs:157
 msgid "Task progress"
 msgstr "任务进度"
 
-#: src/ui/window.rs:186
+#: src/ui/window.rs:189
 msgid "Restore Default Scope"
 msgstr "恢复默认范围"
 
-#: src/ui/window.rs:194
+#: src/ui/window.rs:197
 msgid "Preview Export…"
 msgstr "预览导出…"
 
-#: src/ui/window.rs:324
+#: src/ui/window.rs:341
 msgid "Cannot Complete Operation"
 msgstr "无法完成操作"
 
-#: src/ui/window.rs:325
+#: src/ui/window.rs:342
 msgid "OK"
 msgstr "好"
 
-#: src/ui/window.rs:481
+#: src/ui/window.rs:352
+msgid "Stopping task before closing…"
+msgstr "正在停止任务后关闭…"
+
+#: src/ui/window.rs:505
 msgid "Finished; some photos need attention"
 msgstr "已完成，部分照片需要检查"
 
-#: src/ui/window.rs:535
+#: src/ui/window.rs:563
 msgid "Show Reason"
 msgstr "查看原因"
 
-#: src/ui/window.rs:537
+#: src/ui/window.rs:565
 msgid "View Report"
 msgstr "查看报告"
 
-#: src/ui/window.rs:551
+#: src/ui/window.rs:578
 #, python-brace-format
 msgid "{count} photos expected to run. Click a photo for output resources and reasons. Estimates do not guarantee success."
 msgstr "预计可执行 {count} 张；点击照片查看输出资源与原因。预估不代表实际成功。"
 
-#: src/ui/window.rs:572
+#: src/ui/window.rs:598
 #, python-brace-format
 msgid "Export estimate · {count} photos · Source thumbnails"
 msgstr "导出预估 · {count} 张 · 原片缩略图"
 
-#: src/ui/window.rs:576
+#: src/ui/window.rs:602
 #, python-brace-format
 msgid "Results · {count} photos · Source thumbnails"
 msgstr "执行结果 · {count} 张 · 原片缩略图"
 
-#: src/ui/window.rs:579
+#: src/ui/window.rs:605
 msgid "Scope: all pending photos"
 msgstr "范围：全部待处理照片"
 
-#: src/ui/window.rs:582
+#: src/ui/window.rs:608
 #, python-brace-format
 msgid "{count} selected"
 msgstr "已选 {count} 张"
 
-#: src/ui/window.rs:588
+#: src/ui/window.rs:614
 #, python-brace-format
 msgid " · {count} selected items hidden"
 msgstr " · 隐藏选中 {count} 张"
 
-#: src/ui/window.rs:596
+#: src/ui/window.rs:622
 msgid "Click a photo to inspect it. Use the check mark or Ctrl-click to include it. Filtering and preview do not change the processing scope"
 msgstr "点击照片查看特性与处理计划；用勾选标记或 Ctrl 点击纳入本轮。筛选与预览不改变处理范围"
 
-#: src/ui/window.rs:604
+#: src/ui/window.rs:630
 #, python-brace-format
 msgid "Showing {shown} / {total}"
 msgstr "显示 {shown} / {total}"
 
-#: src/ui/window.rs:793
+#: src/ui/window.rs:860
 msgid "General"
 msgstr "常规"
 
-#: src/ui/window.rs:798
+#: src/ui/window.rs:866
+msgid "Select Shown Photos"
+msgstr "全选当前显示"
+
+#: src/ui/window.rs:868
 msgid "Next Step"
 msgstr "下一步"
 
-#: src/ui/window.rs:801
+#: src/ui/window.rs:869
+msgid "Stop Task"
+msgstr "停止任务"
+
+#: src/ui/window.rs:872
 msgid "Show or Hide the Photo Inspector"
 msgstr "展开或收起照片检查器"
 
-#: src/ui/window.rs:803
+#: src/ui/window.rs:874
 msgid "Export Settings"
 msgstr "导出设置"
 
-#: src/ui/window.rs:804
+#: src/ui/window.rs:875
 msgid "Keyboard Shortcuts"
 msgstr "键盘快捷键"
 
-#: src/ui/window.rs:805
+#: src/ui/window.rs:876
 msgid "Quit"
 msgstr "退出"
 
-#: src/ui/window.rs:837
+#: src/ui/window.rs:908
 msgid "Convert Android Motion Photos and Apple Live Photos, keeping the moment."
 msgstr "在安卓动态照片与苹果实况照片之间转换，留住原来的瞬间。"
 
-#: src/ui/window.rs:840
+#: src/ui/window.rs:911
 msgid "translator-credits"
 msgstr "Lino"

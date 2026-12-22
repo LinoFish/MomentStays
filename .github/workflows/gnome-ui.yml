@@ -3,12 +3,14 @@ on:
   push:
     branches: [feat/gnome-ui, main]
     paths: ["linux/**", "core/**", ".github/workflows/gnome-ui.yml"]
+  pull_request:
+    paths: ["linux/**", "core/**", ".github/workflows/gnome-ui.yml"]
   workflow_dispatch:
 concurrency:
   group: gnome-ui-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  # fmt, clippy and unit tests inside the GNOME 50 SDK, so GTK and
+  # fmt, clippy and unit tests inside the GNOME 51 SDK, so GTK and
   # libadwaita match the runtime the Flatpak ships on.
   sdk-check:
     runs-on: ubuntu-latest
@@ -17,16 +19,16 @@ jobs:
       options: --privileged
     steps:
       - uses: actions/checkout@v4
-      - name: Install the Rust SDK extension
+      - name: Install GNOME 51 and the Rust SDK extension
         run: |
           flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install -y --noninteractive flathub org.freedesktop.Sdk.Extension.rust-stable//25.08
-          flatpak info org.gnome.Sdk//50 | head -n 8
+          flatpak install -y --noninteractive flathub org.gnome.Sdk//51 org.freedesktop.Sdk.Extension.rust-stable//26.08
+          flatpak info org.gnome.Sdk//51 | head -n 8
       - name: Versions in the SDK
         run: |
-          flatpak run --command=sh org.gnome.Sdk//50 -c \
+          flatpak run --command=sh org.gnome.Sdk//51 -c \
             'pkg-config --modversion gtk4 libadwaita-1 glib-2.0; . /usr/lib/sdk/rust-stable/enable.sh; rustc --version; cargo clippy --version'
-      - name: fmt, clippy, test (GNOME 50 SDK)
+      - name: fmt, clippy, test (GNOME 51 SDK)
         run: |
           ws="$GITHUB_WORKSPACE"
           # The checkout belongs to the runner user; the sandbox only writes
@@ -34,7 +36,7 @@ jobs:
           chown -R "$(id -u):$(id -g)" "$ws"
           flatpak run --share=network --filesystem="$ws" \
             --env=CARGO_HOME="$ws/.cargo-home" --env=CARGO_TARGET_DIR="$ws/linux/target" \
-            --command=sh org.gnome.Sdk//50 -c "
+            --command=sh org.gnome.Sdk//51 -c "
               set -e
               . /usr/lib/sdk/rust-stable/enable.sh
               cd '$ws/linux'
@@ -42,10 +44,10 @@ jobs:
               cargo clippy --locked --all-targets -- -D warnings
               cargo test --locked
             "
-      - name: Validate desktop file, metainfo and translations (GNOME 50 SDK)
+      - name: Validate desktop file, metainfo and translations (GNOME 51 SDK)
         run: |
           ws="$GITHUB_WORKSPACE"
-          flatpak run --filesystem="$ws" --command=sh org.gnome.Sdk//50 -c "
+          flatpak run --filesystem="$ws" --command=sh org.gnome.Sdk//51 -c "
             set -e
             cd '$ws/linux'
             desktop-file-validate data/com.linofish.MomentStays.desktop
@@ -64,10 +66,10 @@ jobs:
       options: --privileged
     steps:
       - uses: actions/checkout@v4
-      - name: Install the Rust SDK extension
+      - name: Install GNOME 51 and the Rust SDK extension
         run: |
           flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install -y --noninteractive flathub org.freedesktop.Sdk.Extension.rust-stable//25.08
+          flatpak install -y --noninteractive flathub org.gnome.Sdk//51 org.freedesktop.Sdk.Extension.rust-stable//26.08
       - name: Build
         run: |
           flatpak-builder --disable-rofiles-fuse --force-clean --repo=repo \

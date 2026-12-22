@@ -6,7 +6,7 @@
 pub const APP_ID: &str = "com.linofish.MomentStays";
 
 /// GResource base path derived from [`APP_ID`]; libadwaita loads
-/// `style.css` / `style-dark.css` from here automatically.
+/// `style.css` from here automatically.
 pub const RESOURCE_BASE: &str = "/com/linofish/MomentStays";
 
 /// gettext domain; the `.mo` files are installed as `momentstays.mo`.

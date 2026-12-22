@@ -16,15 +16,6 @@ from translations import T
 from opencc import OpenCC
 
 MANUAL = {
-    "Honor EHDR (experimental) is enabled: will convert losslessly to standard Ultra HDR": "荣耀 EHDR（实验性）已启用：将按双轨道无损转为标准 Ultra HDR",
-    "Honor EHDR (experimental) is off: packages Live Photo only and preserves the private EHDR extension": "荣耀 EHDR（实验性）未启用：仅执行实况封装，原样保留私有 EHDR 扩展",
-    "Honor private HDR is outside calibrated profiles: preserves the private extension without blocking Live Photo conversion": "荣耀私有 HDR 不在已标定范围内：原样保留私有扩展，仍可转换实况",
-    "HDR follows available capabilities. Legacy and experimental private HDR conversion is enabled; unsupported HDR is reported and ignored without blocking other supported actions": "按现有能力处理 HDR。已开启旧版和实验性私有 HDR 转换，不支持的 HDR 会记录并跳过，其他受支持的操作可继续",
-    "HDR follows the standard compatibility path. Other legacy and experimental private HDR conversions are off or do not apply to this output": "按标准兼容流程处理 HDR。其他旧版和实验性私有 HDR 转换已关闭或不适用于此输出",
-    "Honor EHDR to Ultra HDR (experimental, off by default)": "荣耀 EHDR 转通用 Ultra HDR（实验性，默认关闭）",
-    "Independent of Live Photo conversion; converts calibrated static and live Honor EHDR losslessly to standard Ultra HDR. When off, Live Photos are packaged normally with the private extension preserved.": "独立于实况转换开关；开启后将已标定的静态与动态荣耀 EHDR 按双轨道无损转为标准 Ultra HDR，关闭时仅做正常实况封装并原样保留私有扩展。",
-    "Covers legacy Apple HDR, experimental OPPO UHDR, and similar paths, independent of the Honor EHDR switch. Unsupported items are listed in preview.": "支持旧版 Apple HDR、实验性 OPPO UHDR 等，与荣耀 EHDR 开关独立。不支持的项目会在预览中列出。",
-
     "Apple Live Photos → ": "苹果实况 → ",
     "Complete workflow in five steps": "完整操作流程，共五步",
     "Finish the earlier steps to open {step}": "完成前面的步骤后进入{step}",
@@ -64,6 +55,78 @@ MANUAL = {
     "No Matching Photos": "没有匹配的照片",
     "Try another filter or search.": "请尝试其他筛选或搜索。",
     "OK": "好",
+    "Manual": "需人工",
+    "Needs Check": "待检查",
+    "Independent photos · Originals preserved": "独立照片 · 原件保留",
+    "Missing frames allowed · Original indices preserved · Atomic group output": "允许缺帧 · 保留原序号 · 整组原子输出",
+    "Sources changed. Scan again before selecting a cover": "来源已变化，请重新扫描后再选择封面",
+    "No selectable main-video frames found": "未找到可选的主视频帧",
+    "Select Dynamic Cover Manually": "手动选择动态封面",
+    "The original cover timestamp could not be determined. Choose a motion marker frame and confirm it; the original camera still remains unchanged.": "无法确定原封面时间。请选择一个动态标记帧并确认；相机原始静态图保持不变。",
+    "Previous Frame": "上一帧",
+    "Next Frame": "下一帧",
+    "Reading main video sample table…": "正在读取主视频样本表…",
+    "Sources changed. Close this dialog and scan again": "来源已变化，请关闭此对话框并重新扫描",
+    "Frame {frame} · {time} s (true PTS mapping)": "第 {frame} 帧 · {time} s（真实 PTS 映射）",
+    "{kind} {seconds} s": "{kind} {seconds} s",
+    "Source trailer: {raw}": "来源尾块：{raw}",
+    "Source hints could not be placed; step through frames manually.": "无法定位来源提示位置，请手动逐帧选择。",
+    "Some source hints could not be placed in the visible sample range.": "部分来源提示未能落在可见样本范围内。",
+    "Live": "实况",
+    "Experimental EHDR": "实验性 EHDR",
+    "JPEG Only": "仅 JPEG",
+    "Originals stay read-only; keep backups. Only the verified routes below are supported. Actual scope depends on inspection preview, and experimental HDR is off by default.": "原文件保持只读，请保留备份。仅支持下方已验证路线；实际范围以检查预览为准，实验性 HDR 默认关闭。",
+    "Common Directions": "常用方向",
+    "Verified primary migration routes": "已验证的主要迁移路线",
+    "An experimental direction is currently selected. Continue on the right, or click a card above to switch.": "当前选择了实验性方向。可在右侧继续操作，或点击上方卡片切换。",
+    "Apple Live Photos · Static HDR · Bursts unsupported": "Apple 实况 · 静态 HDR · 不支持连拍",
+    "Targeted JPEG route only": "仅限特定 JPEG 路线",
+    "Add Folder…": "添加文件夹…",
+    "Add Photo Files…": "添加照片文件…",
+    "Add files or folders, or drop them into the photo area on the left.": "添加文件或文件夹，或拖放到左侧照片区域。",
+    "Remove Source": "移除来源",
+    "Honor EHDR to Ultra HDR (experimental, off by default)": "荣耀 EHDR 转 Ultra HDR（实验性，默认关闭）",
+    "Independent of Live Photo conversion; converts calibrated static and live Honor EHDR losslessly to standard Ultra HDR. When off, Live Photos are packaged normally with the private extension preserved.": "独立于实况转换；将已标定的静态和实况荣耀 EHDR 无损转为标准 Ultra HDR。关闭时，实况照片正常封装并保留私有扩展。",
+    "Covers legacy Apple HDR, experimental OPPO UHDR, and similar paths, independent of the Honor EHDR switch. Unsupported items are listed in preview.": "涵盖旧版 Apple HDR、实验性 OPPO UHDR 等路径，独立于荣耀 EHDR 开关。不支持的项目会在预览中列出。",
+    "Click a frame to inspect the burst member": "点击帧以检查连拍成员",
+    "Return to Choose Features to Confirm Cover": "返回“选择功能”确认封面",
+    "Show Output File": "显示输出文件",
+    "Show Unchanged Output": "显示原样输出",
+    "Legacy Huawei original cover position is undetermined. Choose a main video frame; the camera's original still is kept unchanged.": "旧式华为原封面位置未确定。请选择主视频帧；相机原始静态图保持不变。",
+    "Confirmed frame {frame} · Choose Again…": "已确认第 {frame} 帧 · 重新选择…",
+    "Choose Main Video Frame…": "选择主视频帧…",
+    "The original cover timestamp is undetermined. Choose an available high-resolution cover or confirm using the video midpoint.": "原封面时间未确定。请选择可用的高清封面，或确认使用视频中点。",
+    "Confirm Using Video Midpoint (Keep Original Still)": "确认使用视频中点（保留原静态图）",
+    "Manual policy: using video midpoint while keeping the original still; original cover timestamp remains undetermined.": "人工策略：使用视频中点并保留原静态图；原封面时间仍未确定。",
+    "No previewable video track": "没有可预览的视频轨",
+    "Could not determine preview frame duration": "无法确定预览帧时长",
+    "Invalid video duration; preview unavailable": "视频时长无效，预览不可用",
+    "Original motion photo timeline": "原动态照片时间轴",
+    "Cover position unavailable": "封面位置不可用",
+    "Move pointer to preview; amber bar marks the cover": "移动指针即可预览；琥珀色竖线为封面位置",
+    "Original": "原图",
+    "HD {index}": "高清 {index}",
+    "Import Photo Files": "导入照片文件",
+    "Processed locally; originals stay read-only": "本地处理，原件保持只读",
+    "Import Photos to Process": "导入待处理照片",
+    "Photos will appear here as they are scanned": "扫描后照片将显示在这里",
+    "Choose High-Resolution Cover…": "选择高清封面…",
+    "Preview and Plan": "预览与计划",
+    "Show Original File": "显示原文件",
+    "Copied to clipboard": "已复制到剪贴板",
+    "Partly executable; expand to inspect": "部分可执行，展开查看",
+    "Mixed results; expand to inspect": "结果混合，展开查看",
+    "{count} photos · Preview for members": "{count} 张 · 展开查看成员",
+    "Select a file to see the full reason and output location": "选择文件查看完整原因与输出位置",
+    "Show Result": "显示结果",
+    "Show JSON Report": "显示 JSON 报告",
+    "Photos and Live Photo Videos": "照片与实况视频",
+    "All Files": "所有文件",
+    "Add Photo Files": "添加照片文件",
+    "These files cannot be opened as local paths.": "这些文件无法作为本地路径打开。",
+    "Items inside the added folder were merged into it.": "已添加文件夹内的项目已自动合并。",
+    "Stopping task before closing…": "正在停止任务后关闭…",
+    "Select Shown Photos": "全选当前显示",
 }
 TW_TERMS = [("實況", "原況"), ("安卓", "Android"), ("蘋果", "Apple"), ("圖庫", "圖庫")]
 
@@ -95,7 +158,13 @@ cc = OpenCC("s2twp")
 po = lambda s: s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")  # as in a .po string
 out, missing = {}, []
 for i in ids:
-    plain = json.loads(f'"{i}"')
+    plain = (
+        i.replace("\\\\", "\x00")
+        .replace('\\"', '"')
+        .replace("\\n", "\n")
+        .replace("\\t", "\t")
+        .replace("\x00", "\\")
+    )
     zh = CORE.get(plain) or MANUAL.get(plain) or from_wb(plain)
     old = T.get(i)
     if zh is None and old:
