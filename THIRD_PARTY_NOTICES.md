@@ -12,7 +12,7 @@ The native app uses Apple system frameworks (AppKit, SwiftUI, AVFoundation, Imag
 
 ### Linux system libraries (optional `linux-native` backend)
 
-The Linux build of the Rust core (`cargo build --features linux-native`, off by default; macOS, iOS and Windows builds do not use it) calls these system libraries. They are **dynamically linked and not bundled**: in the GNOME Flatpak they are provided by the `org.gnome.Platform` runtime (HEVC/AAC decoders by `org.freedesktop.Platform.codecs-extra`), elsewhere by the distribution. No codec implementation is shipped by this project. Details: [core/LINUX_NATIVE.md](core/LINUX_NATIVE.md).
+The Linux build of the Rust core (`cargo build --features linux-native`, off by default; macOS and Windows CLI builds do not use it) calls these system libraries. They are **dynamically linked and not bundled**: in the GNOME Flatpak they are provided by the `org.gnome.Platform` runtime (HEVC/AAC decoders by `org.freedesktop.Platform.codecs-extra`), elsewhere by the distribution. No codec implementation is shipped by this project. Details: [core/LINUX_NATIVE.md](core/LINUX_NATIVE.md).
 
 | Library | Use | License | Link |
 | --- | --- | --- | --- |
@@ -70,7 +70,7 @@ The Linux build of the Rust core (`cargo build --features linux-native`, off by 
 
 ### Optional Linux backend (`linux-native` feature, Linux targets only)
 
-Enabled only with `--features linux-native` on Linux; not compiled into the macOS, iOS or Windows apps. `cargo deny check licenses` runs with all features, so these crates are checked too.
+Enabled only with `--features linux-native` on Linux; not compiled into the macOS app or Windows CLI builds. `cargo deny check licenses` runs with all features, so these crates are checked too.
 
 | Crate | Locked version | License expression | Purpose |
 | --- | --- | --- | --- |

@@ -396,7 +396,7 @@ specific template, else a join (`；`, newline, ` · `, `：`, `。`, `，`).
 Rendering a message with the catalog's zh-Hans templates gives back exactly
 the text the core wrote. `messages-encode`, `messages-catalog` and
 `messages-corpus` serve the platform parity checks. The platforms localize
-from the code: macOS and iOS through `apple/shared/CoreMessages.xcstrings` /
+from the code: macOS through `apple/shared/CoreMessages.xcstrings` /
 `CoreMessages.swift` (`CoreText` registers the codes RustCore receives and
 removes them from the reply, so callers and stored records see the reply as
 before), GNOME through gettext (`linux/src/core_messages.rs`, msgids in

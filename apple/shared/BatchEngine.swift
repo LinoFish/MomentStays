@@ -200,8 +200,6 @@ struct BatchOutcome {
     let report: URL?
     let reportData: [String:Any]
     let cancelled: Bool
-    /// The `batch-outcome` reply the run answered in the same call (asked with `outcome`).
-    var outcome: [String:Any]? = nil
 }
 
 /// What a finished batch's report rows mean, decided by the shared Rust core in one call
@@ -259,10 +257,10 @@ enum NativeBatch {
     static func run(sources: [URL], output: URL, options: ConversionOptions, token: StopToken,
                     scanRows: [ScanRow]? = nil, concurrency: Int? = nil,
                     existingOutput: ((URL,URL)->ExistingOutputDecision)? = nil,
-                    outputTimes: OutputTimeProcessor? = nil, outcome: [String:Any]? = nil,
+                    outputTimes: OutputTimeProcessor? = nil,
                     progress: @escaping (BatchProgress)->Void) throws -> BatchOutcome {
         return try RustCore.run(sources:sources,output:output,options:options,token:token,scanRows:scanRows,
-            concurrency:concurrency,existing:existingOutput,outputTimes:outputTimes,outcome:outcome,progress:progress)
+            concurrency:concurrency,existing:existingOutput,outputTimes:outputTimes,progress:progress)
     }
 }
 
@@ -273,11 +271,6 @@ enum NativeBatch {
 /// `hasDirectoryPath`, which Swift URL equality depends on.
 enum CoreInputSelection {
     static func json(_ url: URL) -> [String:Any] { ["path":url.path,"dir":url.hasDirectoryPath] }
-    static func files(_ source: URL) throws -> [URL] {
-        let v = try RustCore.engine(["mode":"input-files","input":json(source)])
-        guard let files = v["files"] as? [String] else { throw Failure("Rust engine: invalid input files") }
-        return files.map { URL(fileURLWithPath:$0,isDirectory:false) }
-    }
     static func selection(_ sources: [URL], android: Bool = false) throws -> (base: URL, entries: [URL]) {
         let v = try RustCore.engine(["mode":"input-selection","inputs":sources.map { json($0) },"android":android])
         guard let base = v["base"] as? [String:Any], let path = base["path"] as? String,
