@@ -311,11 +311,11 @@ private final class CoreWorkspacePlan {
     var revision = -1
     var byID: [String: Item] = [:]; var burstsByID: [String: Burst] = [:]; var selectedBurstGroups: [BurstGroup] = []
     var migrationScopeItems: [PhotoQueueItem] = []; var migrationReadyItems: [PhotoQueueItem] = []; var migrationUnconvertedItems: [PhotoQueueItem] = []
-    var manualItems: [PhotoQueueItem] = []; var conversionItems: [PhotoQueueItem] = []; var visible: [PhotoQueueScope: [PhotoQueueItem]] = [:]
+    var visible: [PhotoQueueScope: [PhotoQueueItem]] = [:]
     var hiddenSelectionCount = 0; var motionCount = 0; var issueCount = 0
     var availableLive = false; var availableBurst = false; var availableHonorEHDR = false; var availableHDR = false
     var availableTime = false; var availableMetadataTime = false; var isTimeOnlyWorkspace = false
-    var canReviewMigration = false; var canApproveMigration = false; var canStart = false; var sourceSignature: Int?
+    var canReviewMigration = false; var canApproveMigration = false; var sourceSignature: Int?
 
     func reset(_ rev: Int, clearItems: Bool = true) {
         revision = rev
@@ -325,11 +325,11 @@ private final class CoreWorkspacePlan {
         }
         burstsByID = [:]; selectedBurstGroups = []
         migrationScopeItems = []; migrationReadyItems = []; migrationUnconvertedItems = []
-        manualItems = []; conversionItems = []; visible = [:]
+        visible = [:]
         hiddenSelectionCount = 0; motionCount = 0; issueCount = 0
         availableLive = false; availableBurst = false; availableHonorEHDR = false; availableHDR = false
         availableTime = false; availableMetadataTime = false; isTimeOnlyWorkspace = false
-        canReviewMigration = false; canApproveMigration = false; canStart = false
+        canReviewMigration = false; canApproveMigration = false
     }
 }
 
@@ -349,8 +349,6 @@ final class WorkspaceModel: ObservableObject {
     @Published var selection: String?
     @Published private(set) var selectedIDs: Set<String> = [] { didSet { derivedRevision &+= 1 } }
     @Published private(set) var hasExplicitSelection = false { didSet { derivedRevision &+= 1 } }
-    @Published var manualPromptPresented = false { didSet { derivedRevision &+= 1 } }
-    @Published private(set) var manualPreparation = false { didSet { derivedRevision &+= 1 } }
     private var candidateCapabilityCache: [String:CandidateCapability] = [:]
     @Published private var availableCoverCandidateVersions: [String:SourceVersion] = [:]
     @Published private(set) var notice: String?
@@ -365,7 +363,6 @@ final class WorkspaceModel: ObservableObject {
     @Published var recentOutput: URL?
     @Published var workspaceStep: WorkspaceStep = .direction
     @Published private(set) var resultScopeIDs: Set<String>?
-    @Published var settingsPresented = false
     @Published var detailExpanded = false
     @Published var previewVisible = false
     @Published var sourceMenuRequested = false
@@ -388,10 +385,7 @@ final class WorkspaceModel: ObservableObject {
     private let workspaceSession = RustCore.WorkspaceSession()
     private let corePlan = CoreWorkspacePlan()
     private var burstMembership: [String:Int] = [:]
-    private var burstApproved = false; private var burstOutput: URL?; private var followsConversionResults = false
-    private struct ManualPlan { let id = UUID(); let output: URL?; let readyIDs: Set<String>; var answered = false }
-    private var manualPlan: ManualPlan? { didSet { derivedRevision &+= 1 } }
-    private var pendingOutput: URL?
+    private var followsConversionResults = false
     private var manualVersions: [String: SourceVersion] = [:]
     private var selectionVersions: [String: SourceVersion] = [:]
     private struct CandidateCapability { let version: SourceVersion; let request: UUID; var available: Bool? }
@@ -498,8 +492,8 @@ final class WorkspaceModel: ObservableObject {
             "queue_scope": queueScope.rawValue, "feature_filters": migrationFeatureFilters.map(\.rawValue), "search": migrationSearch,
             "unconverted_export": unconvertedExport.rawValue, "unconverted_output_set": unconvertedOutput != nil,
             "migration_target_confirmed": migrationTargetConfirmed, "scan_complete": scanComplete, "is_busy": isBusy, "sharing": sharing,
-            "output_is_chosen": outputIsChosen, "manual_plan_active": manualPlan != nil,
-            "manual_preparation": manualPreparation, "manual_prompt_presented": manualPromptPresented, "default_time_zone": TimeZone.current.identifier]
+            "output_is_chosen": outputIsChosen, "manual_plan_active": false,
+            "manual_preparation": false, "manual_prompt_presented": false, "default_time_zone": TimeZone.current.identifier]
         if let src = migrationSource { req["source_filter"] = src }
         guard let reply = try? workspaceSession.call(req) else { return }
 
@@ -526,8 +520,7 @@ final class WorkspaceModel: ObservableObject {
         }
         corePlan.selectedBurstGroups = (reply["selected_burst_indices"] as? [Int] ?? []).compactMap { burstGroups.indices.contains($0) ? burstGroups[$0] : nil }
         corePlan.migrationScopeItems = pick("migration_scope_indices"); corePlan.migrationReadyItems = pick("migration_ready_indices")
-        corePlan.migrationUnconvertedItems = pick("migration_unconverted_indices"); corePlan.manualItems = pick("manual_item_indices")
-        corePlan.conversionItems = pick("conversion_item_indices")
+        corePlan.migrationUnconvertedItems = pick("migration_unconverted_indices")
         if let rawVis = reply["visible_indices"] as? [String: [Int]] {
             for scope in PhotoQueueScope.allCases { corePlan.visible[scope] = (rawVis[scope.rawValue] ?? []).compactMap { items.indices.contains($0) ? items[$0] : nil } }
         }
@@ -538,7 +531,7 @@ final class WorkspaceModel: ObservableObject {
         corePlan.availableTime = reply["available_time"] as? Bool ?? false; corePlan.availableMetadataTime = reply["available_metadata_time"] as? Bool ?? false
         corePlan.isTimeOnlyWorkspace = reply["is_time_only_workspace"] as? Bool ?? false
         corePlan.canReviewMigration = reply["can_review_migration"] as? Bool ?? false
-        corePlan.canApproveMigration = reply["can_approve_migration"] as? Bool ?? false; corePlan.canStart = reply["can_start"] as? Bool ?? false
+        corePlan.canApproveMigration = reply["can_approve_migration"] as? Bool ?? false
     }
 
     var sourceSignature: Int {
@@ -593,11 +586,6 @@ final class WorkspaceModel: ObservableObject {
     func burstSelectedCount(_ group: BurstGroup) -> Int { fallbackBurstInfo(group).selectedCount }
     var selectedBurstGroups: [BurstGroup] { plan.selectedBurstGroups }
     func burstBlockingReason(_ group: BurstGroup) -> String? { fallbackBurstInfo(group).blockingReason }
-    func continueBurstConversion() {
-        guard selectedBurstGroups.allSatisfy({ burstBlockingReason($0) == nil }) else { return }
-        burstReviewPresented = false; burstApproved = true; let output = burstOutput; burstOutput = nil
-        start(outputOverride: output); burstApproved = false
-    }
     private func rebuildBurstGroups() {
         do {
             let rows = items.filter { $0.row.burst != nil }
@@ -688,9 +676,6 @@ final class WorkspaceModel: ObservableObject {
     }
     func clearSelection() { applySelectionTransition(["action": "clear"]) }
 
-    var manualItems: [PhotoQueueItem] { plan.manualItems }
-    private var conversionItems: [PhotoQueueItem] { plan.conversionItems }
-
     func confirmManualMidpoint(_ item: PhotoQueueItem) {
         guard !isBusy, !sharing, !item.requiresManualFrame, category(item) == .manual,
               let version = SourceVersion.read(item.source), item.row.version == nil || item.row.version == version else { return }
@@ -729,20 +714,6 @@ final class WorkspaceModel: ObservableObject {
             }
         }
     }
-    func resolveManualPrompt(process: Bool?) {
-        guard var plan = manualPlan, !plan.answered else { return }
-        plan.answered = true; manualPlan = plan; manualPromptPresented = false
-        guard let process = process else { cancelManualPreparation(); return }
-        if process { manualPreparation = true }
-        else {
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self, self.manualPlan?.id == plan.id else { return }
-                self.launchConversion(outputOverride:plan.output,following:self.followsConversionResults,targetIDs:plan.readyIDs)
-            }
-        }
-    }
-    func cancelManualPreparation() { manualPromptPresented = false; manualPreparation = false; pendingOutput = nil; manualPlan = nil; followsConversionResults = false }
-    func continueManualConversion() { guard manualPreparation else { return }; launchConversion(outputOverride:pendingOutput, following:followsConversionResults) }
 
     // MARK: - Progress, Settings & Status
 
@@ -750,7 +721,7 @@ final class WorkspaceModel: ObservableObject {
     var currentFile: String { get { progressState.currentFile } set { progressState.updateImmediate(currentFile: newValue) } }
     var progress: Double? { get { progressState.progress } set { progressState.updateImmediate(progress: .some(newValue)) } }
     var isBusy: Bool { phase.isBusy }
-    var manualDecisionPending: Bool { manualPlan != nil || migrationReviewPresented || reviewedMigration != nil }
+    var manualDecisionPending: Bool { migrationReviewPresented || reviewedMigration != nil }
     var outputIsChosen: Bool { settings.destination != .ask && settings.outputConfirmed == true && (settings.destination.usesCache || output != nil) }
     func selectDeliveryMode(_ value: OutputDestination) {
         guard !isBusy, !sharing, let reply = try? RustCore.workspace(["op": "settings-transition", "action": "select_delivery_mode",
@@ -760,7 +731,6 @@ final class WorkspaceModel: ObservableObject {
         let confirmed = reply["output_confirmed"] as? Bool ?? false
         updateSettings { $0.destination = value; $0.outputConfirmed = confirmed }
     }
-    var canStart: Bool { plan.canStart }
     var canSwitchDirection: Bool { !sharing && (!isBusy || phase == .scanning || phase == .projecting) }
     var canAppendSources: Bool { !sharing && !isPreview && (!isBusy || inspectionActive && [.scanning,.projecting,.stopping].contains(phase)) }
     var canRescan: Bool { !isBusy && !sharing && !sources.isEmpty && !isPreview }
@@ -806,7 +776,7 @@ final class WorkspaceModel: ObservableObject {
               reply["allowed"] as? Bool == true else { return }
         let directionChanged = reply["direction_changed"] as? Bool == true
         if directionChanged {
-            clearCandidateCapabilities(); cancelManualPreparation()
+            clearCandidateCapabilities()
             unconvertedExport = .none; unconvertedOutput = nil; reviewedMigration = nil
             outputChoices[settings.direction] = OutputChoice(destination:settings.destination,confirmed:settings.outputConfirmed,folder:output,albumID:settings.albumID,albumTitle:settings.albumTitle)
             if reply["restore_saved_output"] as? Bool == true, let saved = outputChoices[next.direction] {
@@ -835,9 +805,9 @@ final class WorkspaceModel: ObservableObject {
         sourceLabel = label ?? (sources.count == 1 ? sources[0].lastPathComponent : "\(sources.count) 个文件／文件夹")
         let base = NativeBatch.root(NativeBatch.normalized(first))
         output = defaultOutput ?? base.deletingLastPathComponent().appendingPathComponent(base.lastPathComponent + (settings.direction.exportsAndroid ? " Motion Photos" : " Live Photos"))
-        items = []; resultScopeIDs = nil; burstGroups = []; burstReviewPresented = false; burstOutput = nil; settings.burstChoices = nil
+        items = []; resultScopeIDs = nil; burstGroups = []; burstReviewPresented = false; settings.burstChoices = nil
         selection = nil; report = nil; sourceOrigins = [:]; settings.coverSelections = nil
-        clearCandidateCapabilities(); coverVersions = [:]; manualVersions = [:]; settings.manualMidpoints = nil; settings.manualCovers = nil; clearSelection(); cancelManualPreparation()
+        clearCandidateCapabilities(); coverVersions = [:]; manualVersions = [:]; settings.manualMidpoints = nil; settings.manualCovers = nil; clearSelection()
         rescan()
     }
 
@@ -876,10 +846,10 @@ final class WorkspaceModel: ObservableObject {
         guard !isBusy, !sharing else { return }
         operation = UUID(); token.cancel(); service.clearInspections()
         migrationSource = nil; migrationSearch = ""; migrationFeatureFilters = []; reviewedMigration = nil
-        sources = []; items = []; burstGroups = []; burstReviewPresented = false; burstOutput = nil; settings.burstChoices = nil
+        sources = []; items = []; burstGroups = []; burstReviewPresented = false; settings.burstChoices = nil
         resultScopeIDs = nil; selection = nil; rowIndices = [:]; sourceOrigins = [:]; scanComplete = false
         sourceLabel = "尚未选择原片"; settings.coverSelections = nil
-        clearCandidateCapabilities(); coverVersions = [:]; manualVersions = [:]; settings.manualMidpoints = nil; settings.manualCovers = nil; clearSelection(); cancelManualPreparation()
+        clearCandidateCapabilities(); coverVersions = [:]; manualVersions = [:]; settings.manualMidpoints = nil; settings.manualCovers = nil; clearSelection()
         phase = .idle; status = "选择照片或文件夹，开始转换"; report = nil; errorMessage = nil; notice = nil; currentFile = ""; progress = nil
         deliverySummary = ""; librarySummary = ""; shareReady = false; detailExpanded = false
         unconvertedExport = .none; unconvertedOutput = nil; noticeAfterScan = nil
@@ -935,7 +905,6 @@ final class WorkspaceModel: ObservableObject {
         if choices.count != count { settings.coverSelections = choices.isEmpty ? nil : choices }
     }
     private func refresh(projection:Bool, preservingResults:Bool) {
-        cancelManualPreparation()
         let versions = Dictionary(items.compactMap { item in item.row.version.map { (item.id,$0) } },uniquingKeysWith:{ first,_ in first }).merging(coverVersions,uniquingKeysWith:{ _,cover in cover }).merging(manualVersions,uniquingKeysWith:{ _,new in new }).merging(selectionVersions,uniquingKeysWith:{ _,new in new })
         let changed = Set(versions.compactMap { SourceVersion.read(URL(fileURLWithPath:$0.key)) != $0.value ? $0.key : nil })
         invalidateCoverSelections(changed)
@@ -1006,39 +975,20 @@ final class WorkspaceModel: ObservableObject {
         if reply["action"] as? String == "rescan" { noticeAfterScan = message; rescan(preservingResults: true) } else { notice = message }
     }
 
-    func start(outputOverride: URL? = nil) {
-        guard let reply = try? RustCore.workspace(["op": "start-preflight", "can_start": canStart, "is_preview": isPreview,
-            "manual_prompt_presented": manualPromptPresented, "manual_preparation": manualPreparation, "burst_approved": burstApproved,
-            "has_selected_burst_groups": !selectedBurstGroups.isEmpty, "queue_scope": queueScope.rawValue, "has_manual_items": !manualItems.isEmpty]) else { return }
-        switch reply["decision"] as? String {
-        case "burst_review": burstOutput = outputOverride; burstReviewPresented = true
-        case "manual_prompt":
-            followsConversionResults = reply["follows_results"] as? Bool ?? false; pendingOutput = outputOverride
-            manualPlan = ManualPlan(output: outputOverride, readyIDs: Set(conversionItems.map(\.id)))
-            if let s = (reply["next_queue_scope"] as? String).flatMap(PhotoQueueScope.init(rawValue:)) { queueScope = s }
-            manualPromptPresented = true
-        case "launch":
-            followsConversionResults = reply["follows_results"] as? Bool ?? false; resultScopeIDs = nil
-            launchConversion(outputOverride: outputOverride, following: followsConversionResults)
-        default: return
-        }
-    }
-
-    private func launchConversion(outputOverride: URL?, following: Bool, targetIDs: Set<String>? = nil) {
+    private func launchConversion(outputOverride: URL?, following: Bool, targetIDs: Set<String>) {
         guard !isBusy, !isPreview else { return }
-        guard let output = outputOverride ?? output else { cancelManualPreparation(); notice = "请先选择输出位置"; return }
-        manualPlan = nil; manualPreparation = false; pendingOutput = nil
-        let targets = targetIDs.map { ids in items.filter { ids.contains($0.id) && isMigrationReady($0) && category($0) != .manual } } ?? conversionItems
+        guard let output = outputOverride ?? output else { notice = "请先选择输出位置"; return }
+        let targets = items.filter { targetIDs.contains($0.id) && isMigrationReady($0) && category($0) != .manual }
         let versions = coverVersions.merging(manualVersions,uniquingKeysWith:{ _,new in new }).merging(selectionVersions,uniquingKeysWith:{ _,new in new })
         let changed = Set(versions.compactMap { SourceVersion.read(URL(fileURLWithPath:$0.key)) != $0.value ? $0.key : nil }).union(items.compactMap { item in
             guard let version = item.row.version, SourceVersion.read(item.source) != version else { return nil }; return item.id
         })
         invalidateCoverSelections(changed)
         if let v = try? RustCore.workspace(["op": "launch-validate", "target_ids": targets.map(\.id), "changed_ids": Array(changed)]), v["allowed"] as? Bool != true {
-            cancelManualPreparation(); notice = v["notice"] as? String; return
+            notice = v["notice"] as? String; return
         }
         do { try CoreInputSelection.validateOutput(sources: sources, output: output) } catch { errorMessage = error.localizedDescription; return }
-        followsConversionResults = following; manualPreparation = false; pendingOutput = nil; manualPlan = nil
+        followsConversionResults = following
         let capturedSettings: ConversionSettings
         do { capturedSettings = try CoreBatchOutcome.jobSettings(settings, targets: targets.map { (motion: $0.isMotion, burst: $0.row.burst != nil, manualMidpoint: settings.manualMidpoints?[$0.id] == true) }) }
         catch { errorMessage = error.localizedDescription; return }

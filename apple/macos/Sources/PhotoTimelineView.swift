@@ -299,16 +299,9 @@ struct PhotoMotionPreview: View {
                             Circle().fill(InterfaceStyle.accent).frame(width:8,height:8)
                                 .position(x:timelineX(fraction,width:geometry.size.width),y:lineY)
                         }
-                        #if os(macOS)
                         TimelineHoverArea { controller.hover($0.map(Double.init)) }
                             .frame(width:max(0,geometry.size.width-2*timelineInset(geometry.size.width)),height:18)
                             .position(x:geometry.size.width/2,y:lineY)
-                        #else
-                        Color.clear.contentShape(Rectangle())
-                            .gesture(DragGesture(minimumDistance:0).onChanged { value in
-                                controller.hover(Double(value.location.x/max(1,geometry.size.width)))
-                            }.onEnded { _ in controller.hover(nil) })
-                        #endif
                         if direction == "to-apple" {
                             ForEach(CoverTimelineGroup.layout(original:controller.originalCoverTime,candidates:controller.candidates,
                                 duration:duration,width:geometry.size.width)) { group in

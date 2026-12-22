@@ -162,7 +162,7 @@ final class MacPlatformServices: NSObject {
     private var settingsDialogParent: NSWindow? {
         guard let window = window else { return nil }
         if let sheet = window.attachedSheet {
-            guard model.settingsPresented || model.migrationReviewPresented, sheet.attachedSheet == nil else { return nil }
+            guard model.migrationReviewPresented, sheet.attachedSheet == nil else { return nil }
             return sheet
         }
         return window

@@ -91,12 +91,6 @@ struct WorkspaceView: View {
             if furthestStep.rawValue > floor.rawValue { furthestStep = floor }
             if model.workspaceStep.rawValue > furthestStep.rawValue { model.workspaceStep = furthestStep }
         }
-        .onChange(of:model.settingsPresented) { presented in
-            if presented {
-                model.settingsPresented = false
-                model.workspaceStep = !model.migrationTargetConfirmed ? .direction : model.items.isEmpty ? .importPhotos : .conversion
-            }
-        }
         .onChange(of:model.migrationReviewPresented) { presented in
             if presented {
                 model.migrationReviewPresented = false
@@ -127,7 +121,7 @@ struct WorkspaceView: View {
             // Keep the browser mounted across steps so marquee, preview and scroll state survive.
             ZStack {
                 PhotoQueueView(model:model,actions:actions,short:layout.short,scope:queueScope,
-                               showsProcessingScopes:false,selectionEnabled:queueIsVisible && !executionActive)
+                               selectionEnabled:queueIsVisible && !executionActive)
                     .environment(\.workspaceTaskFeedback,AnyView(taskFeedback))
                     .opacity(queueIsVisible ? 1 : 0)
                     .allowsHitTesting(queueIsVisible)

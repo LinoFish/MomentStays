@@ -99,11 +99,11 @@ final class UISnapshotSupport {
                 }
             }
             if CommandLine.arguments.contains("--ui-source-menu") { self.model.sourceMenuRequested = true }
-            if CommandLine.arguments.contains("--ui-output-menu"), let content = self.window.contentView,
-               let arrow = self.descendants(content).first(where: { $0.identifier?.rawValue == "output-mode-button" }) as? NSButton { arrow.performClick(nil) }
             if CommandLine.arguments.contains("--ui-error-preview") { self.model.errorMessage = "示例错误：照片缺少有效封面时间。原片保持不变，可在高级参数中检查时间策略。" }
             if CommandLine.arguments.contains("--ui-report-preview") { self.showReportPreview() }
-            if CommandLine.arguments.contains("--ui-expand-settings") { self.model.settingsPresented = true }
+            if CommandLine.arguments.contains("--ui-expand-settings") {
+                self.model.workspaceStep = !self.model.migrationTargetConfirmed ? .direction : self.model.items.isEmpty ? .importPhotos : .conversion
+            }
             if CommandLine.arguments.contains("--ui-library-preview") { self.showLibraryPreview() }
             if CommandLine.arguments.contains("--ui-recent-preview") { self.showRecentPreview() }
             if CommandLine.arguments.contains("--ui-finish-task") { self.model.configurePreviewTask(.completed,interactive:false) }
@@ -235,7 +235,6 @@ final class UISnapshotSupport {
         return ["source_button_title": sourceButton?.title ?? "", "source_button_enabled":sourceButton?.isEnabled ?? false,
             "file_menu_titles":fileMenu?.items.filter { !$0.isHidden }.map(\.title) ?? [],
             "output_destination":model.settings.destination.rawValue,
-            "output_menu_titles":OutputMenuDiagnostics.titles,"output_menu_selected":OutputMenuDiagnostics.selected,
             "output_path":model.output?.path ?? "", "clear_enabled":!model.sources.isEmpty && !model.isBusy && !model.sharing, "source_button_color": sourceColor, "system_accent_color": systemAccentColor,
             "window_controls_visible": [NSWindow.ButtonType.closeButton,.miniaturizeButton,.zoomButton].allSatisfy { window.standardWindowButton($0)?.isHidden == false },
             "source_menu_opened": SourceMenuDiagnostics.opened,
@@ -386,7 +385,6 @@ final class UISnapshotSupport {
                 try? data.write(to: URL(fileURLWithPath: path + ".json"))
             }
             self.finished = true
-            self.model.settingsPresented = false
             if let sheet = self.window.attachedSheet {
                 self.window.endSheet(sheet); sheet.orderOut(nil)
             }
