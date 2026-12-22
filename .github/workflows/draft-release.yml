@@ -25,6 +25,7 @@ defaults:
 
 jobs:
   version:
+    if: github.event_name == 'pull_request' || (github.event.created && !github.event.deleted)
     runs-on: ubuntu-24.04
     outputs:
       product: ${{ steps.version.outputs.product }}
@@ -54,7 +55,7 @@ jobs:
       - name: Build, package and verify
         run: |
           bash apple/macos/scripts/build_app.sh --universal
-          xcrun lipo -verify_arch arm64 x86_64 dist/MomentStays.app/Contents/MacOS/MomentStays
+          xcrun lipo dist/MomentStays.app/Contents/MacOS/MomentStays -verify_arch arm64 x86_64
           python3 -m pip install --target .build/dmg-tools -r apple/macos/packaging/dmg-requirements.txt
           bash apple/macos/scripts/make_dmg.sh
           (
