@@ -7537,14 +7537,14 @@
         }
       }
     },
-    "Only recognized HONOR motion photo JPEG to Google is supported; import from local files; HEIC and Photos library sources are not supported.": {
+    "Only recognized HONOR Motion Photo and static HDR JPEGs to Google are supported (HONOR EHDR to Ultra HDR is experimental and off by default); import from local files; HEIC and Photos library sources are not supported.": {
       "comment": "core:workspace_state.scope_honor_to_google",
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "仅支持已识别的荣耀实况 JPEG → Google；从本地文件导入，不支持 HEIC 或相册来源。"
+            "value": "仅支持已识别的荣耀实况与静态 HDR JPEG → Google（荣耀 EHDR 转 Ultra HDR 为实验功能，默认关闭）；从本地文件导入，不支持 HEIC 或相册来源。"
           }
         }
       }

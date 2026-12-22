@@ -87,7 +87,7 @@ const SCOPE_TO_ANDROID: &str =
 const SCOPE_ANDROID_TO_ANDROID: &str =
     "仅支持已验证的 Google Motion Photo JPEG → 荣耀；从本地文件导入，不支持 HEIC 或相册来源。";
 const SCOPE_HONOR_TO_GOOGLE: &str =
-    "仅支持已识别的荣耀实况 JPEG → Google；从本地文件导入，不支持 HEIC 或相册来源。";
+    "仅支持已识别的荣耀实况与静态 HDR JPEG → Google（荣耀 EHDR 转 Ultra HDR 为实验功能，默认关闭）；从本地文件导入，不支持 HEIC 或相册来源。";
 
 const HONOR_HDR_LABEL: &str = "荣耀私有 HDR";
 

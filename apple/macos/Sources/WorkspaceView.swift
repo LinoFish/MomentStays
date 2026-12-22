@@ -263,7 +263,7 @@ struct WorkspaceView: View {
     private func directionSupportSummary(_ preset: MigrationTargetPreset) -> String {
         if preset == .apple { return "实况；本地静态 HDR；荣耀/华为 JPEG 连拍。Google/三星连拍、荣耀 EHDR 与其他私有 HDR 为实验支持（默认关闭）。" }
         if preset == .googleToHonor { return "仅 Google 实况 JPEG → 荣耀；不支持 HEIC、相册来源或连拍。" }
-        if preset == .honorToGoogle { return "仅已识别荣耀实况 JPEG → Google；不支持 HEIC、相册来源或连拍。" }
+        if preset == .honorToGoogle { return "仅已识别荣耀实况与静态 HDR JPEG → Google（荣耀 EHDR 为实验支持，默认关闭）；不支持 HEIC、相册来源或连拍。" }
         return "Apple 实况 · " + (preset.vendor.supportsHEIC ? "JPEG / HEIC" : "JPEG") + "；静态 HDR 仅本地已支持类型；不支持连拍转换。"
     }
     private func directionCardTitle(_ preset: MigrationTargetPreset) -> String {
