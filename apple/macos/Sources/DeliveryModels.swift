@@ -247,6 +247,11 @@ final class DeliveryStore {
               let ids = reply["ids"] as? [String] else { return [] }
         return Set(ids)
     }
+    func inspectionVersions(_ ids: [String], scope: String) throws -> [String: String] {
+        let reply = try RustCore.deliveryStore(["action":"inspection-versions", "root":root.path, "ids":ids, "scope":scope])
+        guard let versions = reply["versions"] as? [String: String] else { throw Failure("无法读取图库检查记录") }
+        return versions
+    }
     func inspectionVersion(_ id: String, scope: String) -> String? {
         guard let reply = try? RustCore.deliveryStore(["action":"inspection-version","root":root.path,"id":id,"scope":scope]) else { return nil }
         return reply["version"] as? String

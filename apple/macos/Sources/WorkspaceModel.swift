@@ -1048,6 +1048,31 @@ final class WorkspaceModel: ObservableObject {
 
     func purgeTemporaryFiles() { service.purgeInspections() }
     func stop() { guard canStop else { return }; token.cancel(); phase = .stopping; status = "正在停止，等待资源清理…"; cancelPlatformActivity() }
+    // Serialize writes to the same destination while keeping manual inputs, choices
+    // and results in this model. Only the child receives the monitored sources.
+    func beginMonitoredBatch() -> WorkspaceModel? {
+        guard !isBusy, !sharing, !isPreview, outputIsChosen, migrationTargetConfirmed else { return nil }
+        let child = WorkspaceModel()
+        child.settings = settings
+        child.output = output
+        child.migrationTargetConfirmed = true
+        child.unconvertedExport = unconvertedExport
+        child.unconvertedOutput = unconvertedOutput
+        suspendedWorkspace = (phase, status)
+        token = StopToken()
+        phase = .library
+        status = "正在处理图库变化…"
+        return child
+    }
+
+    private var suspendedWorkspace: (TaskPhase, String)?
+    func endMonitoredBatch() {
+        guard let (previousPhase, previousStatus) = suspendedWorkspace else { return }
+        suspendedWorkspace = nil
+        phase = previousPhase
+        status = previousStatus
+    }
+
     func beginLibraryImport() -> UUID? {
         guard settings.direction != .androidToAndroid && settings.direction != .honorToGoogle, !isBusy, !sharing, !isPreview else { return nil }
         return begin(.library, message: "正在选择图库资源…")
