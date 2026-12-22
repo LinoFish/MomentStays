@@ -194,7 +194,7 @@ pub fn convert(
             source: source_version,
             ..Default::default()
         };
-        timings.measure("validation_and_publish", || {
+        let manifest = timings.measure("validation_and_publish", || {
             publish_checked(
                 native,
                 &stage,
@@ -473,9 +473,13 @@ pub fn convert(
     }
     if legacy {
         names.extend(crate::engine::manual::archive(&data, &photo, stage.path())?);
-        warnings.push("人工定位动态封面，原相机静态照片保留；原EXIF、私有块和尾标在输出目录附属数据中，相册仅接收JPEG/MOV".into());
+        warnings.push(if options.folder_export && !options.export_data_files {
+            "人工定位动态封面，保留原相机静态照片".into()
+        } else {
+            "人工定位动态封面，原相机静态照片保留；原EXIF、私有块和尾标在输出目录附属数据中，相册仅接收JPEG/MOV".into()
+        });
     }
-    let manifest = timings.measure("output_write", || -> Result<Value> {
+    timings.measure("output_write", || -> Result<()> {
         let _ = crate::engine::stamp_output_time(source, &still_path, options.exif_file_times);
         let _ = crate::engine::stamp_output_time(source, &mov_path, options.exif_file_times);
         let mut hashes = BTreeMap::new();
@@ -503,6 +507,7 @@ pub fn convert(
         if let Some(selection) = &options.manual_cover {
             manifest["manual_cover"] = selection.json();
             manifest["original_cover_status"] = json!("unknown");
+            if options.folder_export && !options.export_data_files { manifest["folder_export_media_only"] = json!(true); }
             manifest["preservation"] = json!({"archive":"source-original.bin","source_sha256":source_hash,"reversible":true});
         }
         if let Some(a) = &auxiliary {
@@ -515,7 +520,7 @@ pub fn convert(
             manifest["candidate_photos"] = Value::from(candidate_photos.clone());
         }
         write_json(&manifest, &stage.path().join(MANIFEST))?;
-        Ok(manifest)
+        Ok(())
     })?;
     drop(photo);
     drop(data);
@@ -523,7 +528,7 @@ pub fn convert(
         source: source_version,
         ..Default::default()
     };
-    timings.measure("validation_and_publish", || {
+    let manifest = timings.measure("validation_and_publish", || {
         publish_checked(
             native,
             &stage,
@@ -562,7 +567,7 @@ pub fn convert(
     }
     Ok(json!({
         "status": "converted", "source": s(source), "output": s(target), "timing": timing,
-        "hdr": Value::Object(hdr), "warnings": warnings, "output_files": names_json(&names),
+        "hdr": Value::Object(hdr), "warnings": warnings, "output_files": manifest["output_files"],
         "detail": detail, "verification": manifest,
     }))
 }

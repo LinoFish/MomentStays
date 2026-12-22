@@ -5,7 +5,6 @@ use crate::engine::hdr;
 use crate::engine::identity::SourceVersion;
 use crate::engine::options::{AndroidOptions, ConversionOptions};
 use crate::engine::output::{self, SourceVersions, Stage};
-use crate::engine::paths::stem;
 use crate::engine::{failure, hash_file, read_mapped, Native, StopToken, Timings};
 use crate::{format, sha256_hex, Result};
 use serde_json::{json, Value};
@@ -124,15 +123,7 @@ pub fn convert(
     } else if decoded.timestamp != Some(time) {
         return failure("安卓封面时间校验失败");
     }
-    let name = format!(
-        "{}.MP.{}",
-        stem(source),
-        if config.container == "heic" {
-            "heic"
-        } else {
-            "jpg"
-        }
-    );
+    let name = output::motionphoto_name(source, config.container == "heic");
     let file = stage.path().join(&name);
     crate::engine::write(&file, &result)?;
     let _ = crate::engine::stamp_output_time(source, &file, options.exif_file_times);

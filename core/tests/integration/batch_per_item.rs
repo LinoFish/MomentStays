@@ -137,7 +137,7 @@ fn run_item(
         "preset": preset, "items": [item]}),
     );
     let planned = p["items"][0].clone();
-    let mut req = json!({"mode": "batch", "inputs": inputs, "output": out.join(id),
+    let mut req = json!({"mode": "batch", "folder_export": false, "inputs": inputs, "output": out.join(id),
         "direction": p["direction"], "vendor": p["effective_options"]["android"]["vendor"],
         "include_report_data": true, "concurrency": 1, "outcome": {"result_files": true}});
     if let Some(r) = rows {
@@ -240,7 +240,7 @@ fn one_call_per_item_answers_the_outcome_and_its_files() {
     assert!(slash(Path::new(files[0].as_str().unwrap())).contains("/u4/"));
     // Without `result_files` the reply is what it was (no paths, manifest names only).
     let reply = call(
-        json!({"mode": "batch", "inputs": [pair.join("Motion One.jpg"), pair.join("Motion One.mov")],
+        json!({"mode": "batch", "folder_export": false, "inputs": [pair.join("Motion One.jpg"), pair.join("Motion One.mov")],
         "output": out.join("u5"), "direction": "to-android", "include_report_data": true, "outcome": {}}),
     );
     assert!(reply["outcome"]["items"][0].get("result_files").is_none());
@@ -249,7 +249,7 @@ fn one_call_per_item_answers_the_outcome_and_its_files() {
         "Motion One.mov"
     );
     let reply = call(
-        json!({"mode": "batch", "inputs": [pair.join("Motion One.jpg"), pair.join("Motion One.mov")],
+        json!({"mode": "batch", "folder_export": false, "inputs": [pair.join("Motion One.jpg"), pair.join("Motion One.mov")],
         "output": out.join("u6"), "direction": "to-android", "include_report_data": true}),
     );
     assert!(reply.get("outcome").is_none());

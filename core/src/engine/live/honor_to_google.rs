@@ -239,7 +239,7 @@ pub fn convert(
     };
     let timing = super::transfer::cover(video, time)?;
     let stage = Stage::new(target)?;
-    let name = format!("{}.MP.jpg", paths::stem(source));
+    let name = output::motionphoto_name(source, false);
     write(&stage.path().join(&name), &result)?;
     let _ = crate::engine::stamp_output_time(
         source,

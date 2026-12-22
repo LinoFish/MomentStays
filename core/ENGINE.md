@@ -239,7 +239,15 @@ item `classification` (`motion|static|static-hdr|time-repair|unknown|
 burst-leader|burst-follower`), `action` (`convert|skip-static|follow|inspect|
 reject`), `reason` (`motion`, `unconfirmed`, `not-scanned`, `stale-scan`,
 `static`, `not-motion`, `nested`, `hidden`, `not-photo`, `duplicate`, …),
-`target`, `expected_names`, `burst_leader` and `clash`. With `layout`
+`target`, `expected_names`, `burst_leader` and `clash`. Folder exports
+use the selected directory as `target` for flat items. `flat_namespace`
+is their stable filename prefix, and `data_file` names the optional
+manifest. `batch` and mirror plans default to folder export. Set
+`folder_export: false` for internal package workflows. Per-item plans
+default to package layout. Folder exports default to media only, and
+`export_data_files: true` adds the available manifests, reports, and
+archives. Apple Live Photo conversions retain their paired directory.
+With `layout`
 `per-item` each item is planned alone, as its own run is (no burst group
 spans two items). Instead of `direction`, `preset` takes a target preset as
 the user picked it (case-insensitive; `apple` → `to-apple`, any other →
@@ -378,7 +386,7 @@ A batch accepts either one `manual_cover` or a normalized-source-path keyed `man
 
 Legacy conversion preserves the camera still coding, writes `selected-user-frame` timing provenance, and archives the complete original source, original EXIF segments, private gap and trailer as hash-protected `legacy_*` output roles. These attachments and the required manifest are retained even when optional JSON export is disabled. Missing/tampered attachments reject verify/resume; publication and overwrite remain atomic and cancellation-safe. Photos receives only JPEG/MOV; App sharing packages the complete result as a ZIP.
 
-The unified `momentstays` CLI keeps `momentstays_core` (`rlib`/`staticlib`) free of CLI parsing while sharing `engine` and `platform::SystemNative` (native codec availability depends on OS): `momentstays driver` dispatches stdin/stdout JSON through `engine::request`; `momentstays batch` runs `engine::batch::run` (`.livephoto`/`.motionphoto` packages, manifests, resume, bursts, static HDR); `momentstays scan` runs `engine::batch::scan` and emits `engine::request::row_json` rows; `momentstays motion-to-live`, `to-motion` and `vendor` keep single-file / flat-directory CLI ergonomics while delegating HDR, still packaging, movie remux/cover verification and Android assembly to `engine::{hdr,still,movie,live::motion,live::to_android}`. Lower-level container tools (`inspect`, `extract`, `bench`, `to-live`, `boxes`) stay direct and byte-level. Python remains a packaging/fixture/test harness tool, not the App conversion runtime.
+The unified `momentstays` CLI keeps `momentstays_core` (`rlib`/`staticlib`) free of CLI parsing while sharing `engine` and `platform::SystemNative` (native codec availability depends on OS): `momentstays driver` dispatches stdin/stdout JSON through `engine::request`; `momentstays batch` runs `engine::batch::run` (Apple Live Photo packages, flat media exports, optional manifests and reports via `--data-files`, verified resume, bursts, static HDR); `momentstays scan` runs `engine::batch::scan` and emits `engine::request::row_json` rows; `momentstays motion-to-live`, `to-motion` and `vendor` keep single-file / flat-directory CLI ergonomics while delegating HDR, still packaging, movie remux/cover verification and Android assembly to `engine::{hdr,still,movie,live::motion,live::to_android}`. Lower-level container tools (`inspect`, `extract`, `bench`, `to-live`, `boxes`) stay direct and byte-level. Python remains a packaging/fixture/test harness tool, not the App conversion runtime.
 
 Message codes (`crate::messages`, catalog `core/messages/catalog.json`): the
 core's user-facing texts (plans, reasons, details, errors) stay the exact

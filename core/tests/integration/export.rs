@@ -24,7 +24,7 @@ fn original(p: &Path) -> Value {
     json!({"source":p,"source_kind":"local","scan_row":request::row_json(&scanrow::scan_file(&NoNative,p,"",None))})
 }
 fn prepare(items: Vec<Value>) -> Value {
-    call(json!({"mode":"export-plan","kind":"originals","items":items}))
+    call(json!({"mode":"export-plan","kind":"originals","folder_export":false,"items":items}))
 }
 fn execute(plan: &Value, out: &Path, policy: &str) -> Value {
     call(
@@ -51,7 +51,7 @@ fn result(dir: &Path, sidecars: bool) -> Value {
 }
 fn result_plan(entry: &Value) -> Value {
     call(
-        json!({"mode":"export-plan","kind":"results","items":[{"source":entry["output"],"verification":entry["verification"]}]}),
+        json!({"mode":"export-plan","kind":"results","folder_export":false,"items":[{"source":entry["output"],"verification":entry["verification"]}]}),
     )
 }
 fn output(r: &Value) -> PathBuf {
@@ -429,4 +429,224 @@ fn adding_pair_candidate_after_plan_invalidates_it() {
         execute(&p, &d.0.join("out"), "cancel")["counts"]["failed"],
         1
     );
+}
+
+#[test]
+fn flat_originals_resolve_same_names_and_existing_files_per_group() {
+    let d = Dir::new("flat-originals");
+    let a = photo(&d.0.join("a"), "same.jpg");
+    let b = photo(&d.0.join("b"), "same.jpg");
+    let out = d.0.join("out");
+    let items = vec![original(&a), original(&b)];
+    let p = call(json!({"mode":"export-plan","kind":"originals","items":items}));
+    assert_eq!(p["plans"].as_array().unwrap().len(), 2);
+    assert!(p["plans"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|p| p["flat"] == true));
+    let first = execute(&p, &out, "cancel");
+    assert_eq!(first["counts"]["copied"], 2, "{first}");
+    let mut contents: Vec<_> = std::fs::read_dir(&out)
+        .unwrap()
+        .map(|p| p.unwrap().path())
+        .collect();
+    contents.sort();
+    assert_eq!(contents.len(), 2);
+    assert!(contents
+        .iter()
+        .all(|p| p.is_file() && p.extension().unwrap() == "jpg"));
+    assert_eq!(execute(&p, &out, "resume")["counts"]["resumed"], 2);
+    std::fs::write(&contents[0], b"existing").unwrap();
+    let unrelated = out.join("same.jpg");
+    std::fs::write(&unrelated, b"unrelated").unwrap();
+    assert_eq!(execute(&p, &out, "skip")["counts"]["skipped"], 2);
+    let res = execute(&p, &out, "resume");
+    assert_eq!(res["counts"]["failed"], 1);
+    assert_eq!(res["counts"]["resumed"], 1);
+    assert_eq!(std::fs::read(&contents[0]).unwrap(), b"existing");
+    assert_eq!(execute(&p, &out, "overwrite")["counts"]["copied"], 2);
+    assert_eq!(std::fs::read(&unrelated).unwrap(), b"unrelated");
+
+    let with_data = call(
+        json!({"mode":"export-plan","kind":"originals","items":items,"export_data_files":true}),
+    );
+    let out = d.0.join("with-data");
+    assert_eq!(execute(&with_data, &out, "cancel")["counts"]["copied"], 2);
+    assert_eq!(
+        std::fs::read_dir(out)
+            .unwrap()
+            .filter(|p| p.as_ref().unwrap().path().extension().unwrap() == "json")
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn folder_results_keep_apple_pair_and_gate_attachments() {
+    let d = Dir::new("folder-live");
+    let entry = result(&d.0, true);
+    let folder = PathBuf::from(entry["output"].as_str().unwrap());
+    std::fs::write(folder.join("extra.json"), b"{}").unwrap();
+    let items = json!([{"source":folder,"verification":entry["verification"]}]);
+    for data in [false, true] {
+        let req =
+            json!({"mode":"export-plan","kind":"results","items":items,"export_data_files":data});
+        let plan = call(req);
+        assert_eq!(plan["plans"][0]["flat"], false);
+        let export = execute(&plan, &d.0.join(format!("live-{data}")), "cancel");
+        assert_eq!(export["counts"]["copied"], 1, "{export}");
+        let dir = output(&export);
+        assert!(dir.join("source.jpg").is_file());
+        assert!(dir.join("source.mov").is_file());
+        assert_eq!(dir.join("manifest.json").exists(), data);
+        assert_eq!(dir.join("extra.json").exists(), data);
+        assert_eq!(dir.join(".momentstays-export.json").exists(), data);
+    }
+}
+
+#[test]
+fn flat_conversion_preview_and_publication_agree_and_history_is_scoped() {
+    let d = Dir::new("flat-batch");
+    let mut sources = Vec::new();
+    for parent in ["a", "b"] {
+        let source = photo(&d.0.join(parent), "same.jpg");
+        std::fs::write(
+            &source,
+            engine::hdr::ultra(
+                &std::fs::read(&source).unwrap(),
+                &b64("tests/fixtures-pycli/base.jpg.b64"),
+                2.0,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        sources.push(source);
+    }
+    let rows = call(json!({"mode":"scan","inputs":sources,"full_rows":true}))["rows"].clone();
+    let items: Vec<_> = rows.as_array().unwrap().iter().enumerate()
+        .map(|(i, row)| json!({"id":i.to_string(),"path":row["source"],"row":row,"version":row["version"]})).collect();
+
+    for data in [false, true] {
+        let out =
+            momentstays_core::engine::paths::normalized(&d.0.join(format!("converted-{data}")));
+        let preview =
+            call(json!({"mode":"batch-plan","items":items,"output":out,"export_data_files":data}));
+        let req = json!({"mode":"batch","inputs":sources,"scan_rows":rows,"output":out,"include_report_data":true,"export_data_files":data});
+        let result = call(req.clone());
+        assert_eq!(result["counts"]["copied"], 2, "{result}");
+        let files = result["report_data"]["files"].as_array().unwrap();
+        assert_eq!(
+            std::fs::read_dir(&out).unwrap().count(),
+            if data { 5 } else { 2 }
+        );
+        assert_eq!(result["report"].is_string(), data);
+        for entry in files {
+            let target = preview["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|p| p["path"] == entry["source"])
+                .unwrap();
+            let verification = &entry["verification"];
+            assert_eq!(target["target"], entry["output"]);
+            assert_eq!(target["flat_namespace"], verification["flat_namespace"]);
+            assert_eq!(target["data_file"], verification["data_file"]);
+            assert!(out
+                .join(entry["output_files"]["static"].as_str().unwrap())
+                .is_file());
+            call(json!({"mode":"verify","input":out,"verification":verification}));
+        }
+        assert_eq!(call(req)["counts"]["copied"], 2); // unchanged static results count as copies
+        let items: Vec<_> = files
+            .iter()
+            .map(|f| json!({"source":f["output"],"verification":f["verification"]}))
+            .collect();
+        let plan = call(json!({"mode":"export-plan","kind":"results","items":items}));
+        let export = d.0.join(format!("history-{data}"));
+        assert_eq!(execute(&plan, &export, "cancel")["counts"]["copied"], 2);
+        assert_eq!(std::fs::read_dir(&export).unwrap().count(), 2);
+        let plan = call(
+            json!({"mode":"export-plan","kind":"results","items":items,"export_data_files":true}),
+        );
+        let export = d.0.join(format!("history-with-data-{data}"));
+        assert_eq!(execute(&plan, &export, "cancel")["counts"]["copied"], 2);
+        assert_eq!(std::fs::read_dir(&export).unwrap().count(), 4);
+        for unit in plan["plans"].as_array().unwrap() {
+            let manifest = export.join(unit["data_file"].as_str().unwrap());
+            let verification: Value =
+                serde_json::from_slice(&std::fs::read(manifest).unwrap()).unwrap();
+            call(json!({"mode":"verify","input":export,"verification":verification}));
+        }
+    }
+}
+
+#[test]
+fn flat_burst_media_and_archives_publish_as_one_group() {
+    let d = Dir::new("flat-burst");
+    let a = photo(&d.0.join("in"), "IMG_20230108_205201_BURST003_COVER.JPG");
+    let b = photo(&d.0.join("in"), "IMG_20230108_205201_BURST007.JPG");
+    for data in [false, true] {
+        let out = d.0.join(format!("burst-{data}"));
+        let result = call(
+            json!({"mode":"batch","inputs":[a,b],"output":out,"include_report_data":true,"export_data_files":data}),
+        );
+        assert_eq!(result["counts"]["converted"], 2, "{result}");
+        let entry = &result["report_data"]["files"][0];
+        let verification = &entry["verification"];
+        assert_eq!(
+            verification["output_files"].as_object().unwrap().len(),
+            if data { 4 } else { 2 }
+        );
+        assert_eq!(
+            std::fs::read_dir(&out).unwrap().count(),
+            if data { 6 } else { 2 }
+        );
+        call(json!({"mode":"verify","input":out,"verification":verification}));
+        let name = entry["burst"]["members"][0]["file"].as_str().unwrap();
+        std::fs::write(out.join(name), b"conflict").unwrap();
+        let skip = call(
+            json!({"mode":"batch","inputs":[a,b],"output":out,"existing_output":"skip","export_data_files":data}),
+        );
+        assert_eq!(skip["counts"]["skipped"], 2);
+        assert_eq!(std::fs::read(out.join(name)).unwrap(), b"conflict");
+    }
+}
+
+#[test]
+fn overwrite_rolls_back_an_original_group_when_a_member_path_is_a_directory() {
+    let d = Dir::new("flat-rollback");
+    let a = photo(&d.0.join("in"), "IMG_20230108_205201_BURST003_COVER.JPG");
+    let b = photo(&d.0.join("in"), "IMG_20230108_205201_BURST007.JPG");
+    let plan =
+        call(json!({"mode":"export-plan","kind":"originals","items":[original(&a),original(&b)]}));
+    let out = d.0.join("out");
+    std::fs::create_dir(&out).unwrap();
+    let names = plan["plans"][0]["output_names"].as_array().unwrap();
+    let first = out.join(names[0].as_str().unwrap());
+    let second = out.join(names[1].as_str().unwrap());
+    std::fs::write(&first, b"original destination").unwrap();
+    std::fs::create_dir(&second).unwrap();
+    std::fs::write(second.join("unrelated"), b"keep").unwrap();
+    assert_eq!(execute(&plan, &out, "overwrite")["counts"]["failed"], 2);
+    assert_eq!(std::fs::read(first).unwrap(), b"original destination");
+    assert_eq!(std::fs::read(second.join("unrelated")).unwrap(), b"keep");
+    assert_eq!(std::fs::read_dir(out).unwrap().count(), 2);
+}
+
+#[test]
+fn folder_batch_converts_apple_pair_to_flat_android_media() {
+    let d = Dir::new("flat-android");
+    let entry = result(&d.0, false);
+    let out = d.0.join("android");
+    let request = json!({"mode":"batch","inputs":[entry["output"]],"output":out,
+        "direction":"to-android","include_report_data":true});
+    let reply = call(request.clone());
+    assert_eq!(reply["counts"]["converted"], 1, "{reply}");
+    assert!(reply["report"].is_null());
+    let file = &reply["report_data"]["files"][0];
+    let output = out.join(file["output_files"]["motionphoto"].as_str().unwrap());
+    assert_eq!(std::fs::read_dir(&out).unwrap().count(), 1);
+    assert!(momentstays_core::format::parse(&std::fs::read(output).unwrap()).is_ok());
+    assert_eq!(call(request)["counts"]["resumed"], 1);
 }

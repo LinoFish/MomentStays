@@ -1,17 +1,18 @@
 //! The workflow column (macOS `workflowSidebar`): "Workflow" header with
-//! "Step n of 5", the five-step list, Back + primary action, the hint, and
-//! the current step's panel in an `AdwNavigationView` (one page per step).
+//! "Step n of 5", circular-badge five-step list, Back + primary action, hint,
+//! and the current step's panel inside an `AdwNavigationView`.
 
-use super::direction::{preset_title, vendor_title};
+use super::direction::{direction_icon, make_tag, preset_title};
 use super::Shared;
 use crate::i18n::{fill, gettext};
 use crate::model::flow::{Advance, Step};
+use crate::model::plan::import_scope_description;
 use crate::model::settings::{
     CandidateDelivery, Container, Direction, ExistingOutput, ExportMode, Preset, Unconverted,
     Vendor, VideoTrack,
 };
 use adw::prelude::*;
-use gtk::glib;
+use gtk::{gio, glib};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -63,10 +64,13 @@ impl FlowColumn {
         ))]);
         let mut rows = Vec::new();
         for step in Step::ALL {
-            let number = gtk::Label::new(Some(&step.number().to_string()));
+            let number = gtk::Label::builder()
+                .label(step.number().to_string())
+                .halign(gtk::Align::Center)
+                .valign(gtk::Align::Center)
+                .build();
+            number.add_css_class("step-badge");
             number.add_css_class("numeric");
-            number.add_css_class("caption-heading");
-            number.set_width_chars(2);
             let title = gtk::Label::builder()
                 .label(gettext(step.title()))
                 .xalign(0.0)
@@ -89,8 +93,6 @@ impl FlowColumn {
         back.set_tooltip_text(Some(&gettext(
             "Go back one step, keeping the current selection and settings",
         )));
-        // The column is 264–300 pt: long localized titles ellipsize
-        // instead of widening it (macOS `minimumScaleFactor`).
         let primary_label = gtk::Label::builder()
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .build();
@@ -100,15 +102,22 @@ impl FlowColumn {
         commands.append(&back);
         commands.append(&primary);
         let hint = label("", &["caption", "dim-label"]);
-        hint.set_height_request(28);
+        hint.set_lines(2);
+        hint.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        hint.set_margin_top(2);
         hint.set_valign(gtk::Align::Start);
 
         let top = gtk::Box::new(gtk::Orientation::Vertical, 10);
-        top.set_margin_start(12);
-        top.set_margin_end(12);
+        top.set_margin_start(14);
+        top.set_margin_end(14);
         top.set_margin_top(6);
         top.set_margin_bottom(12);
-        top.append(&steps);
+        let steps_scroll = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_height(true)
+            .child(&steps)
+            .build();
+        top.append(&steps_scroll);
         top.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         top.append(&commands);
         top.append(&hint);
@@ -139,6 +148,7 @@ impl FlowColumn {
         content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         content.append(&nav);
         let root = adw::ToolbarView::new();
+        root.set_top_bar_style(adw::ToolbarStyle::Flat);
         root.add_top_bar(&header);
         root.set_content(Some(&content));
         FlowColumn {
@@ -184,7 +194,6 @@ pub fn connect(app: &Shared) {
     app.w.flow.primary.connect_clicked(move |_| primary(&a));
 }
 
-/// The primary button (macOS `advance`), or Stop while busy.
 pub fn primary(app: &Shared) {
     let f = app.facts();
     if f.running {
@@ -208,7 +217,6 @@ pub fn primary(app: &Shared) {
     super::sync(app);
 }
 
-/// Update the column for the current state.
 pub fn sync(app: &Shared) {
     let w = &app.w.flow;
     let flow = app.flow.get();
@@ -229,10 +237,10 @@ pub fn sync(app: &Shared) {
         let current = *s == step;
         if current {
             w.steps.select_row(Some(row));
-            number.add_css_class("accent");
+            number.add_css_class("current");
             title.add_css_class("heading");
         } else {
-            number.remove_css_class("accent");
+            number.remove_css_class("current");
             title.remove_css_class("heading");
         }
         row.set_tooltip_text(Some(&if flow.can_visit(*s, &f) {
@@ -287,7 +295,6 @@ pub fn sync(app: &Shared) {
     super::direction::sync(app);
 }
 
-/// Push or pop pages so the navigation stack is steps 1…`step`.
 fn navigate(app: &Shared, step: Step) {
     let w = &app.w.flow;
     let shown = w.shown.get();
@@ -319,7 +326,7 @@ fn panel_key(app: &Shared, step: Step) -> String {
         ),
         Step::Import => format!(
             "2|{:?}|{}|{}|{:?}|{}|{}",
-            app.sources.borrow().folders(),
+            app.sources.borrow().entries(),
             app.scanning.get(),
             app.queue.borrow().len(),
             app.queue.borrow().source(),
@@ -329,12 +336,12 @@ fn panel_key(app: &Shared, step: Step) -> String {
         Step::Features => {
             let avail = app.with_plan(|p| {
                 (
-                    p.available_live(),
-                    p.available_burst(),
-                    p.available_honor_ehdr(),
-                    p.available_hdr(),
-                    p.available_time(),
-                    p.available_metadata_time(),
+                    p.available_live,
+                    p.available_burst,
+                    p.available_honor_ehdr,
+                    p.available_hdr,
+                    p.available_time,
+                    p.available_metadata_time,
                 )
             });
             format!(
@@ -373,10 +380,11 @@ fn panel_key(app: &Shared, step: Step) -> String {
             "5|{}|{}|{:?}|{:?}|{}",
             running,
             app.stopping.get(),
-            app.last
-                .borrow()
-                .as_ref()
-                .map(|l| (&l.summary, l.originals)),
+            app.last.borrow().as_ref().map(|l| (
+                &l.report.summary,
+                l.report.cancelled,
+                l.originals
+            )),
             app.progress.borrow(),
             app.output.borrow().is_some()
         ),
@@ -400,8 +408,6 @@ fn rebuild(app: &Shared, step: Step) {
     container.append(&panel);
 }
 
-/// Re-sync after a panel control changed, outside its signal handler
-/// (the panel may be rebuilt).
 fn later(app: &Shared) {
     let a = app.clone();
     glib::idle_add_local_once(move || super::sync(&a));
@@ -409,10 +415,10 @@ fn later(app: &Shared) {
 
 fn panel_box() -> gtk::Box {
     let b = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    b.set_margin_start(12);
-    b.set_margin_end(12);
-    b.set_margin_top(12);
-    b.set_margin_bottom(12);
+    b.set_margin_start(14);
+    b.set_margin_end(14);
+    b.set_margin_top(14);
+    b.set_margin_bottom(14);
     b
 }
 
@@ -421,44 +427,76 @@ fn panel_box() -> gtk::Box {
 fn direction_panel(app: &Shared) -> gtk::Widget {
     let b = panel_box();
     let confirmed = app.target_confirmed.get();
-    b.append(&label(
-        &gettext(if confirmed {
-            "Selected Direction"
-        } else {
-            "Choose a conversion direction first"
-        }),
-        &["heading"],
-    ));
+    let title = if confirmed {
+        gettext("Selected Direction")
+    } else {
+        gettext("Choose a conversion direction first")
+    };
+    b.append(&label(&title, &["heading"]));
+    let card = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    card.add_css_class("inspector-card");
+    let inner = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    inner.set_margin_start(14);
+    inner.set_margin_end(14);
+    inner.set_margin_top(12);
+    inner.set_margin_bottom(12);
     if confirmed {
         let preset = app.settings.borrow().preset();
-        b.append(&label(&preset_title(preset), &["heading"]));
-        b.append(&label(
-            &import_scope(app.settings.borrow().direction),
-            &["dim-label"],
+        let icon = gtk::Image::from_icon_name(direction_icon(preset));
+        icon.set_pixel_size(16);
+        let badge = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        badge.add_css_class("direction-icon-badge");
+        badge.add_css_class("selected");
+        badge.set_valign(gtk::Align::Center);
+        badge.set_hexpand(false);
+        icon.set_hexpand(true);
+        badge.append(&icon);
+        let title_col = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        title_col.set_hexpand(true);
+        title_col.append(&label(&preset_title(preset), &["heading"]));
+        if preset.is_experimental() {
+            let tag = make_tag(&gettext("Experimental"), true);
+            tag.set_halign(gtk::Align::Start);
+            title_col.append(&tag);
+        }
+        let head = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        head.append(&badge);
+        head.append(&title_col);
+        inner.append(&head);
+        inner.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        inner.append(&label(&gettext("Import Scope"), &["caption", "heading"]));
+        inner.append(&label(
+            &import_scope_description(app.settings.borrow().direction),
+            &["caption", "dim-label"],
         ));
     } else {
-        b.append(&label(
+        let icon = gtk::Image::from_icon_name("go-previous-symbolic");
+        icon.add_css_class("accent");
+        icon.set_valign(gtk::Align::Start);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        row.append(&icon);
+        row.append(&label(
             &gettext("Choose a source and target on the left. Import options depend on this direction; choose processing features after importing."),
-            &["dim-label"],
+            &["caption", "dim-label"],
         ));
+        inner.append(&row);
     }
+    card.append(&inner);
+    b.append(&card);
+
     if !app.sources.borrow().paths().is_empty() {
-        b.append(&label(
+        let icon = gtk::Image::from_icon_name("view-refresh-symbolic");
+        icon.add_css_class("dim-label");
+        icon.set_valign(gtk::Align::Start);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        row.append(&icon);
+        row.append(&label(
             &gettext("Changing direction reuses valid inspection data and rechecks eligibility. Sources and selections are retained; incompatible items show a reason."),
             &["caption", "dim-label"],
         ));
+        b.append(&row);
     }
     b.upcast()
-}
-
-/// macOS `importScopeDescription`, without Photos library sources.
-fn import_scope(d: Direction) -> String {
-    gettext(match d {
-        Direction::ToApple => "Local JPEG/HEIC motion photos, supported HDR, and bursts. Ordinary stills can be processed for dates only or exported unchanged in the next step.",
-        Direction::ToAndroid => "Import complete Apple Live Photos (image and adjacent MOV). Static HDR follows the supported processing path.",
-        Direction::AndroidToAndroid => "Verified Google Motion Photo JPEG → HONOR only, from local files. HEIC is unsupported.",
-        Direction::HonorToGoogle => "Recognized HONOR Motion Photo JPEG → Google only, from local files. HEIC is unsupported.",
-    })
 }
 
 // ---- Step 2 -------------------------------------------------------------
@@ -466,14 +504,14 @@ fn import_scope(d: Direction) -> String {
 fn sources_panel(app: &Shared) -> gtk::Widget {
     let b = panel_box();
     b.set_spacing(10);
-    let folders = app.sources.borrow().folders().to_vec();
+    let entries = app.sources.borrow().entries().to_vec();
     let busy = app.busy();
 
     let head = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     let title = label(&gettext("Sources"), &["heading"]);
     title.set_hexpand(true);
     head.append(&title);
-    let menu = gtk::gio::Menu::new();
+    let menu = gio::Menu::new();
     menu.append(Some(&gettext("Rescan Sources")), Some("win.rescan"));
     menu.append(
         Some(&gettext("Clear Sources and List")),
@@ -484,33 +522,43 @@ fn sources_panel(app: &Shared) -> gtk::Widget {
         .menu_model(&menu)
         .tooltip_text(gettext("Rescan or clear sources"))
         .css_classes(["flat"])
-        .sensitive(!folders.is_empty() && !busy)
+        .sensitive(!entries.is_empty() && !busy)
         .build();
     more.update_property(&[gtk::accessible::Property::Label(&gettext("Source Actions"))]);
     head.append(&more);
     b.append(&head);
 
-    let add = gtk::Button::with_label(&gettext(if folders.is_empty() {
+    let add_menu = gio::Menu::new();
+    add_menu.append(Some(&gettext("Add Folder…")), Some("win.add-folder"));
+    add_menu.append(Some(&gettext("Add Photo Files…")), Some("win.add-files"));
+    let add_content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    add_content.set_halign(gtk::Align::Center);
+    add_content.append(&gtk::Image::from_icon_name("list-add-symbolic"));
+    add_content.append(&gtk::Label::new(Some(&gettext(if entries.is_empty() {
         "Add Photos"
     } else {
         "Add Sources…"
-    }));
-    add.set_action_name(Some("win.add-folder"));
-    if folders.is_empty() {
+    }))));
+    add_content.append(&gtk::Image::from_icon_name("pan-down-symbolic"));
+    let add = gtk::MenuButton::builder()
+        .child(&add_content)
+        .menu_model(&add_menu)
+        .sensitive(app.target_confirmed.get() && !busy)
+        .build();
+    if entries.is_empty() {
         add.add_css_class("suggested-action");
     }
-    add.set_sensitive(app.target_confirmed.get() && !busy);
     add.set_tooltip_text(Some(
-        &folders
+        &entries
             .iter()
-            .map(|f| f.path.to_string_lossy().into_owned())
+            .map(|e| e.path.to_string_lossy().into_owned())
             .collect::<Vec<_>>()
             .join("\n"),
     ));
     b.append(&add);
-    if folders.is_empty() {
+    if entries.is_empty() {
         b.append(&label(
-            &gettext("Add folders of photos; subfolders are included."),
+            &gettext("Add files or folders, or drop them into the photo area on the left."),
             &["caption", "dim-label"],
         ));
         return b.upcast();
@@ -536,7 +584,7 @@ fn sources_panel(app: &Shared) -> gtk::Widget {
         &fill(
             &gettext("{sources} sources · {photos} photos"),
             &[
-                ("sources", &folders.len().to_string()),
+                ("sources", &entries.len().to_string()),
                 ("photos", &app.queue.borrow().len().to_string()),
             ],
         ),
@@ -544,7 +592,7 @@ fn sources_panel(app: &Shared) -> gtk::Widget {
     ));
 
     let list = gtk::ListBox::new();
-    list.add_css_class("navigation-sidebar");
+    list.add_css_class("boxed-list");
     let all = adw::ActionRow::builder()
         .title(gettext("All Sources"))
         .activatable(true)
@@ -556,48 +604,55 @@ fn sources_panel(app: &Shared) -> gtk::Widget {
         list.select_row(Some(&all));
     }
     let mut paths = vec![None];
-    for folder in &folders {
+    for entry in &entries {
         let row = adw::ActionRow::builder()
             .title(glib::markup_escape_text(&super::sources::display_name(
-                &folder.path,
+                &entry.path,
             )))
             .activatable(true)
             .build();
-        row.set_tooltip_text(Some(&folder.path.to_string_lossy()));
-        row.add_prefix(&gtk::Image::from_icon_name("folder-symbolic"));
-        let monitor = gtk::Switch::builder()
-            .active(folder.monitoring)
-            .valign(gtk::Align::Center)
-            .tooltip_text(gettext("Watch for Changes"))
-            .build();
-        monitor.update_property(&[gtk::accessible::Property::Label(&gettext(
-            "Watch for Changes",
-        ))]);
-        let a = app.clone();
-        let p = folder.path.clone();
-        monitor
-            .connect_active_notify(move |s| super::sources::set_monitoring(&a, &p, s.is_active()));
-        row.add_suffix(&monitor);
+        row.set_tooltip_text(Some(&entry.path.to_string_lossy()));
+        row.add_prefix(&gtk::Image::from_icon_name(if entry.is_dir {
+            "folder-symbolic"
+        } else {
+            "image-x-generic-symbolic"
+        }));
+        if entry.is_dir {
+            let monitor = gtk::Switch::builder()
+                .active(entry.monitoring)
+                .valign(gtk::Align::Center)
+                .tooltip_text(gettext("Watch for Changes"))
+                .build();
+            monitor.update_property(&[gtk::accessible::Property::Label(&gettext(
+                "Watch for Changes",
+            ))]);
+            let a = app.clone();
+            let p = entry.path.clone();
+            monitor.connect_active_notify(move |s| {
+                super::sources::set_monitoring(&a, &p, s.is_active())
+            });
+            row.add_suffix(&monitor);
+        }
         let remove = gtk::Button::builder()
             .icon_name("list-remove-symbolic")
             .valign(gtk::Align::Center)
-            .tooltip_text(gettext("Remove Folder"))
+            .tooltip_text(gettext("Remove Source"))
             .css_classes(["flat", "circular"])
             .sensitive(!busy)
             .build();
         let a = app.clone();
-        let p = folder.path.clone();
+        let p = entry.path.clone();
         remove.connect_clicked(move |_| {
             let a = a.clone();
             let p = p.clone();
-            glib::idle_add_local_once(move || super::sources::remove_folder(&a, &p));
+            glib::idle_add_local_once(move || super::sources::remove_path(&a, &p));
         });
         row.add_suffix(&remove);
         list.append(&row);
-        if current.as_deref() == Some(folder.path.as_path()) {
+        if current.as_deref() == Some(entry.path.as_path()) {
             list.select_row(Some(&row));
         }
-        paths.push(Some(folder.path.clone()));
+        paths.push(Some(entry.path.clone()));
     }
     let a = app.clone();
     list.connect_row_activated(move |_, row| {
@@ -686,12 +741,12 @@ fn features_panel(app: &Shared) -> gtk::Widget {
     b.set_spacing(18);
     let (live, burst, honor_ehdr, hdr, time, metadata_time) = app.with_plan(|p| {
         (
-            p.available_live(),
-            p.available_burst(),
-            p.available_honor_ehdr(),
-            p.available_hdr(),
-            p.available_time(),
-            p.available_metadata_time(),
+            p.available_live,
+            p.available_burst,
+            p.available_honor_ehdr,
+            p.available_hdr,
+            p.available_time,
+            p.available_metadata_time,
         )
     });
     let s = app.settings.borrow().clone();
@@ -703,9 +758,7 @@ fn features_panel(app: &Shared) -> gtk::Widget {
             &gettext("Live Photo"),
             None,
             s.live_conversion,
-            |a, v| {
-                a.settings.borrow_mut().live_conversion = v;
-            },
+            |a, v| a.update_settings(|s| s.live_conversion = v),
         ));
         if s.live_conversion {
             let exp = adw::ExpanderRow::builder()
@@ -735,9 +788,7 @@ fn features_panel(app: &Shared) -> gtk::Widget {
             &gettext("Burst"),
             None,
             s.burst_conversion,
-            |a, v| {
-                a.settings.borrow_mut().burst_conversion = v;
-            },
+            |a, v| a.update_settings(|s| s.burst_conversion = v),
         ));
         if s.burst_conversion {
             let review = adw::ButtonRow::builder()
@@ -780,10 +831,9 @@ fn features_panel(app: &Shared) -> gtk::Widget {
             .build();
         let a = app.clone();
         exp.connect_enable_expansion_notify(move |e| {
-            let metadata = a.with_plan(|p| p.available_metadata_time());
-            a.settings
-                .borrow_mut()
-                .set_time_options(e.enables_expansion(), metadata, now());
+            let metadata = a.with_plan(|p| p.available_metadata_time);
+            let on = e.enables_expansion();
+            a.update_settings(|s| s.set_time_options(on, metadata, now()));
             later(&a);
         });
         if metadata_time {
@@ -792,7 +842,7 @@ fn features_panel(app: &Shared) -> gtk::Widget {
                 &gettext("Fill missing capture dates (PhotoTime)"),
                 Some(&gettext("Recognize a date or Unix timestamp from the original filename. Fill missing dates only in output copies; existing nonempty dates stay unchanged.")),
                 s.photo_time_repair,
-                |a, v| a.settings.borrow_mut().set_photo_time_repair(v, now()),
+                |a, v| a.update_settings(|s| s.set_photo_time_repair(v, now())),
             );
             repair.set_sensitive(
                 !(live
@@ -812,7 +862,7 @@ fn features_panel(app: &Shared) -> gtk::Widget {
                     s.photo_time_zone
                 )),
                 s.photo_time_synthetic,
-                |a, v| a.settings.borrow_mut().photo_time_synthetic = v,
+                |a, v| a.update_settings(|s| s.photo_time_synthetic = v),
             ));
             exp.add_row(&note_row(&gettext("If a motion container or HDR resource cannot be fully verified, it is not published or split into a still; see Export Preview for the reason.")));
         }
@@ -821,7 +871,7 @@ fn features_panel(app: &Shared) -> gtk::Widget {
             &gettext("Set output file dates from EXIF"),
             Some(&gettext("Independently set creation and modification dates; off by default. After repair, read actual EXIF dates. Without usable EXIF, keep source file dates.")),
             s.exif_file_times,
-            |a, v| a.settings.borrow_mut().exif_file_times = v,
+            |a, v| a.update_settings(|s| s.exif_file_times = v),
         ));
         g.add(&exp);
         b.append(&g);
@@ -833,7 +883,7 @@ fn features_panel(app: &Shared) -> gtk::Widget {
             &gettext("Honor EHDR to Ultra HDR (experimental, off by default)"),
             s.honor_ehdr.then(|| gettext("Independent of Live Photo conversion; converts calibrated static and live Honor EHDR losslessly to standard Ultra HDR. When off, Live Photos are packaged normally with the private extension preserved.")).as_deref(),
             s.honor_ehdr,
-            |a, v| a.settings.borrow_mut().honor_ehdr = v,
+            |a, v| a.update_settings(|s| s.honor_ehdr = v),
         ));
         b.append(&g);
     }
@@ -844,7 +894,7 @@ fn features_panel(app: &Shared) -> gtk::Widget {
             &gettext("Other HDR conversion (legacy / experimental, off by default)"),
             s.legacy_hdr.then(|| gettext("Covers legacy Apple HDR, experimental OPPO UHDR, and similar paths, independent of the Honor EHDR switch. Unsupported items are listed in preview.")).as_deref(),
             s.legacy_hdr,
-            |a, v| a.settings.borrow_mut().legacy_hdr = v,
+            |a, v| a.update_settings(|s| s.legacy_hdr = v),
         ));
         b.append(&g);
     }
@@ -870,9 +920,7 @@ fn apple_options(app: &Shared, s: &crate::model::settings::ExportSettings, exp: 
         &gettext("Output content"),
         &modes,
         s.export_mode,
-        |a, v| {
-            a.settings.borrow_mut().export_mode = v;
-        },
+        |a, v| a.update_settings(|s| s.export_mode = v),
     ));
     if s.export_mode == ExportMode::WithCandidates {
         let items = [
@@ -890,9 +938,7 @@ fn apple_options(app: &Shared, s: &crate::model::settings::ExportSettings, exp: 
             &gettext("High-resolution Cover Output"),
             &items,
             s.candidate_delivery,
-            |a, v| {
-                a.settings.borrow_mut().candidate_delivery = v;
-            },
+            |a, v| a.update_settings(|s| s.candidate_delivery = v),
         ));
     }
     let tracks: Vec<_> = VideoTrack::ALL
@@ -912,9 +958,7 @@ fn apple_options(app: &Shared, s: &crate::model::settings::ExportSettings, exp: 
         &gettext("Video Source"),
         &tracks,
         s.effective_track(),
-        |a, v| {
-            a.settings.borrow_mut().track = v;
-        },
+        |a, v| a.update_settings(|s| s.track = v),
     );
     track.set_sensitive(
         s.export_mode != ExportMode::AuxiliaryOnly
@@ -928,9 +972,15 @@ fn apple_options(app: &Shared, s: &crate::model::settings::ExportSettings, exp: 
         )));
     }
     let note = match s.export_mode {
-        ExportMode::AuxiliaryOnly => Some("Export only the silent auxiliary video, without creating a Live Photo."),
-        _ if s.track == VideoTrack::Secondary => Some("The auxiliary video may contain only one frame and cannot replace the motion video."),
-        ExportMode::WithAuxiliary => Some("The auxiliary video is saved separately as .auxiliary.mov and is not part of the Live Photo pair."),
+        ExportMode::AuxiliaryOnly => {
+            Some("Export only the silent auxiliary video, without creating a Live Photo.")
+        }
+        _ if s.track == VideoTrack::Secondary => {
+            Some("The auxiliary video may contain only one frame and cannot replace the motion video.")
+        }
+        ExportMode::WithAuxiliary => Some(
+            "The auxiliary video is saved separately as .auxiliary.mov and is not part of the Live Photo pair.",
+        ),
         ExportMode::WithCandidates => Some(if s.candidate_delivery == CandidateDelivery::LivePhotos {
             "Each high-resolution cover becomes a separate Live Photo, using more space."
         } else {
@@ -977,23 +1027,18 @@ fn android_options(
         &gettext("Photo Format"),
         &formats,
         s.effective_container(),
-        |a, v| {
-            a.settings.borrow_mut().container = v;
-        },
+        |a, v| a.update_settings(|s| s.container = v),
     ));
     if !s.vendor.supports_heic() {
         exp.add_row(&note_row(&gettext("This vendor supports JPEG only.")));
     }
-    let _ = vendor_title(s.vendor);
     if s.effective_container() == Container::Jpeg {
         exp.add_row(&switch_row(
             app,
             &gettext("Preserve original JPEG encoding"),
             None,
             s.preserve_jpeg,
-            |a, v| {
-                a.settings.borrow_mut().preserve_jpeg = v;
-            },
+            |a, v| a.update_settings(|s| s.preserve_jpeg = v),
         ));
         for (title, value, gain) in [
             (gettext("Main image quality"), s.image_quality, false),
@@ -1006,12 +1051,13 @@ fn android_options(
             let a = app.clone();
             row.connect_value_notify(move |r| {
                 let v = r.value() / 100.0;
-                let mut s = a.settings.borrow_mut();
-                if gain {
-                    s.gain_quality = v;
-                } else {
-                    s.image_quality = v;
-                }
+                a.update_settings(|s| {
+                    if gain {
+                        s.gain_quality = v;
+                    } else {
+                        s.image_quality = v;
+                    }
+                });
             });
             exp.add_row(&row);
         }
@@ -1031,7 +1077,6 @@ fn android_options(
 
 // ---- Step 4 -------------------------------------------------------------
 
-/// A folder and, below it, its Choose Folder… row (fits the 264 pt column).
 fn folder_rows(
     g: &adw::PreferencesGroup,
     title: &str,
@@ -1071,6 +1116,9 @@ fn delivery_panel(app: &Shared) -> gtk::Widget {
         &gettext("Not selected"),
         "win.choose-output",
     );
+    g.add(&note_row(&gettext(
+        "Media files go directly into the selected folder. Apple Live Photos keep their paired folders.",
+    )));
     let unconverted = app.unconverted.get();
     if unconverted != Unconverted::None {
         let items = [
@@ -1103,7 +1151,9 @@ fn delivery_panel(app: &Shared) -> gtk::Widget {
                 "win.choose-unconverted-output",
             );
         } else {
-            g.add(&note_row(&gettext("Use this run's output location, with a separate folder for original resources. Sources are not overwritten, and unchanged exports do not count as conversions.")));
+            g.add(&note_row(&gettext(
+                "Use this conversion’s output location. Unchanged exports are counted separately.",
+            )));
         }
     }
     b.append(&g);
@@ -1128,21 +1178,21 @@ fn delivery_panel(app: &Shared) -> gtk::Widget {
         &gettext("Existing Output"),
         &existing,
         s.existing_output,
-        |a, v| {
-            a.settings.borrow_mut().existing_output = v;
-        },
+        |a, v| a.update_settings(|s| s.existing_output = v),
     );
-    row.set_subtitle(&glib::markup_escape_text(&gettext("Verify and Reuse checks sources, scope, settings, and output files, and continues without reprocessing when they match.")));
+    row.set_subtitle(&glib::markup_escape_text(&gettext(
+        "Verify and Reuse keeps complete results that match the current export.",
+    )));
     row.set_subtitle_lines(0);
     g.add(&row);
     g.add(&switch_row(
         app,
-        &gettext("Write Report Files"),
+        &gettext("Export Additional Data Files"),
         Some(&gettext(
-            "Save the manifest and JSON report next to the results.",
+            "Save available reports, manifests, and source archives with the media.",
         )),
         s.export_data_files,
-        |a, v| a.settings.borrow_mut().export_data_files = v,
+        |a, v| a.update_settings(|s| s.export_data_files = v),
     ));
     b.append(&g);
     b.upcast()
@@ -1152,16 +1202,20 @@ fn delivery_panel(app: &Shared) -> gtk::Widget {
 
 fn results_panel(app: &Shared) -> gtk::Widget {
     let b = panel_box();
+    b.set_spacing(14);
     let running = app.busy();
-    b.append(&label(
-        &gettext(if running {
-            "Running"
-        } else {
-            "This Run's Results"
-        }),
-        &["heading"],
-    ));
     let last = app.last.borrow().clone();
+    let (icon_name, icon_cls) = if running {
+        ("view-refresh-symbolic", "accent")
+    } else if let Some(l) = &last {
+        if !l.report.cancelled && l.report.ok() {
+            ("object-select-symbolic", "success")
+        } else {
+            ("dialog-warning-symbolic", "warning")
+        }
+    } else {
+        ("dialog-information-symbolic", "dim-label")
+    };
     let status = if running {
         let p = app.progress.borrow().clone().unwrap_or_default();
         fill(
@@ -1172,34 +1226,51 @@ fn results_panel(app: &Shared) -> gtk::Widget {
             ],
         )
     } else if let Some(l) = &last {
-        gettext(if l.summary.cancelled {
-            "Stopped"
-        } else if l.summary.ok() {
-            "Conversion Complete"
+        if !l.report.status.is_empty() {
+            l.report.status.clone()
         } else {
-            "Task incomplete"
-        })
+            gettext(if l.report.cancelled {
+                "Stopped"
+            } else if l.report.ok() {
+                "Conversion Complete"
+            } else {
+                "Task incomplete"
+            })
+        }
     } else {
         String::new()
     };
-    b.append(&label(&status, &[]));
+
+    let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    card.add_css_class("inspector-card");
+    let inner = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    inner.set_margin_start(14);
+    inner.set_margin_end(14);
+    inner.set_margin_top(12);
+    inner.set_margin_bottom(12);
+    let head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let icon = gtk::Image::from_icon_name(icon_name);
+    icon.add_css_class(icon_cls);
+    head.append(&icon);
+    head.append(&label(
+        &gettext(if running {
+            "Running"
+        } else {
+            "This Run's Results"
+        }),
+        &["heading"],
+    ));
+    inner.append(&head);
+    if !status.is_empty() {
+        inner.append(&label(&status, &[]));
+    }
     if let Some(l) = &last {
-        let s = &l.summary;
-        b.append(&label(
-            &fill(
-                &gettext("Converted {converted} · Unchanged {copied} · Existing {resumed} · Skipped {skipped} · Failed {failed}"),
-                &[
-                    ("converted", &s.converted.to_string()),
-                    ("copied", &(s.copied + l.originals.map_or(0, |o| o[0])).to_string()),
-                    ("resumed", &(s.resumed + l.originals.map_or(0, |o| o[1])).to_string()),
-                    ("skipped", &(s.skipped + l.originals.map_or(0, |o| o[2])).to_string()),
-                    ("failed", &(s.failed + l.originals.map_or(0, |o| o[3])).to_string()),
-                ],
-            ),
-            &["caption", "dim-label"],
-        ));
+        let r = &l.report;
+        if !r.summary.is_empty() {
+            inner.append(&label(&r.summary, &["caption", "dim-label"]));
+        }
         if let Some(o) = l.originals {
-            b.append(&label(
+            inner.append(&label(
                 &fill(
                     &gettext("Unchanged export: new {copied} · reused {resumed} · skipped {skipped} · failed {failed}"),
                     &[
@@ -1213,20 +1284,29 @@ fn results_panel(app: &Shared) -> gtk::Widget {
             ));
         }
     }
+    card.append(&inner);
+    b.append(&card);
+
     if !running && (last.is_some() || app.output.borrow().is_some()) {
-        let open = gtk::Button::with_label(&gettext("Open Output Folder"));
-        open.set_halign(gtk::Align::Start);
-        open.set_action_name(Some("win.open-output"));
-        b.append(&open);
-    }
-    if !running && last.as_ref().is_some_and(|l| l.summary.report.is_some()) {
-        let report = gtk::Button::with_label(&gettext("View Full Report"));
-        report.set_halign(gtk::Align::Start);
-        report.set_action_name(Some("win.open-report"));
-        b.append(&report);
+        let g = group(None);
+        g.add(
+            &adw::ButtonRow::builder()
+                .title(gettext("Open Output Folder"))
+                .action_name("win.open-output")
+                .build(),
+        );
+        if last.is_some() {
+            g.add(
+                &adw::ButtonRow::builder()
+                    .title(gettext("View Full Report"))
+                    .action_name("win.open-report")
+                    .build(),
+            );
+        }
+        b.append(&g);
     }
     b.append(&label(
-        &gettext("File generation and unchanged exports are recorded separately; the report in the output folder lists every photo."),
+        &gettext("File generation and unchanged exports are recorded separately. Click a photo for its actual result and reason."),
         &["caption", "dim-label"],
     ));
     b.upcast()

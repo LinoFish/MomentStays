@@ -260,7 +260,9 @@ pub fn view(
         .unwrap_or_default()
         .iter()
         .filter(|f| one_of(host, string(&f["status"]).unwrap_or(""), &EXPORTED))
-        .filter_map(|f| string(&f["output"]))
+        .flat_map(|f| {
+            strings(&f["outputs"]).unwrap_or_else(|| string(&f["output"]).into_iter().collect())
+        })
         .collect();
     json!({"summary": summary, "outputs": outputs})
 }

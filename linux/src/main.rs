@@ -25,7 +25,6 @@ fn main() -> glib::ExitCode {
         .resource_base_path(config::RESOURCE_BASE)
         .flags(gio::ApplicationFlags::HANDLES_OPEN)
         .build();
-    // The brand accent replaces the system accent (style.css / style-dark.css).
     app.connect_startup(|app| {
         let quit = gio::SimpleAction::new("quit", None);
         let a = app.clone();
@@ -43,13 +42,13 @@ fn main() -> glib::ExitCode {
     app.connect_activate(|app| {
         window(app).present();
     });
-    // `momentstays FOLDER…` (or a file manager "Open With") adds source folders.
+    // `momentstays PATH…` (or a file manager "Open With") adds source files and folders.
     app.connect_open(|app, files, _| {
         let window = window(app);
         for file in files {
-            if let Some(path) = file.path().filter(|p| p.is_dir()) {
+            if let Some(path) = file.path().filter(|p| p.exists()) {
                 let arg = path.to_string_lossy().to_variant();
-                WidgetExt::activate_action(&window, "win.add-folder-path", Some(&arg)).ok();
+                WidgetExt::activate_action(&window, "win.add-path", Some(&arg)).ok();
             }
         }
         window.present();
