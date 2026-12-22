@@ -1,6 +1,6 @@
 [package]
 name = "momentstays-gnome"
-version = "2.2.0"
+version = "2.2.1"
 edition = "2021"
 license = "GPL-3.0-only"
 description = "MomentStays (留刻) GNOME app: Android Motion Photos <-> Apple Live Photos"

@@ -1,6 +1,6 @@
 [package]
 name = "momentstays-core"
-version = "2.2.0"
+version = "2.2.1"
 edition = "2021"
 license = "GPL-3.0-only"
 description = "Cross-platform Motion Photo container parser for MomentStays (byte-level, no pixel decode)"

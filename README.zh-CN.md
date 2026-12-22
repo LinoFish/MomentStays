@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <strong>macOS 12+ · 原生 SwiftUI · 本地处理 · 版本 2.2.0</strong>
+  <strong>macOS 12+ · 原生 SwiftUI · 本地处理 · 版本 2.2.1</strong>
 </p>
 
 # 留刻（MomentStays）— 安卓与 iPhone 之间的照片迁移工具
