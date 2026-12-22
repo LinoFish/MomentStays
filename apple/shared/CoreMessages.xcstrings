@@ -14329,6 +14329,18 @@
         }
       }
     },
+    "{p1}; the original private HDR still extension is kept, and the output keeps its motion photo container": {
+      "comment": "core:hdr.original_private_hdr_still_extension_kept_live",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{p1}；原私有 HDR 静态扩展已保留，输出仍保留原实况封装"
+          }
+        }
+      }
+    },
     "{p1}; this frame {p2}": {
       "comment": "core:batch.frame",
       "extractionState": "manual",

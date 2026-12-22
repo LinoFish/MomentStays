@@ -340,6 +340,7 @@ pub fn msgid(code: &str) -> Option<&'static str> {
         "hdr.ultra_hdr_primary_image_gain_map" => N_("Ultra HDR primary image and gain map kept unchanged"),
         "hdr.honor_ehdr_converted_ultra_hdr_experimental" => N_("HONOR EHDR converted to Ultra HDR with the experimental profile, no reference image needed; the primary image encoding and the original private extension are kept. Compared with four official edited images, but full recovery of the original HDR is not proven and local differences may remain"),
         "hdr.original_private_hdr_still_extension_kept" => N_("{p1}; the original private HDR still extension is kept, Apple devices may show only SDR"),
+        "hdr.original_private_hdr_still_extension_kept_live" => N_("{p1}; the original private HDR still extension is kept, and the output keeps its motion photo container"),
         "hdr.private_hdr_conversion_off_honor_still" => N_("Private HDR conversion is off; the HONOR still extension is kept unchanged, Apple devices may show only SDR"),
         "hdr.legacy_hdr_conversion_off" => N_("Legacy HDR conversion is off"),
         "hdr.legacy_hdr_conversion_attempt_did_not" => N_("The legacy HDR conversion attempt did not complete; original format kept"),

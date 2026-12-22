@@ -1661,6 +1661,11 @@
    "en": "{p1}; the original private HDR still extension is kept, Apple devices may show only SDR"
   },
   {
+   "code": "hdr.original_private_hdr_still_extension_kept_live",
+   "zh": "{p1}；原私有 HDR 静态扩展已保留，输出仍保留原实况封装",
+   "en": "{p1}; the original private HDR still extension is kept, and the output keeps its motion photo container"
+  },
+  {
    "code": "hdr.private_hdr_conversion_off_honor_still",
    "zh": "私有 HDR 尝试转换已关闭，荣耀静态扩展原样保留；Apple 设备可能仅显示 SDR",
    "en": "Private HDR conversion is off; the HONOR still extension is kept unchanged, Apple devices may show only SDR"

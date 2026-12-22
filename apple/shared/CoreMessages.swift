@@ -354,6 +354,7 @@ hdr.heic_image_encoding_color_orientation_properties	HEIC image encoding, color 
 hdr.ultra_hdr_primary_image_gain_map	Ultra HDR primary image and gain map kept unchanged	Ultra HDR 主图及增益图原样保留
 hdr.honor_ehdr_converted_ultra_hdr_experimental	HONOR EHDR converted to Ultra HDR with the experimental profile, no reference image needed; the primary image encoding and the original private extension are kept. Compared with four official edited images, but full recovery of the original HDR is not proven and local differences may remain	荣耀 EHDR 已按实验配置转为 Ultra HDR，无需参考图；主图编码及原私有扩展均已保留。已比较四组官方编辑成片，但未证明完整原 HDR 还原，局部差异仍可能存在
 hdr.original_private_hdr_still_extension_kept	{p1}; the original private HDR still extension is kept, Apple devices may show only SDR	{p1}；原私有 HDR 静态扩展已保留，Apple 设备可能仅显示 SDR
+hdr.original_private_hdr_still_extension_kept_live	{p1}; the original private HDR still extension is kept, and the output keeps its motion photo container	{p1}；原私有 HDR 静态扩展已保留，输出仍保留原实况封装
 hdr.private_hdr_conversion_off_honor_still	Private HDR conversion is off; the HONOR still extension is kept unchanged, Apple devices may show only SDR	私有 HDR 尝试转换已关闭，荣耀静态扩展原样保留；Apple 设备可能仅显示 SDR
 hdr.legacy_hdr_conversion_off	Legacy HDR conversion is off	旧版 HDR 转换已关闭
 hdr.legacy_hdr_conversion_attempt_did_not	The legacy HDR conversion attempt did not complete; original format kept	旧 HDR 尝试转换未完成，原格式已保留
