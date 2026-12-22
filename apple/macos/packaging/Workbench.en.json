@@ -1010,7 +1010,16 @@
     "HDR 按实际能力处理；旧版及实验性私有 HDR 转换已启用，无法处理时记录忽略原因，不阻断其他已支持步骤": "HDR follows available capabilities; legacy and experimental private HDR conversion is enabled, and unsupported HDR is reported and ignored without blocking other supported steps",
     "HDR 按标准兼容路径处理；其他旧版及实验性私有 HDR 转换未启用或不适用于当前输出": "HDR follows the standard compatibility path; other legacy and experimental private HDR conversions are off or do not apply to this output",
     "仅支持下列已验证路线。实况、HDR、连拍的实际可执行范围以扫描和预览为准；荣耀 EHDR 与其他私有 HDR 均为实验功能，默认关闭且独立开关控制，不支持任意安卓互转。": "Only the verified routes below are supported. Actual Live Photo, HDR, and burst eligibility is determined during scan and preview; HONOR EHDR and other private HDR conversions are experimental, off by default, and controlled by separate switches. Arbitrary Android-to-Android conversion is not supported.",
-    "实况；本地静态 HDR；荣耀/华为 JPEG 连拍。Google/三星连拍、荣耀 EHDR 与其他私有 HDR 为实验支持（默认关闭）。": "Live Photos; local static HDR; HONOR/Huawei JPEG bursts. Google/Samsung bursts, HONOR EHDR, and other private HDR are experimental (off by default)."
+    "实况；本地静态 HDR；荣耀/华为 JPEG 连拍。Google/三星连拍、荣耀 EHDR 与其他私有 HDR 为实验支持（默认关闭）。": "Live Photos; local static HDR; HONOR/Huawei JPEG bursts. Google/Samsung bursts, HONOR EHDR, and other private HDR are experimental (off by default).",
+    "原片只读，建议保留备份；仅支持下列已验证路线，实际范围以扫描预览为准，实验 HDR 默认关闭。": "Source files stay read-only; keep a backup. Only the verified routes below are supported; actual scope depends on scan and preview, and experimental HDR is off by default.",
+    "支持已验证的安卓实况、本地静态 HDR 与荣耀/华为 JPEG 连拍；实验功能默认关闭。": "Verified Android Motion Photos, local static HDR, and HONOR/Huawei JPEG bursts; experimental options are off by default.",
+    "静态 HDR": "Static HDR",
+    "实验 EHDR": "Exp. EHDR",
+    "Apple 实况 · 静态 HDR · 不支持连拍": "Apple Live Photos · Static HDR · No bursts",
+    "仅支持下列定向 JPEG 路线": "Directional JPEG routes only",
+    "仅 JPEG": "JPEG only",
+    "仅本地文件；不支持 HEIC、相册或连拍": "Local files only; no HEIC, Photos library, or bursts",
+    "可导入范围": "Import Scope"
   },
   "verbatimArguments": {
     "照片：{0}\n已有输出：{1}\n\n校验并复用会核对来源、范围、设置和输出文件，匹配时继续且不重新处理。跳过会保留已有文件。覆盖会在新结果完成并通过校验后替换输出文件夹；失败时保留旧结果。": [

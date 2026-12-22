@@ -373,9 +373,12 @@ enum AppText {
               let json = try? JSONSerialization.jsonObject(with:data) as? [String:Any] else { return Catalog(strings:[:]) }
         return Catalog(strings:json["strings"] as? [String:String] ?? [:],verbatim:json["verbatimArguments"] as? [String:[Int]] ?? [:])
     }()
-    static func text(_ value:String) -> String {
+    private static let isChinese: Bool = {
         let language = Bundle.main.preferredLocalizations.first ?? Locale.preferredLanguages.first ?? "en"
-        return language.hasPrefix("zh") ? value : catalog.translate(value)
+        return language.hasPrefix("zh")
+    }()
+    static func text(_ value:String) -> String {
+        isChinese ? value : catalog.translate(value)
     }
     final class Catalog {
         struct Template { let regex:NSRegularExpression; let key:String; let value:String; let prefix:String; let slots:[Int] }
@@ -383,10 +386,11 @@ enum AppText {
         let templates:[Template]
         let fragments:[(String,String)]
         let cache=NSCache<NSString,NSString>()
+        private static let slotRegex = try! NSRegularExpression(pattern:"\\{([0-9]+)\\}")
         init(strings:[String:String],verbatim:[String:[Int]]=[:]) {
             self.strings=strings
             var patterns:[Template]=[]
-            let slot=try! NSRegularExpression(pattern:"\\{([0-9]+)\\}")
+            let slot=Self.slotRegex
             for (key,value) in strings {
                 let range=NSRange(key.startIndex...,in:key),matches=slot.matches(in:key,range:range)
                 guard !matches.isEmpty else { continue }
@@ -429,7 +433,7 @@ enum AppText {
                         }
                     }
                 }
-                let marker=try! NSRegularExpression(pattern:"\\{([0-9]+)\\}")
+                let marker=Self.slotRegex
                 var result="",cursor=format.startIndex
                 for token in marker.matches(in:format,range:NSRange(format.startIndex...,in:format)) {
                     guard let r=Range(token.range,in:format),let n=Range(token.range(at:1),in:format),let index=Int(format[n]) else { continue }
