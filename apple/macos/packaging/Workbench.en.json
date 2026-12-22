@@ -1019,7 +1019,17 @@
     "仅支持下列定向 JPEG 路线": "Directional JPEG routes only",
     "仅 JPEG": "JPEG only",
     "仅本地文件；不支持 HEIC、相册或连拍": "Local files only; no HEIC, Photos library, or bursts",
-    "可导入范围": "Import Scope"
+    "可导入范围": "Import Scope",
+    "常用方向": "Standard Directions",
+    "已验证的主要迁移路线": "Verified primary transfer routes",
+    "显示实验性方向": "Show experimental directions",
+    "包含苹果到安卓与 Google → 荣耀": "Includes Apple to Android and Google → HONOR",
+    "当前已选实验方向；可在右侧继续，或点击上方卡片切换。": "An experimental direction is currently selected; continue on the right or pick a card above.",
+    "实验": "Experimental",
+    "仅支持定向 JPEG 路线": "Directional JPEG route only",
+    "安卓 → Apple": "Android → Apple",
+    "安卓实况、静态 HDR 与荣耀/华为 JPEG 连拍": "Android Motion Photos, static HDR, and HONOR/Huawei JPEG bursts",
+    "当前方向或仅辅助视频模式不支持输出到系统相册。": "Photos library output is not supported for this direction or auxiliary-video-only mode."
   },
   "verbatimArguments": {
     "照片：{0}\n已有输出：{1}\n\n校验并复用会核对来源、范围、设置和输出文件，匹配时继续且不重新处理。跳过会保留已有文件。覆盖会在新结果完成并通过校验后替换输出文件夹；失败时保留旧结果。": [

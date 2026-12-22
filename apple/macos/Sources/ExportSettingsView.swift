@@ -15,16 +15,25 @@ struct ExportSettingsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 if section != .conversion {
                 settingsGroup("输出位置") {
-                    if model.settings.direction == .toApple {
-                        Menu(AppText.text("输出：" + (model.settings.outputConfirmed == true ? model.settings.destination.title : "询问位置"))) {
-                            Button(AppText.text("相册")) { actions.chooseDestination(.photos) }.disabled(model.settings.exportMode == .auxiliaryOnly)
-                            Button(AppText.text("文件夹")) { actions.chooseDestination(.folder) }
-                            Button(AppText.text("相册和文件夹")) { actions.chooseDestination(.folderAndPhotos) }.disabled(model.settings.exportMode == .auxiliaryOnly)
-                        }.accessibilityIdentifier("output-destination")
-                    } else {
-                        Picker(AppText.text("输出方式"), selection: Binding(get:{ model.settings.destination },set:model.selectDeliveryMode)) {
-                            ForEach(model.settings.destinations,id:\.self) { Text(AppText.text($0.title)).tag($0) }
-                        }.accessibilityIdentifier("output-destination")
+                    let allowsPhotos = model.settings.direction == .toApple && model.settings.exportMode != .auxiliaryOnly
+                    let allowsShare = model.settings.destinations.contains(.share)
+                    let allowsFolderAndShare = model.settings.destinations.contains(.folderAndShare)
+                    Menu(AppText.text("输出：" + (model.settings.outputConfirmed == true ? model.settings.destination.title : "询问位置"))) {
+                        Button(AppText.text("相册")) { actions.chooseDestination(.photos) }.disabled(!allowsPhotos)
+                        Button(AppText.text("文件夹")) { actions.chooseDestination(.folder) }
+                        Button(AppText.text("相册和文件夹")) { actions.chooseDestination(.folderAndPhotos) }.disabled(!allowsPhotos)
+                        if allowsShare || allowsFolderAndShare {
+                            Divider()
+                            if allowsShare {
+                                Button(AppText.text("共享菜单")) { actions.chooseDestination(.share) }
+                            }
+                            if allowsFolderAndShare {
+                                Button(AppText.text("文件夹和共享菜单")) { actions.chooseDestination(.folderAndShare) }
+                            }
+                        }
+                    }.accessibilityIdentifier("output-destination")
+                    if !allowsPhotos {
+                        note("当前方向或仅辅助视频模式不支持输出到系统相册。")
                     }
                     if model.settings.destination != .ask && !model.settings.destination.usesCache && model.settings.outputConfirmed == true {
                         HStack(spacing:8) {
