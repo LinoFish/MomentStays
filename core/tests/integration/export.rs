@@ -528,7 +528,8 @@ fn flat_conversion_preview_and_publication_agree_and_history_is_scoped() {
         .map(|(i, row)| json!({"id":i.to_string(),"path":row["source"],"row":row,"version":row["version"]})).collect();
 
     for data in [false, true] {
-        let out = d.0.join(format!("converted-{data}"));
+        let out =
+            momentstays_core::engine::paths::normalized(&d.0.join(format!("converted-{data}")));
         let preview =
             call(json!({"mode":"batch-plan","items":items,"output":out,"export_data_files":data}));
         let req = json!({"mode":"batch","inputs":sources,"scan_rows":rows,"output":out,"include_report_data":true,"export_data_files":data});

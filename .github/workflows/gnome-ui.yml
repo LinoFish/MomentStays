@@ -69,7 +69,7 @@ jobs:
       - name: Install GNOME 51 and the Rust SDK extension
         run: |
           flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install -y --noninteractive flathub org.gnome.Sdk//51 org.freedesktop.Sdk.Extension.rust-stable//26.08
+          flatpak install -y --noninteractive flathub org.gnome.Platform//51 org.gnome.Sdk//51 org.freedesktop.Sdk.Extension.rust-stable//26.08
       - name: Build
         run: |
           flatpak-builder --disable-rofiles-fuse --force-clean --repo=repo \
