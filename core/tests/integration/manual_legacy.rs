@@ -111,7 +111,7 @@ fn private_legacy_end_to_end() {
             let selected = &frames["frames"][position];
             let choice = json!({"source_sha256":source_hash,"source_version":frames["source_version"],"track_index":0,"frame_index":selected["frame_index"]});
             let destination = folder.join(format!("frame-{position}"));
-            let req = json!({"mode":"batch","inputs":[input],"output":destination,"manual_cover":choice,"export_data_files":false});
+            let req = json!({"mode":"batch","inputs":[input],"output":destination,"manual_cover":choice,"folder_export":false,"export_data_files":false});
             let mut first_req = req.clone();
             first_req["existing_output"] = json!("overwrite");
             let outcome = call(first_req).unwrap();
@@ -221,6 +221,23 @@ fn private_legacy_end_to_end() {
             let mut bad_track = req.clone();
             bad_track["manual_cover"]["track_index"] = json!(1);
             assert_eq!(call(bad_track).unwrap()["counts"]["failed"], 1);
+            if position == 0 {
+                let mut folder_request = req.clone();
+                folder_request["folder_export"] = json!(true);
+                folder_request["output"] = json!(folder.join("media-only"));
+                folder_request["include_report_data"] = json!(true);
+                let media = call(folder_request).unwrap();
+                assert_eq!(media["counts"]["converted"], 1, "{media}");
+                let file = &media["report_data"]["files"][0];
+                assert_eq!(file["verification"]["archives_omitted"], true);
+                assert_eq!(
+                    std::fs::read_dir(file["output"].as_str().unwrap())
+                        .unwrap()
+                        .count(),
+                    2
+                );
+                assert!(call(json!({"mode":"verify","input":file["output"],"verification":file["verification"]})).is_ok());
+            }
             choices.push(json!({"frame":selected,"pair":pair,"manifest":manifest}));
         }
         // Footer corruption cannot fall back to a guessed legacy source.

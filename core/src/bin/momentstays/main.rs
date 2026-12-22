@@ -87,7 +87,7 @@ pub(crate) fn usage() -> &'static str {
         "  momentstays batch <file|dir>... -o <dir> [--direction <dir>] [--to <vendor>] [--container jpeg|heic]\n",
         "                    [--time-domain auto|media|presentation] [--missing-time error|midpoint]\n",
         "                    [--video-track primary|secondary] [--output-mode <mode>] [--legacy-hdr] [--honor-ehdr]\n",
-        "                    [--no-manifest] [--exif-file-times] [--existing resume|skip|overwrite|cancel] [--jobs N]\n",
+        "                    [--data-files] [--exif-file-times] [--existing resume|skip|overwrite|cancel] [--jobs N]\n",
         "  momentstays motion-to-live <motion.jpg|heic> -o <dir> [--uuid <uuid>] [--time-domain auto|media|presentation]\n",
         "                             [--video-index <n>] [--missing-time error|midpoint] [--legacy-hdr] [--honor-ehdr]\n",
         "  momentstays to-motion <still.jpg|heic> <movie.mov> --to <vendor> -o <out.jpg|heic>\n",

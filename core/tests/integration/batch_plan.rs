@@ -14,6 +14,9 @@ use std::path::{Path, PathBuf};
 fn plan(req: Value) -> Value {
     let mut req = req;
     req["mode"] = json!("batch-plan");
+    if req["folder_export"].is_null() {
+        req["folder_export"] = json!(false);
+    }
     let reply = request::handle(&NoNative, &request::NoEvents, &StopToken::new(), &req).unwrap();
     // Windows joins with `\`; the decisions are the same.
     serde_json::from_str(&reply.to_string().replace("\\\\", "/")).unwrap()

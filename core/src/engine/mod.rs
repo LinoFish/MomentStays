@@ -26,6 +26,7 @@ pub mod contracts;
 pub mod decisions;
 pub mod delivery_store;
 pub mod export;
+mod folder_export;
 pub mod hdr;
 pub mod identity;
 pub mod inspection_cache;

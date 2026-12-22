@@ -870,7 +870,7 @@ pub fn collect(req: &Value) -> Result<Vec<DeliveredFile>> {
         return failure("Rust engine: invalid batch outcome");
     }
 
-    let mut burst_outputs: HashSet<String> = HashSet::new();
+    let mut burst_outputs = HashSet::new();
     let mut delivered: Vec<DeliveredFile> = Vec::new();
 
     for (index, entry) in entries.iter().enumerate() {
@@ -894,7 +894,7 @@ pub fn collect(req: &Value) -> Result<Vec<DeliveredFile>> {
         };
 
         if let Some(burst_val) = entry.get("burst").filter(|v| v.is_object()) {
-            if !burst_outputs.insert(out_path.to_string()) {
+            if !burst_outputs.insert((out_path, entry["verification"]["flat_namespace"].as_str())) {
                 continue;
             }
             let verified_manifest = verify_output(folder, verification_val)?;
@@ -914,8 +914,13 @@ pub fn collect(req: &Value) -> Result<Vec<DeliveredFile>> {
                         .collect()
                 })
                 .unwrap_or_default();
-            let manifest = folder.join("manifest.json");
-            if manifest.exists() {
+            let manifest = if let Some(namespace) = verified_manifest["flat_namespace"].as_str() {
+                let name = super::folder_export::name(namespace, output::MANIFEST);
+                (verified_manifest["data_file"] == name).then(|| folder.join(name))
+            } else {
+                Some(folder.join(output::MANIFEST))
+            };
+            if let Some(manifest) = manifest.filter(|path| path.is_file()) {
                 verified_paths.push(manifest);
             }
             let identity_val = json!({
@@ -961,7 +966,11 @@ pub fn collect(req: &Value) -> Result<Vec<DeliveredFile>> {
                 .file_stem()
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            vec![folder.join(format!("{stem}.MP.{ext}"))]
+            let name = entry["output_files"]["motionphoto"]
+                .as_str()
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("{stem}.MP.{ext}"));
+            vec![folder.join(name)]
         } else {
             if export_mode == "auxiliary-only" {
                 continue;
@@ -1001,7 +1010,9 @@ pub fn collect(req: &Value) -> Result<Vec<DeliveredFile>> {
                     }
                 }
             }
-            verified_files.push(folder.join("manifest.json"));
+            if verification_val.is_none_or(|v| v["archives_omitted"] != true) {
+                verified_files.push(folder.join("manifest.json"));
+            }
         }
 
         let mut hashes = BTreeMap::new();

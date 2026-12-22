@@ -1657,7 +1657,7 @@ struct BurstReviewSheet: View {
             VStack(alignment:.leading,spacing:4) {
                 Text(AppText.text("\(group.label) · \(group.members.count) 帧 · 已选 \(model.burstSelectedCount(group)) 帧")).font(.headline)
                 if let reason = model.burstBlockingReason(group) { Label(AppText.text(reason),systemImage:"exclamationmark.triangle").font(.callout).foregroundColor(.secondary) }
-                else { Text(AppText.text(model.burstChoice(group).independent ? "独立照片 · 原片保留" : group.has_gaps == true ? "允许缺帧 · 保留现有原帧序 · 整组原子输出" : "按原始帧序 · 整组原子输出")).font(.caption).foregroundColor(.secondary) }
+                else { Text(AppText.text(model.burstChoice(group).independent ? "独立照片 · 原片保留" : group.has_gaps == true ? "允许缺帧 · 保留现有原帧序 · 整组校验后导出" : "按原始帧序 · 整组校验后导出")).font(.caption).foregroundColor(.secondary) }
             }
         }
     }

@@ -258,7 +258,11 @@ impl<'a> Plan<'a> {
         {
             return Some(N_("Target JPEG requires HDR reconstruction. HDR cannot be safely preserved while its action is off; change the format or selected features").into());
         }
-        let hdr_enabled = if honor { s.honor_ehdr } else { s.legacy_hdr };
+        let hdr_enabled = if i.hdr == HONOR_PRIVATE_HDR {
+            s.honor_ehdr
+        } else {
+            s.legacy_hdr
+        };
         if i.burst.is_some() {
             if !s.burst_conversion {
                 return Some(if hdr_enabled {

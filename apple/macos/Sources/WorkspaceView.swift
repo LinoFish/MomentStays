@@ -742,7 +742,7 @@ struct UnconvertedExportControl: View {
                             .recordLayout("unconverted-export-folder")
                     }
                 }
-                Text(AppText.text(model.unconvertedExport == .separateLocation ? model.unconvertedOutput?.path ?? "请选择不同的原文件导出目录" : "使用本次转换输出位置，另建原文件目录，不覆盖来源；原样导出不会计为转换成功。"))
+                Text(AppText.text(model.unconvertedExport == .separateLocation ? model.unconvertedOutput?.path ?? "请选择不同的原文件导出目录" : "使用本次转换的输出位置。原样导出单独计数。"))
                     .font(.caption).foregroundColor(.secondary).lineLimit(2).truncationMode(.middle)
                     .textSelection(.enabled).help(AppText.text(model.unconvertedOutput?.path ?? "原样导出不会计为转换成功"))
             }

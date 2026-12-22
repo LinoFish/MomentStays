@@ -16,13 +16,22 @@ from translations import T
 from opencc import OpenCC
 
 MANUAL = {
+    "Honor EHDR (experimental) is enabled: will convert losslessly to standard Ultra HDR": "荣耀 EHDR（实验性）已启用：将按双轨道无损转为标准 Ultra HDR",
+    "Honor EHDR (experimental) is off: packages Live Photo only and preserves the private EHDR extension": "荣耀 EHDR（实验性）未启用：仅执行实况封装，原样保留私有 EHDR 扩展",
+    "Honor private HDR is outside calibrated profiles: preserves the private extension without blocking Live Photo conversion": "荣耀私有 HDR 不在已标定范围内：原样保留私有扩展，仍可转换实况",
+    "HDR follows available capabilities. Legacy and experimental private HDR conversion is enabled; unsupported HDR is reported and ignored without blocking other supported actions": "按现有能力处理 HDR。已开启旧版和实验性私有 HDR 转换，不支持的 HDR 会记录并跳过，其他受支持的操作可继续",
+    "HDR follows the standard compatibility path. Other legacy and experimental private HDR conversions are off or do not apply to this output": "按标准兼容流程处理 HDR。其他旧版和实验性私有 HDR 转换已关闭或不适用于此输出",
+    "Honor EHDR to Ultra HDR (experimental, off by default)": "荣耀 EHDR 转通用 Ultra HDR（实验性，默认关闭）",
+    "Independent of Live Photo conversion; converts calibrated static and live Honor EHDR losslessly to standard Ultra HDR. When off, Live Photos are packaged normally with the private extension preserved.": "独立于实况转换开关；开启后将已标定的静态与动态荣耀 EHDR 按双轨道无损转为标准 Ultra HDR，关闭时仅做正常实况封装并原样保留私有扩展。",
+    "Covers legacy Apple HDR, experimental OPPO UHDR, and similar paths, independent of the Honor EHDR switch. Unsupported items are listed in preview.": "支持旧版 Apple HDR、实验性 OPPO UHDR 等，与荣耀 EHDR 开关独立。不支持的项目会在预览中列出。",
+
     "Apple Live Photos → ": "苹果实况 → ",
     "Complete workflow in five steps": "完整操作流程，共五步",
     "Finish the earlier steps to open {step}": "完成前面的步骤后进入{step}",
     "View {step}, keeping the current selection and settings": "查看{step}，保留当前选择和设置",
     "Add folders of photos; subfolders are included.": "添加照片文件夹；包含子文件夹。",
     "If a motion container or HDR resource cannot be fully verified, it is not published or split into a still; see Export Preview for the reason.": "动态容器或 HDR 资源无法完整验证时不发布，也不会拆成静态图；请在导出预览查看原因。",
-    "Verify and Reuse checks sources, scope, settings, and output files, and continues without reprocessing when they match.": "校验并复用会核对来源、范围、设置和输出文件，匹配时继续且不重新处理。",
+    "Verify and Reuse keeps complete results that match the current export.": "校验并复用会保留与本次导出一致的完整结果。",
     "Processed {done} / {total}": "已处理 {done} / {total}",
     "Converted {converted} · Unchanged {copied} · Existing {resumed} · Skipped {skipped} · Failed {failed}": "已转换 {converted} · 原样 {copied} · 已有 {resumed} · 跳过 {skipped} · 失败 {failed}",
     "Unchanged export: new {copied} · reused {resumed} · skipped {skipped} · failed {failed}": "原样导出：新增 {copied} · 复用 {resumed} · 跳过 {skipped} · 失败 {failed}",
@@ -39,9 +48,8 @@ MANUAL = {
     "Workflow": "操作步骤",
     "Static HDR": "静态 HDR",
     "Existing Output": "已有输出时",
-    "Write Report Files": "写入报告文件",
     "When a Result Exists": "已有输出时",
-    "Save the manifest and JSON report next to the results.": "在结果旁保存清单和 JSON 报告。",
+    "Save available reports, manifests, and source archives with the media.": "将可用的报告、清单和源文件归档与媒体一同保存。",
     "Local JPEG/HEIC motion photos, supported HDR, and bursts. Ordinary stills can be processed for dates only or exported unchanged in the next step.": "本地 JPEG / HEIC 实况、受支持的 HDR 与连拍；普通静态照片可在下一步仅处理时间或原样导出。",
     "Import complete Apple Live Photos (image and adjacent MOV). Static HDR follows the supported processing path.": "导入完整 Apple 实况照片（图片及同位置 MOV）；静态 HDR 按实际已支持能力处理。",
     "Verified Google Motion Photo JPEG → HONOR only, from local files. HEIC is unsupported.": "仅支持已验证的 Google Motion Photo JPEG → 荣耀；从本地文件导入，不支持 HEIC。",
@@ -87,7 +95,7 @@ cc = OpenCC("s2twp")
 po = lambda s: s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")  # as in a .po string
 out, missing = {}, []
 for i in ids:
-    plain = i.replace('\\"', '"').replace("\\n", "\n")
+    plain = json.loads(f'"{i}"')
     zh = CORE.get(plain) or MANUAL.get(plain) or from_wb(plain)
     old = T.get(i)
     if zh is None and old:

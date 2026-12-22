@@ -39,6 +39,7 @@ struct ExportSettingsView: View {
                             Spacer(minLength:0)
                             Button(AppText.text("选择文件夹…"),action:actions.chooseOutput).accessibilityIdentifier("choose-output-folder")
                         }
+                        note("媒体直接写入所选文件夹，Apple Live Photo 保留配对目录。")
                     }
                     if model.settings.destination.importsPhotos {
                         note("导入生成并校验后的照片资源，不改原片。导入失败可在「最近结果」重试。")
@@ -46,6 +47,9 @@ struct ExportSettingsView: View {
                         note("转换后打开系统共享菜单，可选 LocalSend 等扩展。取消或失败后，可在「最近结果」重试。")
                     }
                     UnconvertedExportControl(model:model,actions:actions,showsToggle:section == .all)
+                    Toggle(AppText.text("导出附加数据文件"),isOn:binding(\.exportDataFiles))
+                        .toggleStyle(.checkbox)
+                        .accessibilityIdentifier("export-data-files-toggle")
                 }
                 Divider()
                 }
