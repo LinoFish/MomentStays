@@ -8,18 +8,12 @@ const uint8_t *ms_core_bytes(const void *response, uint32_t slot, size_t *len);
 void ms_core_free(void *response);
 
 // Batch engine (core/ENGINE.md). Request: the driver JSON; reply: slot 0 JSON.
-// Codec callbacks may run concurrently on Rust worker threads; any may be NULL.
+// Host event callbacks may run concurrently on Rust worker threads; any may be NULL.
+// Codec work (ImageIO / AVFoundation) runs directly in Rust via SystemNative.
 typedef struct MsBuffer MsBuffer;
 void ms_buffer_append(MsBuffer *buffer, const uint8_t *data, size_t len);
 typedef struct {
     void *context;
-    int32_t (*image_decodes)(void *, const uint8_t *, size_t);
-    int32_t (*srgb_icc)(void *, MsBuffer *out, MsBuffer *err);
-    int32_t (*decode_gray_jpeg)(void *, const uint8_t *, size_t, MsBuffer *pixels, int64_t *dims3, MsBuffer *err);
-    int32_t (*encode_gray_jpeg)(void *, const uint8_t *, size_t, int64_t w, int64_t h, int64_t stride, double quality, MsBuffer *out, MsBuffer *err);
-    int32_t (*reencode_jpeg)(void *, const char *path, double quality, MsBuffer *out, MsBuffer *err);
-    int32_t (*heic_gain_map)(void *, const char *path, MsBuffer *info_json, MsBuffer *pixels, MsBuffer *err);
-    int32_t (*frame_jpeg)(void *, const char *video, int64_t track, double seconds, MsBuffer *out, int64_t *dims2, MsBuffer *err);
     void (*progress)(void *, const uint8_t *json, size_t len);
     /* Decisions: 0 skip, 1 overwrite, 2 cancel, 3 verify/resume, -1 request policy. */
     int32_t (*existing_output)(void *, const char *source, const char *target);
