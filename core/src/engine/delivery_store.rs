@@ -461,12 +461,17 @@ impl DeliveryStore {
             .collect()
     }
 
-    pub fn inspection_version(&self, id: &str, scope: &str) -> Option<String> {
+    fn inspection_history(&self) -> Option<BTreeMap<String, String>> {
         let mutex = lock_for_root(&self.root);
         let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
         let data = std::fs::read(self.inspected_path()).ok()?;
-        let map: BTreeMap<String, String> = serde_json::from_slice(&data).ok()?;
-        map.get(&format!("{scope}|{id}")).cloned()
+        serde_json::from_slice(&data).ok()
+    }
+
+    pub fn inspection_version(&self, id: &str, scope: &str) -> Option<String> {
+        self.inspection_history()?
+            .get(&format!("{scope}|{id}"))
+            .cloned()
     }
 
     pub fn mark_inspected(&self, id: &str, version: &str, scope: &str) -> Result<()> {
@@ -1121,6 +1126,20 @@ pub fn handle_request(token: &StopToken, req: &Value) -> Result<Value> {
             let store = DeliveryStore::new(require_str(req, "root")?);
             let ids: Vec<String> = store.generated_asset_ids().into_iter().collect();
             Ok(json!({ "ids": ids }))
+        }
+        "inspection-versions" => {
+            let store = DeliveryStore::new(require_str(req, "root")?);
+            let scope = require_str(req, "scope")?;
+            let ids: Vec<String> = serde_json::from_value(req["ids"].clone())
+                .map_err(|_| Error::new("invalid inspection ids"))?;
+            let history = store.inspection_history().unwrap_or_default();
+            let mut versions = BTreeMap::new();
+            for id in ids {
+                if let Some(version) = history.get(&format!("{scope}|{id}")) {
+                    versions.insert(id, version);
+                }
+            }
+            Ok(json!({ "versions": versions }))
         }
         "inspection-version" => {
             let store = DeliveryStore::new(require_str(req, "root")?);

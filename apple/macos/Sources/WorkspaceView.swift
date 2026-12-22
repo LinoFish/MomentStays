@@ -611,6 +611,9 @@ struct WorkspaceView: View {
                 VStack(alignment:.leading,spacing:6) {
                     Divider()
                     Label(AppText.text("正在监测图库"),systemImage:"photo.on.rectangle").font(.caption).foregroundColor(.secondary)
+                    if !model.librarySummary.isEmpty {
+                        Text(model.librarySummary).font(.caption).lineLimit(3).help(model.librarySummary)
+                    }
                     Button(AppText.text("停止监测"),action:actions.toggleLibraryMonitoring).disabled(model.isBusy).controlSize(.small)
                 }.padding([.horizontal,.bottom],12).background(InterfaceStyle.content)
             }

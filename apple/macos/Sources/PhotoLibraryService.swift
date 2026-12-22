@@ -481,6 +481,7 @@ final class PhotoLibraryService {
 }
 
 final class PhotoLibraryMonitor: NSObject, PHPhotoLibraryChangeObserver {
+    private let changesQueue = DispatchQueue(label: "MomentStays.library.changes", qos: .utility)
     private var fetched: PHFetchResult<PHAsset>
     let scope: LibraryScope
     var onChange: ([PHAsset]) -> Void = { _ in }
@@ -490,15 +491,17 @@ final class PhotoLibraryMonitor: NSObject, PHPhotoLibraryChangeObserver {
     }
     deinit { PHPhotoLibrary.shared().unregisterChangeObserver(self) }
     func photoLibraryDidChange(_ changeInstance: PHChange) {
-        DispatchQueue.main.async {
+        changesQueue.async {
             guard let changes = changeInstance.changeDetails(for: self.fetched) else { return }
             let before = self.fetched; self.fetched = changes.fetchResultAfterChanges
-            if changes.hasIncrementalChanges { self.onChange(changes.insertedObjects + changes.changedObjects) }
+            let assets: [PHAsset]
+            if changes.hasIncrementalChanges { assets = changes.insertedObjects + changes.changedObjects }
             else {
                 var old: [String: String] = [:]; before.enumerateObjects { a, _, _ in old[a.localIdentifier] = PhotoLibraryService.version(a, edited: self.scope.version == .edited) }
                 var changed: [PHAsset] = []; self.fetched.enumerateObjects { a, _, _ in if old[a.localIdentifier] != PhotoLibraryService.version(a, edited: self.scope.version == .edited) { changed.append(a) } }
-                self.onChange(changed)
+                assets = changed
             }
+            DispatchQueue.main.async { self.onChange(assets) }
         }
     }
 }

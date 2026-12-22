@@ -125,6 +125,8 @@ struct WorkspaceModelTests {
         try store.save(LibraryImportRecord(key: "key", assetID: "generated", state: "created"))
         check(store.generatedAssetIDs.contains("generated"), "own imported assets excluded from monitoring")
         try store.inspected("source", version: "v1", scope: "album")
+        let versions = try store.inspectionVersions(["source", "missing"], scope: "album")
+        check(versions == ["source":"v1"], "batch inspection omits unknown assets")
         check(store.inspectionVersion("source", scope: "album") == "v1" && store.inspectionVersion("source", scope: "other") == nil, "inspection tracking isolates album scopes")
         let cached = staged[0], originalCache = try Data(contentsOf: cached)
         try Data([99]).write(to: cached)
@@ -526,6 +528,14 @@ struct WorkspaceModelTests {
         m.migrationSearch = "b-live"
         m.selectAllVisiblePhotos()
         check(m.hasExplicitSelection && m.selectedIDs == [urls[1].path],"select all adds exactly the photos the filters show")
+        let priorStatus = m.status
+        let batch = m.beginMonitoredBatch()
+        check(batch != nil && batch?.sources.isEmpty == true && batch?.output == m.output, "monitor gets an empty queue and confirmed destination")
+        check(m.beginMonitoredBatch() == nil, "monitor batches cannot overlap")
+        m.stop()
+        m.endMonitoredBatch()
+        check(m.phase == .ready && m.status == priorStatus && m.items.count == 2, "interrupted monitor restores manual workspace")
+        check(m.selectedIDs == [urls[1].path] && m.migrationSearch == "b-live", "monitor preserves selection and search")
         m.migrationSearch = ""; m.clearSelection()
         m.unconvertedExport = .separateLocation; m.setUnconvertedOutput(root.appendingPathComponent("workflow-state-originals"))
         m.updateSettings { $0.direction = .toAndroid }

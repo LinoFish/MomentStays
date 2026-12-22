@@ -193,6 +193,18 @@ fn c_abi_delivery_store_batch_roundtrip() {
         "id": "a2"
     }));
     assert_eq!(ver["version"], "v2");
+    for scope in ["album|to-apple|original", "other"] {
+        let batch = call(serde_json::json!({
+            "action": "inspection-versions", "root": root.to_string_lossy(),
+            "scope": scope, "ids": ["a1", "a2", "missing", "a1"]
+        }));
+        let expected = if scope == "other" {
+            serde_json::json!({})
+        } else {
+            serde_json::json!({"a1":"v1","a2":"v2"})
+        };
+        assert_eq!(batch["versions"], expected);
+    }
 
     let batch_rec = call(serde_json::json!({
         "action": "save-records-batch",

@@ -31,13 +31,14 @@ final class MacPlatformServices: NSObject {
     private var libraryMonitor: PhotoLibraryMonitor?
     private var lastScope: LibraryScope?
     private var pendingAssets: [String: PHAsset] = [:]
-    private var autoStartPending = false
+    private var monitoredBatch: MacPlatformServices?
+    private var batchObservation: AnyCancellable?
     private var libraryReader: PhotoLibraryService?
     private var readerToken: StopToken?
     private var albumSelectionPending = false
     private var subscriptions: Set<AnyCancellable> = []
 
-    init(model: WorkspaceModel) {
+    init(model: WorkspaceModel, loadRecentTasks: Bool = true) {
         self.model = model
         super.init()
         model.prepareConversion = { [weak self] settings, output in
@@ -63,17 +64,22 @@ final class MacPlatformServices: NSObject {
         model.$settings.map(\.direction).removeDuplicates().receive(on: DispatchQueue.main).sink { [weak self] direction in
             if let self = self, let scope = self.lastScope, scope.direction != direction { self.stopMonitoring() }
         }.store(in: &subscriptions)
+        model.$output.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.drainLibraryUpdates() }.store(in: &subscriptions)
+        model.$settings.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.drainLibraryUpdates() }.store(in: &subscriptions)
         model.$reviewedMigration.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.consumeMigration() }.store(in:&subscriptions)
         model.$migrationTargetConfirmed.removeDuplicates().receive(on:DispatchQueue.main).sink { [weak self] confirmed in
             guard confirmed, let self = self, !self.pendingSources.isEmpty else { return }
             let urls = self.pendingSources; self.pendingSources = []
             self.openSources(urls)
         }.store(in:&subscriptions)
-        lastTask = deliveryStore.tasks().first(where: { $0.hasRecord })
-        model.recentOutput = lastTask.map { URL(fileURLWithPath: $0.output) }
-        model.recentTasksAvailable = lastTask != nil
-        model.resultExportAvailable = deliveryStore.tasks().contains { !$0.results.isEmpty }
-        model.shareReady = lastTask?.canShare == true
+        if loadRecentTasks {
+            let tasks = deliveryStore.tasks()
+            lastTask = tasks.first(where: { $0.hasRecord })
+            model.recentOutput = lastTask.map { URL(fileURLWithPath: $0.output) }
+            model.resultExportAvailable = tasks.contains { !$0.results.isEmpty }
+            model.recentTasksAvailable = lastTask != nil
+            model.shareReady = lastTask?.canShare == true
+        }
         model.presentExistingOutput = { [weak self] source, target, reply in
             guard let self = self else { reply(.cancel); return }
             self.presentExistingOutput(source: source, target: target, reply: reply)
@@ -116,7 +122,6 @@ final class MacPlatformServices: NSObject {
     func clearSources() {
         guard !model.isBusy, !model.sharing else { return }
         dropRequest = UUID(); stopMonitoring(); origins = [:]; lastScope = nil
-        autoStartPending = false
         pendingSources = []
         model.clearSources()
         purgeUnreferencedPhotoCopies()
@@ -514,59 +519,108 @@ final class MacPlatformServices: NSObject {
     private func startMonitoring(_ scope: LibraryScope) {
         stopMonitoring()
         let monitor = PhotoLibraryMonitor(scope: scope)
-        monitor.onChange = { [weak self] assets in
-            guard let self = self, self.model.libraryMonitoring, self.lastScope == scope else { return }
-            let excluded = self.deliveryStore.generatedAssetIDs
-            for asset in assets where !excluded.contains(asset.localIdentifier) {
-                if self.deliveryStore.inspectionVersion(asset.localIdentifier, scope: scope.key) != PhotoLibraryService.version(asset, edited: scope.version == .edited) {
-                    self.pendingAssets[asset.localIdentifier] = asset
-                }
-            }
+        monitor.onChange = { [weak self, weak monitor] assets in
+            guard let self, let monitor, self.libraryMonitor === monitor else { return }
+            for asset in assets { self.pendingAssets[asset.localIdentifier] = asset }
             self.drainLibraryUpdates()
         }
         libraryMonitor = monitor; lastScope = scope; model.libraryMonitoring = true
     }
+
     private func drainLibraryUpdates() {
-        guard model.libraryMonitoring, !model.manualDecisionPending, !model.isBusy, !model.sharing, !autoStartPending, libraryPicker == nil,
-              window?.attachedSheet == nil, let scope = lastScope, scope.direction == model.settings.direction,
-              !pendingAssets.isEmpty else { return }
+        guard model.libraryMonitoring, !model.manualDecisionPending, !model.isBusy, !model.sharing,
+              monitoredBatch == nil, libraryPicker == nil, window?.attachedSheet == nil,
+              let scope = lastScope, scope.direction == model.settings.direction, !pendingAssets.isEmpty else { return }
         guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized else {
             stopMonitoring(); model.librarySummary = "图库监测已停止：权限不可用"; return
         }
-        guard let id = model.beginLibraryImport() else { return }
-        let assets = Array(pendingAssets.values); pendingAssets = [:]
-        let reader = PhotoLibraryService(), token = StopToken(); libraryReader = reader; readerToken = token
+        guard model.outputIsChosen else {
+            model.librarySummary = "图库有新照片，请先确认输出位置"
+            return
+        }
+        guard let child = model.beginMonitoredBatch() else { return }
+        let batch = MacPlatformServices(model: child, loadRecentTasks: false)
+        batch.window = window
+        monitoredBatch = batch
+        let assets = Array(pendingAssets.values)
+        pendingAssets.removeAll()
+        let reader = PhotoLibraryService(), token = StopToken()
+        libraryReader = reader; readerToken = token
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = Result { try reader.export(assets, scope: scope, store: self.deliveryStore, token: token) { _, _, message in
-                DispatchQueue.main.async { self.model.updateLibraryStatus(message) }
-            } }
+            let result = Result { () throws -> LibraryReadResult? in
+                let excluded = self.deliveryStore.generatedAssetIDs
+                let versions = try self.deliveryStore.inspectionVersions(assets.map(\.localIdentifier), scope: scope.key)
+                let candidates = assets.filter {
+                    !excluded.contains($0.localIdentifier) &&
+                    versions[$0.localIdentifier] != PhotoLibraryService.version($0, edited: scope.version == .edited)
+                }
+                guard !candidates.isEmpty, !token.isCancelled else { return nil }
+                return try reader.export(candidates, scope: scope, store: self.deliveryStore, token: token) { _, _, message in
+                    DispatchQueue.main.async { self.model.updateLibraryStatus(message) }
+                }
+            }
             DispatchQueue.main.async {
                 self.libraryReader = nil; self.readerToken = nil
                 switch result {
-                case .failure(let error): self.model.finishLibraryImport(id: id, urls: [], error: error, output: self.model.output ?? self.deliveryStore.root, direction: scope.direction)
-                case .success(let read):
-                    if !token.isCancelled, !read.urls.isEmpty { self.origins = read.origins }
-                    if !read.urls.isEmpty { self.ownedPhotoCopies.append(read.root) }
+                case .failure(let error):
+                    self.model.librarySummary = error.localizedDescription
+                    self.finishMonitoredBatch()
+                case .success(nil):
+                    self.finishMonitoredBatch()
+                case .success(.some(let read)):
+                    if !read.urls.isEmpty { batch.ownedPhotoCopies.append(read.root) }
                     self.model.librarySummary = "自动识别 \(read.urls.count) · 静态跳过 \(read.skipped) · 待读取 \(read.deferred)"
-                    let output = self.model.output ?? FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first!.appendingPathComponent("MomentStays Exports")
-                    self.autoStartPending = !token.isCancelled && !read.urls.isEmpty
-                    self.model.finishLibraryImport(id: id, urls: read.urls, error: nil, output: output, direction: scope.direction, appending:false, origins:read.origins)
-                    if !token.isCancelled, !read.urls.isEmpty {
-                        // The worker starts only after the queued scan reaches ready.
-                        var subscription: AnyCancellable?
-                        func finish() {
-                            if let value = subscription { value.cancel(); self.subscriptions.remove(value) }
-                            subscription = nil; self.autoStartPending = false
-                        }
-                        subscription = self.model.$phase.receive(on: DispatchQueue.main).sink { phase in
-                            if phase == .ready { finish(); self.startMonitoredConversion() }
-                            else if phase == .failed || phase == .stopped { finish(); self.drainLibraryUpdates() }
-                        }
-                        if let subscription = subscription { self.subscriptions.insert(subscription) }
+                    guard !token.isCancelled, !read.urls.isEmpty, let id = child.beginLibraryImport() else {
+                        self.finishMonitoredBatch()
+                        return
                     }
+                    batch.origins = read.origins
+                    child.finishLibraryImport(id: id, urls: read.urls, error: nil, output: child.output ?? self.deliveryStore.root,
+                                              direction: scope.direction, appending: false, origins: read.origins)
+                    self.observeMonitoredBatch(batch)
                 }
             }
         }
+    }
+
+    private func observeMonitoredBatch(_ batch: MacPlatformServices) {
+        var started = false
+        batch.model.progressState.$status.receive(on: DispatchQueue.main).sink { [weak self, weak batch] status in
+            guard let self, let batch, self.monitoredBatch === batch else { return }
+            self.model.updateLibraryStatus(status)
+        }.store(in: &batch.subscriptions)
+        batchObservation = batch.model.$phase.combineLatest(batch.model.$sharing)
+            .receive(on: DispatchQueue.main).sink { [weak self, weak batch] _ in
+                guard let self, let batch, self.monitoredBatch === batch else { return }
+                let child = batch.model
+                // Conversion and delivery can transition through completed in one run-loop turn.
+                guard !child.isBusy, !child.sharing else { return }
+                if !started, child.phase == .ready, self.model.phase != .stopping {
+                    started = true
+                    batch.startMonitoredConversion()
+                    batch.consumeMigration()
+                    if child.isBusy || child.reviewedMigration != nil { return }
+                }
+                if let error = child.errorMessage { self.model.librarySummary = error }
+                else if !child.deliverySummary.isEmpty { self.model.librarySummary = child.deliverySummary }
+                self.model.recentTasksAvailable = self.model.recentTasksAvailable || child.recentTasksAvailable
+                self.finishMonitoredBatch()
+            }
+    }
+
+    private func finishMonitoredBatch() {
+        batchObservation = nil
+        if model.phase == .stopping { model.librarySummary = "本次自动处理已停止" }
+        if let batch = monitoredBatch {
+            // Recent Results can still need originals to resume an interrupted export.
+            if batch.lastTask?.originalExport != nil {
+                ownedPhotoCopies.append(contentsOf: batch.ownedPhotoCopies)
+                batch.ownedPhotoCopies.removeAll()
+            }
+            batch.cleanup()
+        }
+        monitoredBatch = nil
+        model.endMonitoredBatch()
     }
 
     func showRecentTasks() {
@@ -656,6 +710,7 @@ final class MacPlatformServices: NSObject {
     }
 
     func cancelPendingActivity() {
+        monitoredBatch?.model.stop()
         libraryPicker?.cancel(); readerToken?.cancel(); libraryReader?.cancel()
         if let alert = outputAlert {
             outputAlert = nil
@@ -698,6 +753,8 @@ final class MacPlatformServices: NSObject {
     }
 
     func cleanup() {
+        batchObservation = nil
+        monitoredBatch?.cleanup()
         stopMonitoring(); readerToken?.cancel(); libraryReader?.cancel()
         // Parsed still/video snapshots of the user's photos live in a private temp
         // folder; the app-lifetime service never deinitializes, so purge it on quit.
