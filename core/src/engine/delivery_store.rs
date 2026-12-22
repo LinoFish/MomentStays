@@ -326,50 +326,6 @@ impl LibraryImportRecord {
             extra: BTreeMap::new(),
         }
     }
-
-    /// Transitions a record into `submitting` for a single asset placeholder.
-    pub fn mark_submitting(&mut self, asset_id: impl Into<String>) {
-        self.asset_id = Some(asset_id.into());
-        self.state = IMPORT_STATE_SUBMITTING.to_string();
-    }
-
-    /// Transitions a record into `submitting` for a burst's placeholder IDs.
-    pub fn mark_burst_submitting(&mut self, asset_ids: Vec<String>) {
-        self.asset_ids = Some(asset_ids);
-        self.state = IMPORT_STATE_SUBMITTING.to_string();
-    }
-
-    /// Safe failure recovery when PhotoKit submission itself failed before commit:
-    /// resets state to `pending` and clears uncreated placeholder IDs so retry can proceed.
-    pub fn mark_submission_failed(&mut self, message: impl Into<String>) {
-        self.state = IMPORT_STATE_PENDING.to_string();
-        self.asset_id = None;
-        self.asset_ids = None;
-        self.message = message.into();
-    }
-
-    /// Marks an uncertain post-submission state; subsequent retries refuse to recreate.
-    pub fn mark_needs_review(&mut self, message: impl Into<String>) {
-        self.state = IMPORT_STATE_NEEDS_REVIEW.to_string();
-        self.message = message.into();
-    }
-
-    /// Marks asset(s) as created and readable in the library.
-    pub fn mark_created(&mut self, message: Option<String>) {
-        self.state = IMPORT_STATE_CREATED.to_string();
-        if let Some(msg) = message {
-            self.message = msg;
-        }
-    }
-
-    /// Marks asset(s) as created and confirmed in the destination album.
-    pub fn mark_completed(&mut self, album_id: impl Into<String>, message: Option<String>) {
-        self.album_id = Some(album_id.into());
-        self.state = IMPORT_STATE_COMPLETED.to_string();
-        if let Some(msg) = message {
-            self.message = msg;
-        }
-    }
 }
 
 /// Persistent delivery store rooted at an app-owned directory.
@@ -1229,49 +1185,6 @@ pub fn handle_request(token: &StopToken, req: &Value) -> Result<Value> {
             let files = store.stage_share(&mut task, token)?;
             Ok(json!({ "files": files, "task": task }))
         }
-        "import-transition" => {
-            let event = require_str(req, "event")?;
-            let mut record: LibraryImportRecord = if req["record"].is_object() {
-                serde_json::from_value(req["record"].clone())
-                    .map_err(|e| Error::new(format!("图库去重记录无效：{e}")))?
-            } else {
-                LibraryImportRecord::pending(require_str(req, "key")?)
-            };
-            match event {
-                "pending" => {
-                    record = LibraryImportRecord::pending(record.key);
-                }
-                "submitting" => {
-                    if let Some(ids) = req["asset_ids"].as_array() {
-                        let list: Vec<String> = ids
-                            .iter()
-                            .filter_map(Value::as_str)
-                            .map(str::to_string)
-                            .collect();
-                        record.mark_burst_submitting(list);
-                    } else {
-                        record.mark_submitting(require_str(req, "asset_id")?);
-                    }
-                }
-                "submission-failed" => {
-                    record.mark_submission_failed(req["message"].as_str().unwrap_or(""));
-                }
-                "needs-review" => {
-                    record.mark_needs_review(req["message"].as_str().unwrap_or(""));
-                }
-                "created" => {
-                    record.mark_created(req["message"].as_str().map(str::to_string));
-                }
-                "completed" => {
-                    record.mark_completed(
-                        require_str(req, "album_id")?,
-                        req["message"].as_str().map(str::to_string),
-                    );
-                }
-                _ => return failure("未知入库状态流转事件"),
-            }
-            Ok(json!({ "record": record }))
-        }
         _ => failure(format!("未知交付存储操作：{action}")),
     }
 }
@@ -1447,19 +1360,14 @@ mod tests {
         store.save_record(&rec).unwrap();
         assert!(store.generated_asset_ids().is_empty());
 
-        rec.mark_submitting("asset-1");
+        rec.asset_id = Some("asset-1".to_string());
+        rec.state = IMPORT_STATE_SUBMITTING.to_string();
         store.save_record(&rec).unwrap();
         assert!(store.generated_asset_ids().contains("asset-1"));
 
-        // Safe failure recovery resets to pending and clears placeholder ID.
-        rec.mark_submission_failed("network error");
-        assert_eq!(rec.state, IMPORT_STATE_PENDING);
-        assert!(rec.asset_id.is_none());
-        store.save_record(&rec).unwrap();
-
-        rec.mark_submitting("asset-2");
-        rec.mark_created(None);
-        rec.mark_completed("album-1", Some(String::new()));
+        rec.asset_id = Some("asset-2".to_string());
+        rec.album_id = Some("album-1".to_string());
+        rec.state = IMPORT_STATE_COMPLETED.to_string();
         store.save_record(&rec).unwrap();
         assert_eq!(store.records()["key-1"].state, IMPORT_STATE_COMPLETED);
         assert_eq!(
@@ -1469,11 +1377,13 @@ mod tests {
 
         // Batch record save persists multiple records atomically.
         let mut rec_b = LibraryImportRecord::pending("key-b");
-        rec_b.mark_submitting("asset-b");
-        rec_b.mark_completed("album-1", Some(String::new()));
+        rec_b.asset_id = Some("asset-b".to_string());
+        rec_b.album_id = Some("album-1".to_string());
+        rec_b.state = IMPORT_STATE_COMPLETED.to_string();
         let mut rec_c = LibraryImportRecord::pending("key-c");
-        rec_c.mark_submitting("asset-c");
-        rec_c.mark_completed("album-1", Some(String::new()));
+        rec_c.asset_id = Some("asset-c".to_string());
+        rec_c.album_id = Some("album-1".to_string());
+        rec_c.state = IMPORT_STATE_COMPLETED.to_string();
         store.save_records_batch(&[]).unwrap();
         store.save_records_batch(&[rec_b, rec_c]).unwrap();
         let all_records = store.records();

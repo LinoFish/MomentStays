@@ -179,46 +179,18 @@ fn cabi_task_persistence_legacy_compat_and_cleanup() {
 }
 
 #[test]
-fn cabi_import_state_machine_dedup_and_inspection() {
+fn cabi_import_dedup_and_inspection() {
     let root = temp_dir("imports");
     let _cleanup = Cleanup(root.clone());
     let root_str = root.to_string_lossy().into_owned();
 
-    let rec = call_cabi(
-        &json!({"action": "import-transition", "event": "pending", "key": "k1"}),
-        std::ptr::null(),
-    )["record"]
-        .clone();
-    assert_eq!(rec["state"], json!("pending"));
-
-    let submitting = call_cabi(
-        &json!({"action": "import-transition", "event": "submitting", "record": rec, "asset_id": "A-1"}),
-        std::ptr::null(),
-    )["record"]
-        .clone();
-    assert_eq!(submitting["state"], json!("submitting"));
-    assert_eq!(submitting["assetID"], json!("A-1"));
-
-    let failed = call_cabi(
-        &json!({"action": "import-transition", "event": "submission-failed", "record": submitting, "message": "oops"}),
-        std::ptr::null(),
-    )["record"]
-        .clone();
-    assert_eq!(failed["state"], json!("pending"));
-    assert!(failed.get("assetID").is_none());
-
-    let created = call_cabi(
-        &json!({"action": "import-transition", "event": "created", "record": submitting}),
-        std::ptr::null(),
-    )["record"]
-        .clone();
-    let completed = call_cabi(
-        &json!({"action": "import-transition", "event": "completed", "record": created, "album_id": "ALB-1", "message": ""}),
-        std::ptr::null(),
-    )["record"]
-        .clone();
-    assert_eq!(completed["state"], json!("completed"));
-    assert_eq!(completed["albumID"], json!("ALB-1"));
+    let completed = json!({
+        "key": "k1",
+        "assetID": "A-1",
+        "albumID": "ALB-1",
+        "state": "completed",
+        "message": ""
+    });
 
     assert_eq!(
         call_cabi(

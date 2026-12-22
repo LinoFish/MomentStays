@@ -512,23 +512,12 @@ fn cabi_lifecycle_streaming_stats_and_error_guards() {
             assert!(v["total"].as_u64().is_some());
             ctx.progress_seen.fetch_add(1, Ordering::SeqCst);
         }
-        extern "C" fn img_ok(_ctx: *mut c_void, _p: *const u8, _n: usize) -> i32 {
-            1
-        }
-
         let ctx = Ctx {
             rows_seen: AtomicUsize::new(0),
             progress_seen: AtomicUsize::new(0),
         };
         let host = MsNative {
             context: (&ctx as *const Ctx) as *mut c_void,
-            image_decodes: Some(img_ok),
-            srgb_icc: None,
-            decode_gray_jpeg: None,
-            encode_gray_jpeg: None,
-            reencode_jpeg: None,
-            heic_gain_map: None,
-            frame_jpeg: None,
             progress: Some(on_progress),
             existing_output: None,
             rows_ready: Some(on_rows),

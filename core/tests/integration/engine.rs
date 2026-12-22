@@ -329,21 +329,26 @@ fn c_abi_runs_requests_and_reports_progress() {
         (*(ctx as *const AtomicUsize)).fetch_add(1, Ordering::SeqCst);
     }
     let (src, out) = (Dir::new("src"), Dir::new("out"));
-    inputs(&src.0);
-    // These framing fixtures intentionally have no decodable pixel data.
-    unsafe extern "C" fn unknown_decode(_: *mut std::ffi::c_void, _: *const u8, _: usize) -> i32 {
-        -1
+    let mut video = b64("tests/fixtures-samples/real.mp4.b64");
+    let edts = video.windows(4).position(|w| w == b"edts").unwrap();
+    video[edts..edts + 4].copy_from_slice(b"free");
+    let real_motion = momentstays_core::model::write(
+        &momentstays_core::model::MotionModel {
+            still: crate::common::valid_jpeg(),
+            video,
+            cover: Cover::Time(800_000),
+            source_format: "test".into(),
+        },
+        Vendor::Google,
+    )
+    .unwrap();
+    for name in ["a.jpg", "b.jpg", "c.jpg"] {
+        std::fs::write(src.0.join(name), &real_motion).unwrap();
     }
+    std::fs::write(src.0.join("static.jpg"), crate::common::valid_jpeg()).unwrap();
     let seen = AtomicUsize::new(0);
     let table = MsNative {
         context: &seen as *const AtomicUsize as *mut _,
-        image_decodes: Some(unknown_decode),
-        srgb_icc: None,
-        decode_gray_jpeg: None,
-        encode_gray_jpeg: None,
-        reencode_jpeg: None,
-        heic_gain_map: None,
-        frame_jpeg: None,
         progress: Some(progress),
         existing_output: None,
         rows_ready: None,

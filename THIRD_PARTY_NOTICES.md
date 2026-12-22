@@ -138,7 +138,7 @@ Thanks to these projects for format research. Their code is not linked into or b
 | [ExifTool](https://exiftool.org/) ([Samsung parser](https://github.com/exiftool/exiftool/blob/master/lib/Image/ExifTool/Samsung.pm)) | Samsung SEF entry layout and `mpv2` pointer interpretation. | Upstream Perl licensing terms. |
 | [doodspav/motionphoto](https://github.com/doodspav/motionphoto) | Samsung SEF directory fields and Google/Samsung encapsulation comparisons. | [Apache-2.0](https://github.com/doodspav/motionphoto/blob/master/LICENSE). |
 | [OpenHarmony multimedia_image_framework](https://github.com/openharmony/multimedia_image_framework) | HDR helpers and MPF parsing research. | [Apache-2.0](https://github.com/openharmony/multimedia_image_framework/blob/master/LICENSE). |
-| [Google libultrahdr](https://github.com/google/libultrahdr) | ISO 21496-1 gain-map metadata semantics; optional external prerequisite for the test-only `apple/shared/tests/ProbeUltraHDR.cpp`, not compiled into the app. | Upstream MIT / Apache-2.0 notices. |
+| [Google libultrahdr](https://github.com/google/libultrahdr) | ISO 21496-1 gain-map metadata semantics (reference specification only; not compiled into the app). | Upstream MIT / Apache-2.0 notices. |
 | [libheif](https://github.com/strukturag/libheif) | HEIF/HEIC container structure research. (The optional Linux backend also links the runtime's libheif dynamically; see section 1.) | See upstream [COPYING](https://github.com/strukturag/libheif/blob/master/COPYING). |
 | [MotionPhotoSamples](https://github.com/NightMean/MotionPhotoSamples) | Public Samsung Motion Photo samples for local compatibility checks. | Sample files are not republished. |
 

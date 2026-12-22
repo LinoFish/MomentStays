@@ -479,47 +479,6 @@ fn respond(
             }
             Ok(result)
         }
-        "convert" => {
-            let options = ConversionOptions::from_request(req);
-            let timings = crate::engine::Timings::default();
-            let source = first()?;
-            let target = path(req, "output")?;
-            let overwrite = req["overwrite"].as_bool().unwrap_or(false);
-            let row = if options.direction == "honor-to-google" {
-                crate::engine::live::honor_to_google::scan_file(native, &source, "")
-            } else if options.direction == "to-android" {
-                crate::engine::live::pairing::scan_file_with_native(native, &source, "")
-            } else {
-                crate::engine::scanrow::scan_file(native, &source, "", None)
-            };
-            if options.direction == "honor-to-google" && !row.is_motion && !row.is_static_hdr() {
-                return Err(Error::new(row.detail));
-            }
-            if row.burst.is_some() {
-                return Err(Error::new(
-                    "连拍必须通过批次组计划执行，以检查完整成员和组事务",
-                ));
-            }
-            if row.is_static_hdr() {
-                return crate::engine::static_hdr::convert(
-                    native, &source, &target, &options, token, overwrite, &timings,
-                );
-            }
-            match options.direction.as_str() {
-                "honor-to-google" => crate::engine::live::honor_to_google::convert(
-                    native, &source, &target, &options, token, overwrite, &timings,
-                ),
-                "to-android" => crate::engine::live::to_android::convert(
-                    native, &source, &target, &options, token, overwrite, &timings,
-                ),
-                "android-to-android" => crate::engine::live::transfer::convert(
-                    native, &source, &target, &options, token, overwrite, &timings,
-                ),
-                _ => batch::convert(
-                    native, &source, &target, &options, token, overwrite, &timings,
-                ),
-            }
-        }
         "verify" => {
             let folder = first()?;
             if req["verification"].is_object() {

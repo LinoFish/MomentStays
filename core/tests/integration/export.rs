@@ -352,20 +352,10 @@ fn cancellation_during_copy_removes_stage_and_keeps_existing_result() {
 fn c_abi_supports_export_plan_export_and_inline_verification() {
     use engine::cabi::{ms_core_engine, MsNative};
     use momentstays_core::ffi::{ms_core_bytes, ms_core_free};
-    unsafe extern "C" fn unknown_decode(_: *mut std::ffi::c_void, _: *const u8, _: usize) -> i32 {
-        -1
-    }
     let invoke = |req: Value| unsafe {
         let data = req.to_string();
         let host = MsNative {
             context: std::ptr::null_mut(),
-            image_decodes: Some(unknown_decode),
-            srgb_icc: None,
-            decode_gray_jpeg: None,
-            encode_gray_jpeg: None,
-            reencode_jpeg: None,
-            heic_gain_map: None,
-            frame_jpeg: None,
             progress: None,
             existing_output: None,
             rows_ready: None,
@@ -379,7 +369,10 @@ fn c_abi_supports_export_plan_export_and_inline_verification() {
         v
     };
     let d = Dir::new("export-cabi");
-    let a = photo(&d.0.join("in"), "a.jpg");
+    let in_dir = d.0.join("in");
+    std::fs::create_dir_all(&in_dir).unwrap();
+    let a = in_dir.join("a.jpg");
+    std::fs::write(&a, crate::common::valid_jpeg()).unwrap();
     let p = invoke(json!({"mode":"export-plan","kind":"originals","items":[original(&a)]}));
     assert_eq!(p["plans"].as_array().unwrap().len(), 1, "{p}");
     let r = invoke(
