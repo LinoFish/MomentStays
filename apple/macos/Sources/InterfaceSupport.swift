@@ -513,120 +513,6 @@ struct SourceMenuButton: NSViewRepresentable {
         #endif
     }
 }
-// A constrained native split control keeps long paths inside their toolbar slot.
-struct OutputLocationControl: NSViewRepresentable {
-    let title: String
-    let details: String
-    let symbol: String
-    let disabled: Bool
-    @Binding var destination: OutputDestination
-    let destinations: [OutputDestination]
-    let outputPath: String?
-    let changeLocation: () -> Void
-    let chooseFolder: () -> Void
-    let chooseAlbum: () -> Void
-    let copyPath: () -> Void
-    var chooseDestination: ((OutputDestination) -> Void)? = nil
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-    func makeNSView(context: Context) -> NSView {
-        let root = NSView()
-        let primary = context.coordinator.primary, arrow = context.coordinator.arrow
-        for button in [primary,arrow] {
-            button.bezelStyle = .rounded; button.controlSize = .regular
-            button.font = .systemFont(ofSize:NSFont.systemFontSize)
-            button.translatesAutoresizingMaskIntoConstraints = false
-            root.addSubview(button)
-            button.centerYAnchor.constraint(equalTo:root.centerYAnchor).isActive = true
-            button.heightAnchor.constraint(equalToConstant:20).isActive = true
-        }
-        primary.target = context.coordinator; primary.action = #selector(Coordinator.changeLocation)
-        primary.cell?.lineBreakMode = .byTruncatingMiddle
-        primary.setContentCompressionResistancePriority(.defaultLow,for:.horizontal)
-        primary.imagePosition = .imageLeading; primary.alignment = .left
-        primary.identifier = NSUserInterfaceItemIdentifier("output-location-button")
-        primary.setAccessibilityIdentifier("output-location-button")
-        arrow.target = context.coordinator; arrow.action = #selector(Coordinator.openMenu)
-        arrow.image = NSImage(systemSymbolName:"chevron.down",accessibilityDescription:nil)
-        arrow.imagePosition = .imageOnly; arrow.setAccessibilityLabel(AppText.text("更改保存方式"))
-        arrow.identifier = NSUserInterfaceItemIdentifier("output-mode-button")
-        arrow.setAccessibilityIdentifier("output-mode-button")
-        NSLayoutConstraint.activate([
-            primary.leadingAnchor.constraint(equalTo:root.leadingAnchor),
-            primary.trailingAnchor.constraint(equalTo:arrow.leadingAnchor,constant:-4),
-            arrow.trailingAnchor.constraint(equalTo:root.trailingAnchor),
-            arrow.widthAnchor.constraint(equalToConstant:24)
-        ])
-        return root
-    }
-    func updateNSView(_ root: NSView, context: Context) {
-        let coordinator = context.coordinator
-        coordinator.configuration = self
-        coordinator.primary.title = AppText.text(title)
-        coordinator.primary.image = NSImage(systemSymbolName:symbol,accessibilityDescription:nil)
-        coordinator.primary.toolTip = AppText.text(details)
-        coordinator.primary.setAccessibilityLabel(AppText.text(title + "，更改输出位置"))
-        coordinator.primary.isEnabled = !disabled; coordinator.arrow.isEnabled = !disabled
-        coordinator.arrow.toolTip = AppText.text("更改保存方式、文件夹或目标相册")
-    }
-    final class Coordinator: NSObject, NSMenuDelegate {
-        let primary = NSButton(), arrow = NSButton()
-        var configuration: OutputLocationControl?
-        private var menu = NSMenu()
-        @objc func changeLocation() {
-            if configuration?.chooseDestination != nil { openMenu() } else { configuration?.changeLocation() }
-        }
-        @objc func openMenu() {
-            guard let config = configuration else { return }
-            menu = NSMenu()
-            for destination in config.destinations where destination != .ask {
-                let title = config.chooseDestination == nil ? destination.title : destination == .photos ? "相册" : destination == .folderAndPhotos ? "相册和文件夹" : "文件夹"
-                let item = NSMenuItem(title:AppText.text(title),action:#selector(selectDestination(_:)),keyEquivalent:"")
-                item.target = self; item.representedObject = destination.rawValue
-                item.state = destination == config.destination ? .on : .off
-                menu.addItem(item)
-            }
-            if config.chooseDestination == nil {
-            if !config.destination.usesCache || config.destination.importsPhotos { menu.addItem(.separator()) }
-            if !config.destination.usesCache {
-                add(config.outputPath == nil ? "选择文件夹…" : "更改文件夹…",#selector(chooseFolder))
-                if config.outputPath != nil { add("复制完整路径",#selector(copyPath)) }
-            }
-            if config.destination.importsPhotos { add("选择目标相册…",#selector(chooseAlbum)) }
-            }
-            menu.delegate = self
-            let anchor = config.chooseDestination == nil ? arrow : primary
-            menu.popUp(positioning:nil,at:NSPoint(x:0,y:anchor.bounds.minY - 4),in:anchor)
-        }
-        #if UI_DIAGNOSTICS
-        func menuWillOpen(_ menu: NSMenu) {
-            OutputMenuDiagnostics.titles = menu.items.map(\.title)
-            OutputMenuDiagnostics.selected = configuration?.destination.rawValue ?? ""
-            if CommandLine.arguments.contains("--ui-output-menu") {
-                let timer = Timer(timeInterval:0.3,repeats:false) { _ in
-                    menu.cancelTracking()
-                    if CommandLine.arguments.contains("--ui-output-switch"),
-                       let item = menu.items.first(where:{ ($0.representedObject as? String) == "photos" }) {
-                        NSApp.sendAction(item.action!,to:item.target,from:item)
-                    }
-                }
-                RunLoop.main.add(timer,forMode:.common)
-            }
-        }
-        #endif
-        private func add(_ title: String, _ action: Selector) {
-            let item = NSMenuItem(title:AppText.text(title),action:action,keyEquivalent:""); item.target = self; menu.addItem(item)
-        }
-        @objc private func selectDestination(_ item: NSMenuItem) {
-            guard let value = item.representedObject as? String, let destination = OutputDestination(rawValue:value) else { return }
-            if let choose = configuration?.chooseDestination { choose(destination) }
-            else { configuration?.destination = destination }
-        }
-        @objc private func chooseFolder() { configuration?.chooseFolder() }
-        @objc private func chooseAlbum() { configuration?.chooseAlbum() }
-        @objc private func copyPath() { configuration?.copyPath() }
-    }
-}
 #else
 struct SourceMenuButton: View {
     @Binding var requested: Bool
@@ -644,21 +530,6 @@ struct SourceMenuButton: View {
             if allowsLibrary { Button(AppText.text("扫描系统照片图库…"),action:addLibrary) }
         } label: { Label(AppText.text(title),systemImage:"plus") }
         .disabled(disabled).accessibilityIdentifier("import-button")
-    }
-}
-struct OutputLocationControl: View {
-    let title: String, details: String, symbol: String
-    let disabled: Bool
-    @Binding var destination: OutputDestination
-    let destinations: [OutputDestination]
-    let outputPath: String?
-    let changeLocation: () -> Void, chooseFolder: () -> Void, chooseAlbum: () -> Void, copyPath: () -> Void
-    var body: some View {
-        Menu {
-            Picker(AppText.text("保存方式"),selection:$destination) { ForEach(destinations,id:\.self) { Text(AppText.text($0.title)).tag($0) } }
-            Button(AppText.text("更改输出位置…"),action:changeLocation)
-        } label: { Label(AppText.text(title),systemImage:symbol).lineLimit(1) }
-        .disabled(disabled)
     }
 }
 
@@ -693,18 +564,13 @@ struct WorkspaceActions {
     var shareResults: () -> Void = {}
     var exportResults: () -> Void = {}
     var chooseUnconvertedOutput: () -> Void = {}
-    var chooseAlbum: () -> Void = {}
     var recentResults: () -> Void = {}
     var toggleLibraryMonitoring: () -> Void = {}
 }
 
 enum InterfaceStyle {
     enum Spacing {
-        static let small: CGFloat = 8
-        static let medium: CGFloat = 12
         static let content: CGFloat = 16
-        static let section: CGFloat = 24
-        static let spacious: CGFloat = 32
     }
     static let photoRadius: CGFloat = 10
     static let controlRadius: CGFloat = 8
@@ -752,14 +618,7 @@ enum WindowSizing {
 
 struct WorkspaceLayout {
     let size: CGSize
-    var compact: Bool { size.width < 640 }
-    var stackedFooter: Bool { size.width < 800 }
-    var supportsInspector: Bool { size.width >= 960 }
-    var supportsSidebar: Bool { size.width >= 1100 }
-    var sidebarWidth: CGFloat { 168 }
     var short: Bool { size.height < 560 }
-    var inspectorWidth: CGFloat { min(320, max(280, size.width * 0.25)) }
-    var margin: CGFloat { compact ? InterfaceStyle.Spacing.medium : InterfaceStyle.Spacing.section }
 }
 
 extension PhotoState {

@@ -102,6 +102,17 @@ extension RustCore {
         if let error = value["error"] as? String { throw Failure(error) }
         return value
     }
+    private static let progressCallback: @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<UInt8>?, Int) -> Void = { ctx, p, n in
+        guard let v = rustJSON(p, n).map(CoreText.take) as? [String:Any] else { return }
+        rustContext(ctx).progress?(BatchProgress(
+            index: v["index"] as? Int ?? 0, total: v["total"] as? Int ?? 0,
+            relative: v["relative"] as? String ?? "", status: v["status"] as? String ?? "",
+            detail: v["detail"] as? String ?? ""))
+    }
+    private static let rowsReadyCallback: @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<UInt8>?, Int) -> Void = { ctx, p, n in
+        guard let a = rustJSON(p, n).map(CoreText.take) as? [[String:Any]] else { return }
+        rustContext(ctx).rows?(a.compactMap(RustCore.scanRow))
+    }
     static func engine(_ request: [String:Any], token: StopToken? = nil,
                        progress: ((BatchProgress)->Void)? = nil,
                        existing: ((URL,URL)->ExistingOutputDecision)? = nil,
@@ -114,11 +125,7 @@ extension RustCore {
         context.progress = progress; context.existing = existing; context.rows = rows; context.outputTimes = outputTimes
         var host = MsNative()
         host.context = Unmanaged.passUnretained(context).toOpaque()
-        host.progress = { ctx,p,n in
-            guard let v = rustJSON(p,n).map(CoreText.take) as? [String:Any] else { return }
-            rustContext(ctx).progress?(BatchProgress(index:v["index"] as? Int ?? 0,total:v["total"] as? Int ?? 0,
-                relative:v["relative"] as? String ?? "",status:v["status"] as? String ?? "",detail:v["detail"] as? String ?? ""))
-        }
+        host.progress = progressCallback
         host.existing_output = { ctx,s,t in
             guard let s = s, let t = t, let decide = rustContext(ctx).existing else { return -1 }
             switch decide(URL(fileURLWithPath:String(cString:s)),URL(fileURLWithPath:String(cString:t))) {
@@ -128,10 +135,7 @@ extension RustCore {
             case .cancel: return 2
             }
         }
-        host.rows_ready = { ctx,p,n in
-            guard let a = rustJSON(p,n).map(CoreText.take) as? [[String:Any]] else { return }
-            rustContext(ctx).rows?(a.compactMap(RustCore.scanRow))
-        }
+        host.rows_ready = rowsReadyCallback
         if outputTimes != nil {
             host.prepare_output_times = { ctx,stage,source,p,n,out,err in
                 guard let stage = stage, let source = source,
@@ -380,29 +384,13 @@ extension RustCore {
                     }
                     var host = MsNative()
                     host.context = Unmanaged.passUnretained(context).toOpaque()
-                    host.rows_ready = { ctx, p, n in
-                        guard let a = rustJSON(p, n).map(CoreText.take) as? [[String:Any]] else { return }
-                        rustContext(ctx).rows?(a.compactMap(RustCore.scanRow))
-                    }
-                    host.progress = { ctx, p, n in
-                        guard let v = rustJSON(p, n).map(CoreText.take) as? [String:Any] else { return }
-                        rustContext(ctx).progress?(BatchProgress(
-                            index: v["index"] as? Int ?? 0, total: v["total"] as? Int ?? 0,
-                            relative: v["relative"] as? String ?? "", status: v["status"] as? String ?? "",
-                            detail: v["detail"] as? String ?? ""))
-                    }
+                    host.rows_ready = RustCore.rowsReadyCallback
+                    host.progress = RustCore.progressCallback
                     try withExtendedLifetime((context, token)) {
                         guard let reply = input.withUnsafeBytes({ raw in
                             ms_inspection_cache_rows(handle, &host, raw.bindMemory(to: UInt8.self).baseAddress, raw.count, token.rustToken)
                         }) else { throw Failure("Rust inspection cache: missing response") }
-                        defer { ms_core_free(reply) }
-                        let payload = try RustCore.bytes(reply, 0)
-                        let data = Data(payload)
-                        let parsed = try JSONSerialization.jsonObject(with: data)
-                        guard let value = (CoreText.carries(data) ? CoreText.take(parsed) : parsed) as? [String:Any] else {
-                            throw Failure("Rust inspection cache: invalid response")
-                        }
-                        if let error = value["error"] as? String { throw Failure(error) }
+                        _ = try RustCore.decodeJSONResponse(reply, label: "Rust inspection cache")
                     }
                 }
             }

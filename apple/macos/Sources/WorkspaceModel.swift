@@ -304,7 +304,7 @@ final class WorkspaceProgressState: ObservableObject {
 private final class CoreWorkspacePlan {
     struct Item {
         let item: PhotoQueueItem; let category: PhotoState; let displayState: PhotoState; let blockingReason: String?
-        let isTimeRepairCandidate: Bool; let isMigrationReady: Bool; let previewRisk: Bool
+        let isMigrationReady: Bool; let previewRisk: Bool
         let anticipatedStatus: String; let expectedResources: String; let anticipatedTime: String?; let planSummary: String
     }
     struct Burst { let signature: String; let selectedCount: Int; let choice: BurstChoice; let blockingReason: String?; let isSelected: Bool }
@@ -366,8 +366,6 @@ final class WorkspaceModel: ObservableObject {
     @Published var workspaceStep: WorkspaceStep = .direction
     @Published private(set) var resultScopeIDs: Set<String>?
     @Published var settingsPresented = false
-    @Published var advancedExpanded = false
-    @Published var experimentalExpanded = false
     @Published var detailExpanded = false
     @Published var previewVisible = false
     @Published var sourceMenuRequested = false
@@ -382,7 +380,6 @@ final class WorkspaceModel: ObservableObject {
     @Published var unconvertedOutput: URL? { didSet { derivedRevision &+= 1 } }
     @Published var resultExportAvailable = false
     @Published var reviewedMigration: MigrationReviewSnapshot?
-    private(set) var migrationOriginalRows: [ScanRow] = []
     private(set) var isPreview = false
 
     private var derivedRevision = 0
@@ -447,7 +444,7 @@ final class WorkspaceModel: ObservableObject {
         CoreWorkspacePlan.Item(item: item,
             category: (r["category"] as? String).flatMap(PhotoState.init(rawValue:)) ?? .inspect,
             displayState: (r["display_state"] as? String).flatMap(PhotoState.init(rawValue:)) ?? .inspect,
-            blockingReason: r["blocking_reason"] as? String, isTimeRepairCandidate: r["is_time_repair_candidate"] as? Bool ?? false,
+            blockingReason: r["blocking_reason"] as? String,
             isMigrationReady: r["is_migration_ready"] as? Bool ?? false, previewRisk: r["preview_risk"] as? Bool ?? false,
             anticipatedStatus: r["anticipated_status"] as? String ?? "", expectedResources: r["expected_resources"] as? String ?? "",
             anticipatedTime: r["anticipated_time"] as? String, planSummary: r["plan_summary"] as? String ?? "")
@@ -1199,8 +1196,6 @@ extension WorkspaceModel {
     var isTimeOnlyWorkspace: Bool { plan.isTimeOnlyWorkspace }
     var canReviewMigration: Bool { plan.canReviewMigration }
     var migrationScopeItems: [PhotoQueueItem] { plan.migrationScopeItems }
-    func timeOriginalFilename(_ item: PhotoQueueItem) -> String { sourceOrigins[item.id]?.filename ?? item.name }
-    func isTimeRepairCandidate(_ item: PhotoQueueItem) -> Bool { plan.byID[item.id]?.isTimeRepairCandidate ?? false }
     var migrationReadyItems: [PhotoQueueItem] { plan.migrationReadyItems }
     func isMigrationReady(_ item: PhotoQueueItem) -> Bool { plan.byID[item.id]?.isMigrationReady ?? false }
     var availableLive: Bool { plan.availableLive }
@@ -1210,30 +1205,7 @@ extension WorkspaceModel {
     var availableTime: Bool { plan.availableTime }
     var availableMetadataTime: Bool { plan.availableMetadataTime }
     func actionBlockingReason(_ item: PhotoQueueItem) -> String? {
-        if let entry = plan.byID[item.id] { return entry.blockingReason }
-        return Self.coreActionBlockingReasons([item], settings: settings, availableLive: availableLive)[0]
-    }
-    static func coreActionBlockingReasons(_ items: [PhotoQueueItem], settings: ConversionSettings, availableLive: Bool) -> [String?] {
-        guard !items.isEmpty else { return [] }
-        var options: [String:Any] = ["legacy_hdr":settings.legacyHDR,"honor_ehdr":settings.honorEHDR ?? false,"direction":settings.direction.rawValue,
-            "container":settings.container.rawValue,"export_mode":settings.exportMode.rawValue,"track":settings.track.rawValue,"available_live":availableLive]
-        if let value = settings.burstConversion { options["burst_conversion"] = value }
-        if let value = settings.liveConversion { options["live_conversion"] = value }
-        let rows: [[String:Any]] = items.map { item in
-            var v: [String:Any] = ["hdr":item.hdr,"motion":item.isMotion,"has_burst":item.row.burst != nil,
-                "static":item.row.confirmedStatic,"extension":item.source.pathExtension.lowercased(),"custom_cover":settings.coverIndex(for:item.source) != nil]
-            if let kind = item.row.hdrKind { v["hdr_kind"] = kind }
-            if let value = item.row.privateHDRSupported { v["private_hdr_supported"] = value }
-            if let value = item.row.privateHDRReason { v["private_hdr_reason"] = value }
-            return v
-        }
-        do {
-            let reply = try RustCore.engine(["mode":"action-blocking-reason","settings":options,"items":rows])
-            guard let reasons = reply["reasons"] as? [Any], reasons.count == items.count else { throw Failure("Rust engine: invalid blocking reasons") }
-            return reasons.map { $0 as? String }
-        } catch {
-            return items.map { _ in "无法判断是否可以转换：" + error.localizedDescription }
-        }
+        plan.byID[item.id]?.blockingReason
     }
     func previewRisk(_ item: PhotoQueueItem) -> Bool { plan.byID[item.id]?.previewRisk ?? false }
     func anticipatedStatus(_ item: PhotoQueueItem) -> String { plan.byID[item.id]?.anticipatedStatus ?? "本轮不转换" }
@@ -1265,7 +1237,6 @@ extension WorkspaceModel {
     }
     func startReviewedMigration(_ review: MigrationReviewSnapshot, outputOverride: URL?) {
         guard validateReviewedMigration(review), !review.readyIDs.isEmpty else { return }
-        migrationOriginalRows = review.originalRows
         launchConversion(outputOverride:outputOverride,following:review.followsResults,targetIDs:review.readyIDs)
     }
     func setUnconvertedOutput(_ url: URL) {

@@ -42,7 +42,7 @@ struct WorkspaceView: View {
                 workspaceCanvas(layout)
                     .frame(maxWidth:.infinity,maxHeight:.infinity)
                 Divider()
-                workflowSidebar(compact:geometry.size.height < 800)
+                workflowSidebar
                     .frame(width:geometry.size.width < 900 ? 264 : 300)
                     .frame(maxHeight:.infinity)
             }
@@ -140,7 +140,7 @@ struct WorkspaceView: View {
         WorkspaceTaskFeedback(model:model,progressState:model.progressState,actions:actions,showError:{ showingError = true })
     }
 
-    private func workflowSidebar(compact: Bool) -> some View {
+    private var workflowSidebar: some View {
         VStack(spacing:0) {
             HStack(alignment:.firstTextBaseline) {
                 Text(AppText.text("操作步骤")).font(.headline)
@@ -153,7 +153,7 @@ struct WorkspaceView: View {
             Divider()
             VStack(alignment:.leading,spacing:10) {
                 VStack(spacing:3) {
-                    ForEach(WorkspaceStep.allCases) { step in workflowStep(step,compact:compact) }
+                    ForEach(WorkspaceStep.allCases) { step in workflowStep(step) }
                 }.accessibilityElement(children:.contain)
                     .accessibilityLabel(AppText.text("完整操作流程，共五步"))
                 Divider()
@@ -190,7 +190,7 @@ struct WorkspaceView: View {
             .disabled(executionActive)
         }.background(InterfaceStyle.content).recordLayout("workflow-sidebar")
     }
-    private func workflowStep(_ step: WorkspaceStep, compact: Bool) -> some View {
+    private func workflowStep(_ step: WorkspaceStep) -> some View {
         let current = model.workspaceStep == step
         let available = canVisit(step)
         return Button {
@@ -470,20 +470,18 @@ struct WorkspaceView: View {
         }
     }
     private var outputLocationChoices: some View {
-        let allowsPhotos = model.settings.direction == .toApple && model.settings.exportMode != .auxiliaryOnly
-        let allowsShare = model.settings.destinations.contains(.share)
-        let allowsFolderAndShare = model.settings.destinations.contains(.folderAndShare)
+        let availability = OutputDestinationAvailability(settings: model.settings)
         return VStack(alignment:.leading,spacing:4) {
-            outputChoice("相册",symbol:"photo.on.rectangle",destination:.photos).disabled(!allowsPhotos)
+            outputChoice("相册",symbol:"photo.on.rectangle",destination:.photos).disabled(!availability.allowsPhotos)
             outputChoice("文件夹",symbol:"folder",destination:.folder)
-            outputChoice("相册和文件夹",symbol:"square.stack",destination:.folderAndPhotos).disabled(!allowsPhotos)
-            if allowsShare || allowsFolderAndShare {
+            outputChoice("相册和文件夹",symbol:"square.stack",destination:.folderAndPhotos).disabled(!availability.allowsPhotos)
+            if availability.allowsShare || availability.allowsFolderAndShare {
                 Divider()
-                if allowsShare { outputChoice("共享菜单",symbol:"square.and.arrow.up",destination:.share) }
-                if allowsFolderAndShare { outputChoice("文件夹和共享菜单",symbol:"square.and.arrow.up.on.square",destination:.folderAndShare) }
+                if availability.allowsShare { outputChoice("共享菜单",symbol:"square.and.arrow.up",destination:.share) }
+                if availability.allowsFolderAndShare { outputChoice("文件夹和共享菜单",symbol:"square.and.arrow.up.on.square",destination:.folderAndShare) }
             }
-            if !allowsPhotos {
-                Text(AppText.text("当前方向或仅辅助视频模式不支持输出到系统相册。")).font(.caption).foregroundColor(.secondary)
+            if !availability.allowsPhotos {
+                Text(AppText.text(OutputDestinationAvailability.photosUnavailableNote)).font(.caption).foregroundColor(.secondary)
                     .fixedSize(horizontal:false,vertical:true).padding(.top,2)
             }
         }.padding(8).frame(width:240)

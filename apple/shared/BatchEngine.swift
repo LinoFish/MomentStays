@@ -110,8 +110,12 @@ struct BurstChoice: Codable, Equatable {
     var representative: String?
     var independent = false
 }
+func encodeJSONObject<T: Encodable>(_ value: T) throws -> Any {
+    try JSONSerialization.jsonObject(with: JSONEncoder().encode(value))
+}
+
 func transportJSON<T: Encodable>(_ value: T) -> Any? {
-    (try? JSONEncoder().encode(value)).flatMap { try? JSONSerialization.jsonObject(with:$0) }
+    try? encodeJSONObject(value)
 }
 
 struct ScanRow {
@@ -135,7 +139,6 @@ struct ScanRow {
     var hdrKind: String? = nil
     // Static HDR, convertibility and queue state come from the core (`queue-state`,
     // PhotoQueueItem.coreQueueStates).
-    var isHonorPrivateHDR: Bool { hdrKind.map { $0 == "honor_private" } ?? (hdr == "荣耀私有 HDR") }
 }
 
 // A batch-local reuse check, including inode and change time. Never persisted as
@@ -149,11 +152,6 @@ struct SourceVersion: Equatable {
     static func read(_ url: URL) -> SourceVersion? {
         var value = stat()
         guard lstat(url.path, &value) == 0, (value.st_mode & S_IFMT) == S_IFREG else { return nil }
-        return SourceVersion(device:value.st_dev,inode:value.st_ino,size:value.st_size,modified:value.st_mtimespec,changed:value.st_ctimespec)
-    }
-    static func readDirectory(_ url:URL) -> SourceVersion? {
-        var value = stat()
-        guard lstat(url.path,&value) == 0, (value.st_mode & S_IFMT) == S_IFDIR else { return nil }
         return SourceVersion(device:value.st_dev,inode:value.st_ino,size:value.st_size,modified:value.st_mtimespec,changed:value.st_ctimespec)
     }
     static func == (a: Self, b: Self) -> Bool {
@@ -228,9 +226,6 @@ enum NativeBatch {
         guard sourcePath.hasPrefix(prefix) else { throw Failure("输入文件位于所选目录之外：\(sourcePath) / \(rootPath)") }
         return String(sourcePath.dropFirst(prefix.count))
     }
-    static func scan(source: URL, token: StopToken, progress: @escaping (Int,Int)->Void) throws -> [ScanRow] {
-        try scan(sources: [source], token: token, progress: progress)
-    }
     static func scan(sources: [URL], direction:String = "to-apple", token: StopToken,
                      concurrency: Int? = nil, rowsReady: (([ScanRow])->Void)? = nil,
                      progress: @escaping (Int,Int)->Void) throws -> [ScanRow] {
@@ -249,10 +244,6 @@ enum NativeBatch {
         var hash = SHA256()
         while let data = try handle.read(upToCount: 1024 * 1024), !data.isEmpty { hash.update(data: data) }
         return hex(hash.finalize())
-    }
-    static func run(source: URL, output: URL, options: ConversionOptions, token: StopToken,
-                    progress: @escaping (BatchProgress)->Void) throws -> BatchOutcome {
-        try run(sources:[source],output:output,options:options,token:token,progress:progress)
     }
     static func run(sources: [URL], output: URL, options: ConversionOptions, token: StopToken,
                     scanRows: [ScanRow]? = nil, concurrency: Int? = nil,
@@ -313,8 +304,6 @@ func hex(_ digest: SHA256.Digest) -> String {
     }
     return String(decoding: chars, as: UTF8.self)
 }
-
-func sha(_ data: Data) -> String { hex(SHA256.hash(data: data)) }
 
 func seconds(_ t: CMTime) -> Double { CMTimeGetSeconds(t) }
 
@@ -412,23 +401,11 @@ enum AndroidExport {
 
     /// The one sibling still whose Apple content identifier equals the movie's,
     /// decided by the shared Rust core (`live-selection`).
-    static func liveStill(_ movie: URL) throws -> URL {
-        let v = try RustCore.engine(["mode":"live-selection","input":movie.path])
-        guard let still = v["still"] as? String else { throw Failure("Rust engine: invalid live selection") }
-        return URL(fileURLWithPath:still)
-    }
-
-    static func scanFile(_ url:URL, relative:String) -> ScanRow {
-        return RustCore.scanFile(url,relative:relative,direction:"to-android")
-    }
 }
 
 // Direction projection only; admission and conversion are owned by Rust.
 enum AndroidTransfer {
     static let revision = "google-to-honor-a-modern-1"
-    static func scanFile(_ source:URL, relative:String, bytes:[UInt8]? = nil, parsed:Result<NativeMotionPhoto,Error>? = nil, direction:String = "android-to-android") -> ScanRow {
-        return RustCore.scanFile(source,relative:relative,direction:direction)
-    }
 }
 
 // MARK: - CoverCandidateSession (formerly CoverCandidates.swift)
@@ -437,7 +414,6 @@ struct CoverCandidate {
     let index: Int
     let timestampUs: Int
     let timeSource: String
-    var json: [String:Any] { ["index":index,"timestamp_us":timestampUs,"time_source":timeSource] }
 }
 
 // Owns only a temporary decode copy. Google's image-substitution metadata can

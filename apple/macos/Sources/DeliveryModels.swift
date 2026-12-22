@@ -1,7 +1,7 @@
 import Foundation
 
 private func encodeDeliveryJSON<T: Encodable>(_ value: T) throws -> Any {
-    try JSONSerialization.jsonObject(with: JSONEncoder().encode(value))
+    try encodeJSONObject(value)
 }
 
 private func decodeDeliveryJSON<T: Decodable>(_ type: T.Type, from object: Any) throws -> T {

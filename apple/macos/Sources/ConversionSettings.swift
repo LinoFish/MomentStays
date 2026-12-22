@@ -236,15 +236,6 @@ struct ConversionSettings: Equatable, Codable {
     }
 
     var destinations: [OutputDestination] { CoreConversionSettings.decide(self).destinations }
-    var actionTitle: String {
-        switch CoreConversionSettings.decide(self).action {
-        case "import-photos": return "转换并导入图库"
-        case "share": return "转换并共享"
-        case "export-android": return "导出到安卓"
-        case "export-auxiliary": return "导出辅助轨"
-        default: return "开始转换"
-        }
-    }
 }
 
 /// Bridge to the conversion settings model of the shared Rust core (request
