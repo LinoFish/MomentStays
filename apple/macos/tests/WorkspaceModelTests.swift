@@ -628,6 +628,17 @@ struct WorkspaceModelTests {
         check(honorOptIn.migrationReadyItems.isEmpty,"enabling legacyHDR alone does not enable Honor EHDR")
         honorOptIn.updateSettings { $0.legacyHDR = false; $0.honorEHDR = true }
         check(honorOptIn.settings.honorEHDREnabled && honorOptIn.settings.options.honorEHDR && !honorOptIn.settings.options.legacyHDR && honorOptIn.migrationReadyItems.map(\.source) == [urls[1]] && honorOptIn.previewRisk(honorOptIn.items[0]),"enabling independent honorEHDR readies calibrated Honor EHDR without enabling legacyHDR")
+
+        let honorGoogleLive = ScanRow(source:urls[0],relative:"live.jpg",isMotion:true,hdr:"荣耀私有 HDR",cover:"0.4 秒",detail:"",version:SourceVersion.read(urls[0]),privateHDRSupported:true)
+        let honorGoogleStatic = ScanRow(source:urls[1],relative:"hdr.jpg",isMotion:false,hdr:"荣耀私有 HDR",cover:"不适用",detail:"",confirmedStatic:true,version:SourceVersion.read(urls[1]),privateHDRSupported:true)
+        let honorGoogleService=ControlledService(), honorGoogle=WorkspaceModel(service:honorGoogleService)
+        honorGoogle.selectMigrationTarget(.honorToGoogle); honorGoogle.chooseSources([urls[0], urls[1]])
+        honorGoogleService.scans[0].completion(.success([honorGoogleLive, honorGoogleStatic]))
+        check(!honorGoogle.settings.honorEHDREnabled && honorGoogle.availableHonorEHDR && !honorGoogle.availableHDR && honorGoogle.migrationReadyItems.map(\.source) == [urls[0]],"honor-to-google exposes independent honorEHDR switch, keeps live ready, and holds static Honor EHDR off by default")
+        honorGoogle.updateSettings { $0.legacyHDR = true }
+        check(honorGoogle.migrationReadyItems.map(\.source) == [urls[0]],"honor-to-google: enabling legacyHDR alone does not ready calibrated static Honor EHDR")
+        honorGoogle.updateSettings { $0.legacyHDR = false; $0.honorEHDR = true }
+        check(honorGoogle.settings.honorEHDREnabled && honorGoogle.settings.options.honorEHDR && honorGoogle.settings.options.json["honor_ehdr"] as? Bool == true && !honorGoogle.settings.options.legacyHDR && honorGoogle.migrationReadyItems.map(\.source) == [urls[0], urls[1]] && honorGoogle.actionBlockingReason(honorGoogle.items[0]) == nil && honorGoogle.actionBlockingReason(honorGoogle.items[1]) == nil && honorGoogle.migrationPlanSummary(honorGoogle.items[0]).contains("荣耀 EHDR（实验性）已启用"),"honor-to-google: enabling independent honorEHDR readies both live and static Honor EHDR with accurate plan summary")
         let output = root.appendingPathComponent("migration-workbench-output")
         try FileManager.default.createDirectory(at:output,withIntermediateDirectories:true)
         m.setOutput(output)

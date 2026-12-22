@@ -1193,7 +1193,7 @@ pub fn msgid(code: &str) -> Option<&'static str> {
         "workspace_state.scope_to_apple" => N_("Local JPEG / HEIC motion photos, supported HDR, and bursts; regular static photos can repair capture time or export as-is in the next step. Photos library sources are checked by available original resources."),
         "workspace_state.scope_to_android" => N_("Import complete Apple Live Photos (still and sibling MOV) or pick Live Photos from the Photos library; static HDR is handled according to supported capability."),
         "workspace_state.scope_android_to_android" => N_("Only verified Google Motion Photo JPEG to HONOR is supported; import from local files; HEIC and Photos library sources are not supported."),
-        "workspace_state.scope_honor_to_google" => N_("Only recognized HONOR motion photo JPEG to Google is supported; import from local files; HEIC and Photos library sources are not supported."),
+        "workspace_state.scope_honor_to_google" => N_("Only recognized HONOR Motion Photo and static HDR JPEGs to Google are supported (HONOR EHDR to Ultra HDR is experimental and off by default); import from local files; HEIC and Photos library sources are not supported."),
         "workspace_state.original_export_delivery" => N_("Original export: {title}"),
         "workspace_state.original_export_delivery_detail" => N_("Original export: {title} · {d}"),
         "workspace_state.original_export_copied" => N_("Copy created"),

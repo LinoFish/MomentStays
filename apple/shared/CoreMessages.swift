@@ -1207,7 +1207,7 @@ workspace_state.delivery_complete	Conversion and delivery completed	转换及交
 workspace_state.scope_to_apple	Local JPEG / HEIC motion photos, supported HDR, and bursts; regular static photos can repair capture time or export as-is in the next step. Photos library sources are checked by available original resources.	本地 JPEG / HEIC 实况、受支持的 HDR 与连拍；普通静态照片可在下一步仅处理时间或原样导出。相册来源按可用原始资源检查。
 workspace_state.scope_to_android	Import complete Apple Live Photos (still and sibling MOV) or pick Live Photos from the Photos library; static HDR is handled according to supported capability.	导入完整 Apple 实况照片（图片及同位置 MOV），或从相册选择实况；静态 HDR 按实际已支持能力处理。
 workspace_state.scope_android_to_android	Only verified Google Motion Photo JPEG to HONOR is supported; import from local files; HEIC and Photos library sources are not supported.	仅支持已验证的 Google Motion Photo JPEG → 荣耀；从本地文件导入，不支持 HEIC 或相册来源。
-workspace_state.scope_honor_to_google	Only recognized HONOR motion photo JPEG to Google is supported; import from local files; HEIC and Photos library sources are not supported.	仅支持已识别的荣耀实况 JPEG → Google；从本地文件导入，不支持 HEIC 或相册来源。
+workspace_state.scope_honor_to_google	Only recognized HONOR Motion Photo and static HDR JPEGs to Google are supported (HONOR EHDR to Ultra HDR is experimental and off by default); import from local files; HEIC and Photos library sources are not supported.	仅支持已识别的荣耀实况与静态 HDR JPEG → Google（荣耀 EHDR 转 Ultra HDR 为实验功能，默认关闭）；从本地文件导入，不支持 HEIC 或相册来源。
 workspace_state.original_export_delivery	Original export: {title}	原样导出：{title}
 workspace_state.original_export_delivery_detail	Original export: {title} · {d}	原样导出：{title} · {d}
 workspace_state.original_export_copied	Copy created	已生成副本
