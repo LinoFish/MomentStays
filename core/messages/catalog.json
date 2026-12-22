@@ -1336,6 +1336,51 @@
    "en": "The export plan changed; check again"
   },
   {
+   "code": "export.invalid_result_inventory",
+   "zh": "结果资源清单无效",
+   "en": "Invalid result inventory"
+  },
+  {
+   "code": "export.invalid_output_filename",
+   "zh": "导出文件名无效",
+   "en": "Invalid export filename"
+  },
+  {
+   "code": "export.output_is_source",
+   "zh": "导出目标与来源相同",
+   "en": "The export destination is the source file"
+  },
+  {
+   "code": "export.resources_copied_verified",
+   "zh": "完整资源已原样复制并校验",
+   "en": "All resources were copied unchanged and verified"
+  },
+  {
+   "code": "export.existing_contents_differ",
+   "zh": "已有输出不完整或内容不同，请显式选择覆盖",
+   "en": "Existing output is incomplete or differs. Choose Overwrite to replace it"
+  },
+  {
+   "code": "export.target_is_not_regular_file",
+   "zh": "同名目标不是普通文件，未覆盖",
+   "en": "The existing target is not a regular file and was left in place"
+  },
+  {
+   "code": "export.staged_file_unreadable",
+   "zh": "暂存文件不可读取",
+   "en": "The staged file could not be read"
+  },
+  {
+   "code": "to_apple.manual_cover_still_preserved",
+   "zh": "人工定位动态封面，保留原相机静态照片",
+   "en": "The motion cover was selected manually and the original camera still was preserved"
+  },
+  {
+   "code": "export.restore_output_failed",
+   "zh": "恢复输出失败，备份保留在 {p1}：{error}",
+   "en": "Could not restore the output. Backup retained at {p1}: {error}"
+  },
+  {
    "code": "export.invalid_export_target_name",
    "zh": "导出目标名称无效",
    "en": "Invalid export target name"

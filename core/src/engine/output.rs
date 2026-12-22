@@ -45,10 +45,15 @@ impl Stage {
     pub fn path(&self) -> &Path {
         &self.0
     }
+    pub(crate) fn preserve(mut self) -> PathBuf {
+        std::mem::take(&mut self.0)
+    }
 }
 impl Drop for Stage {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        if !self.0.as_os_str().is_empty() {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
     }
 }
 
@@ -133,6 +138,14 @@ pub fn rename_dir(from: &Path, to: &Path, swap: bool) -> std::io::Result<()> {
 #[allow(dead_code)]
 fn rename_fallback(from: &Path, to: &Path, swap: bool) -> std::io::Result<()> {
     if !swap {
+        if std::fs::symlink_metadata(from)?.is_file() {
+            std::fs::hard_link(from, to)?;
+            if let Err(e) = std::fs::remove_file(from) {
+                let _ = std::fs::remove_file(to);
+                return Err(e);
+            }
+            return Ok(());
+        }
         if to.exists() {
             return Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists));
         }
@@ -198,6 +211,7 @@ pub fn publish(
         overwrite,
         export_data_files,
     )
+    .map(|_| ())
 }
 
 /// [`publish`] with pre-read [`SourceVersions`] for the fast-path pre-commit check.
@@ -212,7 +226,7 @@ pub(crate) fn publish_checked(
     token: &StopToken,
     overwrite: bool,
     export_data_files: bool,
-) -> Result<()> {
+) -> Result<Value> {
     let mut verified = verify(stage.path())?;
     let time_report = native.prepare_output_times(stage.path(), source, &verified)?;
     let expects_time = verified["options"]["photo_time"].is_object()
@@ -262,16 +276,30 @@ pub(crate) fn publish_checked(
     if token.is_cancelled() {
         return failure("已停止；当前暂存结果未发布");
     }
+    let media_only_legacy = verified["folder_export_media_only"] == true;
+    if media_only_legacy {
+        for (role, name) in string_map(&verified["output_files"]).unwrap_or_default() {
+            if super::folder_export::archive(&role) {
+                let path = stage.path().join(name);
+                std::fs::remove_file(&path).map_err(|e| io_error(&path, e))?;
+            }
+        }
+        verified = super::folder_export::project(&verified, None, false);
+    }
     if !export_data_files
-        && verified["source_format"].as_str() != Some(LEGACY_FORMAT)
+        && (media_only_legacy || verified["source_format"].as_str() != Some(LEGACY_FORMAT))
         && verified["source_format"].as_str() != Some("static-hdr")
     {
         let m = stage.path().join(MANIFEST);
         std::fs::remove_file(&m).map_err(|e| io_error(&m, e))?;
     }
-    let replacing = overwrite && target.exists();
+    let replacing = overwrite && std::fs::symlink_metadata(target).is_ok();
+    if replacing && crate::engine::identity::SourceVersion::read_directory(target).is_none() {
+        return failure("同名目标不是普通目录，未覆盖");
+    }
     rename_dir(stage.path(), target, replacing)
-        .map_err(|e| Error::new(format!("无法发布结果（可能有同名文件或权限不足）：{e}")))
+        .map_err(|e| Error::new(format!("无法发布结果（可能有同名文件或权限不足）：{e}")))?;
+    Ok(verified)
 }
 
 // ---------------------------------------------------------------------------
@@ -341,7 +369,7 @@ pub fn verify_manifest(folder: &Path, manifest: &Value) -> Result<()> {
         .filter(|(r, _)| r.starts_with("legacy_"))
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
-    if legacy {
+    if legacy && manifest["archives_omitted"] != true {
         for (role, name) in [
             ("legacy_original", "source-original.bin"),
             ("legacy_private", "source-private.bin"),
@@ -479,6 +507,11 @@ pub fn output_names(source: &Path) -> BTreeMap<String, String> {
         ("still".to_string(), file_name(source)),
         ("video".to_string(), format!("{}.mov", stem(source))),
     ])
+}
+
+pub(crate) fn motionphoto_name(source: &Path, heic: bool) -> String {
+    let extension = if heic { "heic" } else { "jpg" };
+    format!("{}.MP.{extension}", stem(source))
 }
 
 pub fn expected_names(source: &Path, options: &ConversionOptions) -> BTreeMap<String, String> {

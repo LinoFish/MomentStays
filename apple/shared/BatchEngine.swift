@@ -26,6 +26,7 @@ struct ConversionOptions {
     var outputMode = "livephoto"
     var repairAuxiliaryDuration = false
     var exportDataFiles = true
+    var folderExport = false
     var exifFileTimes = false
     var photoTime: [String:Any]?
     var photoTimeOriginalNames: [String:String] = [:]

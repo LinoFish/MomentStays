@@ -18,10 +18,33 @@ extern "C" {
 }
 
 /// Bind the app's domain. GTK sets the locale (`setlocale`) when it starts.
+/// Uses `LOCALEDIR` when present (Flatpak / system installs), otherwise falls
+/// back to a `locale` directory beside the running binary (native dev builds).
 pub fn init() {
+    let dir_path = {
+        let configured = std::path::PathBuf::from(LOCALEDIR);
+        if configured.is_dir() {
+            configured
+        } else {
+            let exe_dir = std::env::current_exe()
+                .ok()
+                .and_then(|p| p.parent().map(std::path::Path::to_path_buf));
+            exe_dir
+                .as_ref()
+                .map(|d| d.join("locale"))
+                .filter(|p| p.is_dir())
+                .or_else(|| {
+                    exe_dir
+                        .as_ref()
+                        .and_then(|d| d.parent().map(|p| p.join("locale")))
+                        .filter(|p| p.is_dir())
+                })
+                .unwrap_or(configured)
+        }
+    };
     let (Ok(domain), Ok(dir), Ok(utf8)) = (
         CString::new(GETTEXT_PACKAGE),
-        CString::new(LOCALEDIR),
+        CString::new(dir_path.to_string_lossy().as_bytes()),
         CString::new("UTF-8"),
     ) else {
         return;
@@ -45,6 +68,15 @@ pub fn core_field(v: &Value, key: &str) -> String {
     v.get(format!("{key}_message"))
         .and_then(core_message)
         .unwrap_or_else(|| v[key].as_str().unwrap_or("").to_string())
+}
+
+/// Optional variant of [`core_field`]; returns `None` when `v[key]` is null or absent.
+pub fn core_field_opt(v: &Value, key: &str) -> Option<String> {
+    if v.get(key).is_none_or(Value::is_null) {
+        None
+    } else {
+        Some(core_field(v, key))
+    }
 }
 
 /// A core error text in the UI language (the core gives its code).

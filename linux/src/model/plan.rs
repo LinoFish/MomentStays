@@ -1,50 +1,88 @@
-//! This run's plan: which photos in the scope are expected to run, which
-//! are exported unchanged, and why. Mirrors the macOS `WorkspaceModel`
-//! presentation plan (`isMigrationReady`, `actionBlockingReason`,
-//! `availableLive` …). Media decisions stay with the core.
-//!
-//! Reasons and summaries are gettext message IDs (English, the macOS
-//! wording), translated where they are shown.
+//! This run's plan, backed directly by `momentstays_core::engine::workspace_state`
+//! (`WorkspaceSession`) so GNOME and macOS share one state machine, blocking
+//! rules, burst planning, time-repair previews, and readiness decisions.
 
 use super::claims::N_;
-use super::queue::{PhotoItem, Queue, HONOR_PRIVATE_HDR};
-use super::settings::{Direction, ExportMode, ExportSettings, Unconverted, VideoTrack};
-use serde_json::Value;
-use std::collections::BTreeMap;
+use super::queue::{PhotoItem, PhotoState, Queue};
+use super::settings::{Direction, ExportSettings, Unconverted};
+use crate::engine::{self, WorkspaceEngine};
+use crate::i18n::{core_field, core_field_opt, gettext};
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, HashMap};
 
-/// One `burst-plan` group from the core.
+/// One member of a `burst-plan` group from the core.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BurstMember {
+    pub source: String,
+    pub index: Option<u64>,
+    pub source_cover: bool,
+    pub version: String,
+}
+
+/// One `burst-plan` group from the core (macOS `BurstGroup`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct BurstGroup {
+    pub raw: Value,
     pub id: String,
     pub label: String,
     pub signature: String,
     pub supported: bool,
     pub ordered: bool,
+    pub has_gaps: bool,
+    pub reason_raw: String,
+    #[allow(dead_code)]
     pub reason: String,
-    pub members: Vec<String>,
+    pub members: Vec<BurstMember>,
     /// Source cover the core found (one original COVER), if any.
     pub representative: Option<String>,
 }
 
 impl BurstGroup {
     pub fn from_json(v: &Value) -> Option<BurstGroup> {
+        let members = v["members"]
+            .as_array()
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|m| {
+                        Some(BurstMember {
+                            source: m["source"].as_str()?.to_string(),
+                            index: m["index"].as_u64(),
+                            source_cover: m["source_cover"] == true,
+                            version: m["version"].as_str().unwrap_or("").to_string(),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         Some(BurstGroup {
+            raw: v.clone(),
             id: v["id"].as_str()?.to_string(),
-            label: crate::i18n::core_field(v, "label"),
+            label: core_field(v, "label"),
             signature: v["signature"].as_str().unwrap_or("").to_string(),
             supported: v["supported"] == true,
             ordered: v["ordered"] != false,
-            reason: crate::i18n::core_field(v, "reason"),
-            members: v["members"]
-                .as_array()
-                .map(|m| {
-                    m.iter()
-                        .filter_map(|m| m["source"].as_str().map(str::to_string))
-                        .collect()
-                })
-                .unwrap_or_default(),
+            has_gaps: v["has_gaps"] == true,
+            reason_raw: v["reason"].as_str().unwrap_or("").to_string(),
+            reason: core_field(v, "reason"),
+            members,
             representative: v["representative"].as_str().map(str::to_string),
         })
+    }
+
+    pub fn workspace_json(&self) -> Value {
+        json!({
+            "id": self.id,
+            "signature": self.signature,
+            "representative": self.representative,
+            "supported": self.supported,
+            "ordered": self.ordered,
+            "reason": self.reason_raw,
+            "members": self.members.iter().map(|m| json!({"source": m.source})).collect::<Vec<_>>(),
+        })
+    }
+
+    pub fn member_ids(&self) -> Vec<String> {
+        self.members.iter().map(|m| m.source.clone()).collect()
     }
 }
 
@@ -57,38 +95,28 @@ pub struct BurstChoice {
 }
 
 impl BurstChoice {
+    pub fn from_json(raw: &Value, fallback: &BurstGroup) -> BurstChoice {
+        if let Some(sig) = raw["signature"].as_str() {
+            return BurstChoice {
+                signature: sig.to_string(),
+                representative: raw["representative"].as_str().map(str::to_string),
+                independent: raw["independent"] == true,
+            };
+        }
+        BurstChoice {
+            signature: fallback.signature.clone(),
+            representative: fallback.representative.clone(),
+            independent: false,
+        }
+    }
+
     pub fn json(&self) -> Value {
-        serde_json::json!({
+        json!({
             "signature": self.signature,
             "representative": self.representative,
             "independent": self.independent,
         })
     }
-}
-
-pub fn burst_choice(settings: &ExportSettings, group: &BurstGroup) -> BurstChoice {
-    if let Some(c) = settings.burst_choices.get(&group.id) {
-        if c["signature"].as_str() == Some(group.signature.as_str()) {
-            return BurstChoice {
-                signature: group.signature.clone(),
-                representative: c["representative"].as_str().map(str::to_string),
-                independent: c["independent"] == true,
-            };
-        }
-    }
-    BurstChoice {
-        signature: group.signature.clone(),
-        representative: group.representative.clone(),
-        independent: false,
-    }
-}
-
-/// The plan for the current queue, settings and burst groups.
-pub struct Plan<'a> {
-    pub queue: &'a Queue,
-    pub settings: &'a ExportSettings,
-    pub groups: &'a [BurstGroup],
-    pub unconverted: Unconverted,
 }
 
 /// Where the preview puts a photo (macOS `previewBucket`).
@@ -99,536 +127,566 @@ pub enum Bucket {
     NotConverted,
 }
 
-impl<'a> Plan<'a> {
-    pub fn scope(&self) -> Vec<&'a PhotoItem> {
-        self.queue.scope()
+impl Bucket {
+    pub fn heading(self) -> &'static str {
+        match self {
+            Bucket::Ready => N_("Expected to Run"),
+            Bucket::Risk => N_("May Fail / Partly Executable"),
+            Bucket::NotConverted => N_("Will Not Convert"),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct PlannedItem {
+    #[allow(dead_code)]
+    pub static_hdr: bool,
+    #[allow(dead_code)]
+    pub convertible: bool,
+    pub category: PhotoState,
+    pub display_state: PhotoState,
+    #[allow(dead_code)]
+    pub blocking_reason: Option<String>,
+    #[allow(dead_code)]
+    pub is_time_repair_candidate: bool,
+    pub is_ready: bool,
+    pub preview_risk: bool,
+    pub anticipated_status: String,
+    pub expected_resources: String,
+    pub anticipated_time: Option<String>,
+    pub plan_summary: String,
+}
+
+impl PlannedItem {
+    fn from_json(v: &Value) -> Self {
+        Self {
+            static_hdr: v["static_hdr"] == true,
+            convertible: v["convertible"] == true,
+            category: v["category"]
+                .as_str()
+                .and_then(PhotoState::from_code)
+                .unwrap_or(PhotoState::Inspect),
+            display_state: v["display_state"]
+                .as_str()
+                .and_then(PhotoState::from_code)
+                .unwrap_or(PhotoState::Inspect),
+            blocking_reason: core_field_opt(v, "blocking_reason"),
+            is_time_repair_candidate: v["is_time_repair_candidate"] == true,
+            is_ready: v["is_migration_ready"] == true,
+            preview_risk: v["preview_risk"] == true,
+            anticipated_status: core_field(v, "anticipated_status"),
+            expected_resources: core_field(v, "expected_resources"),
+            anticipated_time: core_field_opt(v, "anticipated_time"),
+            plan_summary: core_field(v, "plan_summary"),
+        }
     }
 
-    fn group_of(&self, item: &PhotoItem) -> Option<&'a BurstGroup> {
-        let source = item.source.to_string_lossy();
-        self.groups
-            .iter()
-            .find(|g| g.members.iter().any(|m| *m == source))
-    }
-
-    pub fn burst_selected_count(&self, group: &BurstGroup) -> usize {
-        group
-            .members
-            .iter()
-            .filter(|m| {
-                !self.queue.has_explicit_selection()
-                    || self
-                        .queue
-                        .position(std::path::Path::new(m))
-                        .is_some_and(|i| self.queue.is_checked(i))
-            })
-            .count()
-    }
-
-    /// macOS `burstBlockingReason`.
-    pub fn burst_blocking_reason(&self, group: &BurstGroup) -> Option<String> {
-        let count = self.burst_selected_count(group);
-        let choice = burst_choice(self.settings, group);
-        if count == 0 {
-            return None;
-        }
-        if self.settings.direction != Direction::ToApple {
-            return Some(N_("Burst conversion currently supports Apple targets only").into());
-        }
-        if !group.supported {
-            return Some(group.reason.clone());
-        }
-        if choice.independent {
-            return None;
-        }
-        if count != group.members.len() {
-            return Some(
-                N_("Only some members are selected. Select the whole group or explicitly export independent photos")
-                    .into(),
-            );
-        }
-        if !group.ordered {
-            return Some(group.reason.clone());
-        }
-        if count > 1
-            && !choice
-                .representative
-                .as_ref()
-                .is_some_and(|r| group.members.contains(r))
-        {
-            return Some(N_("Select a representative frame").into());
-        }
-        None
-    }
-
-    pub fn available_live(&self) -> bool {
-        self.scope()
-            .iter()
-            .any(|i| i.is_motion && i.burst.is_none())
-    }
-    pub fn available_burst(&self) -> bool {
-        self.settings.direction == Direction::ToApple
-            && self
-                .scope()
-                .iter()
-                .any(|i| i.burst.as_ref().is_some_and(|b| b.supported))
-    }
-    pub fn available_honor_ehdr(&self) -> bool {
-        self.scope().iter().any(|i| {
-            i.category.convertible()
-                && i.hdr == HONOR_PRIVATE_HDR
-                && i.private_hdr_supported == Some(true)
-        })
-    }
-    pub fn available_hdr(&self) -> bool {
-        self.scope().iter().any(|i| {
-            i.category.convertible()
-                && (i.is_static_hdr || i.hdr.contains("HDR"))
-                && i.hdr != HONOR_PRIVATE_HDR
-        })
-    }
-    fn plain_still(i: &PhotoItem) -> bool {
-        i.confirmed_static && !i.is_static_hdr && !i.is_motion && i.burst.is_none()
-    }
-    pub fn available_time(&self) -> bool {
-        self.scope()
-            .iter()
-            .any(|i| Self::plain_still(i) || self.is_ready(i))
-    }
-    pub fn available_metadata_time(&self) -> bool {
-        self.settings.direction == Direction::ToApple
-            || self
-                .scope()
-                .iter()
-                .any(|i| !i.is_motion && i.burst.is_none())
-    }
-    fn live_aux_only(&self) -> bool {
-        self.settings.live_conversion
-            && self.available_live()
-            && self.settings.export_mode == ExportMode::AuxiliaryOnly
-    }
-    /// Only stills that need missing dates (macOS `isTimeOnlyWorkspace`).
-    pub fn time_only(&self) -> bool {
-        let scope = self.scope();
-        self.settings.photo_time_repair
-            && self.settings.direction == Direction::ToApple
-            && !self.live_aux_only()
-            && !scope.is_empty()
-            && scope.iter().all(|i| Self::plain_still(i))
-    }
-    pub fn is_time_repair_candidate(&self, i: &PhotoItem) -> bool {
-        self.settings.photo_time_repair
-            && !self.live_aux_only()
-            && i.confirmed_static
-            && i.burst.is_none()
-            && i.capture_time_missing == Some(true)
-            && !i.is_motion
-            && (self.settings.photo_time_synthetic || i.filename_time)
-    }
-
-    /// macOS `actionBlockingReason`.
-    pub fn blocking_reason(&self, i: &PhotoItem) -> Option<String> {
-        let s = self.settings;
-        let plain_hdr_still = !i.is_motion && i.burst.is_none();
-        if i.hdr == HONOR_PRIVATE_HDR && plain_hdr_still && i.private_hdr_supported != Some(true) {
-            return Some(if i.private_hdr_reason.is_empty() {
-                N_("HONOR private HDR failed the profile checks and cannot be converted").into()
-            } else {
-                i.private_hdr_reason.clone()
-            });
-        }
-        if i.is_static_hdr
-            && plain_hdr_still
-            && self.available_live()
-            && s.live_conversion
-            && (s.export_mode != ExportMode::LivePhoto || s.track != VideoTrack::Primary)
-        {
-            return Some(N_("The selected Live Photo auxiliary-output options cannot currently be combined with static HDR. Adjust those options or process separately").into());
-        }
-        let ext = i
-            .source
-            .extension()
-            .map(|e| e.to_string_lossy().to_lowercase())
-            .unwrap_or_default();
-        if !s.legacy_hdr
-            && s.direction == Direction::ToAndroid
-            && s.effective_container() == super::settings::Container::Jpeg
-            && (ext == "heic" || ext == "heif")
-            && i.hdr.contains("HDR")
-        {
-            return Some(N_("Target JPEG requires HDR reconstruction. HDR cannot be safely preserved while its action is off; change the format or selected features").into());
-        }
-        let hdr_enabled = if i.hdr == HONOR_PRIVATE_HDR {
-            s.honor_ehdr
-        } else {
-            s.legacy_hdr
-        };
-        if i.burst.is_some() {
-            if !s.burst_conversion {
-                return Some(if hdr_enabled {
-                    N_("HDR-only processing cannot safely preserve the original burst container yet. Enable burst conversion or export unchanged resources")
-                } else {
-                    N_("Burst conversion is not selected; original burst resources are preserved")
-                }.into());
-            }
-        } else if i.is_motion {
-            if !s.live_conversion {
-                return Some(if hdr_enabled {
-                    N_("HDR-only processing cannot safely preserve this motion container yet. Enable Live Photo conversion or export unchanged resources")
-                } else {
-                    N_("Live Photo conversion is not selected; original motion resources are preserved")
-                }.into());
-            }
-        } else if i.is_static_hdr && !hdr_enabled {
-            return Some(
-                N_("HDR conversion is not selected; original HDR resources are preserved").into(),
-            );
-        }
-        if !hdr_enabled
-            && i.hdr.contains("HDR")
-            && s.cover_selections
-                .contains_key(i.source.to_string_lossy().as_ref())
-        {
-            return Some(N_("A custom cover cannot preserve unselected HDR. Restore the original cover or change the selected features").into());
-        }
-        None
-    }
-
-    /// macOS `isMigrationReady`.
-    pub fn is_ready(&self, i: &PhotoItem) -> bool {
-        if self.blocking_reason(i).is_some() {
-            return false;
-        }
-        if self.settings.photo_time_repair
-            && self.settings.direction != Direction::ToApple
-            && i.is_motion
-            && i.capture_time_missing == Some(true)
-        {
-            return false;
-        }
-        if !(self.is_time_repair_candidate(i) || i.category.convertible()) {
-            return false;
-        }
-        if let Some(group) = self.group_of(i) {
-            return self.burst_blocking_reason(group).is_none();
-        }
-        if i.burst.is_some() {
-            // Burst rows without a group plan cannot run.
-            return false;
-        }
-        true
-    }
-
-    pub fn ready(&self) -> Vec<&'a PhotoItem> {
-        self.scope()
-            .into_iter()
-            .filter(|i| self.is_ready(i))
-            .collect()
-    }
-    pub fn unconverted_items(&self) -> Vec<&'a PhotoItem> {
-        self.scope()
-            .into_iter()
-            .filter(|i| !self.is_ready(i))
-            .collect()
-    }
-
-    pub fn risk(&self, i: &PhotoItem) -> bool {
-        self.is_ready(i)
-            && (self.settings.photo_time_repair
-                || self.settings.legacy_hdr && i.hdr.contains("HDR") && i.hdr != HONOR_PRIVATE_HDR
-                || i.hdr == HONOR_PRIVATE_HDR
-                    && (self.settings.honor_ehdr || i.private_hdr_supported != Some(true)))
-    }
-    pub fn bucket(&self, i: &PhotoItem) -> Bucket {
-        if !self.is_ready(i) {
+    pub fn bucket(&self) -> Bucket {
+        if !self.is_ready {
             Bucket::NotConverted
-        } else if self.risk(i) {
+        } else if self.preview_risk {
             Bucket::Risk
         } else {
             Bucket::Ready
         }
     }
+}
 
-    /// Status line of a photo in the preview (macOS `anticipatedStatus`).
-    /// Returns a message ID and, for blocked photos, the reason message ID.
-    pub fn anticipated_status(&self, i: &PhotoItem) -> (&'static str, Option<String>) {
-        if let Some(reason) = self.blocking_reason(i) {
-            return (N_("Will not convert: "), Some(reason));
-        }
-        if self.risk(i) {
-            return (
-                if i.hdr == HONOR_PRIVATE_HDR && i.private_hdr_supported != Some(true) {
-                    N_("Partly executable: HDR cannot be converted")
-                } else {
-                    N_("May fail; execution-time verification required")
-                },
-                None,
-            );
-        }
-        if self.is_ready(i) {
-            return (N_("Expected to Run"), None);
-        }
-        if self.time_only() && i.capture_time_missing == Some(false) {
-            return (N_("Date already present; no repair needed"), None);
-        }
-        if self.unconverted != Unconverted::None {
-            return (N_("Planned unchanged export"), None);
-        }
-        (N_("Not converted in this run"), None)
-    }
+#[derive(Clone, Debug)]
+pub struct PlannedBurst {
+    pub selected_count: usize,
+    pub choice: BurstChoice,
+    pub blocking_reason: Option<String>,
+}
 
-    /// macOS `expectedResources`.
-    pub fn expected_resources(&self, i: &PhotoItem) -> &'static str {
-        if !self.is_ready(i) {
-            return if self.unconverted != Unconverted::None {
-                N_("Plan to export complete original resources; required resources still need readability checks.")
-            } else {
-                N_("No converted output will be generated. See the plan for the reason.")
-            };
-        }
-        if self.is_time_repair_candidate(i) {
-            N_("Planned output: date-repaired still copy in the original format")
-        } else if i.is_motion {
-            N_("Planned output: target motion format and required paired resources")
-        } else if i.burst.is_some() {
-            N_("Planned output: selected burst members and group resources")
-        } else {
-            N_("Planned output: one static HDR image, without Live Photo video")
-        }
-    }
+/// Inputs passed to [`WorkspacePlan::refresh`].
+pub struct PlanInputs<'a> {
+    pub queue: &'a Queue,
+    pub settings: &'a ExportSettings,
+    pub groups: &'a [BurstGroup],
+    pub groups_revision: u64,
+    pub unconverted: Unconverted,
+    pub unconverted_output_set: bool,
+    pub target_confirmed: bool,
+    pub scan_complete: bool,
+    pub is_busy: bool,
+    pub output_chosen: bool,
+    pub default_time_zone: &'a str,
+}
 
-    /// macOS `migrationPlanSummary`: message IDs joined with "; ", or the
-    /// core's own (Chinese) explanation.
-    pub fn summary(&self, i: &PhotoItem) -> Vec<String> {
-        if let Some(reason) = self.blocking_reason(i) {
-            return vec![reason];
-        }
-        if let Some(b) = &i.burst {
-            if !b.supported {
-                return vec![b.reason.clone()];
-            }
-            if let Some(group) = self.group_of(i) {
-                if let Some(reason) = self.burst_blocking_reason(group) {
-                    return vec![reason];
-                }
-                return vec![if burst_choice(self.settings, group).independent {
-                    N_("Export selected photos independently without writing burst markers")
-                } else {
-                    N_("Convert burst markers; preserve existing indices and all selected frames. Missing frames are allowed; the original total is not inferred")
-                }
-                .into()];
-            }
-        }
-        if self.is_time_repair_candidate(i) {
-            return vec![N_("PhotoTime fills only missing capture dates in output copies, preserving image encoding and other features. Without a reliable date or explicit synthetic-time option, no capture date is written.").into()];
-        }
-        if self.settings.photo_time_repair
-            && self.settings.direction != Direction::ToApple
-            && i.is_motion
-            && i.capture_time_missing == Some(true)
-        {
-            return vec![N_("Capture-date rewriting cannot safely rebuild this target motion container yet. Disable date repair or choose another route; it will not be silently flattened into a still image.").into()];
-        }
-        if !i.category.convertible() {
-            return vec![if i.detail.is_empty() {
-                N_("Cannot convert with the current settings. Unchanged export may be available; target compatibility is not guaranteed").into()
-            } else {
-                i.detail.clone()
-            }];
-        }
-        if !i.is_motion {
-            return vec![N_(
-                "Static HDR: process as one image, without video, cover time, or Live Photo pairing",
-            )
-            .into()];
-        }
-        let mut parts: Vec<String> = vec![
-            if self.settings.direction == Direction::ToApple {
-                N_("Convert motion photos into Apple paired resources")
-            } else {
-                N_("Convert Live Photos into the target motion format")
-            }
-            .into(),
-            N_("Preserve motion, audio, and a trusted cover").into(),
-        ];
-        if i.hdr == HONOR_PRIVATE_HDR {
-            if i.private_hdr_supported == Some(true) {
-                parts.push(if self.settings.honor_ehdr {
-                    N_("Honor EHDR (experimental) is enabled: will convert losslessly to standard Ultra HDR")
-                } else {
-                    N_("Honor EHDR (experimental) is off: packages Live Photo only and preserves the private EHDR extension")
-                }.into());
-            } else {
-                parts.push(N_("Honor private HDR is outside calibrated profiles: preserves the private extension without blocking Live Photo conversion").into());
-            }
-        } else if i.hdr.to_lowercase().contains("hdr") {
-            parts.push(if self.settings.legacy_hdr {
-                N_("HDR follows available capabilities. Legacy and experimental private HDR conversion is enabled; unsupported HDR is reported and ignored without blocking other supported actions")
-            } else {
-                N_("HDR follows the standard compatibility path. Other legacy and experimental private HDR conversions are off or do not apply to this output")
-            }.into());
-        }
-        if self
-            .settings
-            .cover_selections
-            .contains_key(i.source.to_string_lossy().as_ref())
-        {
-            parts.push(N_("The custom high-resolution cover is JPEG and does not preserve the original cover's HDR").into());
-        }
-        parts
+/// Stateful cache holding the latest derived plan from `WorkspaceSession`.
+pub struct WorkspacePlan {
+    engine: WorkspaceEngine,
+    synced_key: Option<(u64, u64)>,
+    items_by_id: HashMap<String, PlannedItem>,
+    bursts_by_id: HashMap<String, PlannedBurst>,
+    selected_burst_indices: Vec<usize>,
+    scope_indices: Vec<usize>,
+    ready_indices: Vec<usize>,
+    unconverted_indices: Vec<usize>,
+    visible_all_indices: Vec<usize>,
+    pub hidden_selection_count: usize,
+    pub motion_count: usize,
+    pub issue_count: usize,
+    pub available_live: bool,
+    pub available_burst: bool,
+    pub available_honor_ehdr: bool,
+    pub available_hdr: bool,
+    pub available_time: bool,
+    pub available_metadata_time: bool,
+    pub is_time_only_workspace: bool,
+    pub can_review_migration: bool,
+    pub can_approve_migration: bool,
+}
+
+impl Default for WorkspacePlan {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
-/// Burst choices to send: only groups with selected members, keyed by id.
-pub fn burst_choices(plan: &Plan) -> BTreeMap<String, Value> {
-    plan.groups
-        .iter()
-        .filter(|g| plan.burst_selected_count(g) > 0 && g.supported)
-        .map(|g| (g.id.clone(), burst_choice(plan.settings, g).json()))
-        .collect()
+impl WorkspacePlan {
+    pub fn new() -> Self {
+        Self {
+            engine: WorkspaceEngine::new(),
+            synced_key: None,
+            items_by_id: HashMap::new(),
+            bursts_by_id: HashMap::new(),
+            selected_burst_indices: Vec::new(),
+            scope_indices: Vec::new(),
+            ready_indices: Vec::new(),
+            unconverted_indices: Vec::new(),
+            visible_all_indices: Vec::new(),
+            hidden_selection_count: 0,
+            motion_count: 0,
+            issue_count: 0,
+            available_live: false,
+            available_burst: false,
+            available_honor_ehdr: false,
+            available_hdr: false,
+            available_time: false,
+            available_metadata_time: false,
+            is_time_only_workspace: false,
+            can_review_migration: false,
+            can_approve_migration: false,
+        }
+    }
+
+    pub fn refresh(&mut self, input: PlanInputs<'_>) {
+        let items = input.queue.items();
+        let sync_key = (input.queue.revision, input.groups_revision);
+        if self.synced_key != Some(sync_key) {
+            let items_json: Vec<Value> = items.iter().map(PhotoItem::workspace_item_json).collect();
+            let groups_json: Vec<Value> = input
+                .groups
+                .iter()
+                .map(BurstGroup::workspace_json)
+                .collect();
+            if self
+                .engine
+                .call(&json!({
+                    "op": "sync_items",
+                    "items": items_json,
+                    "burst_groups": groups_json,
+                }))
+                .is_err()
+            {
+                return;
+            }
+            self.synced_key = Some(sync_key);
+            self.items_by_id.clear();
+        }
+
+        let custom_cover_ids: Vec<String> = if input.settings.direction == Direction::ToApple
+            && !input.settings.cover_selections.is_empty()
+        {
+            items
+                .iter()
+                .filter(|it| input.settings.cover_selections.contains_key(&it.id))
+                .map(|it| it.id.clone())
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let manual_cover_ids: Vec<String> = input.settings.manual_covers.keys().cloned().collect();
+        let manual_midpoint_ids: Vec<String> = input
+            .settings
+            .manual_midpoints
+            .iter()
+            .filter(|&(_, v)| *v)
+            .map(|(k, _)| k.clone())
+            .collect();
+        let feature_filters: Vec<&str> = input
+            .queue
+            .tab
+            .features
+            .iter()
+            .map(|f| f.engine())
+            .collect();
+        let mut req = json!({
+            "op": "plan",
+            "diff_items": true,
+            "settings": input.settings.workspace_settings_json(input.output_chosen),
+            "burst_choices": input.settings.burst_choices,
+            "manual_cover_ids": manual_cover_ids,
+            "custom_cover_ids": custom_cover_ids,
+            "manual_midpoint_ids": manual_midpoint_ids,
+            "selected_ids": input.queue.selected_ids(),
+            "has_explicit_selection": input.queue.has_explicit_selection(),
+            "queue_scope": "all",
+            "feature_filters": feature_filters,
+            "search": input.queue.search(),
+            "unconverted_export": input.unconverted.engine(),
+            "unconverted_output_set": input.unconverted_output_set,
+            "migration_target_confirmed": input.target_confirmed,
+            "scan_complete": input.scan_complete,
+            "is_busy": input.is_busy,
+            "sharing": false,
+            "output_is_chosen": input.output_chosen,
+            "manual_plan_active": false,
+            "manual_preparation": false,
+            "manual_prompt_presented": false,
+            "default_time_zone": input.default_time_zone,
+        });
+        if let Some(src) = input.queue.source() {
+            req["source_filter"] = json!(src.to_string_lossy());
+        }
+        let Ok(reply) = self.engine.call(&req) else {
+            return;
+        };
+
+        if reply["items_mode"].as_str() == Some("delta") {
+            if let Some(changed) = reply["changed_items"].as_array() {
+                for r in changed {
+                    if let Some(idx) = r["index"].as_u64().map(|i| i as usize) {
+                        if let Some(item) = items.get(idx) {
+                            self.items_by_id
+                                .insert(item.id.clone(), PlannedItem::from_json(r));
+                        }
+                    }
+                }
+            }
+        } else if let Some(raw_items) = reply["items"].as_array() {
+            self.items_by_id.clear();
+            for (item, r) in items.iter().zip(raw_items) {
+                self.items_by_id
+                    .insert(item.id.clone(), PlannedItem::from_json(r));
+            }
+        }
+
+        self.bursts_by_id.clear();
+        if let Some(raw_bursts) = reply["bursts"].as_array() {
+            for (g, r) in input.groups.iter().zip(raw_bursts) {
+                self.bursts_by_id.insert(
+                    g.id.clone(),
+                    PlannedBurst {
+                        selected_count: r["selected_count"].as_u64().unwrap_or(0) as usize,
+                        choice: BurstChoice::from_json(&r["choice"], g),
+                        blocking_reason: core_field_opt(r, "blocking_reason"),
+                    },
+                );
+            }
+        }
+
+        let idx_vec = |key: &str| -> Vec<usize> {
+            reply[key]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_u64().map(|i| i as usize))
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        self.selected_burst_indices = idx_vec("selected_burst_indices");
+        self.scope_indices = idx_vec("migration_scope_indices");
+        self.ready_indices = idx_vec("migration_ready_indices");
+        self.unconverted_indices = idx_vec("migration_unconverted_indices");
+        self.visible_all_indices = reply["visible_indices"]["all"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_u64().map(|i| i as usize))
+                    .collect()
+            })
+            .unwrap_or_default();
+        self.hidden_selection_count =
+            reply["hidden_selection_count"].as_u64().unwrap_or(0) as usize;
+        self.motion_count = reply["motion_count"].as_u64().unwrap_or(0) as usize;
+        self.issue_count = reply["issue_count"].as_u64().unwrap_or(0) as usize;
+        self.available_live = reply["available_live"] == true;
+        self.available_burst = reply["available_burst"] == true;
+        self.available_honor_ehdr = reply["available_honor_ehdr"] == true;
+        self.available_hdr = reply["available_hdr"] == true;
+        self.available_time = reply["available_time"] == true;
+        self.available_metadata_time = reply["available_metadata_time"] == true;
+        self.is_time_only_workspace = reply["is_time_only_workspace"] == true;
+        self.can_review_migration = reply["can_review_migration"] == true;
+        self.can_approve_migration = reply["can_approve_migration"] == true;
+    }
+
+    pub fn item(&self, id: &str) -> Option<&PlannedItem> {
+        self.items_by_id.get(id)
+    }
+
+    pub fn burst(&self, id: &str) -> Option<&PlannedBurst> {
+        self.bursts_by_id.get(id)
+    }
+
+    #[cfg(test)]
+    pub fn is_ready(&self, id: &str) -> bool {
+        self.items_by_id.get(id).is_some_and(|p| p.is_ready)
+    }
+
+    pub fn category(&self, id: &str) -> PhotoState {
+        self.items_by_id
+            .get(id)
+            .map_or(PhotoState::Inspect, |p| p.category)
+    }
+
+    pub fn display_state(&self, id: &str) -> PhotoState {
+        self.items_by_id
+            .get(id)
+            .map_or(PhotoState::Inspect, |p| p.display_state)
+    }
+
+    pub fn bucket(&self, id: &str) -> Bucket {
+        self.items_by_id
+            .get(id)
+            .map_or(Bucket::NotConverted, PlannedItem::bucket)
+    }
+
+    pub fn scope_indices(&self) -> &[usize] {
+        &self.scope_indices
+    }
+
+    pub fn ready_indices(&self) -> &[usize] {
+        &self.ready_indices
+    }
+
+    pub fn unconverted_indices(&self) -> &[usize] {
+        &self.unconverted_indices
+    }
+
+    pub fn selected_burst_groups<'a>(&self, groups: &'a [BurstGroup]) -> Vec<&'a BurstGroup> {
+        self.selected_burst_indices
+            .iter()
+            .filter_map(|&i| groups.get(i))
+            .collect()
+    }
+
+    pub fn burst_choices(&self, groups: &[BurstGroup]) -> BTreeMap<String, Value> {
+        self.selected_burst_groups(groups)
+            .into_iter()
+            .map(|g| {
+                let choice = self.bursts_by_id.get(&g.id).map_or_else(
+                    || BurstChoice {
+                        signature: g.signature.clone(),
+                        representative: g.representative.clone(),
+                        independent: false,
+                    },
+                    |b| b.choice.clone(),
+                );
+                (g.id.clone(), choice.json())
+            })
+            .collect()
+    }
+}
+
+pub fn burst_choice_update(
+    group: &BurstGroup,
+    groups: &[BurstGroup],
+    choices: &BTreeMap<String, Value>,
+    representative: Option<&str>,
+    independent: Option<bool>,
+) -> Option<BurstChoice> {
+    let mut req = json!({
+        "op": "burst-choice-update",
+        "group": group.workspace_json(),
+        "burst_groups": groups.iter().map(BurstGroup::workspace_json).collect::<Vec<_>>(),
+        "burst_choices": choices,
+    });
+    if let Some(rep) = representative {
+        req["representative"] = json!(rep);
+    }
+    if let Some(ind) = independent {
+        req["independent"] = json!(ind);
+    }
+    let reply = engine::workspace_call(&req).ok()?;
+    if reply["updated"] != true {
+        return None;
+    }
+    Some(BurstChoice::from_json(&reply["choice"], group))
+}
+
+pub fn prune_burst_choices(
+    groups: &[BurstGroup],
+    choices: &BTreeMap<String, Value>,
+) -> BTreeMap<String, Value> {
+    let Ok(reply) = engine::workspace_call(&json!({
+        "op": "burst-choices-prune",
+        "burst_groups": groups.iter().map(BurstGroup::workspace_json).collect::<Vec<_>>(),
+        "burst_choices": choices,
+    })) else {
+        return BTreeMap::new();
+    };
+    reply["burst_choices"]
+        .as_object()
+        .map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+        .unwrap_or_default()
+}
+
+pub fn launch_validate(target_ids: &[String], changed_ids: &[String]) -> Result<(), String> {
+    let reply = engine::workspace_call(&json!({
+        "op": "launch-validate",
+        "target_ids": target_ids,
+        "changed_ids": changed_ids,
+    }))?;
+    if reply["allowed"] == true {
+        Ok(())
+    } else {
+        Err(core_field(&reply, "notice"))
+    }
+}
+
+/// Linux-accurate local-file import scope description (omits Apple Photos library).
+pub fn import_scope_description(direction: Direction) -> String {
+    match direction {
+        Direction::ToApple => gettext("Local JPEG/HEIC motion photos, supported HDR, and bursts. Ordinary stills can be processed for dates only or exported unchanged in the next step."),
+        Direction::ToAndroid => gettext("Import complete Apple Live Photos (image and adjacent MOV). Static HDR follows the supported processing path."),
+        Direction::AndroidToAndroid => gettext("Verified Google Motion Photo JPEG → HONOR only, from local files. HEIC is unsupported."),
+        Direction::HonorToGoogle => gettext("Recognized HONOR Motion Photo JPEG → Google only, from local files. HEIC is unsupported."),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::model::queue::Queue;
-    use serde_json::json;
 
     fn rows() -> Vec<Value> {
         vec![
-            json!({"source":"/p/live.jpg","motion":true,"hdr":"SDR","static":false}),
-            json!({"source":"/p/hdr.jpg","motion":false,"hdr":"Ultra HDR","hdr_kind":"ultra_hdr","static":true}),
-            json!({"source":"/p/still.jpg","motion":false,"hdr":"SDR","static":true,"capture_time_missing":true,"filename_time":true}),
-            json!({"source":"/p/b1.jpg","motion":false,"hdr":"SDR","static":true,"burst":{"supported":true,"group_id":"g","index":1}}),
-            json!({"source":"/p/b2.jpg","motion":false,"hdr":"SDR","static":true,"burst":{"supported":true,"group_id":"g","index":2}}),
+            json!({"source":"/p/live.jpg","relative":"live.jpg","motion":true,"hdr":"SDR","static":false}),
+            json!({"source":"/p/hdr.jpg","relative":"hdr.jpg","motion":false,"hdr":"Ultra HDR","hdr_kind":"ultra_hdr","static":true}),
+            json!({"source":"/p/honor.jpg","relative":"honor.jpg","motion":false,"hdr":"荣耀私有 HDR","hdr_kind":"honor_private","static":true,"private_hdr_supported":true}),
+            json!({"source":"/p/still.jpg","relative":"still.jpg","motion":false,"hdr":"SDR","static":true,"capture_time_missing":true,"filename_time":true}),
+            json!({"source":"/p/b1.jpg","relative":"b1.jpg","motion":false,"hdr":"SDR","static":true,"burst":{"supported":true,"group_id":"g","index":1}}),
+            json!({"source":"/p/b2.jpg","relative":"b2.jpg","motion":false,"hdr":"SDR","static":true,"burst":{"supported":true,"group_id":"g","index":2}}),
         ]
     }
+
     fn group() -> BurstGroup {
         BurstGroup {
+            raw: json!({"id":"g"}),
             id: "g".into(),
             label: "g".into(),
             signature: "sig".into(),
             supported: true,
             ordered: true,
+            has_gaps: false,
+            reason_raw: String::new(),
             reason: String::new(),
-            members: vec!["/p/b1.jpg".into(), "/p/b2.jpg".into()],
+            members: vec![
+                BurstMember {
+                    source: "/p/b1.jpg".into(),
+                    index: Some(1),
+                    source_cover: true,
+                    version: String::new(),
+                },
+                BurstMember {
+                    source: "/p/b2.jpg".into(),
+                    index: Some(2),
+                    source_cover: false,
+                    version: String::new(),
+                },
+            ],
             representative: None,
         }
     }
+
     fn queue() -> Queue {
         let mut q = Queue::default();
-        q.replace(rows(), Direction::ToApple);
+        q.replace(rows(), Direction::ToApple, false);
         q
     }
 
     #[test]
-    fn default_plan_runs_live_only() {
+    fn default_plan_runs_live_only_and_separates_honor_ehdr() {
         let q = queue();
         let s = ExportSettings::default();
         let groups = [group()];
-        let p = Plan {
+        let mut p = WorkspacePlan::new();
+        p.refresh(PlanInputs {
             queue: &q,
             settings: &s,
             groups: &groups,
+            groups_revision: 1,
             unconverted: Unconverted::None,
-        };
-        let ready: Vec<_> = p.ready().iter().map(|i| i.name.clone()).collect();
-        // HDR off by default, still has no date repair, burst lacks a representative.
-        assert_eq!(ready, ["live.jpg"]);
-        assert_eq!(p.unconverted_items().len(), 4);
-        assert!(
-            p.available_live() && p.available_burst() && p.available_hdr() && p.available_time()
-        );
-        assert_eq!(
-            p.burst_blocking_reason(&groups[0]).as_deref(),
-            Some("Select a representative frame")
-        );
+            unconverted_output_set: false,
+            target_confirmed: true,
+            scan_complete: true,
+            is_busy: false,
+            output_chosen: true,
+            default_time_zone: "UTC",
+        });
+        assert_eq!(p.ready_indices(), &[0]);
+        assert_eq!(p.unconverted_indices().len(), 5);
+        assert!(p.available_live);
+        assert!(p.available_burst);
+        assert!(p.available_honor_ehdr);
+        assert!(p.available_hdr);
+        assert!(p.available_time);
+        assert!(p.burst("g").unwrap().blocking_reason.is_some());
     }
 
     #[test]
-    fn features_change_readiness() {
+    fn honor_ehdr_switch_is_independent_of_legacy_hdr() {
         let q = queue();
+        let groups = [group()];
         let mut s = ExportSettings {
             legacy_hdr: true,
-            live_conversion: false,
+            honor_ehdr: false,
             ..Default::default()
         };
-        s.set_time_options(true, true, 1.0);
-        s.burst_choices.insert(
-            "g".into(),
-            BurstChoice {
-                signature: "sig".into(),
-                representative: Some("/p/b1.jpg".into()),
-                independent: false,
-            }
-            .json(),
-        );
-        let groups = [group()];
-        let p = Plan {
-            queue: &q,
-            settings: &s,
-            groups: &groups,
-            unconverted: Unconverted::SameLocation,
+        let mut p = WorkspacePlan::new();
+        let run = |plan: &mut WorkspacePlan, settings: &ExportSettings| {
+            plan.refresh(PlanInputs {
+                queue: &q,
+                settings,
+                groups: &groups,
+                groups_revision: 1,
+                unconverted: Unconverted::SameLocation,
+                unconverted_output_set: false,
+                target_confirmed: true,
+                scan_complete: true,
+                is_busy: false,
+                output_chosen: true,
+                default_time_zone: "UTC",
+            });
         };
-        let ready: Vec<_> = p.ready().iter().map(|i| i.name.clone()).collect();
-        assert_eq!(ready, ["hdr.jpg", "still.jpg", "b1.jpg", "b2.jpg"]);
-        let live = q.get(0).expect("live");
-        assert_eq!(
-            p.blocking_reason(live).as_deref(),
-            Some("HDR-only processing cannot safely preserve this motion container yet. Enable Live Photo conversion or export unchanged resources")
-        );
-        assert_eq!(p.anticipated_status(live).0, "Will not convert: ");
-        assert_eq!(p.bucket(q.get(2).expect("still")), Bucket::Risk);
-        assert_eq!(burst_choices(&p).len(), 1);
+        run(&mut p, &s);
+        // Ultra HDR ready, Honor EHDR still blocked.
+        assert!(p.is_ready("/p/hdr.jpg"));
+        assert!(!p.is_ready("/p/honor.jpg"));
+
+        // Flip Honor EHDR on independently.
+        s.honor_ehdr = true;
+        s.legacy_hdr = false;
+        run(&mut p, &s);
+        assert!(!p.is_ready("/p/hdr.jpg"));
+        assert!(p.is_ready("/p/honor.jpg"));
+        assert_eq!(p.bucket("/p/honor.jpg"), Bucket::Risk);
     }
 
     #[test]
-    fn partial_burst_selection_blocks_the_group() {
-        let mut q = queue();
-        q.toggle(4);
-        let s = ExportSettings::default();
-        let groups = [group()];
-        let p = Plan {
-            queue: &q,
-            settings: &s,
-            groups: &groups,
-            unconverted: Unconverted::None,
-        };
-        assert_eq!(p.burst_selected_count(&groups[0]), 1);
-        assert!(p
-            .burst_blocking_reason(&groups[0])
-            .is_some_and(|r| r.starts_with("Only some members")));
-    }
-
-    #[test]
-    fn time_only_workspace() {
-        let mut q = queue();
-        q.deselect_all();
-        q.toggle(2);
-        let mut s = ExportSettings::default();
-        s.set_time_options(true, true, 1.0);
-        let p = Plan {
-            queue: &q,
-            settings: &s,
-            groups: &[],
-            unconverted: Unconverted::None,
-        };
-        assert!(p.time_only());
-        assert_eq!(p.ready().len(), 1);
-        assert_eq!(
-            p.expected_resources(q.get(2).expect("still")),
-            "Planned output: date-repaired still copy in the original format"
-        );
-    }
-
-    #[test]
-    fn group_parses_core_json() {
-        let g = BurstGroup::from_json(
-            &json!({"id":"g","signature":"s","supported":true,"ordered":true,
-            "members":[{"source":"/a"},{"source":"/b"}],"representative":"/a","reason":""}),
-        )
-        .expect("group");
-        assert_eq!(g.members, ["/a", "/b"]);
-        assert_eq!(g.representative.as_deref(), Some("/a"));
+    fn burst_choice_update_and_launch_validate() {
+        let g = group();
+        let groups = [g.clone()];
+        let updated = burst_choice_update(&g, &groups, &BTreeMap::new(), Some("/p/b1.jpg"), None)
+            .expect("updated");
+        assert_eq!(updated.representative.as_deref(), Some("/p/b1.jpg"));
+        assert!(launch_validate(&["/a".into()], &["/b".into()]).is_ok());
+        assert!(launch_validate(&["/a".into()], &["/a".into()]).is_err());
+        assert!(launch_validate(&[], &[]).is_err());
     }
 }

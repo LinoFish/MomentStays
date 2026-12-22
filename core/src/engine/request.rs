@@ -422,7 +422,11 @@ fn respond(
             Ok(row_json(&row))
         }
         "batch" => {
-            let options = ConversionOptions::from_request(req);
+            let mut raw = req.clone();
+            if raw["folder_export"].is_null() {
+                raw["folder_export"] = json!(true);
+            }
+            let options = ConversionOptions::from_request(&raw);
             let policy = req["existing_output"].as_str().map(|p| match p {
                 "overwrite" => ExistingOutput::Overwrite,
                 "skip" => ExistingOutput::Skip,

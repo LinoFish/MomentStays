@@ -289,6 +289,15 @@ export.original_filenames_same_group_conflict_resources	Original filenames in th
 export.export_copy_s_resource_scope_changed	The export copy's resource scope changed or attachments are missing	导出副本资源范围改变或附件缺失
 export.export_copy_failed_verification_attachments_missing	The export copy failed verification or attachments are missing	导出副本校验失败或附件缺失
 export.export_plan_changed_check_again	The export plan changed; check again	导出计划已变化，请重新检查
+export.invalid_result_inventory	Invalid result inventory	结果资源清单无效
+export.invalid_output_filename	Invalid export filename	导出文件名无效
+export.output_is_source	The export destination is the source file	导出目标与来源相同
+export.resources_copied_verified	All resources were copied unchanged and verified	完整资源已原样复制并校验
+export.existing_contents_differ	Existing output is incomplete or differs. Choose Overwrite to replace it	已有输出不完整或内容不同，请显式选择覆盖
+export.target_is_not_regular_file	The existing target is not a regular file and was left in place	同名目标不是普通文件，未覆盖
+export.staged_file_unreadable	The staged file could not be read	暂存文件不可读取
+to_apple.manual_cover_still_preserved	The motion cover was selected manually and the original camera still was preserved	人工定位动态封面，保留原相机静态照片
+export.restore_output_failed	Could not restore the output. Backup retained at {p1}: {error}	恢复输出失败，备份保留在 {p1}：{error}
 export.invalid_export_target_name	Invalid export target name	导出目标名称无效
 export.export_stopped	Export stopped	已停止导出
 export.output_same_name_exists_skipped_chosen	An output with the same name exists; skipped as chosen for this run	已有同名输出，按本次选择跳过

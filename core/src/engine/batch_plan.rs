@@ -123,12 +123,14 @@ fn per_item(items: Vec<&Item>, roots: &[PathBuf], options: &ConversionOptions) -
         all.statics.extend(one.statics.iter().map(|_| k));
         all.active.extend(one.active.iter().map(|_| k));
         all.targets.extend(one.targets);
+        all.flat_namespaces.extend(one.flat_namespaces);
         all.total += one.total;
     }
-    let folded: HashSet<String> = all
+    let folded: HashSet<_> = all
         .targets
         .iter()
-        .map(|t| t.to_string_lossy().to_lowercase())
+        .zip(&all.flat_namespaces)
+        .map(|(t, ns)| (t.to_string_lossy().to_lowercase(), ns))
         .collect();
     all.clash = folded.len() != all.targets.len();
     all
@@ -153,6 +155,15 @@ pub fn request(req: &Value) -> Result<Value> {
         if preset_direction(&p) == "to-android" {
             raw.insert("vendor".into(), json!(preset_vendor(&p)));
         }
+    }
+    if let Some(folder_export) = req["folder_export"].as_bool() {
+        raw.insert("folder_export".into(), json!(folder_export));
+    } else {
+        raw.entry("folder_export")
+            .or_insert(json!(layout == "mirror"));
+    }
+    if let Some(data) = req["export_data_files"].as_bool() {
+        raw.insert("export_data_files".into(), json!(data));
     }
     let options = ConversionOptions::from_request(&Value::Object(raw));
     let Some(output) = req["output"].as_str().map(PathBuf::from) else {
@@ -267,9 +278,17 @@ pub fn request(req: &Value) -> Result<Value> {
     };
     let target_of: HashMap<usize, &PathBuf> =
         plan.active.iter().copied().zip(&plan.targets).collect();
-    let mut folds: HashMap<String, usize> = HashMap::new();
-    for t in &plan.targets {
-        *folds.entry(t.to_string_lossy().to_lowercase()).or_default() += 1;
+    let namespace_of: HashMap<_, _> = plan
+        .active
+        .iter()
+        .copied()
+        .zip(&plan.flat_namespaces)
+        .collect();
+    let mut folds = HashMap::new();
+    for (t, ns) in plan.targets.iter().zip(&plan.flat_namespaces) {
+        *folds
+            .entry((t.to_string_lossy().to_lowercase(), ns))
+            .or_insert(0) += 1;
     }
     let leader_of: HashMap<usize, usize> = plan
         .burst_jobs
@@ -297,7 +316,12 @@ pub fn request(req: &Value) -> Result<Value> {
             .get(&k)
             .or_else(|| leader_of.get(&k).and_then(|l| target_of.get(l)))
             .copied();
-        let names = match plan.kinds[k] {
+        let namespace = namespace_of
+            .get(&k)
+            .or_else(|| leader_of.get(&k).and_then(|l| namespace_of.get(l)))
+            .copied()
+            .and_then(Option::as_deref);
+        let mut names = match plan.kinds[k] {
             Kind::Convert
                 if options.direction == "to-apple" && row.is_some_and(|r| r.is_motion) =>
             {
@@ -306,6 +330,23 @@ pub fn request(req: &Value) -> Result<Value> {
             Kind::TimeRepair => json!({"static": paths::file_name(&item.path)}),
             _ => Value::Null,
         };
+        if let Some(ns) = namespace {
+            let heic = options.direction == "to-android" && options.android.container == "heic";
+            if plan.kinds[k] == Kind::Convert {
+                names = if options.direction == "to-apple" {
+                    json!({"auxiliary":format!("{}.auxiliary.mov", paths::stem(&item.path))})
+                } else {
+                    json!({"motionphoto":super::output::motionphoto_name(&item.path, heic)})
+                };
+            } else if plan.kinds[k] == Kind::BurstLeader || plan.kinds[k] == Kind::BurstFollower {
+                names = json!({"frame":paths::file_name(&item.path)});
+            }
+            if let Some(names) = names.as_object_mut() {
+                for name in names.values_mut() {
+                    *name = json!(super::folder_export::name(ns, name.as_str().unwrap()));
+                }
+            }
+        }
         let mut v = json!({
             "id": item.id,
             "path": paths::json(&item.path),
@@ -315,13 +356,15 @@ pub fn request(req: &Value) -> Result<Value> {
             "reason": reason,
             "target": target.map(|t| paths::json(t)),
             "expected_names": names,
+            "flat_namespace": namespace,
+            "data_file": if options.export_data_files { namespace.map(|ns| super::folder_export::name(ns, super::output::MANIFEST)) } else { None },
         });
         if let Some(l) = leader_of.get(&k) {
             v["burst_leader"] = json!(items[kept[*l]].id);
         }
         if target_of
             .get(&k)
-            .is_some_and(|t| folds[&t.to_string_lossy().to_lowercase()] > 1)
+            .is_some_and(|t| folds[&(t.to_string_lossy().to_lowercase(), namespace_of[&k])] > 1)
         {
             v["clash"] = json!(true);
         }

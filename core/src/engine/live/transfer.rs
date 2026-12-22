@@ -5,7 +5,6 @@
 use super::motion as android;
 use crate::engine::options::{AndroidOptions, ConversionOptions};
 use crate::engine::output::{self, SourceVersions, Stage};
-use crate::engine::paths::stem;
 use crate::engine::scanrow::{self, ScanRow, SourceVersion};
 use crate::engine::{failure, hash_file, read_mapped, Native, StopToken, Timings};
 use crate::live::{self, TimeDomain};
@@ -483,7 +482,7 @@ pub fn convert(
         ts,
         0,
     )?;
-    let name = format!("{}.MP.jpg", stem(source));
+    let name = output::motionphoto_name(source, false);
     let file = stage.path().join(&name);
     crate::engine::write(&file, &result)?;
     validate(&data, &photo, &read_mapped(&file)?)?;

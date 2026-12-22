@@ -606,6 +606,7 @@ fn batch_subcommand_converts_resumes_and_scans_to_android() {
     // First batch run converts motion photo and skips static photo.
     let first = run(&[
         "batch",
+        "--data-files",
         src.to_str().unwrap(),
         "-o",
         out_dir.to_str().unwrap(),
@@ -627,6 +628,7 @@ fn batch_subcommand_converts_resumes_and_scans_to_android() {
     // Second run with same options resumes cleanly.
     let second = run(&[
         "batch",
+        "--data-files",
         src.to_str().unwrap(),
         "-o",
         out_dir.to_str().unwrap(),

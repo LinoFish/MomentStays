@@ -2,7 +2,7 @@
 #   flatpak-builder --force-clean --user --install build-dir \
 #     linux/flatpak/com.linofish.MomentStays.yml
 #
-# Runtime: GNOME 50. GTK 4, libadwaita, GLib/GIO, GdkPixbuf and the C
+# Runtime: GNOME 51. GTK 4, libadwaita, GLib/GIO, GdkPixbuf and the C
 # library's gettext (all LGPL) come from org.gnome.Platform and are linked
 # dynamically; nothing LGPL is bundled (AGENTS.md, dependency rules).
 #
@@ -20,7 +20,7 @@
 # to the metainfo.
 id: com.linofish.MomentStays
 runtime: org.gnome.Platform
-runtime-version: '50'
+runtime-version: '51'
 sdk: org.gnome.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable

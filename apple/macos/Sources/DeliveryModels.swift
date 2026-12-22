@@ -126,20 +126,25 @@ enum FileExportRequest {
         record.request = try JSONSerialization.data(withJSONObject:request,options:.sortedKeys)
         return record
     }
-    static func originals(_ rows: [ScanRow], direction: ConversionDirection, photos: Set<String>) -> [String:Any] {
-        ["mode":"export-plan","kind":"originals","direction":direction.rawValue,"items":rows.map { row in
+    static func originals(_ rows: [ScanRow], direction: ConversionDirection, photos: Set<String>, folderExport: Bool = true, exportDataFiles: Bool = false) -> [String:Any] {
+        ["mode":"export-plan","kind":"originals","folder_export":folderExport,"export_data_files":exportDataFiles,"direction":direction.rawValue,"items":rows.map { row in
             ["source":row.source.path,"source_kind":photos.contains(row.source.path) ? "photos" : "local","scan_row":RustCore.rowJSON(row)] as [String:Any]
         }]
     }
-    static func results(_ results: [DeliveredFile]) throws -> [String:Any] {
-        let keep = try RustCore.engine(["mode":"file-export-results","folders":results.map(\.folder)])["keep"] as? [Int] ?? []
-        let items = try keep.filter { results.indices.contains($0) }.map { index -> [String:Any] in
-            let result = results[index]
+    static func results(_ results: [DeliveredFile], exportDataFiles: Bool = false) throws -> [String:Any] {
+        var scopes = Set<[String]>()
+        let items = try results.compactMap { result -> [String:Any]? in
             var item: [String:Any] = ["source":result.folder]
-            if let data = result.verification { item["verification"] = try JSONSerialization.jsonObject(with:data) }
+            var namespace = ""
+            if let data = result.verification {
+                let verification = try JSONSerialization.jsonObject(with:data)
+                item["verification"] = verification
+                namespace = (verification as? [String:Any])?["flat_namespace"] as? String ?? ""
+            }
+            guard scopes.insert([result.folder, namespace]).inserted else { return nil }
             return item
         }
-        return ["mode":"export-plan","kind":"results","items":items]
+        return ["mode":"export-plan","kind":"results","export_data_files":exportDataFiles,"items":items]
     }
     /// The record once its plan is known: the plan's rejected files are its report so far.
     static func planned(_ record: inout FileExportRecord, rejected: [[String:Any]]) throws {

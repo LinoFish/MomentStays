@@ -1,5 +1,8 @@
 {
   "strings": {
+    "导出附加数据文件": "Export Additional Data Files",
+    "媒体直接写入所选文件夹，Apple Live Photo 保留配对目录。": "Media files go directly into the selected folder. Apple Live Photos keep their paired folders.",
+    "使用本次转换的输出位置。原样导出单独计数。": "Use this conversion’s output location. Unchanged exports are counted separately.",
     "留刻": "MomentStays",
     "关于": "About",
     "好": "OK",
@@ -126,7 +129,7 @@
     "停止本次任务": "Stop this task",
     "停止监测": "Stop Monitoring",
     "允许下载 iCloud 原件": "Allow iCloud downloads",
-    "允许缺帧 · 保留现有原帧序 · 整组原子输出": "Missing frames allowed · Preserve existing indices · Publish the whole group atomically",
+    "允许缺帧 · 保留现有原帧序 · 整组校验后导出": "Missing frames allowed · Preserve existing indices · Verify and export the full group",
     "先选择转换方向": "Choose a conversion direction first",
     "入册已停止；文件保留": "Album import stopped; files are preserved",
     "入册未完成；可在最近结果中重试": "Album import incomplete; retry from Recent Results",
@@ -359,7 +362,7 @@
     "拷贝": "Copy",
     "按下方名称创建／查找": "Create/find using the name below",
     "按冻结基准与原文件名顺序生成合成时间，非真实拍摄时间。": "Generate synthetic dates using the frozen reference and original filename order, not actual capture times.",
-    "按原始帧序 · 整组原子输出": "Original frame order · Atomic group output",
+    "按原始帧序 · 整组校验后导出": "Original frame order · Verified group export",
     "按所选独立照片导出（不写连拍标记）": "Export selected photos independently (no burst markers)",
     "按本轮就绪范围执行，预估不代表实际成功": "Run the ready scope. Estimates do not guarantee success",
     "按照片特性筛选；多项勾选时只显示同时具备的照片，不改变本轮处理范围": "Filter by photo features. Multiple choices show photos matching all selected features without changing task scope",

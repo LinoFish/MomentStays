@@ -2463,4 +2463,720 @@ T = {
  ("在安卓动态照片与苹果实况照片之间转换，留住原来的瞬间。", "在 Android 動態照片與 Apple 原況照片之間轉換，留住原來的瞬間。"),
 "translator-credits":
  ("Lino", "Lino"),
+"The source folder was deleted or is unreadable":
+ ("来源文件夹已删除或不可读取", "來源資料夾已刪除或無法讀取"),
+"The folder changed during reading. Try again":
+ ("读取期间文件夹发生变化，请重试", "讀取期間資料夾發生變化，請重試"),
+"The source changed during inspection. Try again":
+ ("检查期间来源发生变化，请重试", "檢查期間來源發生變化，請重試"),
+"Invalid inspection cache state; scan again":
+ ("检查缓存状态无效，请重新扫描", "檢查快取狀態無效，請重新掃描"),
+"Cannot verify this HONOR private HDR profile":
+ ("无法验证荣耀私有 HDR 标定配置", "無法驗證榮耀私有 HDR 標定設定"),
+"Input file is outside the selected folder: {path} / {root}":
+ ("输入文件位于所选目录之外：{path} / {root}", "輸入檔案位於所選目錄之外：{path} / {root}"),
+"The output file already exists and was not overwritten.":
+ ("输出文件已存在，未覆盖。", "輸出檔案已存在，未覆寫。"),
+"Cannot read a single still photo.":
+ ("无法读取单张静态照片。", "無法讀取單張靜態照片。"),
+"The photo changed after planning. Please regenerate the plan.":
+ ("照片在计划后发生变化，请重新生成计划。", "照片在計畫後發生變化，請重新產生計畫。"),
+"The photo already has a nonempty capture date and was not overwritten.":
+ ("照片已有非空拍摄时间，未覆盖。", "照片已有非空拍攝時間，未覆寫。"),
+"Cannot set capture date metadata.":
+ ("无法设置拍摄时间元数据。", "無法設定拍攝時間後設資料。"),
+"This image format is not supported for writing.":
+ ("系统不支持写入此图片格式。", "系統不支援寫入此圖片格式。"),
+"Lossless format export failed.":
+ ("无损格式导出失败。", "無損格式匯出失敗。"),
+"Lossless metadata writing is not supported for this format.":
+ ("系统不支持此格式的无损元数据写入。", "系統不支援此格式的無損後設資料寫入。"),
+"Post-write verification failed; this photo was not exported.":
+ ("写入后校验失败，未导出此照片。", "寫入後校驗失敗，未匯出此照片。"),
+"Time-zone verification failed; this photo was not exported.":
+ ("时区写入校验失败，未导出此照片。", "時區寫入校驗失敗，未匯出此照片。"),
+"The source changed during writing. Please regenerate the plan.":
+ ("写入期间来源发生变化，请重新生成计划。", "寫入期間來源發生變化，請重新產生計畫。"),
+"Invalid file path":
+ ("文件路径无效", "檔案路徑無效"),
+"{p1}; the original private HDR still extension is kept, and the output keeps its motion photo container":
+ ("{p1}；原私有 HDR 静态扩展已保留，输出仍保留原实况封装", "{p1}；原私有 HDR 靜態擴充已保留，輸出仍保留原原況封裝"),
+"Honor proprietary EHDR converted to Ultra HDR":
+ ("荣耀私有 EHDR 已转为 Ultra HDR", "榮耀私有 EHDR 已轉為 Ultra HDR"),
+"MPF secondary image offset underflow":
+ ("MPF 副图偏移计算下溢", "MPF 副圖偏移計算下溢"),
+"Primary JPEG exceeds MPF 32-bit length limit":
+ ("主图 JPEG 超过 MPF 32 位长度上限", "主圖 JPEG 超過 MPF 32 位元長度上限"),
+"Gain Map JPEG exceeds MPF 32-bit length limit":
+ ("Gain Map JPEG 超过 MPF 32 位长度上限", "Gain Map JPEG 超過 MPF 32 位元長度上限"),
+"Gain Map MPF offset exceeds 32-bit limit":
+ ("Gain Map MPF 偏移超过 32 位上限", "Gain Map MPF 偏移超過 32 位元上限"),
+"Invalid MPF signature":
+ ("MPF 签名无效", "MPF 簽章無效"),
+"MPF must use a big-endian MM\\\\0* header":
+ ("MPF 必须使用大端序 MM\\\\0* 头", "MPF 必須使用大端序 MM\\\\0* 標頭"),
+"MPF IFD offset out of bounds":
+ ("MPF IFD 偏移越界", "MPF IFD 偏移越界"),
+"Expected 3 MPF tags, found {tag_count}":
+ ("MPF Tag 数量期望 3，实际 {tag_count}", "MPF Tag 數量期望 3，實際 {tag_count}"),
+"MPF tag table is truncated":
+ ("MPF Tag 表被截断", "MPF Tag 表被截斷"),
+"MPF tag IDs are not in ascending order":
+ ("MPF Tag ID 未按升序排列", "MPF Tag ID 未按升序排列"),
+"Invalid MPF Version tag":
+ ("MPF Version Tag 无效", "MPF Version Tag 無效"),
+"Invalid MPF NumberOfImages tag":
+ ("MPF NumberOfImages Tag 无效", "MPF NumberOfImages Tag 無效"),
+"Invalid MPF MPEntry tag":
+ ("MPF MPEntry Tag 无效", "MPF MPEntry Tag 無效"),
+"Unknown MPF tag 0x{other}":
+ ("未知 MPF Tag 0x{other}", "未知 MPF Tag 0x{other}"),
+"MPF next_IFD offset is truncated":
+ ("MPF next_IFD 偏移被截断", "MPF next_IFD 偏移被截斷"),
+"MPF IFD structure validation failed":
+ ("MPF IFD 结构校验失败", "MPF IFD 結構校驗失敗"),
+"MPF tag 0xB002 offset must be strictly 50, found {mp_entry_off}":
+ ("MPF Tag 0xB002 偏移必须严格为 50，实际为 {mp_entry_off}", "MPF Tag 0xB002 偏移必須嚴格為 50，實際為 {mp_entry_off}"),
+"MPF MPEntry array out of bounds":
+ ("MPF MPEntry 数组越界", "MPF MPEntry 陣列越界"),
+"Invalid MPF primary image entry attributes":
+ ("MPF 主图条目属性无效", "MPF 主圖條目屬性無效"),
+"Invalid MPF secondary image entry attributes":
+ ("MPF 副图条目属性无效", "MPF 副圖條目屬性無效"),
+"MPF primary size mismatch: declared {p_sz}, actual {primary_eoi}":
+ ("MPF 主图长度不匹配：声明 {p_sz}，实际 {primary_eoi}", "MPF 主圖長度不相符：宣告 {p_sz}，實際 {primary_eoi}"),
+"MPF secondary offset does not point immediately after primary EOI":
+ ("MPF 副图偏移未指向主图 EOI 之后", "MPF 副圖偏移未指向主圖 EOI 之後"),
+"MPF secondary size mismatch: declared {s_sz}, actual {secondary_len}":
+ ("MPF 副图长度不匹配：声明 {s_sz}，实际 {secondary_len}", "MPF 副圖長度不相符：宣告 {s_sz}，實際 {secondary_len}"),
+"expected_scale_div must be >= 1":
+ ("expected_scale_div 必须 >= 1", "expected_scale_div 必須 >= 1"),
+"Primary JPEG first segment must be APP0 JFIF":
+ ("主图首段必须为 APP0 JFIF", "主圖首段必須為 APP0 JFIF"),
+"Primary JPEG is missing DQT":
+ ("主图缺少 DQT", "主圖缺少 DQT"),
+"Primary JPEG is missing SOF":
+ ("主图缺少 SOF", "主圖缺少 SOF"),
+"Primary JPEG DQT must precede SOF":
+ ("主图 DQT 必须早于 SOF", "主圖 DQT 必須早於 SOF"),
+"Secondary Gain Map does not start with JPEG SOI":
+ ("副图 Gain Map 未以 JPEG SOI 开头", "副圖 Gain Map 未以 JPEG SOI 開頭"),
+"Primary XMP is not valid UTF-8":
+ ("主图 XMP 不是有效 UTF-8", "主圖 XMP 不是有效 UTF-8"),
+"Primary EXIF still contains an embedded JPEG thumbnail (FF D8 / FF D9)":
+ ("主图 EXIF 仍包含内嵌 JPEG 缩略图 (FF D8 / FF D9)", "主圖 EXIF 仍包含內嵌 JPEG 縮圖 (FF D8 / FF D9)"),
+"EXIF Orientation not preserved: expected {exp_ori}, actual {out_orientation}":
+ ("EXIF Orientation 未保留：期望 {exp_ori}，实际 {out_orientation}", "EXIF Orientation 未保留：期望 {exp_ori}，實際 {out_orientation}"),
+"Primary JPEG is missing sRGB ICC Profile":
+ ("主图缺少 sRGB ICC Profile", "主圖缺少 sRGB ICC Profile"),
+"Primary JPEG is missing ISO 21496-1 version header":
+ ("主图缺少 ISO 21496-1 版本头", "主圖缺少 ISO 21496-1 版本標頭"),
+"MPF segment must precede DQT":
+ ("MPF 段必须位于 DQT 之前", "MPF 段必須位於 DQT 之前"),
+"Primary JPEG is missing MPF segment":
+ ("主图缺少 MPF 段", "主圖缺少 MPF 段"),
+"Primary JPEG is missing XMP":
+ ("主图缺少 XMP", "主圖缺少 XMP"),
+"Primary XMP is missing <?xpacket?> wrapper":
+ ("主图 XMP 缺少 <?xpacket?> 包装", "主圖 XMP 缺少 <?xpacket?> 包裝"),
+"Primary XMP is missing rdf:Description":
+ ("主图 XMP 缺少 rdf:Description", "主圖 XMP 缺少 rdf:Description"),
+"Primary XMP is missing hdrgm:Version=\\\"1.0\\\"":
+ ("主图 XMP 缺少 hdrgm:Version=\\\"1.0\\\"", "主圖 XMP 缺少 hdrgm:Version=\\\"1.0\\\""),
+"Primary XMP Container:Directory is missing GainMap item":
+ ("主图 XMP Container:Directory 缺少 GainMap 项", "主圖 XMP Container:Directory 缺少 GainMap 項"),
+"Invalid GainMap Item:Length in Primary XMP":
+ ("主图 XMP GainMap Item:Length 无效", "主圖 XMP GainMap Item:Length 無效"),
+"Primary XMP GainMap length mismatch: declared {xmp_gm_len}, actual {s_eoi}":
+ ("主图 XMP GainMap 长度不匹配：声明 {xmp_gm_len}，实际 {s_eoi}", "主圖 XMP GainMap 長度不相符：宣告 {xmp_gm_len}，實際 {s_eoi}"),
+"Missing MotionPhoto item in Container:Directory":
+ ("缺少 MotionPhoto Container:Directory 项", "缺少 MotionPhoto Container:Directory 項"),
+"Container:Directory order in MotionPhoto mode must be Primary -> GainMap -> MotionPhoto":
+ ("MotionPhoto 模式下 Container:Directory 顺序必须为 Primary -> GainMap -> MotionPhoto", "MotionPhoto 模式下 Container:Directory 順序必須為 Primary -> GainMap -> MotionPhoto"),
+"MotionPhoto Item:Mime must be video/mp4":
+ ("MotionPhoto Item:Mime 必须为 video/mp4", "MotionPhoto Item:Mime 必須為 video/mp4"),
+"Invalid MotionPhoto Item:Length":
+ ("MotionPhoto Item:Length 无效", "MotionPhoto Item:Length 無效"),
+"MotionPhoto byte length does not match XMP declaration":
+ ("MotionPhoto 字节长度与 XMP 声明不匹配", "MotionPhoto 位元組長度與 XMP 宣告不相符"),
+"Primary XMP is missing GCamera:MotionPhoto=\\\"1\\\" or MotionPhotoVersion=\\\"1\\\"":
+ ("主图 XMP 缺少 GCamera:MotionPhoto=\\\"1\\\" 或 MotionPhotoVersion=\\\"1\\\"", "主圖 XMP 缺少 GCamera:MotionPhoto=\\\"1\\\" 或 MotionPhotoVersion=\\\"1\\\""),
+"MotionPhoto MP4 box chain is incomplete or does not reach EOF":
+ ("MotionPhoto MP4 box 链不完整或未闭合至 EOF", "MotionPhoto MP4 box 鏈不完整或未閉合至 EOF"),
+"Static Ultra HDR Container:Directory must be Primary -> GainMap":
+ ("静态 Ultra HDR Container:Directory 必须为 Primary -> GainMap", "靜態 Ultra HDR Container:Directory 必須為 Primary -> GainMap"),
+"Unexpected trailing bytes ({p1} B) after Secondary GainMap EOI":
+ ("Secondary GainMap EOI 之后存在未预期尾字节 ({p1} B)", "Secondary GainMap EOI 之後存在未預期尾位元組 ({p1} B)"),
+"Secondary JPEG first segment must be APP0 JFIF":
+ ("副图首段必须为 APP0 JFIF", "副圖首段必須為 APP0 JFIF"),
+"Secondary JPEG is missing DQT":
+ ("副图缺少 DQT", "副圖缺少 DQT"),
+"Secondary JPEG is missing SOF0":
+ ("副图缺少 SOF0", "副圖缺少 SOF0"),
+"All Secondary JPEG DQT segments must precede SOF0":
+ ("副图 DQT 必须全部位于 SOF0 之前", "副圖 DQT 必須全部位於 SOF0 之前"),
+"Secondary JPEG DHT must follow SOF0":
+ ("副图 DHT 必须位于 SOF0 之后", "副圖 DHT 必須位於 SOF0 之後"),
+"Secondary JPEG DRI must follow DHT":
+ ("副图 DRI 必须位于 DHT 之后", "副圖 DRI 必須位於 DHT 之後"),
+"Secondary XMP is not valid UTF-8":
+ ("副图 XMP 不是有效 UTF-8", "副圖 XMP 不是有效 UTF-8"),
+"Expected 61-byte secondary ISO 21496-1 payload, found {p1}":
+ ("ISO 21496-1 副图元数据期望 61 字节，实际 {p1}", "ISO 21496-1 副圖後設資料期望 61 位元組，實際 {p1}"),
+"Zero denominator in ISO 21496-1 metadata":
+ ("ISO 21496-1 存在零分母", "ISO 21496-1 存在零分母"),
+"Secondary JPEG is missing XMP":
+ ("副图缺少 XMP", "副圖缺少 XMP"),
+"Secondary XMP is missing <?xpacket?> wrapper":
+ ("副图 XMP 缺少 <?xpacket?> 包装", "副圖 XMP 缺少 <?xpacket?> 包裝"),
+"Secondary XMP is missing rdf:Description":
+ ("副图 XMP 缺少 rdf:Description", "副圖 XMP 缺少 rdf:Description"),
+"Secondary XMP is missing hdrgm:Version=\\\"1.0\\\"":
+ ("副图 XMP 缺少 hdrgm:Version=\\\"1.0\\\"", "副圖 XMP 缺少 hdrgm:Version=\\\"1.0\\\""),
+"Secondary JPEG is missing ISO 21496-1 metadata":
+ ("副图缺少 ISO 21496-1 元数据", "副圖缺少 ISO 21496-1 後設資料"),
+"Gain Map must be 1-channel grayscale, found {gm_components} channels":
+ ("Gain Map 必须为单通道灰阶，实际 {gm_components} 通道", "Gain Map 必須為單通道灰階，實際 {gm_components} 通道"),
+"Gain Map dimensions do not align with primary coded grid: expected {expected_gm_w}x{expected_gm_h}, actual {gm_w}x{gm_h}":
+ ("Gain Map 尺寸未与主图编码网格对齐：期望 {expected_gm_w}x{expected_gm_h}，实际 {gm_w}x{gm_h}", "Gain Map 尺寸未與主圖編碼網格對齊：期望 {expected_gm_w}x{expected_gm_h}，實際 {gm_w}x{gm_h}"),
+"Gain Map downscale divisor must be >= 1":
+ ("Gain Map 降采样因子必须 >= 1", "Gain Map 降取樣因子必須 >= 1"),
+"Invalid decoded primary image dimensions":
+ ("主图解码尺寸无效", "主圖解碼尺寸無效"),
+"Primary image pixel buffer overflow":
+ ("主图像素缓冲区溢出", "主圖畫素緩衝區溢位"),
+"Primary sRGB pixel buffer is truncated":
+ ("主图 sRGB 像素缓冲区被截断", "主圖 sRGB 畫素緩衝區被截斷"),
+"Invalid Gain Map gain parameters":
+ ("Gain Map 增益参数无效", "Gain Map 增益引數無效"),
+"Gain Map dimensions overflow":
+ ("Gain Map 尺寸溢出", "Gain Map 尺寸溢位"),
+"Honor EHDR conversion skipped: enabled HiHonor_EhdrEn metadata not found":
+ ("荣耀 EHDR 转换未执行：未找到已启用的 HiHonor_EhdrEn 元数据", "榮耀 EHDR 轉換未執行：未找到已啟用的 HiHonor_EhdrEn 後設資料"),
+"Honor EHDR conversion skipped: missing valid calibration magic or APP7/APP9 ISP parameters":
+ ("荣耀 EHDR 转换未执行：缺少有效校准魔数或 APP7/APP9 ISP 参数", "榮耀 EHDR 轉換未執行：缺少有效校準魔數或 APP7/APP9 ISP 引數"),
+"Honor EHDR conversion skipped: primary image already has an auxiliary image":
+ ("荣耀 EHDR 转换未执行：主图已存在辅助图，不叠加第二组增益图", "榮耀 EHDR 轉換未執行：主圖已存在輔助圖，不疊加第二組增益圖"),
+"Gain Map JPEG quality must be in (0, 1]":
+ ("Gain Map JPEG 质量必须在 (0, 1] 之间", "Gain Map JPEG 品質必須在 (0, 1] 之間"),
+"Gain Map scale_div must be >= 1":
+ ("Gain Map scale_div 必须 >= 1", "Gain Map scale_div 必須 >= 1"),
+"Enabled Honor proprietary EHDR metadata (HiHonor_ExtInfo / HiHonor_EhdrEn) not found":
+ ("未找到已启用的荣耀私有 EHDR 元数据（HiHonor_ExtInfo / HiHonor_EhdrEn）", "未找到已啟用的榮耀私有 EHDR 後設資料（HiHonor_ExtInfo / HiHonor_EhdrEn）"),
+"Source image already contains an MPF auxiliary image; refusing to add another gain map":
+ ("原图已包含辅助图像（MPF），不对其叠加荣耀 EHDR 增益图", "原圖已包含輔助影像（MPF），不對其疊加榮耀 EHDR 增益圖"),
+"Unable to decode Honor primary JPEG to 8-bit sRGB pixels":
+ ("无法将荣耀主图解码为 8-bit sRGB 像素", "無法將榮耀主圖解碼為 8-bit sRGB 畫素"),
+"Decoded primary dimensions ({p1}x{p2}) do not match SOF coded grid ({p3}x{p4})":
+ ("主图解码尺寸 ({p1}x{p2}) 与 SOF 编码网格 ({p3}x{p4}) 不一致", "主圖解碼尺寸 ({p1}x{p2}) 與 SOF 編碼網格 ({p3}x{p4}) 不一致"),
+"MotionPhoto preservation requested, but source contains no embedded MP4":
+ ("已请求保留动态照片，但源文件不含内嵌 MP4", "已請求保留動態照片，但來源檔案不含內嵌 MP4"),
+"Generated Ultra HDR image failed native decode verification":
+ ("生成的 Ultra HDR 图像无法通过原生解码校验", "產生的 Ultra HDR 影像無法透過原生解碼校驗"),
+"Generated Ultra HDR MPF image count verification failed":
+ ("生成的 Ultra HDR MPF 图像数量校验失败", "產生的 Ultra HDR MPF 影像數量校驗失敗"),
+"JPEG data is empty":
+ ("JPEG 数据为空", "JPEG 資料為空"),
+"File does not start with JPEG SOI (0xFFD8)":
+ ("文件不以 JPEG SOI (0xFFD8) 开头", "檔案不以 JPEG SOI (0xFFD8) 開頭"),
+"Expected 0xFF marker prefix at JPEG offset {pos} (got 0x{p1})":
+ ("JPEG 偏移 {pos} 处缺少 0xFF 标记前缀 (实际 0x{p1})", "JPEG 偏移 {pos} 處缺少 0xFF 標記首碼 (實際 0x{p1})"),
+"Truncated JPEG marker at offset {seg_start}":
+ ("JPEG 标记在偏移 {seg_start} 处被截断", "JPEG 標記在偏移 {seg_start} 處被截斷"),
+"Encountered EOI (0xFFD9) before SOS":
+ ("在 SOS 之前遇到 EOI (0xFFD9)", "在 SOS 之前遇到 EOI (0xFFD9)"),
+"Truncated JPEG SOS segment length":
+ ("JPEG SOS 段长度被截断", "JPEG SOS 段長度被截斷"),
+"Invalid JPEG SOS segment length ({seg_len})":
+ ("JPEG SOS 段长度无效 ({seg_len})", "JPEG SOS 段長度無效 ({seg_len})"),
+"JPEG is missing EOI (0xFFD9)":
+ ("JPEG 缺少 EOI (0xFFD9)", "JPEG 缺少 EOI (0xFFD9)"),
+"Truncated length for JPEG segment 0xFF{marker} at offset {seg_start}":
+ ("JPEG 段 0xFF{marker} 在偏移 {seg_start} 处长度被截断", "JPEG 段 0xFF{marker} 在偏移 {seg_start} 處長度被截斷"),
+"Invalid length ({seg_len}) for JPEG segment 0xFF{marker} at offset {seg_start}":
+ ("JPEG 段 0xFF{marker} 在偏移 {seg_start} 处长度无效 ({seg_len})", "JPEG 段 0xFF{marker} 在偏移 {seg_start} 處長度無效 ({seg_len})"),
+"Failed to locate JPEG SOS/EOI":
+ ("未能定位 JPEG SOS/EOI", "未能定位 JPEG SOS/EOI"),
+"Primary JPEG is missing valid SOF width/height":
+ ("主图 JPEG 缺少有效 SOF 宽高", "主圖 JPEG 缺少有效 SOF 寬高"),
+"APP7 @332 float32 ADRC gain is missing or out of range (strict ISP mode)":
+ ("APP7 @332 float32 ADRC 增益缺失或超出范围（strict ISP 模式）", "APP7 @332 float32 ADRC 增益缺失或超出範圍（strict ISP 模式）"),
+"APP7 @332 ADRC missing or invalid; fell back to HiHonor_EhdrEn quantized ADRC ({quant}x)":
+ ("APP7 @332 ADRC 缺失或无效，已安全回退至 HiHonor_EhdrEn 量化 ADRC ({quant}x)", "APP7 @332 ADRC 缺失或無效，已安全回退至 HiHonor_EhdrEn 量化 ADRC ({quant}x)"),
+"APP7 @332 and quantized ADRC missing or invalid; fell back to 1.0x":
+ ("APP7 @332 与量化 ADRC 均缺失或无效，已安全回退至 1.0x", "APP7 @332 與量化 ADRC 均缺失或無效，已安全回退至 1.0x"),
+"APP9 Tag 0x3a (LUT2/CCM) is missing or truncated (strict ISP mode)":
+ ("APP9 Tag 0x3a (LUT2/CCM) 缺失或被截断（strict ISP 模式）", "APP9 Tag 0x3a (LUT2/CCM) 缺失或被截斷（strict ISP 模式）"),
+"APP9 Tag 0x3a missing or truncated; fell back to flat LUT2 (pure Inverse-Reinhard curve)":
+ ("APP9 Tag 0x3a 缺失或被截断，已安全回退至平坦 LUT2（纯解析逆 Reinhard 曲线）", "APP9 Tag 0x3a 缺失或被截斷，已安全回退至平坦 LUT2（純解析逆 Reinhard 曲線）"),
+"Secondary XMP OffsetSDR does not match ISO 21496-1":
+ ("副图 XMP OffsetSDR 与 ISO 21496-1 不一致", "副圖 XMP OffsetSDR 與 ISO 21496-1 不一致"),
+"Secondary XMP OffsetHDR does not match ISO 21496-1":
+ ("副图 XMP OffsetHDR 与 ISO 21496-1 不一致", "副圖 XMP OffsetHDR 與 ISO 21496-1 不一致"),
+"Embedded luma map dimensions do not match the primary coded grid":
+ ("内嵌亮度图尺寸与主图编码网格不一致", "內嵌亮度圖尺寸與主圖編碼網格不一致"),
+"Embedded luma map buffer overflow":
+ ("内嵌亮度图缓冲区溢出", "內嵌亮度圖緩衝區溢位"),
+"Embedded luma map pixel buffer is truncated":
+ ("内嵌亮度图像素缓冲区被截断", "內嵌亮度圖畫素緩衝區被截斷"),
+"Failed to decode Honor embedded luma JPEG to 8-bit grayscale pixels":
+ ("无法将荣耀内嵌亮度图解码为 8-bit 灰阶像素", "無法將榮耀內嵌亮度圖解碼為 8-bit 灰階畫素"),
+"Decoded embedded luma dimensions ({p1}x{p2}) do not match primary coded grid ({p3}x{p4})":
+ ("内嵌亮度图解码尺寸 ({p1}x{p2}) 与主图编码网格 ({p3}x{p4}) 不一致", "內嵌亮度圖解碼尺寸 ({p1}x{p2}) 與主圖編碼網格 ({p3}x{p4}) 不一致"),
+"Honor private EHDR reconstructed into universal Ultra HDR + ISO 21496-1 gain map using the dual-track ground-truth model; primary JPEG bitstream preserved losslessly, original private trailer remains in source file":
+ ("荣耀私有 EHDR 已按双轨真值模型重建为通用 Ultra HDR + ISO 21496-1 增益图；主图编码无损保留，原私有尾块仅保留在来源文件中", "榮耀私有 EHDR 已按雙軌真值模型重建為通用 Ultra HDR + ISO 21496-1 增益圖；主圖編碼無損保留，原私有尾塊僅保留在來源檔案中"),
+"Honor embedded luma JPEG is too short":
+ ("荣耀内嵌亮度图长度不足", "榮耀內嵌亮度圖長度不足"),
+"Honor obfuscated luma JPEG has invalid start/end markers":
+ ("荣耀混淆亮度图起止标记无效", "榮耀混淆亮度圖起止標記無效"),
+"Honor obfuscated luma JPEG segment structure is corrupted":
+ ("荣耀混淆亮度图段结构损坏", "榮耀混淆亮度圖段結構損壞"),
+"Honor obfuscated luma JPEG marker is truncated":
+ ("荣耀混淆亮度图标记被截断", "榮耀混淆亮度圖標記被截斷"),
+"Honor obfuscated luma JPEG contains an illegal SOI/EOI marker":
+ ("荣耀混淆亮度图包含非法起止标记", "榮耀混淆亮度圖包含非法起止標記"),
+"Honor obfuscated luma JPEG segment length is truncated":
+ ("荣耀混淆亮度图段长度被截断", "榮耀混淆亮度圖段長度被截斷"),
+"Honor obfuscated luma JPEG segment length is invalid":
+ ("荣耀混淆亮度图段长度无效", "榮耀混淆亮度圖段長度無效"),
+"Honor obfuscated luma JPEG is missing scan entropy data":
+ ("荣耀混淆亮度图缺少扫描数据", "榮耀混淆亮度圖缺少掃描資料"),
+"Honor obfuscated luma JPEG is missing the SOS segment":
+ ("荣耀混淆亮度图缺少 SOS 扫描段", "榮耀混淆亮度圖缺少 SOS 掃描段"),
+"Pending share":
+ ("待共享", "待共享"),
+"Pending":
+ ("待处理", "待處理"),
+"Output files changed or lack verification records. Convert again: {file_name}":
+ ("输出文件已改变或缺少校验记录，请重新转换：{file_name}", "輸出檔案已改變或缺少校驗記錄，請重新轉換：{file_name}"),
+"{photos} photos · {groups} bursts":
+ ("{photos} 张 · {groups} 组连拍", "{photos} 張 · {groups} 組連拍"),
+"{photos} photos":
+ ("{photos} 张", "{photos} 張"),
+"Converted {p1} · Original {p2} · Existing {p3} · Skipped {p4} · Failed {p5}":
+ ("转换 {p1} · 原样输出 {p2} · 已有 {p3} · 跳过 {p4} · 失败 {p5}", "轉換 {p1} · 原樣輸出 {p2} · 已有 {p3} · 跳過 {p4} · 失敗 {p5}"),
+"Invalid task identifier":
+ ("任务标识无效", "任務識別碼無效"),
+"Invalid task path":
+ ("任务路径无效", "任務路徑無效"),
+"The library deduplication record is unreadable. Writes stopped to avoid duplicate imports. Preserve the record and investigate.":
+ ("图库去重记录不可读，已停止写入以避免重复导入；请保留记录并检查。", "圖庫去重記錄不可讀，已停止寫入以避免重複匯入；請保留記錄並檢查。"),
+"The task is still reading or sharing resources and cannot be cleared yet":
+ ("任务仍在读取或共享，暂不能清理", "任務仍在讀取或共享，暫不能清理"),
+"Sharing preparation stopped; files are preserved":
+ ("共享准备已停止；文件保留", "共享準備已停止；檔案保留"),
+"Invalid auxiliary data path":
+ ("附属数据路径无效", "附屬資料路徑無效"),
+"Auxiliary data share copy verification failed":
+ ("附属数据共享副本校验失败", "附屬資料共享副本校驗失敗"),
+"Full result sharing preparation did not finish; original output is preserved":
+ ("完整结果共享准备未完成；原输出保留", "完整結果共享準備未完成；原輸出保留"),
+"The sharing cache does not match the output. Create a new task":
+ ("共享缓存与输出不一致，请创建新任务", "共享快取與輸出不一致，請建立新任務"),
+"Share copy verification failed":
+ ("共享副本校验失败", "共享副本校驗失敗"),
+"Invalid burst delivery record: {e}":
+ ("连拍交付记录无效：{e}", "連拍交付記錄無效：{e}"),
+"Missing Live Photo output information":
+ ("缺少实况照片输出信息", "缺少原況照片輸出資訊"),
+"Conversion output is incomplete and not delivered: {name}":
+ ("转换输出不完整，未交付：{name}", "轉換輸出不完整，未交付：{name}"),
+"The delivery record key is invalid":
+ ("交付记录标识无效", "交付記錄識別碼無效"),
+"Invalid task record: {e}":
+ ("任务记录无效：{e}", "任務記錄無效：{e}"),
+"Invalid delivered file record: {e}":
+ ("交付文件记录无效：{e}", "交付檔案記錄無效：{e}"),
+"Invalid library deduplication record: {e}":
+ ("图库去重记录无效：{e}", "圖庫去重記錄無效：{e}"),
+"Unknown library import transition event":
+ ("未知入库状态流转事件", "未知入庫狀態流轉事件"),
+"Unknown delivery store action: {action}":
+ ("未知交付存储操作：{action}", "未知交付儲存操作：{action}"),
+"Only some members are selected; select the whole group or explicitly export as independent photos":
+ ("只选择了部分成员；请选择全组，或显式按独立照片导出", "只選擇了部分成員；請選擇全組，或顯式按獨立照片匯出"),
+"Please select a representative frame":
+ ("请选择代表帧", "請選擇代表幀"),
+"Will not convert: {reason}":
+ ("不会转换：{reason}", "不會轉換：{reason}"),
+"Partially executable: HDR cannot be converted":
+ ("部分可执行：HDR 不可转换", "部分可執行：HDR 不可轉換"),
+"May fail; verification required during execution":
+ ("可能失败，需执行校验", "可能失敗，需執行校驗"),
+"Ready to convert":
+ ("预计可执行", "預計可執行"),
+"Already has capture time; no repair needed":
+ ("已有时间，无需补缺", "已有時間，無需補缺"),
+"Cover confirmation required":
+ ("需确认封面", "需確認封面"),
+"Valid result already exists":
+ ("已有有效结果", "已有有效結果"),
+"Will export original as-is":
+ ("预计原样输出", "預計原樣輸出"),
+"Will export complete original resources; required resources will still be checked for readability.":
+ ("预计按完整原资源输出；仍需检查必要资源是否可读。", "預計按完整原資源輸出；仍需檢查必要資源是否可讀。"),
+"No converted output will be generated; see the current plan for details.":
+ ("不生成转换成片；原因见本次计划。", "不產生轉換成片；原因見本次計畫。"),
+"Expected output: static photo copy with repaired capture time, keeping original format":
+ ("预计输出：补缺时间的静态照片副本，保持原格式", "預計輸出：補缺時間的靜態照片副本，保持原格式"),
+"Expected output: target motion format and required paired resources":
+ ("预计输出：目标动态格式与必要配对资源", "預計輸出：目標動態格式與必要配對資源"),
+"Expected output: selected burst members and group resources":
+ ("预计输出：所选连拍成员与组资源", "預計輸出：所選連拍成員與組資源"),
+"Expected output: static HDR still image without Live Photo video":
+ ("预计输出：静态 HDR 单图，不生成实况视频", "預計輸出：靜態 HDR 單圖，不產生原況影片"),
+"Unix timestamp":
+ ("Unix 时间", "Unix 時間"),
+"Filename candidate; please verify":
+ ("文件名候选，待核对", "檔名候選，待核對"),
+"Expected time: {formatted} · {origin} · {zone_id}":
+ ("预计时间：{formatted} · {origin} · {zone_id}", "預計時間：{formatted} · {origin} · {zone_id}"),
+"Synthetic time generated from frozen baseline and original filename order; not real capture time.":
+ ("按冻结基准与原文件名顺序生成合成时间，非真实拍摄时间。", "按凍結基準與原檔名順序產生合成時間，非真實拍攝時間。"),
+"No reliable time available; original metadata preserved and not counted as repaired.":
+ ("没有可靠时间，保留原元数据，不计为补缺成功。", "沒有可靠時間，保留原後設資料，不計為補缺成功。"),
+"Photo was already exported as original resource and not counted as converted. Verified result exists; skipped in this run.":
+ ("照片已按原资源输出，未计为转换。已有已校验结果，本轮不重复处理。", "照片已按原資源輸出，未計為轉換。已有已校驗結果，本輪不重複處理。"),
+"Verified result already exists; not treated as a new conversion":
+ ("已有已校验结果；不作为本次新转换", "已有已校驗結果；不作為本次新轉換"),
+"Static images from the Photos library are not currently converted or exported as-is; save the original to Files first and add it.":
+ ("系统照片图库中的静态图片当前不转换或原样导出；可先将原件保存到文件，再添加该文件。", "系統照片圖庫中的靜態圖片目前不轉換或原樣匯出；可先將原件儲存到檔案，再新增該檔案。"),
+"Export selected photos independently as-is without burst markers":
+ ("原样输出所选独立照片，不写连拍标记", "原樣輸出所選獨立照片，不寫連拍標記"),
+"Burst marker conversion · preserves existing original indices and all selected frames; allows missing frames without guessing total count":
+ ("连拍标记转换 · 保留现有原序号与全部所选帧；允许缺帧，不猜原总数", "連拍標記轉換 · 保留現有原序號與全部所選幀；允許缺幀，不猜原總數"),
+"Manual cover confirmation required; unconfirmed items can be skipped in this run while keeping the original still":
+ ("需人工确认动态封面；未确认可在本轮跳过，原静态图不变", "需人工確認動態封面；未確認可在本輪跳過，原靜態圖不變"),
+"PhotoTime: only fills missing capture time on the output copy, preserving original encoding and features; does not write capture time without a reliable date unless synthetic ordering is enabled.":
+ ("PhotoTime：只补全输出副本的缺失拍摄时间，保留原编码与其他特性；没有可靠日期且未选合成排序时间时不写拍摄时间。", "PhotoTime：只補全輸出副本的缺失拍攝時間，保留原編碼與其他特性；沒有可靠日期且未選合成排序時間時不寫拍攝時間。"),
+"Capture time writing does not yet support safe remuxing for the target motion container; disable time repair or change route; will not silently split into a static photo.":
+ ("时间写入尚不支持当前目标动态容器的安全重封装；请关闭补缺选项或更改路线，不会静默拆为静态图。", "時間寫入尚不支援目前目標動態容器的安全重封裝；請關閉補缺選項或更改路線，不會靜默拆為靜態圖。"),
+"Currently cannot be converted; can be exported as-is without target compatibility guarantee":
+ ("当前不能转换；可选择原样导出，不承诺目标兼容", "目前不能轉換；可選擇原樣匯出，不承諾目標相容"),
+"Static HDR: processed as a standalone image without video, cover, or Live Photo pairing":
+ ("静态 HDR：独立单图处理；没有视频、封面或实况配对", "靜態 HDR：獨立單圖處理；沒有影片、封面或原況配對"),
+"Convert motion photo to Apple paired Live Photo resources":
+ ("实况转换为 Apple 配对资源", "原況轉換為 Apple 配對資源"),
+"Convert motion photo to target motion format":
+ ("实况转换为目标动态格式", "原況轉換為目標動態格式"),
+"Preserve motion, audio, and trusted cover":
+ ("保留动态、声音与可信封面", "保留動態、聲音與可信封面"),
+"HONOR EHDR (experimental) enabled: will losslessly convert to standard Ultra HDR via dual-track":
+ ("荣耀 EHDR（实验性）已启用：将按双轨道无损转为标准 Ultra HDR", "榮耀 EHDR（實驗性）已啟用：將按雙軌道無損轉為標準 Ultra HDR"),
+"HONOR EHDR (experimental) disabled: only remux motion photo and preserve proprietary EHDR extension as-is":
+ ("荣耀 EHDR（实验性）未启用：仅执行实况封装，原样保留私有 EHDR 扩展", "榮耀 EHDR（實驗性）未啟用：僅執行原況封裝，原樣保留私有 EHDR 擴充"),
+"HONOR proprietary HDR is not in calibrated profiles: preserve proprietary extension as-is without blocking motion conversion":
+ ("荣耀私有 HDR 不在已标定配置内：原样保留私有扩展，不阻断实况转换", "榮耀私有 HDR 不在已標定設定內：原樣保留私有擴充，不阻斷原況轉換"),
+"HDR processed according to capability; legacy and experimental proprietary HDR conversion enabled; unsupported cases are recorded without blocking other supported steps":
+ ("HDR 按实际能力处理；旧版及实验性私有 HDR 转换已启用，无法处理时记录忽略原因，不阻断其他已支持步骤", "HDR 按實際能力處理；舊版及實驗性私有 HDR 轉換已啟用，無法處理時記錄忽略原因，不阻斷其他已支援步驟"),
+"HDR processed via standard compatibility path; legacy and experimental proprietary HDR conversion is disabled or not applicable":
+ ("HDR 按标准兼容路径处理；其他旧版及实验性私有 HDR 转换未启用或不适用于当前输出", "HDR 按標準相容路徑處理；其他舊版及實驗性私有 HDR 轉換未啟用或不適用於目前輸出"),
+"Custom high-res cover is JPEG and does not preserve original cover HDR":
+ ("自选高清封面为 JPEG，不保留原封面的 HDR", "自選高清封面為 JPEG，不保留原封面的 HDR"),
+"Selected sources changed; please rescan and confirm your selection":
+ ("所选来源发生变化，请重新扫描并确认选择", "所選來源發生變化，請重新掃描並確認選擇"),
+"No selected convertible photos; unconfirmed manual items remain in the queue":
+ ("没有已选择且可转换的照片；未确认的手动项目保留在队列中", "沒有已選擇且可轉換的照片；未確認的手動項目保留在佇列中"),
+"These sources are already in the list":
+ ("这些来源已在列表中", "這些來源已在列表中"),
+"Execution did not start; please check and try again":
+ ("执行未开始，请检查后重试", "執行未開始，請檢查後重試"),
+"Sources changed for this run; please re-check the migration plan":
+ ("本轮来源发生变化，请重新检查迁移计划", "本輪來源發生變化，請重新檢查遷移計畫"),
+"Source changed; please rescan and select a frame":
+ ("来源发生变化，请重新扫描并选帧", "來源發生變化，請重新掃描並選幀"),
+"Task stopped; completed results are preserved":
+ ("任务已停止，已完成结果保留", "任務已停止，已完成結果保留"),
+"Conversion and delivery completed":
+ ("转换及交付处理完成", "轉換及交付處理完成"),
+"Local JPEG / HEIC motion photos, supported HDR, and bursts; regular static photos can repair capture time or export as-is in the next step. Photos library sources are checked by available original resources.":
+ ("本地 JPEG / HEIC 实况、受支持的 HDR 与连拍；普通静态照片可在下一步仅处理时间或原样导出。相册来源按可用原始资源检查。", "本地 JPEG / HEIC 原況、受支援的 HDR 與連拍；普通靜態照片可在下一步僅處理時間或原樣匯出。相簿來源按可用原始資源檢查。"),
+"Import complete Apple Live Photos (still and sibling MOV) or pick Live Photos from the Photos library; static HDR is handled according to supported capability.":
+ ("导入完整 Apple 实况照片（图片及同位置 MOV），或从相册选择实况；静态 HDR 按实际已支持能力处理。", "匯入完整 Apple 原況照片（圖片及同位置 MOV），或從相簿選擇原況；靜態 HDR 按實際已支援能力處理。"),
+"Only verified Google Motion Photo JPEG to HONOR is supported; import from local files; HEIC and Photos library sources are not supported.":
+ ("仅支持已验证的 Google Motion Photo JPEG → 荣耀；从本地文件导入，不支持 HEIC 或相册来源。", "僅支援已驗證的 Google Motion Photo JPEG → 榮耀；從本地檔案匯入，不支援 HEIC 或相簿來源。"),
+"Only recognized HONOR Motion Photo and static HDR JPEGs to Google are supported (HONOR EHDR to Ultra HDR is experimental and off by default); import from local files; HEIC and Photos library sources are not supported.":
+ ("仅支持已识别的荣耀实况与静态 HDR JPEG → Google（荣耀 EHDR 转 Ultra HDR 为实验功能，默认关闭）；从本地文件导入，不支持 HEIC 或相册来源。", "僅支援已識別的榮耀原況與靜態 HDR JPEG → Google（榮耀 EHDR 轉 Ultra HDR 為實驗功能，預設關閉）；從本地檔案匯入，不支援 HEIC 或相簿來源。"),
+"Original export: {title}":
+ ("原样导出：{title}", "原樣匯出：{title}"),
+"Original export: {title} · {d}":
+ ("原样导出：{title} · {d}", "原樣匯出：{title} · {d}"),
+"Copy created":
+ ("已生成副本", "已產生副本"),
+"Verified and reused":
+ ("已校验复用", "已校驗復用"),
+"Skipped":
+ ("已跳过", "已跳過"),
+"Failed":
+ ("失败", "失敗"),
+"{p1} files/folders":
+ ("{p1} 个文件／文件夹", "{p1} 個檔案／資料夾"),
+"Multiple sources · {p1} items":
+ ("多处来源 · {p1} 项", "多處來源 · {p1} 項"),
+"May Fail / Partly Executable":
+ ("可能失败／部分可执行", "可能失敗／部分可執行"),
+"Manual":
+ ("需人工", "需人工"),
+"Needs Check":
+ ("待检查", "待檢查"),
+"Converted":
+ ("已转换", "已轉換"),
+"Existing Result":
+ ("已有结果", "已有結果"),
+"Unchanged export":
+ ("原样输出", "原樣輸出"),
+"Still Photo":
+ ("静态照片", "靜態照片"),
+"Independent photos · Originals preserved":
+ ("独立照片 · 原件保留", "獨立照片 · 原件保留"),
+"Missing frames allowed · Original indices preserved · Atomic group output":
+ ("允许缺帧 · 保留原序号 · 整组原子输出", "允許缺幀 · 保留原序號 · 整組原子輸出"),
+"Original frame order · Atomic group output":
+ ("按原始帧序 · 整组原子输出", "按原始幀序 · 整組原子輸出"),
+"Sources changed. Scan again before selecting a cover":
+ ("来源已变化，请重新扫描后再选择封面", "來源已變化，請重新掃描後再選擇封面"),
+"No selectable main-video frames found":
+ ("未找到可选的主视频帧", "未找到可選的主影片幀"),
+"Select Dynamic Cover Manually":
+ ("手动选择动态封面", "手動選擇動態封面"),
+"Cancel":
+ ("取消", "取消"),
+"Confirm This Frame":
+ ("确认此帧", "確認此幀"),
+"The original cover timestamp could not be determined. Choose a motion marker frame and confirm it; the original camera still remains unchanged.":
+ ("无法确定原封面时间。请选择一个动态标记帧并确认；相机原始静态图保持不变。", "無法確定原封面時間。請選擇一個動態標記幀並確認；相機原始靜態圖保持不變。"),
+"Previous Frame":
+ ("上一帧", "上一幀"),
+"Next Frame":
+ ("下一帧", "下一幀"),
+"Reading main video sample table…":
+ ("正在读取主视频样本表…", "正在讀取主影片樣本表…"),
+"Sources changed. Close this dialog and scan again":
+ ("来源已变化，请关闭此对话框并重新扫描", "來源已變化，請關閉此對話方塊並重新掃描"),
+"Frame {frame} · {time} s (true PTS mapping)":
+ ("第 {frame} 帧 · {time} s（真实 PTS 映射）", "第 {frame} 幀 · {time} s（真實 PTS 對應）"),
+"{kind} {seconds} s":
+ ("{kind} {seconds} s", "{kind} {seconds} s"),
+"Source trailer: {raw}":
+ ("来源尾块：{raw}", "來源尾塊：{raw}"),
+"Source hints could not be placed; step through frames manually.":
+ ("无法定位来源提示位置，请手动逐帧选择。", "無法定位來源提示位置，請手動逐幀選擇。"),
+"Some source hints could not be placed in the visible sample range.":
+ ("部分来源提示未能落在可见样本范围内。", "部分來源提示未能落在可見樣本範圍內。"),
+"Android → Apple":
+ ("安卓 → Apple", "Android → Apple"),
+"Live":
+ ("实况", "原況"),
+"Static HDR":
+ ("静态 HDR", "靜態 HDR"),
+"Experimental EHDR":
+ ("实验性 EHDR", "實驗性 EHDR"),
+"JPEG Only":
+ ("仅 JPEG", "僅 JPEG"),
+"Experimental":
+ ("实验", "實驗"),
+"Originals stay read-only; keep backups. Only the verified routes below are supported. Actual scope depends on inspection preview, and experimental HDR is off by default.":
+ ("原文件保持只读，请保留备份。仅支持下方已验证路线；实际范围以检查预览为准，实验性 HDR 默认关闭。", "原檔案保持唯讀，請保留備份。僅支援下方已驗證路線；實際範圍以檢查預覽為準，實驗性 HDR 預設關閉。"),
+"Common Directions":
+ ("常用方向", "常用方向"),
+"Verified primary migration routes":
+ ("已验证的主要迁移路线", "已驗證的主要遷移路線"),
+"Show experimental directions":
+ ("显示实验性方向", "顯示實驗性方向"),
+"Includes Apple to Android and Google → HONOR":
+ ("包含苹果到安卓与 Google → 荣耀", "包含 Apple 到 Android 與 Google → 榮耀"),
+"An experimental direction is currently selected. Continue on the right, or click a card above to switch.":
+ ("当前选择了实验性方向。可在右侧继续操作，或点击上方卡片切换。", "目前選擇了實驗性方向。可在右側繼續操作，或點擊上方卡片切換。"),
+"Apple Live Photos · Static HDR · Bursts unsupported":
+ ("Apple 实况 · 静态 HDR · 不支持连拍", "Apple 原況 · 靜態 HDR · 不支援連拍"),
+"Targeted JPEG route only":
+ ("仅限特定 JPEG 路线", "僅限特定 JPEG 路線"),
+"Import Scope":
+ ("可导入范围", "可匯入範圍"),
+"Add Folder…":
+ ("添加文件夹…", "新增資料夾…"),
+"Add Photo Files…":
+ ("添加照片文件…", "新增照片檔案…"),
+"Add files or folders, or drop them into the photo area on the left.":
+ ("添加文件或文件夹，或拖放到左侧照片区域。", "新增檔案或資料夾，或拖放到左側照片區域。"),
+"Remove Source":
+ ("移除来源", "移除來源"),
+"Honor EHDR to Ultra HDR (experimental, off by default)":
+ ("荣耀 EHDR 转 Ultra HDR（实验性，默认关闭）", "榮耀 EHDR 轉 Ultra HDR（實驗性，預設關閉）"),
+"Independent of Live Photo conversion; converts calibrated static and live Honor EHDR losslessly to standard Ultra HDR. When off, Live Photos are packaged normally with the private extension preserved.":
+ ("独立于实况转换；将已标定的静态和实况荣耀 EHDR 无损转为标准 Ultra HDR。关闭时，实况照片正常封装并保留私有扩展。", "獨立於原況轉換；將已標定的靜態和原況榮耀 EHDR 無損轉為標準 Ultra HDR。關閉時，原況照片正常封裝並保留私有擴充。"),
+"Other HDR conversion (legacy / experimental, off by default)":
+ ("其他 HDR 转换（旧版 / 实验性，默认关闭）", "其他 HDR 轉換（舊版 / 實驗性，預設關閉）"),
+"Covers legacy Apple HDR, experimental OPPO UHDR, and similar paths, independent of the Honor EHDR switch. Unsupported items are listed in preview.":
+ ("涵盖旧版 Apple HDR、实验性 OPPO UHDR 等路径，独立于荣耀 EHDR 开关。不支持的项目会在预览中列出。", "涵蓋舊版 Apple HDR、實驗性 OPPO UHDR 等路徑，獨立於榮耀 EHDR 開關。不支援的項目會在預覽中列出。"),
+"Click a frame to inspect the burst member":
+ ("点击帧以检查连拍成员", "點擊幀以檢查連拍成員"),
+"Return to Choose Features to Confirm Cover":
+ ("返回“选择功能”确认封面", "返回「選擇功能」確認封面"),
+"Show Output File":
+ ("显示输出文件", "顯示輸出檔案"),
+"Show Unchanged Output":
+ ("显示原样输出", "顯示原樣輸出"),
+"Legacy Huawei original cover position is undetermined. Choose a main video frame; the camera's original still is kept unchanged.":
+ ("旧式华为原封面位置未确定。请选择主视频帧；相机原始静态图保持不变。", "舊式華為原封面位置未確定。請選擇主影片幀；相機原始靜態圖保持不變。"),
+"Confirmed frame {frame} · Choose Again…":
+ ("已确认第 {frame} 帧 · 重新选择…", "已確認第 {frame} 幀 · 重新選擇…"),
+"Choose Main Video Frame…":
+ ("选择主视频帧…", "選擇主影片幀…"),
+"The original cover timestamp is undetermined. Choose an available high-resolution cover or confirm using the video midpoint.":
+ ("原封面时间未确定。请选择可用的高清封面，或确认使用视频中点。", "原封面時間未確定。請選擇可用的高清封面，或確認使用影片中點。"),
+"Confirm Using Video Midpoint (Keep Original Still)":
+ ("确认使用视频中点（保留原静态图）", "確認使用影片中點（保留原靜態圖）"),
+"Manual policy: using video midpoint while keeping the original still; original cover timestamp remains undetermined.":
+ ("人工策略：使用视频中点并保留原静态图；原封面时间仍未确定。", "人工策略：使用影片中點並保留原靜態圖；原封面時間仍未確定。"),
+"Preview cancelled":
+ ("预览已取消", "預覽已取消"),
+"No previewable video track":
+ ("没有可预览的视频轨", "沒有可預覽的影片軌"),
+"Could not determine preview frame duration":
+ ("无法确定预览帧时长", "無法確定預覽幀時長"),
+"Invalid video duration; preview unavailable":
+ ("视频时长无效，预览不可用", "影片時長無效，預覽不可用"),
+"Motion Photo":
+ ("动态照片", "動態照片"),
+"Original motion photo timeline":
+ ("原动态照片时间轴", "原動態照片時間軸"),
+"Reading video…":
+ ("正在读取视频…", "正在讀取影片…"),
+"Video preview unavailable":
+ ("视频预览不可用", "影片預覽不可用"),
+"Cover position unavailable":
+ ("封面位置不可用", "封面位置不可用"),
+"Changing the cover does not affect the motion video":
+ ("更换封面不影响动态视频", "更換封面不影響動態影片"),
+"Move pointer to preview; amber bar marks the cover":
+ ("移动指针即可预览；琥珀色竖线为封面位置", "移動指標即可預覽；琥珀色直線為封面位置"),
+"Original":
+ ("原图", "原圖"),
+"HD {index}":
+ ("高清 {index}", "高清 {index}"),
+"Preview {seconds} s":
+ ("预览 {seconds} s", "預覽 {seconds} s"),
+"Filename":
+ ("文件名", "檔名"),
+"Format / HDR":
+ ("格式 / HDR", "格式 / HDR"),
+"Cover Time":
+ ("封面时间", "封面時間"),
+"Status":
+ ("状态", "狀態"),
+"Import from Folder":
+ ("从文件夹导入", "從資料夾匯入"),
+"Import Photo Files":
+ ("导入照片文件", "匯入照片檔案"),
+"Processed locally; originals stay read-only":
+ ("本地处理，原件保持只读", "本機處理，原件保持唯讀"),
+"Import Photos to Process":
+ ("导入待处理照片", "匯入待處理照片"),
+"No photos selected for this run":
+ ("本轮没有选定照片", "本輪沒有選定照片"),
+"Photos will appear here as they are scanned":
+ ("扫描后照片将显示在这里", "掃描後照片將顯示在這裡"),
+"Inspect Burst Group and Representative…":
+ ("检查连拍组与代表帧…", "檢查連拍組與代表幀…"),
+"Choose High-Resolution Cover…":
+ ("选择高清封面…", "選擇高清封面…"),
+"Preview and Plan":
+ ("预览与计划", "預覽與計畫"),
+"Copy File Path":
+ ("复制文件路径", "複製檔案路徑"),
+"Show Original File":
+ ("显示原文件", "顯示原檔案"),
+"Copy Details":
+ ("复制详情", "複製詳情"),
+"Copied to clipboard":
+ ("已复制到剪贴板", "已複製到剪貼簿"),
+"Choose a conversion direction first":
+ ("先选择转换方向", "先選擇轉換方向"),
+"{title} · {count} photos":
+ ("{title} · {count} 张", "{title} · {count} 張"),
+"Conversion failed · Exported unchanged":
+ ("转换失败 · 已原样输出", "轉換失敗 · 已原樣輸出"),
+"Partly executable; expand to inspect":
+ ("部分可执行，展开查看", "部分可執行，展開查看"),
+"Mixed results; expand to inspect":
+ ("结果混合，展开查看", "結果混合，展開查看"),
+"Private HDR":
+ ("私有 HDR", "私有 HDR"),
+"{count} photos · Preview for members":
+ ("{count} 张 · 展开查看成员", "{count} 張 · 展開查看成員"),
+"Burst · {count} photos":
+ ("连拍 · {count} 张", "連拍 · {count} 張"),
+"{selected} selected":
+ ("已选 {selected} 张", "已選 {selected} 張"),
+"No files in this category":
+ ("此分类没有文件", "此分類沒有檔案"),
+"Select a file to see the full reason and output location":
+ ("选择文件查看完整原因与输出位置", "選擇檔案查看完整原因與輸出位置"),
+"Show Result":
+ ("显示结果", "顯示結果"),
+"Show JSON Report":
+ ("显示 JSON 报告", "顯示 JSON 報告"),
+"Photos and Live Photo Videos":
+ ("照片与实况视频", "照片與原況影片"),
+"All Files":
+ ("所有文件", "所有檔案"),
+"Add Photo Files":
+ ("添加照片文件", "新增照片檔案"),
+"These files cannot be opened as local paths.":
+ ("这些文件无法作为本地路径打开。", "這些檔案無法作為本機路徑開啟。"),
+"Items inside the added folder were merged into it.":
+ ("已添加文件夹内的项目已自动合并。", "已新增資料夾內的項目已自動合併。"),
+"User Guide":
+ ("使用手册", "使用手冊"),
+"Stopping task before closing…":
+ ("正在停止任务后关闭…", "正在停止任務後關閉…"),
+"Select Shown Photos":
+ ("全选当前显示", "全選目前顯示"),
+"Stop Task":
+ ("停止任务", "停止任務"),
+"Exp. EHDR":
+    ("实验性 EHDR", "實驗性 EHDR"),
+"Android Motion Photos, static HDR, and HONOR/Huawei JPEG bursts":
+    ("安卓实况照片、静态 HDR 和荣耀／华为 JPEG 连拍", "Android 原況照片、靜態 HDR 和榮耀／華為 JPEG 連拍"),
+"Local files only; HEIC and bursts are unsupported":
+    ("仅支持本地 JPEG 文件，不支持 HEIC 或连拍。", "僅支援本機 JPEG 檔案，不支援 HEIC 或連拍。"),
+"Selected Direction":
+    ("已选方向", "已選方向"),
+"Local JPEG/HEIC motion photos, supported HDR, and bursts. Ordinary stills can be processed for dates only or exported unchanged in the next step.":
+    ("本地 JPEG／HEIC 实况照片、受支持的 HDR 与连拍。普通静态照片可在下一步仅处理时间或原样导出。", "本機 JPEG／HEIC 原況照片、支援的 HDR 與連拍。一般靜態照片可在下一步僅處理時間或原樣匯出。"),
+"Import complete Apple Live Photos (image and adjacent MOV). Static HDR follows the supported processing path.":
+    ("导入完整的 Apple 实况照片（图片和同目录下的 MOV）。静态 HDR 按已支持的方式处理。", "匯入完整的 Apple 原況照片（圖片和同一資料夾中的 MOV）。靜態 HDR 按支援的方式處理。"),
+"Verified Google Motion Photo JPEG → HONOR only, from local files. HEIC is unsupported.":
+    ("仅支持已验证的本地 Google 实况 JPEG 转到荣耀。不支持 HEIC。", "僅支援已驗證的本機 Google 原況 JPEG 轉到榮耀。不支援 HEIC。"),
+"Recognized HONOR Motion Photo JPEG → Google only, from local files. HEIC is unsupported.":
+    ("仅支持已识别的本地荣耀实况 JPEG 转到 Google。不支持 HEIC。", "僅支援已識別的本機榮耀原況 JPEG 轉到 Google。不支援 HEIC。"),
+"Invalid result inventory":
+ ("结果资源清单无效", "結果資源清單無效"),
+"Invalid export filename":
+ ("导出文件名无效", "匯出檔名無效"),
+"The export destination is the source file":
+ ("导出目标与来源相同", "匯出目標與來源相同"),
+"All resources were copied unchanged and verified":
+ ("完整资源已原样复制并校验", "完整資源已原樣複製並校驗"),
+"Existing output is incomplete or differs. Choose Overwrite to replace it":
+ ("已有输出不完整或内容不同，请显式选择覆盖", "已有輸出不完整或內容不同，請顯式選擇覆蓋"),
+"The existing target is not a regular file and was left in place":
+ ("同名目标不是普通文件，未覆盖", "同名目標不是普通檔案，未覆蓋"),
+"The staged file could not be read":
+ ("暂存文件不可读取", "暫存檔案不可讀取"),
+"The motion cover was selected manually and the original camera still was preserved":
+ ("人工定位动态封面，保留原相机静态照片", "人工定位動態封面，保留原相機靜態照片"),
+"Could not restore the output. Backup retained at {p1}: {error}":
+ ("恢复输出失败，备份保留在 {p1}：{error}", "恢復輸出失敗，備份保留在 {p1}：{error}"),
+"Media files go directly into the selected folder. Apple Live Photos keep their paired folders.":
+ ("媒体直接写入所选文件夹，Apple Live Photo 保留配对目录。", "媒體直接寫入所選資料夾，Apple Live Photo 保留配對目錄。"),
+"Use this conversion’s output location. Unchanged exports are counted separately.":
+ ("使用本次转换的输出位置。原样导出单独计数。", "使用本次轉換的輸出位置。原樣匯出單獨計數。"),
+"Verify and Reuse keeps complete results that match the current export.":
+ ("校验并复用会保留与本次导出一致的完整结果。", "校驗並複用會保留與本次匯出一致的完整結果。"),
+"Export Additional Data Files":
+ ("导出附加数据文件", "匯出附加資料檔案"),
+"Save available reports, manifests, and source archives with the media.":
+ ("将可用的报告、清单和源文件归档与媒体一同保存。", "將可用的報告、清單和原始檔歸檔與媒體一同儲存。"),
 }

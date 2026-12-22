@@ -4,15 +4,18 @@
 use super::{sources::display_name, LastRun, Shared};
 use crate::engine::{self, SharedProgress};
 use crate::i18n::{fill, gettext};
-use crate::model::plan::burst_choices;
+use crate::model::plan::launch_validate;
+use crate::model::queue::PhotoState;
 use crate::model::settings::{
-    batch_request, originals_export_request, originals_plan_request, Unconverted,
+    batch_request, originals_export_request, originals_plan_request, ExportMode, Unconverted,
+    VideoTrack,
 };
-use crate::model::summary::RunSummary;
+use crate::model::summary::ConversionReport;
 use adw::prelude::*;
 use gtk::{gio, glib};
+use momentstays_core::engine::scanrow::SourceVersion;
 use momentstays_core::engine::StopToken;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -42,11 +45,12 @@ fn pick_folder(
             a.toast(&gettext("This folder cannot be opened as a local folder."));
             return;
         };
-        if a.sources.borrow().conflicts_with_output(&path) {
-            a.toast(&gettext(
-                "Choose an output folder outside the source folders.",
-            ));
-            return;
+        let sources = a.sources.borrow().paths();
+        if !sources.is_empty() {
+            if let Err(err) = engine::validate_output(&sources, &path) {
+                a.toast(&err);
+                return;
+            }
         }
         done(&a, path);
         super::sync(&a);
@@ -90,11 +94,13 @@ pub fn install(app: &Shared) {
 
 struct Job {
     batch: Option<Value>,
+    output_mode: String,
+    cover_sources: Vec<String>,
     originals: Option<(Vec<Value>, PathBuf)>,
-    /// Sources of the photos expected to run (failed ones may go unchanged).
     ready_rows: Vec<Value>,
     existing: crate::model::settings::ExistingOutput,
     direction: crate::model::settings::Direction,
+    export_data_files: bool,
 }
 
 struct Outcome {
@@ -108,8 +114,6 @@ fn run_job(job: Job, progress: Arc<SharedProgress>, token: Arc<StopToken>) -> Ou
         .as_ref()
         .map(|req| engine::run(req, progress.clone(), token.clone()));
     let originals = job.originals.map(|(mut rows, root)| {
-        // Photos that failed to convert are exported unchanged too (macOS
-        // `remainingOriginals`).
         if let Some(Ok(reply)) = &batch {
             let failed: HashSet<&str> = reply["report_data"]["files"]
                 .as_array()
@@ -128,10 +132,10 @@ fn run_job(job: Job, progress: Arc<SharedProgress>, token: Arc<StopToken>) -> Ou
             );
         }
         if rows.is_empty() || token.is_cancelled() {
-            return Ok(serde_json::json!({"counts": {}, "report_data": {"files": []}}));
+            return Ok(json!({"counts": {}, "report_data": {"files": []}}));
         }
         let plan = engine::run(
-            &originals_plan_request(job.direction, &rows),
+            &originals_plan_request(job.direction, &rows, job.export_data_files),
             Arc::default(),
             token.clone(),
         )?;
@@ -140,7 +144,6 @@ fn run_job(job: Job, progress: Arc<SharedProgress>, token: Arc<StopToken>) -> Ou
             progress.clone(),
             token.clone(),
         )?;
-        // Resources the plan could not freeze count as failed.
         if let (Some(files), Some(failed)) = (
             reply["report_data"]["files"].as_array_mut(),
             plan["files"].as_array(),
@@ -155,7 +158,7 @@ fn run_job(job: Job, progress: Arc<SharedProgress>, token: Arc<StopToken>) -> Ou
     Outcome { batch, originals }
 }
 
-/// Approve the plan and run it (macOS `approveMigrationReview`).
+/// Approve the plan and run it (macOS `approveMigrationReview` + `launchConversion`).
 pub fn start(app: &Shared) {
     if app.busy() || app.scanning.get() {
         return;
@@ -168,42 +171,103 @@ pub fn start(app: &Shared) {
         choose_output(app, true);
         return;
     };
-    if app.sources.borrow().conflicts_with_output(&output) {
-        app.toast(&gettext(
-            "Choose an output folder outside the source folders.",
-        ));
+    let source_paths = app.sources.borrow().paths();
+    if let Err(err) = engine::validate_output(&source_paths, &output) {
+        app.toast(&err);
         return;
     }
-    let choices = app.with_plan(burst_choices);
+
+    let groups = app.groups.borrow().clone();
+    let choices = app.with_plan(|p| p.burst_choices(&groups));
     app.settings.borrow_mut().burst_choices = choices;
-    let (ready, unconverted, scope) = app.with_plan(|p| {
-        let ready: Vec<(PathBuf, Value)> = p
-            .ready()
+
+    let (ready_items, unconverted_rows, scope_ids) = app.with_plan(|p| {
+        let q = app.queue.borrow();
+        let ready: Vec<_> = p
+            .ready_indices()
             .iter()
-            .map(|i| (i.source.clone(), i.row.clone()))
+            .filter_map(|&i| q.get(i).cloned())
+            .filter(|it| p.category(&it.id) != PhotoState::Manual)
             .collect();
         let unconverted: Vec<Value> = p
-            .unconverted_items()
+            .unconverted_indices()
             .iter()
-            .map(|i| i.row.clone())
+            .filter_map(|&i| q.get(i).map(|it| it.row.clone()))
             .collect();
-        let scope: HashSet<PathBuf> = p.scope().iter().map(|i| i.source.clone()).collect();
+        let scope: HashSet<String> = p
+            .scope_indices()
+            .iter()
+            .filter_map(|&i| q.get(i).map(|it| it.id.clone()))
+            .collect();
         (ready, unconverted, scope)
     });
-    let settings = app.settings.borrow().clone();
+
+    // Validate SourceVersion freshness via core `launch-validate`.
+    let target_ids: Vec<String> = ready_items.iter().map(|it| it.id.clone()).collect();
+    let changed_ids: Vec<String> = ready_items
+        .iter()
+        .filter(|it| it.version.is_some() && SourceVersion::read(&it.source) != it.version)
+        .map(|it| it.id.clone())
+        .collect();
+    if !ready_items.is_empty() {
+        if let Err(msg) = launch_validate(&target_ids, &changed_ids) {
+            app.toast(&msg);
+            return;
+        }
+    }
+
+    // Apply per-job overrides (manual midpoints -> missing_time: "midpoint", etc.).
+    let mut job_settings = app.settings.borrow().clone();
+    if !ready_items.is_empty() {
+        let targets: Vec<(bool, bool, bool)> = ready_items
+            .iter()
+            .map(|it| {
+                (
+                    it.is_motion,
+                    it.burst.is_some(),
+                    job_settings.manual_midpoints.get(&it.id) == Some(&true),
+                )
+            })
+            .collect();
+        let over = engine::batch_job_settings(&targets);
+        if over["export_mode"].as_str() == Some("livephoto") {
+            job_settings.export_mode = ExportMode::LivePhoto;
+        }
+        if over["track"].as_str() == Some("primary") {
+            job_settings.track = VideoTrack::Primary;
+        }
+        if over["clear_covers"] == true {
+            job_settings.cover_selections.clear();
+            job_settings.manual_covers.clear();
+        }
+        if let Some(mt) = over["missing_time"].as_str() {
+            job_settings.missing_time = mt.to_string();
+        }
+    }
+
     let originals_root = match app.unconverted.get() {
         Unconverted::None => None,
         Unconverted::SameLocation => Some(output.clone()),
         Unconverted::SeparateLocation => app.unconverted_output.borrow().clone(),
     };
-    let (sources, rows): (Vec<PathBuf>, Vec<Value>) = ready.iter().cloned().unzip();
+    let sources: Vec<PathBuf> = ready_items.iter().map(|i| i.source.clone()).collect();
+    let rows: Vec<Value> = ready_items.iter().map(|i| i.row.clone()).collect();
+    let burst_plans: Vec<Value> = groups.iter().map(|g| g.raw.clone()).collect();
+    let cover_sources: Vec<String> = job_settings.cover_selections.keys().cloned().collect();
+    let output_mode = job_settings.export_mode.engine().to_string();
+
     let job = Job {
-        batch: (!sources.is_empty()).then(|| batch_request(&settings, &sources, &rows, &output)),
-        originals: originals_root.map(|root| (unconverted, root)),
+        batch: (!sources.is_empty())
+            .then(|| batch_request(&job_settings, &sources, &rows, &burst_plans, &output)),
+        output_mode,
+        cover_sources,
+        originals: originals_root.map(|root| (unconverted_rows, root)),
         ready_rows: rows,
-        existing: settings.existing_output,
-        direction: settings.direction,
+        existing: job_settings.existing_output,
+        direction: job_settings.direction,
+        export_data_files: job_settings.export_data_files,
     };
+
     let token = Arc::new(StopToken::new());
     let progress = Arc::new(SharedProgress::default());
     *app.running.borrow_mut() = Some(token.clone());
@@ -211,13 +275,13 @@ pub fn start(app: &Shared) {
     *app.progress.borrow_mut() = Some(Default::default());
     app.error.borrow_mut().take();
     app.last.borrow_mut().take();
+    app.queue.borrow_mut().begin_result_scope(scope_ids.clone());
     app.update_flow(|f| f.run_started());
     super::sync(app);
 
-    // Poll the shared progress; the core reports from its worker threads.
     let a = app.clone();
     let p = progress.clone();
-    let poll = glib::timeout_add_local(Duration::from_millis(150), move || {
+    let poll = glib::timeout_add_local(Duration::from_millis(120), move || {
         let snap = p.snapshot();
         if a.progress.borrow().as_ref() != Some(&snap) {
             *a.progress.borrow_mut() = Some(snap);
@@ -229,6 +293,8 @@ pub fn start(app: &Shared) {
 
     let a = app.clone();
     glib::spawn_future_local(async move {
+        let out_mode = job.output_mode.clone();
+        let covers = job.cover_sources.clone();
         let outcome = gio::spawn_blocking(move || run_job(job, progress, token))
             .await
             .unwrap_or(Outcome {
@@ -239,11 +305,12 @@ pub fn start(app: &Shared) {
         a.running.borrow_mut().take();
         a.stopping.set(false);
         let mut files: Vec<Value> = Vec::new();
-        let mut summary = RunSummary::default();
+        let mut report = ConversionReport::default();
         let mut error = None;
         match outcome.batch {
             Some(Ok(reply)) => {
-                summary = RunSummary::from_result(&reply);
+                let batch_outcome = engine::batch_outcome_report(&reply, &out_mode, &covers);
+                report = ConversionReport::from_outcome(&reply, &batch_outcome);
                 files.extend(
                     reply["report_data"]["files"]
                         .as_array()
@@ -255,33 +322,32 @@ pub fn start(app: &Shared) {
             None => {}
         }
         let mut originals = None;
+        let mut original_files: Vec<Value> = Vec::new();
         match outcome.originals {
             Some(Ok(reply)) => {
                 let n = |k: &str| reply["counts"][k].as_u64().unwrap_or(0) as usize;
                 originals = Some([n("copied"), n("resumed"), n("skipped"), n("failed")]);
-                summary.cancelled |= reply["cancelled"] == true;
+                report.cancelled |= reply["cancelled"] == true;
                 for f in reply["report_data"]["files"]
                     .as_array()
                     .into_iter()
                     .flatten()
                 {
-                    let sources: Vec<Value> = f["sources"]
-                        .as_array()
-                        .cloned()
-                        .unwrap_or_else(|| vec![f["source"].clone()]);
-                    for s in sources {
-                        let mut entry = f.clone();
-                        entry["source"] = s;
-                        files.push(entry);
-                    }
+                    original_files.push(f.clone());
                 }
             }
             Some(Err(e)) => error = Some(e),
             None => {}
         }
-        a.queue.borrow_mut().set_results(scope, &files);
+        {
+            let mut q = a.queue.borrow_mut();
+            q.set_results(scope_ids, &files);
+            if !original_files.is_empty() {
+                q.apply_original_export_files(&original_files);
+            }
+        }
         *a.last.borrow_mut() = Some(LastRun {
-            summary: summary.clone(),
+            report: report.clone(),
             originals,
             output: output.clone(),
         });
@@ -290,7 +356,7 @@ pub fn start(app: &Shared) {
         super::sync(&a);
         if let Some(e) = error {
             a.toast(&e);
-        } else if summary.produced() > 0 || originals.is_some_and(|o| o[0] + o[1] > 0) {
+        } else if report.produced() > 0 || originals.is_some_and(|o| o[0] + o[1] > 0) {
             a.toast(&fill(
                 &gettext("Results are in “{folder}”."),
                 &[("folder", &display_name(&output))],
@@ -326,16 +392,5 @@ pub fn open_output(app: &Shared) {
         .or_else(|| app.output.borrow().clone());
     if let Some(p) = path {
         launch(app, &p);
-    }
-}
-
-pub fn open_report(app: &Shared) {
-    let report = app
-        .last
-        .borrow()
-        .as_ref()
-        .and_then(|l| l.summary.report.clone());
-    if let Some(r) = report {
-        launch(app, &r);
     }
 }

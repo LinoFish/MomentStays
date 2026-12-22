@@ -751,14 +751,26 @@ impl Fs for PortableFs {
         crate::engine::paths::standard_compare(a, b)
     }
     fn normalized(&self, url: &Url) -> Url {
+        #[cfg(windows)]
+        let slash = |s: &str| {
+            let s = s
+                .strip_prefix(r"\\?\")
+                .filter(|r| !r.starts_with("UNC"))
+                .unwrap_or(s);
+            s.replace('\\', "/")
+        };
+        #[cfg(not(windows))]
+        let slash = |s: &str| s.to_owned();
+
+        let input = Url::new(slash(&url.path), url.dir);
         let resolve = |p: &str| {
             std::fs::canonicalize(p)
                 .ok()
-                .map(|c| c.to_string_lossy().into_owned())
+                .map(|c| slash(&c.to_string_lossy()))
         };
         let exists = |p: &str| std::path::Path::new(p).exists();
         let is_dir = |p: &str| std::path::Path::new(p).is_dir();
-        foundation_normalized(url, &resolve, &exists, &is_dir)
+        foundation_normalized(&input, &resolve, &exists, &is_dir)
     }
 }
 
