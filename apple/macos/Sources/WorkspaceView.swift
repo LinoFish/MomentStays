@@ -42,7 +42,7 @@ struct WorkspaceView: View {
             }
             .background(InterfaceStyle.canvas)
             .coordinateSpace(name:"workspace").recordLayout("workspace")
-            .onPreferenceChange(LayoutFramesKey.self,perform:layoutObserver)
+            .onLayoutFramesChange(layoutObserver)
         }
         .ignoresSafeArea(.container,edges:.top).font(.body)
         .tint(InterfaceStyle.accent).accentColor(InterfaceStyle.accent)
@@ -217,54 +217,142 @@ struct WorkspaceView: View {
     }
     private var directionCanvas: some View {
         ScrollView {
-            VStack(alignment:.leading,spacing:22) {
-                Text(AppText.text("转换会修改输出副本的格式或元数据；建议保留原图存档备份。源文件保持只读。"))
-                    .font(.callout).foregroundColor(.secondary)
-                Text(AppText.text("仅支持下列已验证路线。实况、HDR、连拍的实际可执行范围以扫描和预览为准；荣耀 EHDR 与其他私有 HDR 均为实验功能，默认关闭且独立开关控制，不支持任意安卓互转。"))
-                    .font(.caption).foregroundColor(.secondary)
-                directionGroup("安卓到苹果",presets:[.apple])
-                directionGroup("苹果到安卓",presets:[.google,.xiaomi,.samsung,.huawei,.honor,.oppo,.vivo])
-                directionGroup("安卓到安卓",presets:[.googleToHonor,.honorToGoogle])
+            VStack(alignment:.leading,spacing:18) {
+                directionNoticeBanner
+                VStack(alignment:.leading,spacing:10) {
+                    Text(AppText.text("安卓到苹果")).font(.headline)
+                    androidToAppleCard
+                }
+                VStack(alignment:.leading,spacing:10) {
+                    HStack(alignment:.firstTextBaseline,spacing:8) {
+                        Text(AppText.text("苹果到安卓")).font(.headline)
+                        Text(AppText.text("Apple 实况 · 静态 HDR · 不支持连拍"))
+                            .font(.caption).foregroundColor(.secondary).lineLimit(1).truncationMode(.tail)
+                    }
+                    LazyVGrid(columns:[GridItem(.adaptive(minimum:185),spacing:10)],alignment:.leading,spacing:10) {
+                        ForEach([MigrationTargetPreset.google,.xiaomi,.samsung,.huawei,.honor,.oppo,.vivo],id:\.self) { preset in
+                            appleToAndroidCard(preset)
+                        }
+                    }
+                }
+                VStack(alignment:.leading,spacing:10) {
+                    HStack(alignment:.firstTextBaseline,spacing:8) {
+                        Text(AppText.text("安卓到安卓")).font(.headline)
+                        Text(AppText.text("仅支持下列定向 JPEG 路线"))
+                            .font(.caption).foregroundColor(.secondary).lineLimit(1).truncationMode(.tail)
+                    }
+                    HStack(spacing:12) {
+                        androidToAndroidCard(.googleToHonor)
+                        androidToAndroidCard(.honorToGoogle)
+                    }
+                    .fixedSize(horizontal:false,vertical:true)
+                }
             }.padding(16).frame(maxWidth:.infinity,alignment:.leading)
         }.background(InterfaceStyle.gallery).recordLayout("direction-canvas")
     }
-    private func directionGroup(_ title: String, presets: [MigrationTargetPreset]) -> some View {
-        VStack(alignment:.leading,spacing:10) {
-            Text(AppText.text(title)).font(.headline)
-            LazyVGrid(columns:[GridItem(.adaptive(minimum:210),spacing:12)],alignment:.leading,spacing:12) {
-                ForEach(presets,id:\.self) { preset in directionCard(preset) }
-            }
+    private var directionNoticeBanner: some View {
+        HStack(alignment:.center,spacing:8) {
+            Image(systemName:"info.circle").foregroundColor(InterfaceStyle.accent)
+            Text(AppText.text("原片只读，建议保留备份；仅支持下列已验证路线，实际范围以扫描预览为准，实验 HDR 默认关闭。"))
+                .font(.caption).foregroundColor(.secondary).fixedSize(horizontal:false,vertical:true)
+        }
+        .padding(.horizontal,12).padding(.vertical,9)
+        .frame(maxWidth:.infinity,alignment:.leading)
+        .background(InterfaceStyle.content)
+        .cornerRadius(InterfaceStyle.controlRadius)
+        .overlay(RoundedRectangle(cornerRadius:InterfaceStyle.controlRadius)
+            .stroke(InterfaceStyle.separator,lineWidth:0.5))
+    }
+    private var androidToAppleCard: some View {
+        let preset = MigrationTargetPreset.apple
+        let selected = model.migrationTargetConfirmed && model.migrationTarget == preset
+        return DirectionCardButton(
+            preset:preset,
+            selected:selected,
+            disabled:!model.canSwitchDirection || executionActive,
+            action:{ model.selectMigrationTarget(preset); model.workspaceStep = .importPhotos }
+        ) {
+            HStack(alignment:.center,spacing:12) {
+                directionIconBadge("photo.on.rectangle",size:34,selected:selected)
+                VStack(alignment:.leading,spacing:6) {
+                    Text(AppText.text(directionCardTitle(preset)))
+                        .font(.callout.weight(.semibold)).foregroundColor(.primary)
+                    Text(AppText.text("支持已验证的安卓实况、本地静态 HDR 与荣耀/华为 JPEG 连拍；实验功能默认关闭。"))
+                        .font(.caption).foregroundColor(.secondary).fixedSize(horizontal:false,vertical:true)
+                    HStack(spacing:6) {
+                        DirectionBadge(title:"实况",style:.standard)
+                        DirectionBadge(title:"静态 HDR",style:.standard)
+                        DirectionBadge(title:"连拍",style:.standard)
+                        DirectionBadge(title:"实验 EHDR",style:.muted)
+                    }
+                }.frame(maxWidth:.infinity,alignment:.leading)
+                Image(systemName:"chevron.right").font(.caption.weight(.semibold)).foregroundColor(.secondary)
+            }.padding(14).frame(maxWidth:.infinity,alignment:.leading)
         }
     }
-    private func directionCard(_ preset: MigrationTargetPreset) -> some View {
+    private func appleToAndroidCard(_ preset: MigrationTargetPreset) -> some View {
         let selected = model.migrationTargetConfirmed && model.migrationTarget == preset
-        return Button { model.selectMigrationTarget(preset); model.workspaceStep = .importPhotos } label: {
-            HStack(alignment:.top,spacing:10) {
-                Image(systemName:preset == .apple ? "photo.on.rectangle" : "iphone")
-                    .font(.title3).foregroundColor(InterfaceStyle.accent).frame(width:24)
-                VStack(alignment:.leading,spacing:5) {
-                    Text(AppText.text(directionCardTitle(preset))).font(.callout.weight(.semibold)).foregroundColor(.primary)
-                    Text(AppText.text(directionSupportSummary(preset)))
-                        .font(.caption).foregroundColor(.secondary).fixedSize(horizontal:false,vertical:true)
+        return DirectionCardButton(
+            preset:preset,
+            selected:selected,
+            disabled:!model.canSwitchDirection || executionActive,
+            action:{ model.selectMigrationTarget(preset); model.workspaceStep = .importPhotos }
+        ) {
+            HStack(alignment:.center,spacing:10) {
+                directionIconBadge("iphone",size:28,selected:selected)
+                VStack(alignment:.leading,spacing:4) {
+                    Text(AppText.text(directionCardTitle(preset)))
+                        .font(.callout.weight(.semibold)).foregroundColor(.primary).lineLimit(1)
+                    DirectionBadge(title:preset.vendor.supportsHEIC ? "JPEG / HEIC" : "JPEG",style:.standard)
                 }.frame(maxWidth:.infinity,alignment:.leading)
-                Image(systemName:"chevron.right").foregroundColor(.secondary)
-            }.padding(14).frame(maxWidth:.infinity,minHeight:76,alignment:.topLeading)
-                .background(selected ? InterfaceStyle.selection : InterfaceStyle.content)
-                .cornerRadius(InterfaceStyle.photoRadius)
-                .overlay(RoundedRectangle(cornerRadius:InterfaceStyle.photoRadius)
-                    .stroke(selected ? InterfaceStyle.accent : InterfaceStyle.separator,lineWidth:selected ? 2 : 0.5))
-                .contentShape(Rectangle())
-        }.buttonStyle(.plain).disabled(!model.canSwitchDirection || executionActive)
-            .help(AppText.text(preset.detail)).accessibilityLabel(AppText.text(preset.title))
-            .accessibilityAddTraits(selected ? .isSelected : [])
-            .accessibilityIdentifier("direction-card-" + preset.rawValue)
-            .recordLayout("direction-card-" + preset.rawValue)
+                Image(systemName:"chevron.right").font(.caption.weight(.semibold)).foregroundColor(.secondary)
+            }.padding(.horizontal,12).padding(.vertical,11)
+                .frame(maxWidth:.infinity,minHeight:62,alignment:.leading)
+        }
     }
-    private func directionSupportSummary(_ preset: MigrationTargetPreset) -> String {
-        if preset == .apple { return "实况；本地静态 HDR；荣耀/华为 JPEG 连拍。Google/三星连拍、荣耀 EHDR 与其他私有 HDR 为实验支持（默认关闭）。" }
-        if preset == .googleToHonor { return "仅 Google 实况 JPEG → 荣耀；不支持 HEIC、相册来源或连拍。" }
-        if preset == .honorToGoogle { return "仅已识别荣耀实况与静态 HDR JPEG → Google（荣耀 EHDR 为实验支持，默认关闭）；不支持 HEIC、相册来源或连拍。" }
-        return "Apple 实况 · " + (preset.vendor.supportsHEIC ? "JPEG / HEIC" : "JPEG") + "；静态 HDR 仅本地已支持类型；不支持连拍转换。"
+    private func androidToAndroidCard(_ preset: MigrationTargetPreset) -> some View {
+        let selected = model.migrationTargetConfirmed && model.migrationTarget == preset
+        return DirectionCardButton(
+            preset:preset,
+            selected:selected,
+            disabled:!model.canSwitchDirection || executionActive,
+            action:{ model.selectMigrationTarget(preset); model.workspaceStep = .importPhotos }
+        ) {
+            VStack(alignment:.leading,spacing:8) {
+                HStack(alignment:.center,spacing:10) {
+                    directionIconBadge("arrow.left.arrow.right",size:28,selected:selected)
+                    Text(AppText.text(directionCardTitle(preset)))
+                        .font(.callout.weight(.semibold)).foregroundColor(.primary).lineLimit(1)
+                    Spacer(minLength:0)
+                    Image(systemName:"chevron.right").font(.caption.weight(.semibold)).foregroundColor(.secondary)
+                }
+                HStack(spacing:6) {
+                    DirectionBadge(title:"实况",style:.standard)
+                    if preset == .honorToGoogle {
+                        DirectionBadge(title:"静态 HDR",style:.standard)
+                    }
+                    DirectionBadge(title:"仅 JPEG",style:.standard)
+                    if preset == .honorToGoogle {
+                        DirectionBadge(title:"实验 EHDR",style:.muted)
+                    }
+                }
+                Text(AppText.text("仅本地文件；不支持 HEIC、相册或连拍"))
+                    .font(.caption).foregroundColor(.secondary).fixedSize(horizontal:false,vertical:true)
+            }.padding(13).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
+        }
+    }
+    private func directionIconBadge(_ symbol: String, size: CGFloat, selected: Bool) -> some View {
+        Image(systemName:symbol)
+            .font(.system(size:size * 0.46,weight:.medium))
+            .foregroundColor(InterfaceStyle.accent)
+            .frame(width:size,height:size)
+            .background(InterfaceStyle.accent.opacity(selected ? 0.18 : 0.11))
+            .cornerRadius(InterfaceStyle.controlRadius)
+    }
+    private func directionSymbol(for preset: MigrationTargetPreset) -> String {
+        if preset == .apple { return "photo.on.rectangle" }
+        if preset == .googleToHonor || preset == .honorToGoogle { return "arrow.left.arrow.right" }
+        return "iphone"
     }
     private func directionCardTitle(_ preset: MigrationTargetPreset) -> String {
         if preset == .apple { return "Apple 照片" }
@@ -278,15 +366,43 @@ struct WorkspaceView: View {
             VStack(alignment:.leading,spacing:12) {
                 Text(AppText.text(model.migrationTargetConfirmed ? "已选方向" : "先选择转换方向")).font(.headline)
                 if model.migrationTargetConfirmed {
-                    Text(AppText.text(model.migrationTarget.title)).font(.callout.weight(.medium))
-                    Text(AppText.text(model.importScopeDescription)).font(.callout).foregroundColor(.secondary)
+                    VStack(alignment:.leading,spacing:10) {
+                        HStack(alignment:.center,spacing:10) {
+                            directionIconBadge(directionSymbol(for:model.migrationTarget),size:28,selected:true)
+                            Text(AppText.text(model.migrationTarget.title))
+                                .font(.callout.weight(.semibold)).foregroundColor(.primary)
+                                .fixedSize(horizontal:false,vertical:true)
+                        }
+                        Divider()
+                        VStack(alignment:.leading,spacing:4) {
+                            Text(AppText.text("可导入范围")).font(.caption.weight(.medium)).foregroundColor(.secondary)
+                            Text(AppText.text(model.importScopeDescription))
+                                .font(.caption).foregroundColor(.secondary).fixedSize(horizontal:false,vertical:true)
+                        }
+                    }
+                    .padding(12).frame(maxWidth:.infinity,alignment:.leading)
+                    .background(InterfaceStyle.canvas)
+                    .cornerRadius(InterfaceStyle.photoRadius)
+                    .overlay(RoundedRectangle(cornerRadius:InterfaceStyle.photoRadius)
+                        .stroke(InterfaceStyle.separator,lineWidth:0.5))
                 } else {
-                    Text(AppText.text("在左侧选择来源与目标。导入入口会按此方向开放，照片特性在导入后单独选择。"))
-                        .font(.callout).foregroundColor(.secondary)
+                    HStack(alignment:.top,spacing:8) {
+                        Image(systemName:"arrow.left.circle").foregroundColor(InterfaceStyle.accent).padding(.top,1)
+                        Text(AppText.text("在左侧选择来源与目标。导入入口会按此方向开放，照片特性在导入后单独选择。"))
+                            .font(.caption).foregroundColor(.secondary).fixedSize(horizontal:false,vertical:true)
+                    }
+                    .padding(12).frame(maxWidth:.infinity,alignment:.leading)
+                    .background(InterfaceStyle.canvas)
+                    .cornerRadius(InterfaceStyle.photoRadius)
+                    .overlay(RoundedRectangle(cornerRadius:InterfaceStyle.photoRadius)
+                        .stroke(InterfaceStyle.separator,lineWidth:0.5))
                 }
                 if !model.sources.isEmpty {
-                    Text(AppText.text("更改方向后复用有效解析，重新检查适用范围；保留来源和勾选，不兼容项会说明原因。"))
-                        .font(.caption).foregroundColor(.secondary)
+                    HStack(alignment:.top,spacing:6) {
+                        Image(systemName:"arrow.triangle.2.circlepath").font(.caption).foregroundColor(.secondary).padding(.top,1)
+                        Text(AppText.text("更改方向后复用有效解析，重新检查适用范围；保留来源和勾选，不兼容项会说明原因。"))
+                            .font(.caption).foregroundColor(.secondary).fixedSize(horizontal:false,vertical:true)
+                    }
                 }
             }.padding(12).frame(maxWidth:.infinity,alignment:.leading)
         }
@@ -491,6 +607,69 @@ struct WorkspaceView: View {
                 .frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,7).padding(.vertical,6)
                 .background(selected ? InterfaceStyle.selection : .clear).cornerRadius(InterfaceStyle.controlRadius)
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+private struct DirectionCardButton<Content: View>: View {
+    let preset: MigrationTargetPreset
+    let selected: Bool
+    let disabled: Bool
+    let action: () -> Void
+    @ViewBuilder let content: () -> Content
+    @State private var hovering = false
+
+    private var backgroundColor: Color {
+        if selected { return InterfaceStyle.selection }
+        if hovering && !disabled { return InterfaceStyle.accent.opacity(0.06) }
+        return InterfaceStyle.content
+    }
+    private var borderColor: Color {
+        if selected { return InterfaceStyle.accent }
+        if hovering && !disabled { return InterfaceStyle.accent.opacity(0.45) }
+        return InterfaceStyle.separator
+    }
+    private var borderWidth: CGFloat {
+        if selected { return 2 }
+        if hovering && !disabled { return 1 }
+        return 0.5
+    }
+
+    var body: some View {
+        Button(action:action) {
+            content()
+                .background(backgroundColor)
+                .cornerRadius(InterfaceStyle.photoRadius)
+                .overlay(RoundedRectangle(cornerRadius:InterfaceStyle.photoRadius)
+                    .stroke(borderColor,lineWidth:borderWidth))
+                .contentShape(RoundedRectangle(cornerRadius:InterfaceStyle.photoRadius))
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .onHover { hovering = $0 }
+        .subtleAnimation(hovering,duration:0.14)
+        .help(AppText.text(preset.detail))
+        .accessibilityLabel(AppText.text(preset.title))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("direction-card-" + preset.rawValue)
+        .recordLayout("direction-card-" + preset.rawValue)
+    }
+}
+
+private struct DirectionBadge: View {
+    enum Style { case standard, muted }
+    let title: String
+    let style: Style
+
+    var body: some View {
+        Text(AppText.text(title))
+            .font(.caption2.weight(.medium))
+            .foregroundColor(style == .muted ? .secondary : .primary.opacity(0.82))
+            .lineLimit(1)
+            .padding(.horizontal,7).padding(.vertical,2.5)
+            .background(style == .muted ? InterfaceStyle.canvas.opacity(0.7) : InterfaceStyle.canvas)
+            .cornerRadius(5)
+            .overlay(RoundedRectangle(cornerRadius:5)
+                .stroke(InterfaceStyle.separator.opacity(style == .muted ? 0.65 : 0.9),lineWidth:0.5))
     }
 }
 

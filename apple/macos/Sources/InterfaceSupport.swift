@@ -20,26 +20,83 @@ struct QueueMarqueeConfiguration: Equatable {
     let explicit: Bool
     let enabled: Bool
 }
-struct QueueMarqueeFrame: Equatable {
-    let layout: QueueMarqueeLayout
-    let rect: CGRect
-}
-struct QueueMarqueeFramesKey: PreferenceKey {
-    static var defaultValue: [String:QueueMarqueeFrame] = [:]
-    static func reduce(value: inout [String:QueueMarqueeFrame], nextValue: () -> [String:QueueMarqueeFrame]) {
-        value.merge(nextValue(),uniquingKeysWith:{ _,new in new })
+// Tracks mounted visible cell markers without PreferenceKey or @State mutations,
+// so scrolling never triggers SwiftUI body re-evaluations.
+final class QueueMarqueeFrameRegistry: ObservableObject {
+    private struct Entry {
+        weak var view: NSView?
+        var ids: [String]
+        var layout: QueueMarqueeLayout
+    }
+    private var entries: [ObjectIdentifier: Entry] = [:]
+
+    func register(_ view: NSView, ids: [String], layout: QueueMarqueeLayout) {
+        entries[ObjectIdentifier(view)] = Entry(view: view, ids: ids, layout: layout)
+    }
+    func unregister(_ view: NSView) {
+        entries.removeValue(forKey: ObjectIdentifier(view))
+    }
+    func clear() {
+        entries.removeAll(keepingCapacity: true)
+    }
+    func snapshot(in target: NSView, layout: QueueMarqueeLayout, eligible: Set<String>) -> (items: [String: CGRect], controls: [CGRect]) {
+        guard let window = target.window else { return ([:], []) }
+        var items: [String: CGRect] = [:]
+        var controls: [CGRect] = []
+        var stale: [ObjectIdentifier] = []
+        for (key, entry) in entries {
+            guard let view = entry.view else { stale.append(key); continue }
+            guard entry.layout == layout, view.window === window, !view.isHiddenOrHasHiddenAncestor, !view.bounds.isEmpty else { continue }
+            let rect = target.convert(view.bounds, from: view)
+            for id in entry.ids {
+                if id.hasPrefix("control:") { controls.append(rect) }
+                else if eligible.contains(id) { items[id] = rect }
+            }
+        }
+        for key in stale { entries.removeValue(forKey: key) }
+        return (items, controls)
     }
 }
-struct QueueMarqueeFrameReader: View {
-    let id: String
+struct QueueMarqueeFrameReader: NSViewRepresentable {
+    let ids: [String]
     let layout: QueueMarqueeLayout
-    var body: some View {
-        GeometryReader { proxy in
-            Color.clear.preference(key:QueueMarqueeFramesKey.self,
-                // List rows have separate hosting roots on macOS 12. Window
-                // coordinates work across those roots; named spaces do not.
-                value:[id:QueueMarqueeFrame(layout:layout,rect:proxy.frame(in:.global))])
-        }.allowsHitTesting(false)
+    let registry: QueueMarqueeFrameRegistry
+    init(id: String, layout: QueueMarqueeLayout, registry: QueueMarqueeFrameRegistry) {
+        self.ids = [id]; self.layout = layout; self.registry = registry
+    }
+    init(ids: [String], layout: QueueMarqueeLayout, registry: QueueMarqueeFrameRegistry) {
+        self.ids = ids; self.layout = layout; self.registry = registry
+    }
+    func makeNSView(context: Context) -> MarkerView {
+        let view = MarkerView()
+        view.update(ids: ids, layout: layout, registry: registry)
+        return view
+    }
+    func updateNSView(_ view: MarkerView, context: Context) {
+        view.update(ids: ids, layout: layout, registry: registry)
+    }
+    static func dismantleNSView(_ view: MarkerView, coordinator: ()) {
+        view.detach()
+    }
+    final class MarkerView: NSView {
+        private weak var registry: QueueMarqueeFrameRegistry?
+        private var ids: [String] = []
+        private var layout: QueueMarqueeLayout?
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        func update(ids: [String], layout: QueueMarqueeLayout, registry: QueueMarqueeFrameRegistry) {
+            if self.registry !== registry { self.registry?.unregister(self) }
+            self.registry = registry; self.ids = ids; self.layout = layout
+            registry.register(self, ids: ids, layout: layout)
+        }
+        func detach() {
+            registry?.unregister(self); registry = nil; ids = []; layout = nil
+        }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window == nil { registry?.unregister(self) }
+            else if let layout = layout, !ids.isEmpty { registry?.register(self, ids: ids, layout: layout) }
+        }
+        deinit { registry?.unregister(self) }
     }
 }
 enum QueueMarqueeMode: Equatable {
@@ -77,14 +134,14 @@ enum QueueMarqueeMath {
 
 struct QueueMarqueeArea: NSViewRepresentable {
     let configuration: QueueMarqueeConfiguration
-    let frames: [String:QueueMarqueeFrame]
+    let registry: QueueMarqueeFrameRegistry
     let accent: NSColor
     let draft: (Set<String>?) -> Void
     let commit: (Set<String>) -> Void
     func makeNSView(context: Context) -> QueueMarqueeView { QueueMarqueeView() }
     func updateNSView(_ view: QueueMarqueeView, context: Context) {
         view.accent = accent; view.draft = draft; view.commit = commit
-        view.configure(configuration,frames:frames)
+        view.configure(configuration,registry:registry)
     }
     static func dismantleNSView(_ view: QueueMarqueeView, coordinator: ()) { view.detach() }
 }
@@ -97,7 +154,8 @@ final class QueueMarqueeView: NSView {
     var draft: ((Set<String>?) -> Void)?
     var commit: ((Set<String>) -> Void)?
     private var configuration: QueueMarqueeConfiguration?
-    private var payload: [String:QueueMarqueeFrame] = [:]
+    private weak var registry: QueueMarqueeFrameRegistry?
+    private var payload: [String:CGRect] = [:]
     private var controlFrames: [CGRect] = []
     private var monitor: Any?
     private var keyObserver: NSObjectProtocol?
@@ -119,9 +177,10 @@ final class QueueMarqueeView: NSView {
     private var publication = 0
     #if UI_DIAGNOSTICS
     var marqueeDiagnostics: [String:Any] {
+        refreshFrames()
         func rect(_ value: CGRect) -> [String:CGFloat] { ["x":value.minX,"y":value.minY,"width":value.width,"height":value.height] }
         return ["active":started,"pending":anchor != nil,"enabled":configuration?.enabled ?? false,
-            "frames":payload.mapValues { rect($0.rect) },"viewport":rect(viewport),
+            "frames":payload.mapValues { rect($0) },"viewport":rect(viewport),
             "scrollFound":scroll != nil,"scrollOffset":offset.y,"cachedFrames":documentFrames.count,
             "draft":lastDraft.map { $0.sorted() } ?? []]
     }
@@ -158,19 +217,22 @@ final class QueueMarqueeView: NSView {
         if let scrollObserver = scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }; scrollObserver = nil
         scroll = nil
     }
-    func configure(_ next: QueueMarqueeConfiguration, frames: [String:QueueMarqueeFrame]) {
-        if configuration != next { cancel(); configuration = next }
-        controlFrames = frames.filter { $0.key.hasPrefix("control:") && $0.value.layout == next.layout }.values.map {
-            $0.rect.offsetBy(dx:-next.layout.origin.x,dy:-next.layout.origin.y)
+    func configure(_ next: QueueMarqueeConfiguration, registry: QueueMarqueeFrameRegistry) {
+        self.registry = registry
+        if configuration != next {
+            cancel()
+            configuration = next
+            payload = [:]
+            controlFrames = []
         }
-        let eligible = Set(next.layout.ids)
-        let fresh = frames.filter { $0.value.layout == next.layout && eligible.contains($0.key) }.mapValues {
-            QueueMarqueeFrame(layout:$0.layout,rect:$0.rect.offsetBy(dx:-next.layout.origin.x,dy:-next.layout.origin.y))
+    }
+    private func refreshFrames() {
+        guard let configuration = configuration, let registry = registry else {
+            payload = [:]; controlFrames = []; return
         }
-        if payload != fresh {
-            payload = fresh
-            if anchor != nil { ingestFrames() }
-        }
+        let snapshot = registry.snapshot(in: self, layout: configuration.layout, eligible: Set(configuration.layout.ids))
+        payload = snapshot.items
+        controlFrames = snapshot.controls
     }
     private func publish(_ ids: Set<String>?) {
         if lastDraft == ids { return }
@@ -232,11 +294,11 @@ final class QueueMarqueeView: NSView {
     }
     private func ingestFrames() {
         let origin = offset
-        for (id,value) in payload {
+        for (id,frame) in payload {
             // Virtualized offscreen cells can report provisional positions.
             // Cache them only once they actually intersect the clip viewport.
-            guard value.rect.intersects(viewport) else { continue }
-            let rect = value.rect.offsetBy(dx:origin.x,dy:origin.y)
+            guard frame.intersects(viewport) else { continue }
+            let rect = frame.offsetBy(dx:origin.x,dy:origin.y)
             if let old = documentFrames[id], abs(old.minX-rect.minX) > 1 || abs(old.minY-rect.minY) > 1 || old.size != rect.size {
                 cancel(); return
             }
@@ -270,9 +332,11 @@ final class QueueMarqueeView: NSView {
             guard let configuration = configuration, configuration.enabled,
                   window?.isKeyWindow == true, NSApp.isActive,
                   !event.modifierFlags.contains(.control), !event.modifierFlags.contains(.option),
-                  let scroll = findScroll(), !payload.isEmpty else { return event }
+                  let scroll = findScroll() else { return event }
+            refreshFrames()
+            guard !payload.isEmpty else { return event }
             bindScroll(scroll)
-            guard viewport.contains(point), !controlFrames.contains(where:{ $0.contains(point) }), !control(at:event), !payload.values.contains(where:{ $0.rect.contains(point) }) else { return event }
+            guard viewport.contains(point), !controlFrames.contains(where:{ $0.contains(point) }), !control(at:event), !payload.values.contains(where:{ $0.contains(point) }) else { return event }
             down = point; pointer = point; mode = QueueMarqueeMode(event.modifierFlags)
             downWindowSize = window?.frame.size; ownsMouseSequence = true
             anchor = documentPoint(point); allowedClip = scroll.contentView.bounds
@@ -325,6 +389,7 @@ final class QueueMarqueeView: NSView {
         let y = document.isFlipped ? target : document.bounds.maxY-clip.bounds.height-target
         let next = CGRect(origin:CGPoint(x:clip.bounds.minX,y:y),size:clip.bounds.size)
         allowedClip = next; clip.scroll(to:next.origin); scroll.reflectScrolledClipView(clip)
+        if anchor != nil { refreshFrames(); ingestFrames() }
         if anchor != nil { updateDraft() }
     }
     override func draw(_ dirtyRect: NSRect) {
@@ -741,6 +806,14 @@ extension View {
         background(GeometryReader { proxy in
             Color.clear.preference(key: LayoutFramesKey.self, value: [name: proxy.frame(in: .named("workspace"))])
         })
+        #else
+        self
+        #endif
+    }
+
+    @ViewBuilder func onLayoutFramesChange(_ perform: @escaping ([String: CGRect]) -> Void) -> some View {
+        #if UI_DIAGNOSTICS
+        onPreferenceChange(LayoutFramesKey.self, perform: perform)
         #else
         self
         #endif

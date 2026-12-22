@@ -351,7 +351,8 @@ final class WorkspaceModel: ObservableObject {
     @Published private(set) var hasExplicitSelection = false { didSet { derivedRevision &+= 1 } }
     @Published var manualPromptPresented = false { didSet { derivedRevision &+= 1 } }
     @Published private(set) var manualPreparation = false { didSet { derivedRevision &+= 1 } }
-    @Published private var candidateCapabilities: [String:CandidateCapability] = [:]
+    private var candidateCapabilityCache: [String:CandidateCapability] = [:]
+    @Published private var availableCoverCandidateVersions: [String:SourceVersion] = [:]
     @Published private(set) var notice: String?
     @Published private(set) var report: ConversionReport?
     @Published var errorMessage: String?
@@ -634,22 +635,34 @@ final class WorkspaceModel: ObservableObject {
     }
     func hasCoverCandidates(_ item: PhotoQueueItem) -> Bool {
         guard settings.direction == .toApple, !item.requiresManualFrame,
-              let entry = candidateCapabilities[item.id], entry.version == item.row.version else { return false }
-        return entry.available == true
+              let version = item.row.version else { return false }
+        return availableCoverCandidateVersions[item.id] == version
     }
     func requestCoverCandidates(_ item: PhotoQueueItem) {
         guard !isPreview, settings.direction == .toApple, item.isMotion, !item.requiresManualFrame,
-              let version = item.row.version, SourceVersion.read(item.source) == version else { return }
-        if candidateCapabilities[item.id]?.version == version { return }
+              let version = item.row.version else { return }
+        if candidateCapabilityCache[item.id]?.version == version { return }
+        guard SourceVersion.read(item.source) == version else { return }
         let request = UUID()
-        candidateCapabilities[item.id] = CandidateCapability(version:version,request:request,available:nil)
+        candidateCapabilityCache[item.id] = CandidateCapability(version:version,request:request,available:nil)
         inspectCoverCandidates(item.source) { [weak self] available in
             guard let self = self, self.settings.direction == .toApple,
-                  self.candidateCapabilities[item.id]?.request == request,
+                  self.candidateCapabilityCache[item.id]?.request == request,
                   SourceVersion.read(item.source) == version,
                   self.items.contains(where:{ $0.id == item.id && $0.row.version == version }) else { return }
-            self.candidateCapabilities[item.id]?.available = available
+            self.candidateCapabilityCache[item.id]?.available = available
+            if available {
+                if self.availableCoverCandidateVersions[item.id] != version {
+                    self.availableCoverCandidateVersions[item.id] = version
+                }
+            } else if self.availableCoverCandidateVersions[item.id] != nil {
+                self.availableCoverCandidateVersions[item.id] = nil
+            }
         }
+    }
+    private func clearCandidateCapabilities() {
+        candidateCapabilityCache = [:]
+        if !availableCoverCandidateVersions.isEmpty { availableCoverCandidateVersions = [:] }
     }
 
     private func applySelectionTransition(_ payload: [String: Any], preferDiskVersion: Set<String> = [], readDiskForAllAdded: Bool = false) {
@@ -796,7 +809,7 @@ final class WorkspaceModel: ObservableObject {
               reply["allowed"] as? Bool == true else { return }
         let directionChanged = reply["direction_changed"] as? Bool == true
         if directionChanged {
-            candidateCapabilities = [:]; cancelManualPreparation()
+            clearCandidateCapabilities(); cancelManualPreparation()
             unconvertedExport = .none; unconvertedOutput = nil; reviewedMigration = nil
             outputChoices[settings.direction] = OutputChoice(destination:settings.destination,confirmed:settings.outputConfirmed,folder:output,albumID:settings.albumID,albumTitle:settings.albumTitle)
             if reply["restore_saved_output"] as? Bool == true, let saved = outputChoices[next.direction] {
@@ -827,7 +840,7 @@ final class WorkspaceModel: ObservableObject {
         output = defaultOutput ?? base.deletingLastPathComponent().appendingPathComponent(base.lastPathComponent + (settings.direction.exportsAndroid ? " Motion Photos" : " Live Photos"))
         items = []; resultScopeIDs = nil; burstGroups = []; burstReviewPresented = false; burstOutput = nil; settings.burstChoices = nil
         selection = nil; report = nil; sourceOrigins = [:]; settings.coverSelections = nil
-        candidateCapabilities = [:]; coverVersions = [:]; manualVersions = [:]; settings.manualMidpoints = nil; settings.manualCovers = nil; clearSelection(); cancelManualPreparation()
+        clearCandidateCapabilities(); coverVersions = [:]; manualVersions = [:]; settings.manualMidpoints = nil; settings.manualCovers = nil; clearSelection(); cancelManualPreparation()
         rescan()
     }
 
@@ -869,7 +882,7 @@ final class WorkspaceModel: ObservableObject {
         sources = []; items = []; burstGroups = []; burstReviewPresented = false; burstOutput = nil; settings.burstChoices = nil
         resultScopeIDs = nil; selection = nil; rowIndices = [:]; sourceOrigins = [:]; scanComplete = false
         sourceLabel = "尚未选择原片"; settings.coverSelections = nil
-        candidateCapabilities = [:]; coverVersions = [:]; manualVersions = [:]; settings.manualMidpoints = nil; settings.manualCovers = nil; clearSelection(); cancelManualPreparation()
+        clearCandidateCapabilities(); coverVersions = [:]; manualVersions = [:]; settings.manualMidpoints = nil; settings.manualCovers = nil; clearSelection(); cancelManualPreparation()
         phase = .idle; status = "选择照片或文件夹，开始转换"; report = nil; errorMessage = nil; notice = nil; currentFile = ""; progress = nil
         deliverySummary = ""; librarySummary = ""; shareReady = false; detailExpanded = false
         unconvertedExport = .none; unconvertedOutput = nil; noticeAfterScan = nil
@@ -913,7 +926,9 @@ final class WorkspaceModel: ObservableObject {
     func rescan(preservingResults: Bool = false) { guard canRescan else { return }; refresh(projection:false,preservingResults:preservingResults) }
     private func invalidateCoverSelections(_ sources:Set<String>) {
         for source in sources {
-            candidateCapabilities[source] = nil; coverVersions.removeValue(forKey:source); manualVersions[source] = nil
+            candidateCapabilityCache[source] = nil
+            if availableCoverCandidateVersions[source] != nil { availableCoverCandidateVersions[source] = nil }
+            coverVersions.removeValue(forKey:source); manualVersions[source] = nil
             settings.manualMidpoints?[source] = nil; settings.manualCovers?[source] = nil
             selectedIDs.remove(source); selectionVersions[source] = nil
         }

@@ -18,7 +18,7 @@ struct PhotoQueueView: View {
     @State private var narrowInspectorExpanded = false
     @State private var queueWidth: CGFloat = 0
     @FocusState private var searchFocused: Bool
-    @State private var marqueeFrames: [String:QueueMarqueeFrame] = [:]
+    @StateObject private var marqueeRegistry = QueueMarqueeFrameRegistry()
     @State private var marqueeIDs: Set<String>?
     @State private var expandedBurstGroups: Set<String> = []
 
@@ -33,17 +33,19 @@ struct PhotoQueueView: View {
         if isResults, let ids = model.resultScopeIDs { return model.items.filter { ids.contains($0.id) } }
         return model.items
     }
-    private var visibleItems: [PhotoQueueItem] {
+    private func computedVisibleItems(from base: [PhotoQueueItem]) -> [PhotoQueueItem] {
         // Steps 2–3 browse the whole queue: the model's cached filter is the answer.
         if !reviewsPhotos { return model.visibleMigrationItems(in:scope) }
-        let ids = Set(baseItems.map(\.id))
+        let ids = Set(base.map(\.id))
         return model.visibleMigrationItems(in:scope).filter {
             ids.contains($0.id) && (!isResults || matchesResult($0,filter:resultFilter))
         }
     }
-    private var previewItem: PhotoQueueItem? {
+    private var visibleItems: [PhotoQueueItem] {
+        computedVisibleItems(from: baseItems)
+    }
+    private func previewItem(in items: [PhotoQueueItem]) -> PhotoQueueItem? {
         // Never inspect a photo the active category/filter hides.
-        let items = visibleItems
         if let selected = model.selectedItem, items.contains(where:{ $0.id == selected.id }) { return selected }
         return items.first
     }
@@ -76,25 +78,27 @@ struct PhotoQueueView: View {
     }
 
     private func queueContent(_ layout: QueueLayout) -> some View {
-        VStack(spacing: 0) {
-                heading(layout)
+        let base = baseItems
+        let visible = computedVisibleItems(from: base)
+        return VStack(spacing: 0) {
+                heading(layout,base:base,visible:visible)
                 taskFeedback
                 if reviewsPhotos { reviewHint }
                 Group {
                     if !model.items.isEmpty && model.previewVisible && layout.width >= 600 {
                         HStack(spacing:0) {
-                            browser.frame(minWidth:240,maxWidth:.infinity)
+                            browser(items:visible,baseEmpty:base.isEmpty).frame(minWidth:240,maxWidth:.infinity)
                             Divider()
-                            focusedPreview.frame(width:min(330,layout.width * 0.42))
+                            focusedPreview(visible:visible).frame(width:min(330,layout.width * 0.42))
                         }.clipped()
                     } else if !model.items.isEmpty && narrowInspectorExpanded && layout.width < 600 {
                         VStack(spacing:0) {
                             HStack { Button(AppText.text("返回照片列表")) { narrowInspectorExpanded = false }; Spacer(); Text(AppText.text("照片检查器")).font(.headline) }.padding(10)
                             Divider()
-                            focusedPreview
+                            focusedPreview(visible:visible)
                         }
                     }
-                    else { browser }
+                    else { browser(items:visible,baseEmpty:base.isEmpty) }
                 }
                 .frame(maxWidth:.infinity,maxHeight:.infinity)
                 .subtleAnimation(model.previewVisible,duration:0.20)
@@ -105,7 +109,7 @@ struct PhotoQueueView: View {
                     return actions.acceptDrop(providers, false)
                 }
                 if !inspectorIsShown(layout), let item = model.selectedItem, scope.includes(category:model.category(item)) { detail(item) }
-                queueStatusBar(layout)
+                queueStatusBar(layout,baseCount:base.count,visibleCount:visible.count)
             }
             .background(InterfaceStyle.gallery)
             .recordLayout("queue-scope-" + scope.rawValue)
@@ -141,23 +145,19 @@ struct PhotoQueueView: View {
         }
     }
 
-    private var browser: some View {
+    private func browser(items: [PhotoQueueItem], baseEmpty: Bool) -> some View {
         GeometryReader { geometry in
             let browserLayout = QueueLayout(width:geometry.size.width)
-            let items = visibleItems
             let marqueeLayout = makeMarqueeLayout(size:geometry.size,origin:geometry.frame(in:.global).origin,items:items)
             let configuration = marqueeConfiguration(marqueeLayout)
             ZStack {
                 if prefersGrid { gridBrowser(items,marqueeLayout:marqueeLayout) }
                 else { listBrowser(browserLayout,items:items,marqueeLayout:marqueeLayout) }
-                if items.isEmpty { emptyState }
+                if items.isEmpty { emptyState(baseEmpty:baseEmpty) }
             }
             .frame(maxWidth:.infinity,maxHeight:.infinity)
             .coordinateSpace(name:QueueMarqueeMath.space)
-            .onPreferenceChange(QueueMarqueeFramesKey.self) { value in
-                DispatchQueue.main.async { if marqueeFrames != value { marqueeFrames = value } }
-            }
-            .overlay(QueueMarqueeArea(configuration:configuration,frames:marqueeFrames,accent:InterfaceStyle.nativeAccent,
+            .overlay(QueueMarqueeArea(configuration:configuration,registry:marqueeRegistry,accent:InterfaceStyle.nativeAccent,
                 draft:{ marqueeIDs = $0 },commit:{ ids in
                     // Model changes can precede SwiftUI's next representable update.
                     // Recheck the frozen scope/version/selection before accepting mouse-up.
@@ -165,9 +165,15 @@ struct PhotoQueueView: View {
                     guard fresh == configuration, fresh.enabled else { return }
                     model.setExplicitSelection(ids)
                 }))
-            .onDisappear { marqueeIDs = nil; marqueeFrames = [:] }
+            .onDisappear { marqueeIDs = nil; marqueeRegistry.clear() }
             .recordLayout("queue-marquee-viewport")
         }
+    }
+    @ViewBuilder private func marqueeMarker(id: String, layout: QueueMarqueeLayout) -> some View {
+        if editsSelection { QueueMarqueeFrameReader(id:id,layout:layout,registry:marqueeRegistry) }
+    }
+    @ViewBuilder private func marqueeMarkers(ids: [String], layout: QueueMarqueeLayout) -> some View {
+        if editsSelection { QueueMarqueeFrameReader(ids:ids,layout:layout,registry:marqueeRegistry) }
     }
     private func makeMarqueeLayout(size: CGSize, origin: CGPoint, items: [PhotoQueueItem]) -> QueueMarqueeLayout {
         QueueMarqueeLayout(filter:scope.rawValue + "|" + model.migrationFilterKey + "|groups:" + expandedBurstGroups.sorted().joined(separator:",") + "|inspector:\(model.previewVisible)/\(narrowInspectorExpanded)",
@@ -205,7 +211,7 @@ struct PhotoQueueView: View {
         LazyVGrid(columns:[GridItem(.adaptive(minimum:168),spacing:12)],spacing:12) {
             ForEach(displayEntries(items)) { entry in
                 if let group = entry.group { burstEntry(group,members:entry.members,marqueeLayout:layout,isGrid:true) }
-                else if let item = entry.members.first { photoCard(item).background(QueueMarqueeFrameReader(id:item.id,layout:layout)) }
+                else if let item = entry.members.first { photoCard(item).background(marqueeMarker(id:item.id,layout:layout)) }
             }
         }.transaction { $0.animation = nil }
     }
@@ -226,14 +232,14 @@ struct PhotoQueueView: View {
                 Text(item.name).font(.caption2).lineLimit(1).truncationMode(.middle)
             }
             if item.row.captureTimeMissing == true { Text(AppText.text("缺失时间")).font(.caption2).foregroundColor(.secondary) }
-        }.background(QueueMarqueeFrameReader(id:item.id,layout:layout))
+        }.background(marqueeMarker(id:item.id,layout:layout))
     }
-    @ViewBuilder private func burstFilmstrip(_ item: PhotoQueueItem) -> some View {
+    @ViewBuilder private func burstFilmstrip(_ item: PhotoQueueItem, visible: [PhotoQueueItem]) -> some View {
         if let group = model.burstGroup(containing:item.id) {
-            let visible = Set(visibleItems.map(\.id))
+            let visibleIDs = Set(visible.map(\.id))
             ScrollView(.horizontal,showsIndicators:true) {
                 HStack(spacing:5) {
-                    ForEach(group.members.filter { visible.contains($0.source) },id:\.source) { member in
+                    ForEach(group.members.filter { visibleIDs.contains($0.source) },id:\.source) { member in
                         Button { model.selection = member.source } label: {
                         PhotoThumbnail(source:URL(fileURLWithPath:member.source),isPreview:model.isPreview,revision:member.version ?? "")
                             .frame(width:56,height:44).clipped().cornerRadius(4)
@@ -250,7 +256,7 @@ struct PhotoQueueView: View {
     }
     private func listBrowser(_ layout: QueueLayout, items: [PhotoQueueItem], marqueeLayout: QueueMarqueeLayout) -> some View {
         VStack(spacing:0) {
-            if !layout.twoLines && !visibleItems.isEmpty { columnHeadings(layout) }
+            if !layout.twoLines && !items.isEmpty { columnHeadings(layout) }
                 List {
                     if isExportPreview {
                         ForEach(0..<3,id:\.self) { bucket in
@@ -261,7 +267,7 @@ struct PhotoQueueView: View {
                         if let group = entry.group {
                             burstEntry(group,members:entry.members,marqueeLayout:marqueeLayout,isGrid:false)
                         } else if let item = entry.members.first {
-                            listPhoto(item,layout:layout).background(QueueMarqueeFrameReader(id:item.id,layout:marqueeLayout))
+                            listPhoto(item,layout:layout).background(marqueeMarker(id:item.id,layout:marqueeLayout))
                         }
                     }
                                 }
@@ -272,7 +278,7 @@ struct PhotoQueueView: View {
                         if let group = entry.group {
                             burstEntry(group,members:entry.members,marqueeLayout:marqueeLayout,isGrid:false)
                         } else if let item = entry.members.first {
-                            listPhoto(item,layout:layout).background(QueueMarqueeFrameReader(id:item.id,layout:marqueeLayout))
+                            listPhoto(item,layout:layout).background(marqueeMarker(id:item.id,layout:marqueeLayout))
                         }
                     }
                     }
@@ -335,7 +341,7 @@ struct PhotoQueueView: View {
             }.padding(.horizontal,8).padding(.vertical,6)
         }.background(InterfaceStyle.content).cornerRadius(InterfaceStyle.photoRadius)
             .overlay(RoundedRectangle(cornerRadius:InterfaceStyle.photoRadius).stroke(InterfaceStyle.separator,lineWidth:0.5))
-            .background(ZStack { ForEach(members) { item in QueueMarqueeFrameReader(id:item.id,layout:layout) } })
+            .background(marqueeMarkers(ids:members.map(\.id),layout:layout))
             .contextMenu { itemActions(representative) }
             .recordLayout("burst-card-" + group.id)
     }
@@ -368,7 +374,7 @@ struct PhotoQueueView: View {
                 }.buttonStyle(.plain).accessibilityValue(AppText.text(expanded ? "已展开" : "已收起"))
                     .accessibilityLabel(AppText.text(expanded ? "收起连拍成员" : "展开查看连拍成员"))
                     .recordLayout("burst-disclosure-" + group.id)
-            }.background(QueueMarqueeFrameReader(id:"control:burst-header:" + group.id,layout:marqueeLayout))
+            }.background(marqueeMarker(id:"control:burst-header:" + group.id,layout:marqueeLayout))
             if !expanded, isGrid, let representative = representative {
                 Button { showPreview(representative) } label: {
                     PhotoThumbnail(source:representative.source,isPreview:model.isPreview,revision:representative.row.version?.manualSignature ?? "")
@@ -389,7 +395,7 @@ struct PhotoQueueView: View {
                 } else {
                     ForEach(members) { item in
                         listPhoto(item,layout:QueueLayout(width:queueWidth),burstMember:group.members.first(where:{$0.source == item.id}))
-                            .background(QueueMarqueeFrameReader(id:item.id,layout:marqueeLayout))
+                            .background(marqueeMarker(id:item.id,layout:marqueeLayout))
                     }
                 }
             }
@@ -397,9 +403,7 @@ struct PhotoQueueView: View {
             .background(InterfaceStyle.content).cornerRadius(InterfaceStyle.photoRadius)
             .background(Group {
                 if !expanded {
-                    ZStack {
-                        ForEach(members) { item in QueueMarqueeFrameReader(id:item.id,layout:marqueeLayout) }
-                    }
+                    marqueeMarkers(ids:members.map(\.id),layout:marqueeLayout)
                 }
             })
             .accessibilityIdentifier("photo-burst-group-" + group.id)
@@ -412,29 +416,48 @@ struct PhotoQueueView: View {
     private func listPhoto(_ item: PhotoQueueItem, layout: QueueLayout, burstMember: BurstMember? = nil) -> some View {
         let selected = marqueeIDs?.contains(item.id) ?? (burstMember != nil && !model.hasExplicitSelection || model.selectedIDs.contains(item.id))
         let traits: AccessibilityTraits = selected ? .isSelected : []
-        return HStack(spacing:8) {
-            if !reviewsPhotos {
-            Button {
+        let rState = reviewsPhotos ? resultState(item) : nil
+        return PhotoListRowCell(
+            props: PhotoListRowCell.Props(
+                id:item.id,
+                name:item.name,
+                relative:item.relative,
+                manufacturer:item.manufacturer,
+                hdr:item.hdr,
+                cover:item.cover,
+                detail:item.detail,
+                confirmedStatic:item.row.confirmedStatic,
+                captureTimeMissing:item.row.captureTimeMissing == true,
+                selected:selected,
+                focused:item.id == model.selection,
+                disabled:model.isBusy || model.sharing,
+                reviewsPhotos:reviewsPhotos,
+                isExportPreview:isExportPreview,
+                displayState:reviewsPhotos ? .ready : model.displayState(item),
+                reviewTitle:reviewsPhotos ? reviewTitle(item) : "",
+                reviewSymbol:isExportPreview ? "eye" : rState?.symbol ?? "clock",
+                reviewFailed:isResults && rState == .failed,
+                reviewHelp:reviewsPhotos ? (isExportPreview ? model.migrationPlanSummary(item) : resultEntry(item)?.detail ?? item.resultDetail ?? reviewTitle(item)) : "",
+                twoLines:layout.twoLines,
+                showsCover:layout.showsCover,
+                showsCompactCover:layout.width >= 440
+            ),
+            onToggleSelection:{
                 if let member = burstMember { model.setBurstMember(member,selected:!selected) }
                 else { model.toggleSelection(item) }
-            } label: { PhotoSelectionMark(selected:selected).padding(4) }
-                .buttonStyle(.plain).disabled(model.isBusy || model.sharing)
-                .accessibilityLabel(AppText.text((selected ? "取消勾选「" : "勾选「") + item.name + "」"))
-            }
-            row(item,layout:layout).contentShape(Rectangle())
-                .onTapGesture { click(item) }
-        }
-        .padding(.vertical,2).padding(.horizontal,4)
-        .background(item.id == model.selection ? InterfaceStyle.selection : Color.clear).cornerRadius(6)
+            },
+            onClick:{ click(item) }
+        )
+        .equatable()
         .accessibilityAddTraits(traits)
         .task(id:coverRequestID(item)) { model.requestCoverCandidates(item) }
         .listRowInsets(EdgeInsets(top:layout.twoLines ? 5 : 2,leading:8,bottom:layout.twoLines ? 5 : 2,trailing:8))
         .contextMenu { itemActions(item) }
         .recordLayout("photo-row-" + item.id)
     }
-    private var focusedPreview: some View {
+    private func focusedPreview(visible: [PhotoQueueItem]) -> some View {
         ScrollView {
-            if let item = previewItem { inspector(item) }
+            if let item = previewItem(in:visible) { inspector(item,visible:visible) }
             else {
                 VStack(alignment:.leading,spacing:12) {
                     Text(AppText.text("照片检查器")).font(.headline)
@@ -444,10 +467,10 @@ struct PhotoQueueView: View {
         }.frame(maxWidth:.infinity,maxHeight:.infinity)
             .background(InterfaceStyle.content).recordLayout("preview").recordLayout("inspector")
     }
-    private func inspector(_ item: PhotoQueueItem) -> some View {
+    private func inspector(_ item: PhotoQueueItem, visible: [PhotoQueueItem]) -> some View {
         VStack(alignment:.leading,spacing:12) {
             inspectorMedia(item)
-            burstFilmstrip(item)
+            burstFilmstrip(item,visible:visible)
             Divider()
             if reviewsPhotos { reviewInfo(item) } else { inspectorPlan(item) }
             Divider()
@@ -499,21 +522,21 @@ struct PhotoQueueView: View {
     }
 
     // Browsing uses source-feature tabs; processing categories are reserved for results.
-    private func heading(_ layout: QueueLayout) -> some View {
+    private func heading(_ layout: QueueLayout, base: [PhotoQueueItem], visible: [PhotoQueueItem]) -> some View {
         // Keep feature names visible on narrow windows by separating browser tools.
         let narrow = layout.width < 660
         return VStack(alignment:.leading,spacing:8) {
             if narrow {
-                browsingFilters(layout)
-                HStack(spacing:10) { Spacer(minLength:0); toolButtons(layout) }
+                browsingFilters(layout,base:base)
+                HStack(spacing:10) { Spacer(minLength:0); toolButtons(layout,visible:visible) }
             } else {
-                HStack(spacing:10) { browsingFilters(layout); toolButtons(layout) }
+                HStack(spacing:10) { browsingFilters(layout,base:base); toolButtons(layout,visible:visible) }
             }
             if model.migrationSearchExpanded && layout.width < 860 { searchField }
         }.padding(.horizontal,12).padding(.vertical,6)
             .frame(maxWidth:.infinity,alignment:.leading).background(InterfaceStyle.content)
     }
-    @ViewBuilder private func toolButtons(_ layout: QueueLayout) -> some View {
+    @ViewBuilder private func toolButtons(_ layout: QueueLayout, visible: [PhotoQueueItem]) -> some View {
         if showsProcessingScopes || isResults { featureMenu }
         if !reviewsPhotos && !model.burstGroups.isEmpty {
             Button { model.burstReviewPresented = true } label: { Image(systemName:"square.stack.3d.down.right") }
@@ -524,7 +547,7 @@ struct PhotoQueueView: View {
         }
         if model.migrationSearchExpanded && layout.width >= 860 { searchField.frame(width:200) }
         else if !model.migrationSearchExpanded { searchToggle }
-        browserControls(layout)
+        browserControls(layout,visible:visible)
     }
     private var searchToggle: some View {
         Button {
@@ -571,20 +594,21 @@ struct PhotoQueueView: View {
         model.migrationSearchExpanded = false
         searchFocused = false
     }
-    private var selectionSummary: String {
+    private func selectionSummary(baseCount: Int) -> String {
         if let ids = marqueeIDs { return "框选预览：\(ids.count) 张 · 松开鼠标确认，Esc 取消" }
-        if isExportPreview { return "导出预估 · \(baseItems.count) 张 · 原片缩略图" }
-        if isResults { return "执行结果 · \(baseItems.count) 张 · 原片缩略图" }
+        if isExportPreview { return "导出预估 · \(baseCount) 张 · 原片缩略图" }
+        if isResults { return "执行结果 · \(baseCount) 张 · 原片缩略图" }
         if !model.hasExplicitSelection { return "范围：全部待处理照片" }
         let hidden = model.hiddenMigrationSelectionCount
         return "已选 \(model.selectedIDs.count) 张" + (hidden > 0 ? " · 隐藏选中 \(hidden) 张" : "")
     }
-    private func queueStatusBar(_ layout: QueueLayout) -> some View {
-        VStack(spacing:0) {
+    private func queueStatusBar(_ layout: QueueLayout, baseCount: Int, visibleCount: Int) -> some View {
+        let summary = selectionSummary(baseCount:baseCount)
+        return VStack(spacing:0) {
             Divider()
             HStack(spacing:8) {
-                Text(AppText.text(selectionSummary)).lineLimit(1).truncationMode(.tail).layoutPriority(1)
-                    .help(AppText.text(selectionSummary + "；空白处拖动框选，Shift 增选，⌘ 切换；普通框选保留隐藏选中。筛选与预览不改变处理范围"))
+                Text(AppText.text(summary)).lineLimit(1).truncationMode(.tail).layoutPriority(1)
+                    .help(AppText.text(summary + "；空白处拖动框选，Shift 增选，⌘ 切换；普通框选保留隐藏选中。筛选与预览不改变处理范围"))
                     .accessibilityIdentifier("queue-selection-summary")
                 if !reviewsPhotos && model.hasExplicitSelection {
                     Button(AppText.text("恢复默认范围"),action:model.clearSelection).disabled(model.isBusy || model.sharing)
@@ -594,7 +618,7 @@ struct PhotoQueueView: View {
                 }
                 Spacer(minLength:0)
                 if layout.width >= 700 || !model.hasExplicitSelection {
-                    Text(AppText.text("显示 \(visibleItems.count) / \(baseItems.count)")).foregroundColor(.secondary).lineLimit(1).monospacedDigit()
+                    Text(AppText.text("显示 \(visibleCount) / \(baseCount)")).foregroundColor(.secondary).lineLimit(1).monospacedDigit()
                 }
                 if !reviewsPhotos {
                     // Same destination and wording as the step-3 primary action.
@@ -604,17 +628,17 @@ struct PhotoQueueView: View {
             }.font(.caption).padding(.horizontal,12).padding(.vertical,4)
         }.background(InterfaceStyle.content).recordLayout("queue-status-bar")
     }
-    @ViewBuilder private func browsingFilters(_ layout: QueueLayout) -> some View {
-        if isResults { resultFilters }
+    @ViewBuilder private func browsingFilters(_ layout: QueueLayout, base: [PhotoQueueItem]) -> some View {
+        if isResults { resultFilters(base:base) }
         else if showsProcessingScopes { scopeFilters(layout) }
         else {
             ScrollView(.horizontal,showsIndicators:false) {
                 HStack(spacing:5) {
-                    featureTab("全部",count:baseItems.count,selected:model.migrationFeatureFilters.isEmpty) {
+                    featureTab("全部",count:base.count,selected:model.migrationFeatureFilters.isEmpty) {
                         model.migrationFeatureFilters = []
                     }
                     ForEach(MigrationPhotoFeature.allCases) { feature in
-                        let count = baseItems.filter { feature.includes($0) }.count
+                        let count = base.filter { feature.includes($0) }.count
                         if count > 0 || feature == .missingTime {
                             featureTab(feature.title,count:count,selected:model.migrationFeatureFilters == [feature]) {
                                 model.migrationFeatureFilters = [feature]
@@ -643,7 +667,7 @@ struct PhotoQueueView: View {
             ForEach([PhotoQueueScope.ready,.completed,.manual,.attention,.all]) { value in scopeButton(value) }
         }.frame(maxWidth:.infinity,alignment:.leading).recordLayout("queue-scopes")
     }
-    private func browserControls(_ layout: QueueLayout) -> some View {
+    private func browserControls(_ layout: QueueLayout, visible: [PhotoQueueItem]) -> some View {
         HStack(spacing:8) {
             Button {
                 if layout.width >= 600 { model.previewVisible.toggle() } else { narrowInspectorExpanded.toggle() }
@@ -660,8 +684,8 @@ struct PhotoQueueView: View {
                 .recordLayout("queue-view-toggle")
             if !reviewsPhotos {
             Menu {
-                Button(AppText.text("选择当前筛选结果")) { model.setExplicitSelection(model.selectedIDs.union(visibleItems.map(\.id))) }
-                    .disabled(model.isBusy || model.sharing || visibleItems.isEmpty)
+                Button(AppText.text("选择当前筛选结果")) { model.setExplicitSelection(model.selectedIDs.union(visible.map(\.id))) }
+                    .disabled(model.isBusy || model.sharing || visible.isEmpty)
                 Button(AppText.text("取消全部勾选")) { model.setExplicitSelection([]) }
                     .disabled(model.selectedIDs.isEmpty || model.isBusy || model.sharing)
                 Button(AppText.text("恢复默认处理范围"),action:model.clearSelection).disabled(!model.hasExplicitSelection || model.isBusy || model.sharing)
@@ -719,57 +743,51 @@ struct PhotoQueueView: View {
     }
 
     private func photoCard(_ item: PhotoQueueItem) -> some View {
-        // Sibling buttons keep opening the editor independent of card selection.
-        VStack(spacing:0) {
-          ZStack(alignment:.topTrailing) {
-            PhotoThumbnail(source:item.source,isPreview:model.isPreview,revision:item.row.version?.manualSignature ?? "")
-                .frame(height:cardImageHeight).clipped().contentShape(Rectangle())
-                .onTapGesture { click(item) }
-                .recordLayout("photo-image-" + item.id)
-                .accessibilityHidden(true)
-            cardBadges(item).padding(8).frame(maxWidth:.infinity,alignment:.leading)
-            if !reviewsPhotos {
-                VStack {
-                    Spacer(minLength:0)
-                    coverButton(item,onPhoto:true).padding(8)
-                }.frame(height:cardImageHeight)
-            }
-          }
-          Divider()
-          HStack(spacing:6) {
-            if reviewsPhotos { reviewCardFooter(item) }
-            else { photoCardSelection(item) }
-          }.padding(.horizontal,8).padding(.vertical,6)
-        }
-            .background(InterfaceStyle.content).cornerRadius(InterfaceStyle.photoRadius)
-            .overlay(RoundedRectangle(cornerRadius:InterfaceStyle.photoRadius)
-                .stroke(selectedForDisplay(item) ? InterfaceStyle.accent : item.id == model.selection ? Color.secondary : InterfaceStyle.separator,
-                    lineWidth:selectedForDisplay(item) ? 2 : item.id == model.selection ? 1.5 : 0.5).allowsHitTesting(false))
-            .subtleAnimation(selectedForDisplay(item),duration:0.12)
-            .contextMenu { itemActions(item) }
-            .task(id:coverRequestID(item)) { model.requestCoverCandidates(item) }
-            .help(AppText.text(item.relative + "\n封面：" + item.cover + "\n" + item.detail))
-            .recordLayout("photo-card-" + item.id)
+        let selected = selectedForDisplay(item)
+        let focused = item.id == model.selection
+        let displayTitle = model.displayState(item).title
+        let rState = reviewsPhotos ? resultState(item) : nil
+        return PhotoCardCell(
+            props: PhotoCardCell.Props(
+                id:item.id,
+                source:item.source,
+                name:item.name,
+                relative:item.relative,
+                manufacturer:item.manufacturer,
+                hdr:item.hdr,
+                cover:item.cover,
+                detail:item.detail,
+                revision:item.row.version?.manualSignature ?? "",
+                isMotion:item.isMotion,
+                hasBurst:item.row.burst != nil,
+                captureTimeMissing:item.row.captureTimeMissing == true,
+                isPreview:model.isPreview,
+                selected:selected,
+                focused:focused,
+                disabled:model.isBusy || model.sharing,
+                reviewsPhotos:reviewsPhotos,
+                isExportPreview:isExportPreview,
+                showsStatusBadge:!reviewsPhotos && model.category(item) != .ready,
+                displayStateTitle:displayTitle,
+                reviewTitle:reviewsPhotos ? reviewTitle(item) : "",
+                reviewSymbol:isExportPreview ? "eye" : rState?.symbol ?? "clock",
+                reviewFailed:isResults && rState == .failed,
+                reviewHelp:reviewsPhotos ? (isExportPreview ? model.migrationPlanSummary(item) : resultEntry(item)?.detail ?? item.resultDetail ?? reviewTitle(item)) : "",
+                canChooseCover:!reviewsPhotos && canChooseCover(item),
+                imageHeight:cardImageHeight
+            ),
+            onClick:{ click(item) },
+            onToggleSelection:{ model.toggleSelection(item) },
+            onShowPreview:{ showPreview(item) },
+            onChooseCover:{ model.selection = item.id; coverEditor = item }
+        )
+        .equatable()
+        .contextMenu { itemActions(item) }
+        .task(id:coverRequestID(item)) { model.requestCoverCandidates(item) }
+        .recordLayout("photo-card-" + item.id)
     }
 
     private var cardImageHeight: CGFloat { short ? 100 : 120 }
-
-    private func photoCardSelection(_ item: PhotoQueueItem) -> some View {
-        Button { model.toggleSelection(item) } label: {
-            HStack(spacing:6) {
-                PhotoSelectionMark(selected:selectedForDisplay(item))
-                VStack(alignment:.leading,spacing:2) {
-                    Text(item.name).font(.callout.weight(.medium)).foregroundColor(.primary)
-                        .lineLimit(1).truncationMode(.middle)
-                    Text(AppText.text(item.id == model.selection ? "当前预览" : item.manufacturer)).font(.caption).foregroundColor(.secondary).lineLimit(1)
-                }
-            }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).disabled(model.isBusy || model.sharing)
-        .accessibilityAddTraits(selectedForDisplay(item) ? .isSelected : [])
-        .accessibilityLabel(item.name + (item.isMotion ? AppText.text("，实况照片") : "") + ", " + AppText.text(model.displayState(item).title) + ", " + AppText.text(item.hdr))
-        .accessibilityHint(AppText.text("点击勾选或取消此项；点击照片查看特性与处理计划"))
-    }
 
     private func cardBadges(_ item: PhotoQueueItem) -> some View {
         VStack(alignment:.leading,spacing:4) {
@@ -929,13 +947,13 @@ struct PhotoQueueView: View {
         }
     }
 
-    private var emptyState: some View {
+    private func emptyState(baseEmpty: Bool) -> some View {
         VStack(spacing: short ? 8 : 16) {
             if model.isBusy {
                 ProgressView().controlSize(.small)
                 Text(AppText.text(model.phase == .scanning ? "正在识别照片…" : "正在准备照片…")).font(.headline)
                 Text(AppText.text("照片会陆续显示在这里")).font(.callout).foregroundColor(.secondary)
-            } else if reviewsPhotos && baseItems.isEmpty {
+            } else if reviewsPhotos && baseEmpty {
                 Image(systemName:"photo.on.rectangle").font(.title2).foregroundColor(.secondary)
                 Text(AppText.text(isExportPreview ? "本轮没有选定照片" : "本轮没有照片结果")).font(.headline)
                 Button(AppText.text("返回导入照片")) { model.workspaceStep = .importPhotos }
@@ -1050,12 +1068,12 @@ private extension PhotoQueueView {
         }.padding(.horizontal,12).padding(.vertical,5).background(InterfaceStyle.content)
             .recordLayout(isExportPreview ? "export-preview-summary" : "execution-results-summary")
     }
-    var resultFilters: some View {
+    func resultFilters(base: [PhotoQueueItem]) -> some View {
         ScrollView(.horizontal,showsIndicators:false) {
             HStack(spacing:5) {
-                featureTab("全部",count:baseItems.count,selected:resultFilter == "all") { resultFilter = "all" }
+                featureTab("全部",count:base.count,selected:resultFilter == "all") { resultFilter = "all" }
                 ForEach([PhotoState.converted,.resumed,.copied,.failed,.skipped],id:\.self) { state in
-                    let count = baseItems.filter { matchesResult($0,filter:state.rawValue) }.count
+                    let count = base.filter { matchesResult($0,filter:state.rawValue) }.count
                     if count > 0 {
                         featureTab(state.title,count:count,selected:resultFilter == state.rawValue) { resultFilter = state.rawValue }
                     }
@@ -1125,11 +1143,14 @@ private struct PhotoSelectionMark: View {
 }
 
 // This overlay owns its hover state; expansion never changes the card or grid size.
-private struct PhotoHDRBadge: View {
+private struct PhotoHDRBadge: View, Equatable {
     let details: String
     let sourceID: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.details == rhs.details && lhs.sourceID == rhs.sourceID
+    }
     // Not focusable: as the first focusable view it took initial key focus (focus
     // ring + forced expansion on the first card). VoiceOver reads the full name.
     private var expanded: Bool { hovering }
@@ -1192,43 +1213,322 @@ enum HDRBadgeDiagnostics { static var badges: [String:[String:Any]] = [:] }
 #endif
 
 // Decode a bounded thumbnail off the main thread; never load a full-resolution NSImage.
-struct PhotoThumbnail: View {
+struct PhotoThumbnail: View, Equatable {
     let source: URL
     let isPreview: Bool
     var fitsImage = false
     /// Scanned file version; an in-place edit followed by a rescan reloads the image.
     var revision = ""
     @State private var thumbnail: CGImage?
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.source == rhs.source && lhs.isPreview == rhs.isPreview &&
+            lhs.fitsImage == rhs.fitsImage && lhs.revision == rhs.revision
+    }
 
     var body: some View {
         let displayed = isPreview ? nil : (thumbnail ?? ThumbnailStore.cached(source, revision: revision))
-        GeometryReader { geometry in
-            ZStack {
-                InterfaceStyle.canvas
-                if let displayed = displayed {
-                    Image(decorative: displayed, scale: 1)
-                        .resizable().aspectRatio(contentMode:fitsImage ? .fit : .fill)
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .clipped()
-                } else {
-                    VStack(spacing: 7) {
-                        Image(systemName:"photo").font(.largeTitle).accessibilityHidden(true)
-                        Text(AppText.text(isPreview ? "示意照片" : "照片预览")).font(.caption)
-                    }.foregroundColor(.secondary)
+        InterfaceStyle.canvas
+            .overlay(
+                Group {
+                    if let displayed = displayed {
+                        Image(decorative: displayed, scale: 1)
+                            .resizable().aspectRatio(contentMode:fitsImage ? .fit : .fill)
+                    } else {
+                        VStack(spacing: 7) {
+                            Image(systemName:"photo").font(.largeTitle).accessibilityHidden(true)
+                            Text(AppText.text(isPreview ? "示意照片" : "照片预览")).font(.caption)
+                        }.foregroundColor(.secondary)
+                    }
                 }
-            }.frame(width: geometry.size.width, height: geometry.size.height)
-        }
-        .accessibilityHidden(true)
-        .task(id: source.path + "|" + revision) {
-            guard !isPreview else { thumbnail = nil; return }
-            if let cached = ThumbnailStore.cached(source, revision: revision) {
-                thumbnail = cached
-                return
+            )
+            .clipped()
+            .accessibilityHidden(true)
+            .task(id: source.path + "|" + revision) {
+                guard !isPreview else { thumbnail = nil; return }
+                if let cached = ThumbnailStore.cached(source, revision: revision) {
+                    thumbnail = cached
+                    return
+                }
+                thumbnail = nil
+                let image = await ThumbnailStore.load(source, revision: revision)
+                guard !Task.isCancelled else { return }
+                thumbnail = image
             }
-            thumbnail = nil
-            let image = await ThumbnailStore.load(source, revision: revision)
-            guard !Task.isCancelled else { return }
-            thumbnail = image
+    }
+}
+
+private struct PhotoCardCell: View, Equatable {
+    struct Props: Equatable {
+        let id: String
+        let source: URL
+        let name: String
+        let relative: String
+        let manufacturer: String
+        let hdr: String
+        let cover: String
+        let detail: String
+        let revision: String
+        let isMotion: Bool
+        let hasBurst: Bool
+        let captureTimeMissing: Bool
+        let isPreview: Bool
+        let selected: Bool
+        let focused: Bool
+        let disabled: Bool
+        let reviewsPhotos: Bool
+        let isExportPreview: Bool
+        let showsStatusBadge: Bool
+        let displayStateTitle: String
+        let reviewTitle: String
+        let reviewSymbol: String
+        let reviewFailed: Bool
+        let reviewHelp: String
+        let canChooseCover: Bool
+        let imageHeight: CGFloat
+    }
+    let props: Props
+    let onClick: () -> Void
+    let onToggleSelection: () -> Void
+    let onShowPreview: () -> Void
+    let onChooseCover: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.props == rhs.props
+    }
+
+    private var borderColor: Color {
+        if props.selected { return InterfaceStyle.accent }
+        if props.focused { return Color.secondary }
+        return InterfaceStyle.separator
+    }
+    private var borderWidth: CGFloat {
+        if props.selected { return 2 }
+        if props.focused { return 1.5 }
+        return 0.5
+    }
+
+    var body: some View {
+        // Sibling buttons keep opening the editor independent of card selection.
+        VStack(spacing:0) {
+            cardMedia
+            Divider()
+            cardFooter
+        }
+        .background(InterfaceStyle.content)
+        .cornerRadius(InterfaceStyle.photoRadius)
+        .overlay(RoundedRectangle(cornerRadius:InterfaceStyle.photoRadius)
+            .stroke(borderColor,lineWidth:borderWidth).allowsHitTesting(false))
+        .subtleAnimation(props.selected,duration:0.12)
+        .help(AppText.text(props.relative + "\n封面：" + props.cover + "\n" + props.detail))
+    }
+
+    private var cardMedia: some View {
+        ZStack(alignment:.topTrailing) {
+            PhotoThumbnail(source:props.source,isPreview:props.isPreview,revision:props.revision)
+                .equatable()
+                .frame(height:props.imageHeight).clipped().contentShape(Rectangle())
+                .onTapGesture(perform:onClick)
+                .recordLayout("photo-image-" + props.id)
+                .accessibilityHidden(true)
+            badges.padding(8).frame(maxWidth:.infinity,alignment:.leading)
+            if props.canChooseCover { coverOverlay }
+        }
+    }
+
+    private var coverOverlay: some View {
+        VStack {
+            Spacer(minLength:0)
+            Button(action:onChooseCover) {
+                Label(AppText.text("选择封面…"),systemImage:"photo")
+                    .padding(.horizontal,8).padding(.vertical,5)
+                    .foregroundColor(.white)
+                    .background(Color.black.opacity(0.72))
+                    .cornerRadius(6)
+            }
+            .buttonStyle(.plain)
+            .font(.caption).disabled(props.disabled)
+            .help(AppText.text("为「") + props.name + AppText.text("」选择高清候选封面"))
+            .accessibilityLabel(AppText.text("为「") + props.name + AppText.text("」选择封面"))
+            .recordLayout("photo-cover-" + props.id)
+            .padding(8)
+        }.frame(height:props.imageHeight)
+    }
+
+    private var cardFooter: some View {
+        HStack(spacing:6) {
+            if props.reviewsPhotos { reviewFooter }
+            else { selectionFooter }
+        }.padding(.horizontal,8).padding(.vertical,6)
+    }
+
+    private var reviewFooter: some View {
+        Button(action:onShowPreview) {
+            VStack(alignment:.leading,spacing:3) {
+                Text(props.name).font(.callout.weight(.medium)).foregroundColor(.primary).lineLimit(1).truncationMode(.middle)
+                Label(AppText.text(props.reviewTitle),systemImage:props.reviewSymbol)
+                    .font(.caption).foregroundColor(props.reviewFailed ? .red : .secondary)
+                    .lineLimit(1).help(AppText.text(props.reviewHelp))
+                    .recordLayout((props.isExportPreview ? "photo-estimate-" : "photo-result-") + props.id)
+            }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(props.name + ", " + AppText.text(props.reviewTitle) + AppText.text("，查看详情"))
+    }
+
+    private var selectionFooter: some View {
+        let motionLabel = props.isMotion ? AppText.text("，实况照片") : ""
+        let a11yLabel = props.name + motionLabel + ", " + AppText.text(props.displayStateTitle) + ", " + AppText.text(props.hdr)
+        return Button(action:onToggleSelection) {
+            HStack(spacing:6) {
+                PhotoSelectionMark(selected:props.selected)
+                VStack(alignment:.leading,spacing:2) {
+                    Text(props.name).font(.callout.weight(.medium)).foregroundColor(.primary)
+                        .lineLimit(1).truncationMode(.middle)
+                    Text(AppText.text(props.focused ? "当前预览" : props.manufacturer)).font(.caption).foregroundColor(.secondary).lineLimit(1)
+                }
+            }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).disabled(props.disabled)
+        .accessibilityAddTraits(props.selected ? .isSelected : [])
+        .accessibilityLabel(a11yLabel)
+        .accessibilityHint(AppText.text("点击勾选或取消此项；点击照片查看特性与处理计划"))
+    }
+
+    private var badges: some View {
+        VStack(alignment:.leading,spacing:4) {
+            HStack(spacing:6) {
+                if props.hasBurst {
+                    Label(AppText.text("连拍"),systemImage:"square.stack.3d.up.fill")
+                        .font(.system(size:11,weight:.medium)).fixedSize()
+                        .padding(.horizontal,6).padding(.vertical,4)
+                        .foregroundColor(.white).background(Color.black.opacity(0.68)).cornerRadius(5)
+                        .allowsHitTesting(false).recordLayout("photo-burst-" + props.id)
+                }
+                if props.isMotion {
+                    Text(Image(systemName:"livephoto"))
+                        .font(.system(size:11,weight:.medium)).lineLimit(1).fixedSize()
+                        .frame(height:14).padding(.horizontal,6).padding(.vertical,4)
+                        .foregroundColor(.white).background(Color.black.opacity(0.68)).cornerRadius(5)
+                        .contentShape(Rectangle()).onTapGesture(perform:onClick)
+                        .help(AppText.text("实况照片"))
+                        .accessibilityElement(children:.ignore)
+                        .accessibilityLabel(AppText.text("实况照片"))
+                        .accessibilityIdentifier("photo-live-" + props.id)
+                        .recordLayout("photo-live-" + props.id)
+                }
+                if props.hdr.localizedCaseInsensitiveContains("HDR") {
+                    PhotoHDRBadge(details:props.hdr,sourceID:props.id).equatable()
+                }
+                Spacer(minLength:0)
+            }
+            if props.captureTimeMissing {
+                Label(AppText.text("缺失时间"),systemImage:"clock")
+                    .font(.system(size:11,weight:.medium)).fixedSize()
+                    .padding(.horizontal,6).padding(.vertical,4)
+                    .foregroundColor(.white).background(Color.black.opacity(0.68)).cornerRadius(5)
+                    .allowsHitTesting(false).help(AppText.text("来源照片缺失时间；PhotoTime 只补全输出副本，不修改原片"))
+                    .accessibilityIdentifier("photo-missing-time-" + props.id)
+                    .recordLayout("photo-missing-time-" + props.id)
+            }
+            if props.showsStatusBadge {
+                HStack(spacing:6) {
+                    Spacer(minLength:0)
+                    Text(AppText.text(props.displayStateTitle)).font(.system(size:10,weight:.medium)).lineLimit(1)
+                        .padding(.horizontal,5).padding(.vertical,3)
+                        .foregroundColor(.white).background(Color.black.opacity(0.72)).cornerRadius(4)
+                        .layoutPriority(1).allowsHitTesting(false)
+                }
+            }
+        }
+    }
+}
+
+private struct PhotoListRowCell: View, Equatable {
+    struct Props: Equatable {
+        let id: String
+        let name: String
+        let relative: String
+        let manufacturer: String
+        let hdr: String
+        let cover: String
+        let detail: String
+        let confirmedStatic: Bool
+        let captureTimeMissing: Bool
+        let selected: Bool
+        let focused: Bool
+        let disabled: Bool
+        let reviewsPhotos: Bool
+        let isExportPreview: Bool
+        let displayState: PhotoState
+        let reviewTitle: String
+        let reviewSymbol: String
+        let reviewFailed: Bool
+        let reviewHelp: String
+        let twoLines: Bool
+        let showsCover: Bool
+        let showsCompactCover: Bool
+    }
+    let props: Props
+    let onToggleSelection: () -> Void
+    let onClick: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.props == rhs.props
+    }
+
+    var body: some View {
+        HStack(spacing:8) {
+            if !props.reviewsPhotos {
+                Button(action:onToggleSelection) { PhotoSelectionMark(selected:props.selected).padding(4) }
+                    .buttonStyle(.plain).disabled(props.disabled)
+                    .accessibilityLabel(AppText.text((props.selected ? "取消勾选「" : "勾选「") + props.name + "」"))
+            }
+            rowContent.contentShape(Rectangle())
+                .onTapGesture(perform:onClick)
+        }
+        .padding(.vertical,2).padding(.horizontal,4)
+        .background(props.focused ? InterfaceStyle.selection : Color.clear).cornerRadius(6)
+    }
+
+    @ViewBuilder private var rowContent: some View {
+        if props.twoLines {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(props.name).font(.body.weight(.medium)).lineLimit(1).truncationMode(.middle)
+                HStack(spacing: 8) {
+                    Text(AppText.text(props.hdr + (props.captureTimeMissing ? " · 缺失时间" : "") + (props.showsCompactCover ? " · 封面 " + props.cover : ""))).foregroundColor(.secondary).lineLimit(1)
+                    Spacer(minLength: 0)
+                    statusView
+                }.font(.callout)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .help(AppText.text(props.relative + "\n" + props.detail))
+        } else {
+            HStack(spacing: 12) {
+                Label {
+                    Text(props.name).lineLimit(1).truncationMode(.middle)
+                } icon: { Image(systemName:props.confirmedStatic ? "photo" : "livephoto").foregroundColor(.secondary) }
+                .frame(maxWidth: .infinity, alignment: .leading).help(props.id)
+                Text(AppText.text(props.hdr + (props.captureTimeMissing ? " · 缺失时间" : ""))).foregroundColor(.secondary).lineLimit(1)
+                    .frame(width: 118, alignment: .leading).help(AppText.text(props.hdr))
+                if props.showsCover {
+                    Text(AppText.text(props.cover)).foregroundColor(.secondary).lineLimit(1).monospacedDigit()
+                        .frame(width: 106, alignment: .leading).help(AppText.text(props.cover))
+                }
+                statusView.frame(width: 92, alignment: .leading)
+            }
+            .font(.callout)
+            .accessibilityElement(children: .combine)
+            .help(AppText.text(props.relative + "\n" + props.manufacturer + " · " + props.detail))
+        }
+    }
+
+    @ViewBuilder private var statusView: some View {
+        if props.reviewsPhotos {
+            Label(AppText.text(props.reviewTitle),systemImage:props.reviewSymbol)
+                .font(.caption).foregroundColor(props.reviewFailed ? .red : .secondary)
+                .lineLimit(1).help(AppText.text(props.reviewHelp))
+                .recordLayout((props.isExportPreview ? "photo-estimate-" : "photo-result-") + props.id)
+        } else {
+            PhotoStatusLabel(state:props.displayState).labelStyle(.titleOnly)
         }
     }
 }
