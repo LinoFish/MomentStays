@@ -1,4 +1,4 @@
-# Third-party notices / 第三方说明
+# Third-party notices
 
 MomentStays's original source and documentation are **GPL-3.0-only**, copyright **2026 Lino**; the names and icon are covered by [TRADEMARKS.md](TRADEMARKS.md), not the GPL. Third-party materials keep their own copyrights and terms. See [LICENSE](LICENSE) and [COPYRIGHT](COPYRIGHT). 中文致谢摘要见 [README.zh-CN.md](README.zh-CN.md#致谢)。
 
