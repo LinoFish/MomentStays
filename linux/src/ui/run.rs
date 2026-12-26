@@ -13,7 +13,7 @@ use gtk::{gio, glib};
 use momentstays_core::engine::export::OriginalExportJob;
 use momentstays_core::engine::scanrow::SourceVersion;
 use momentstays_core::engine::StopToken;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
