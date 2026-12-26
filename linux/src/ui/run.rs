@@ -6,16 +6,14 @@ use crate::engine::{self, SharedProgress};
 use crate::i18n::{fill, gettext};
 use crate::model::plan::launch_validate;
 use crate::model::queue::PhotoState;
-use crate::model::settings::{
-    batch_request, originals_export_request, originals_plan_request, ExportMode, Unconverted,
-    VideoTrack,
-};
+use crate::model::settings::{batch_request, ExportMode, Unconverted, VideoTrack};
 use crate::model::summary::ConversionReport;
 use adw::prelude::*;
 use gtk::{gio, glib};
+use momentstays_core::engine::export::OriginalExportJob;
 use momentstays_core::engine::scanrow::SourceVersion;
 use momentstays_core::engine::StopToken;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -96,11 +94,7 @@ struct Job {
     batch: Option<Value>,
     output_mode: String,
     cover_sources: Vec<String>,
-    originals: Option<(Vec<Value>, PathBuf)>,
-    ready_rows: Vec<Value>,
-    existing: crate::model::settings::ExistingOutput,
-    direction: crate::model::settings::Direction,
-    export_data_files: bool,
+    originals: Option<OriginalExportJob>,
 }
 
 struct Outcome {
@@ -113,47 +107,9 @@ fn run_job(job: Job, progress: Arc<SharedProgress>, token: Arc<StopToken>) -> Ou
         .batch
         .as_ref()
         .map(|req| engine::run(req, progress.clone(), token.clone()));
-    let originals = job.originals.map(|(mut rows, root)| {
-        if let Some(Ok(reply)) = &batch {
-            let failed: HashSet<&str> = reply["report_data"]["files"]
-                .as_array()
-                .map(|f| {
-                    f.iter()
-                        .filter(|f| f["status"] == "failed")
-                        .filter_map(|f| f["source"].as_str())
-                        .collect()
-                })
-                .unwrap_or_default();
-            rows.extend(
-                job.ready_rows
-                    .iter()
-                    .filter(|r| r["source"].as_str().is_some_and(|s| failed.contains(s)))
-                    .cloned(),
-            );
-        }
-        if rows.is_empty() || token.is_cancelled() {
-            return Ok(json!({"counts": {}, "report_data": {"files": []}}));
-        }
-        let plan = engine::run(
-            &originals_plan_request(job.direction, &rows, job.export_data_files),
-            Arc::default(),
-            token.clone(),
-        )?;
-        let mut reply = engine::run(
-            &originals_export_request(&plan["plans"], &root, job.existing),
-            progress.clone(),
-            token.clone(),
-        )?;
-        if let (Some(files), Some(failed)) = (
-            reply["report_data"]["files"].as_array_mut(),
-            plan["files"].as_array(),
-        ) {
-            files.extend(failed.iter().cloned());
-            if let Some(n) = reply["counts"]["failed"].as_u64() {
-                reply["counts"]["failed"] = Value::from(n + failed.len() as u64);
-            }
-        }
-        Ok(reply)
+    let originals = job.originals.map(|job| {
+        let batch_reply = batch.as_ref().and_then(|result| result.as_ref().ok());
+        engine::export_originals(job, batch_reply, progress, &token)
     });
     Outcome { batch, originals }
 }
@@ -261,11 +217,14 @@ pub fn start(app: &Shared) {
             .then(|| batch_request(&job_settings, &sources, &rows, &burst_plans, &output)),
         output_mode,
         cover_sources,
-        originals: originals_root.map(|root| (unconverted_rows, root)),
-        ready_rows: rows,
-        existing: job_settings.existing_output,
-        direction: job_settings.direction,
-        export_data_files: job_settings.export_data_files,
+        originals: originals_root.map(|root| OriginalExportJob {
+            output: root,
+            direction: job_settings.direction.engine().to_owned(),
+            export_data_files: job_settings.export_data_files,
+            existing: job_settings.existing_output.into(),
+            unconverted_rows,
+            conversion_rows: rows,
+        }),
     };
 
     let token = Arc::new(StopToken::new());

@@ -57,6 +57,72 @@ fn result_plan(entry: &Value) -> Value {
 fn output(r: &Value) -> PathBuf {
     PathBuf::from(r["report_data"]["files"][0]["output"].as_str().unwrap())
 }
+fn output_count(path: &std::path::Path) -> usize {
+    std::fs::read_dir(path)
+        .unwrap()
+        .map(Result::unwrap)
+        .filter(|entry| entry.file_name() != ".momentstays-publish")
+        .count()
+}
+
+#[test]
+fn originals_job_exports_confirmed_and_failed_rows_and_reports_rejected_rows() {
+    use momentstays_core::engine::export::OriginalExportJob;
+
+    let dir = Dir::new("originals-job");
+    let input = dir.0.join("input");
+    let confirmed = photo(&input, "confirmed.jpg");
+    let failed = photo(&input, "failed.jpg");
+    let converted = photo(&input, "converted.jpg");
+    let row = |path: &Path| original(path)["scan_row"].clone();
+    let stale = photo(&input, "stale.jpg");
+    let stale_row = row(&stale);
+    std::fs::write(&stale, b"changed").unwrap();
+    let job = OriginalExportJob {
+        output: dir.0.join("output"),
+        direction: "to-apple".into(),
+        export_data_files: false,
+        existing: engine::batch::ExistingOutput::Resume,
+        unconverted_rows: vec![row(&confirmed), stale_row],
+        conversion_rows: vec![row(&failed), row(&converted)],
+    };
+    let batch = json!({"report_data":{"files":[
+        {"status":"failed","source":failed}, {"status":"converted","source":converted}
+    ]}});
+    let reply = job
+        .run(&NoNative, &NoEvents, &StopToken::new(), Some(&batch))
+        .unwrap();
+    assert_eq!(reply["counts"]["copied"], 2);
+    assert_eq!(reply["counts"]["failed"], 1);
+    assert_eq!(reply["counts"], reply["report_data"]["counts"]);
+    let sources: Vec<_> = reply["report_data"]["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["source"].clone())
+        .collect();
+    assert_eq!(sources.len(), 3);
+    assert!(sources.contains(&json!(confirmed)));
+    assert!(sources.contains(&json!(failed)));
+    assert!(sources.contains(&json!(stale)));
+    assert!(!sources.contains(&json!(converted)));
+}
+
+#[test]
+fn filtering_frozen_originals_keeps_export_preferences_and_undelivered_items() {
+    let pending =
+        json!({"source":"/photos/pending.jpg","source_kind":"photos","scan_row": {"marker":1}});
+    let reply = call(json!({
+        "mode":"file-export-filter-originals",
+        "request": {"mode":"export-plan","kind":"originals","export_data_files":true,
+            "items":[{"source":"/photos/delivered.jpg"},pending]},
+        "files":[{"status":"converted","source":"/photos/delivered.jpg"}]
+    }));
+    assert_eq!(reply["mode"], "export-plan");
+    assert_eq!(reply["export_data_files"], true);
+    assert_eq!(reply["items"], json!([pending]));
+}
+
 #[test]
 fn originals_selected_scope_copy_resume_skip_overwrite_and_source_readonly() {
     let d = Dir::new("export-original");
@@ -102,7 +168,7 @@ fn gapped_burst_originals_stay_together_without_added_markers_or_unselected_memb
     let r = execute(&p, &d.0.join("out"), "cancel");
     assert_eq!(r["counts"]["copied"], 2);
     let target = output(&r);
-    assert_eq!(std::fs::read_dir(&target).unwrap().count(), 3);
+    assert_eq!(output_count(&target), 3);
     for src in [a, b] {
         assert_eq!(
             std::fs::read(target.join(src.file_name().unwrap())).unwrap(),
@@ -345,7 +411,7 @@ fn cancellation_during_copy_removes_stage_and_keeps_existing_result() {
     assert_eq!(r["cancelled"], true);
     assert_eq!(r["counts"]["copied"], 0);
     assert_eq!(std::fs::read(target.join("manifest.json")).unwrap(), before);
-    assert_eq!(std::fs::read_dir(out).unwrap().count(), 1);
+    assert_eq!(output_count(&out), 1);
 }
 
 #[test]
@@ -450,6 +516,7 @@ fn flat_originals_resolve_same_names_and_existing_files_per_group() {
     let mut contents: Vec<_> = std::fs::read_dir(&out)
         .unwrap()
         .map(|p| p.unwrap().path())
+        .filter(|path| path.file_name().unwrap() != ".momentstays-publish")
         .collect();
     contents.sort();
     assert_eq!(contents.len(), 2);
@@ -476,7 +543,12 @@ fn flat_originals_resolve_same_names_and_existing_files_per_group() {
     assert_eq!(
         std::fs::read_dir(out)
             .unwrap()
-            .filter(|p| p.as_ref().unwrap().path().extension().unwrap() == "json")
+            .filter(|p| p
+                .as_ref()
+                .unwrap()
+                .path()
+                .extension()
+                .is_some_and(|ext| ext == "json"))
             .count(),
         2
     );
@@ -536,10 +608,7 @@ fn flat_conversion_preview_and_publication_agree_and_history_is_scoped() {
         let result = call(req.clone());
         assert_eq!(result["counts"]["copied"], 2, "{result}");
         let files = result["report_data"]["files"].as_array().unwrap();
-        assert_eq!(
-            std::fs::read_dir(&out).unwrap().count(),
-            if data { 5 } else { 2 }
-        );
+        assert_eq!(output_count(&out), if data { 5 } else { 2 });
         assert_eq!(result["report"].is_string(), data);
         for entry in files {
             let target = preview["items"]
@@ -565,13 +634,13 @@ fn flat_conversion_preview_and_publication_agree_and_history_is_scoped() {
         let plan = call(json!({"mode":"export-plan","kind":"results","items":items}));
         let export = d.0.join(format!("history-{data}"));
         assert_eq!(execute(&plan, &export, "cancel")["counts"]["copied"], 2);
-        assert_eq!(std::fs::read_dir(&export).unwrap().count(), 2);
+        assert_eq!(output_count(&export), 2);
         let plan = call(
             json!({"mode":"export-plan","kind":"results","items":items,"export_data_files":true}),
         );
         let export = d.0.join(format!("history-with-data-{data}"));
         assert_eq!(execute(&plan, &export, "cancel")["counts"]["copied"], 2);
-        assert_eq!(std::fs::read_dir(&export).unwrap().count(), 4);
+        assert_eq!(output_count(&export), 4);
         for unit in plan["plans"].as_array().unwrap() {
             let manifest = export.join(unit["data_file"].as_str().unwrap());
             let verification: Value =
@@ -598,10 +667,7 @@ fn flat_burst_media_and_archives_publish_as_one_group() {
             verification["output_files"].as_object().unwrap().len(),
             if data { 4 } else { 2 }
         );
-        assert_eq!(
-            std::fs::read_dir(&out).unwrap().count(),
-            if data { 6 } else { 2 }
-        );
+        assert_eq!(output_count(&out), if data { 6 } else { 2 });
         call(json!({"mode":"verify","input":out,"verification":verification}));
         let name = entry["burst"]["members"][0]["file"].as_str().unwrap();
         std::fs::write(out.join(name), b"conflict").unwrap();
@@ -631,7 +697,7 @@ fn overwrite_rolls_back_an_original_group_when_a_member_path_is_a_directory() {
     assert_eq!(execute(&plan, &out, "overwrite")["counts"]["failed"], 2);
     assert_eq!(std::fs::read(first).unwrap(), b"original destination");
     assert_eq!(std::fs::read(second.join("unrelated")).unwrap(), b"keep");
-    assert_eq!(std::fs::read_dir(out).unwrap().count(), 2);
+    assert_eq!(output_count(&out), 2);
 }
 
 #[test]
@@ -646,7 +712,7 @@ fn folder_batch_converts_apple_pair_to_flat_android_media() {
     assert!(reply["report"].is_null());
     let file = &reply["report_data"]["files"][0];
     let output = out.join(file["output_files"]["motionphoto"].as_str().unwrap());
-    assert_eq!(std::fs::read_dir(&out).unwrap().count(), 1);
+    assert_eq!(output_count(&out), 1);
     assert!(momentstays_core::format::parse(&std::fs::read(output).unwrap()).is_ok());
     assert_eq!(call(request)["counts"]["resumed"], 1);
 }

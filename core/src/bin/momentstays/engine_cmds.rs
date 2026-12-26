@@ -4,13 +4,13 @@
 
 use crate::{err, run_result, usage_err, Opts};
 use momentstays_core::cover;
-use momentstays_core::engine::batch::{self, ExistingOutput, RunRequest};
+use momentstays_core::engine::batch::{self, ExistingOutput};
 use momentstays_core::engine::hdr;
 use momentstays_core::engine::live::{motion, to_android};
 use momentstays_core::engine::movie::{self, MovieRequest};
 use momentstays_core::engine::options::{AndroidOptions, ConversionOptions};
 use momentstays_core::engine::output::WorkDir;
-use momentstays_core::engine::request::row_json;
+use momentstays_core::engine::request::{row_json, BatchCommand, NoEvents};
 use momentstays_core::engine::still;
 use momentstays_core::engine::{Native, StopToken};
 use momentstays_core::files::Mapped;
@@ -228,18 +228,16 @@ pub(crate) fn cmd_batch(args: &[String]) -> ExitCode {
             Some("livephoto+candidates") => "livephoto+candidates",
             Some(other) => return Err(usage_err(format!("未知导出模式: {other}"))),
         };
-        let existing = match o.take("--existing")?.as_deref() {
-            None => None,
-            Some("resume") => Some(ExistingOutput::Resume),
-            Some("skip") => Some(ExistingOutput::Skip),
-            Some("overwrite") => Some(ExistingOutput::Overwrite),
-            Some("cancel") => Some(ExistingOutput::Cancel),
-            Some(other) => {
-                return Err(usage_err(format!(
-                    "未知已有输出策略: {other}（resume、skip、overwrite 或 cancel）"
-                )))
-            }
-        };
+        let existing_output = o
+            .take("--existing")?
+            .map(|value| {
+                ExistingOutput::parse(&value).ok_or_else(|| {
+                    usage_err(format!(
+                        "未知已有输出策略: {value}（resume、skip、overwrite 或 cancel）"
+                    ))
+                })
+            })
+            .transpose()?;
         let jobs = parse_jobs(o.take_any(&["--jobs", "-j"])?)?;
         let legacy_hdr = o.has("--legacy-hdr");
         let honor_ehdr = o.has("--honor-ehdr");
@@ -271,34 +269,24 @@ pub(crate) fn cmd_batch(args: &[String]) -> ExitCode {
             exif_file_times,
             ..ConversionOptions::default()
         };
-        let decide = existing.map(|p| move |_: &Path, _: &Path| p);
-        let outcome = batch::run(
-            &SystemNative,
-            &RunRequest {
-                sources: &sources,
-                output: Path::new(&output),
-                options: &options,
-                scan_rows: None,
-                concurrency: jobs,
-            },
-            &StopToken::new(),
-            decide
-                .as_ref()
-                .map(|d| d as &(dyn Fn(&Path, &Path) -> ExistingOutput + Sync)),
-            |_| {},
-        )?;
-        let summary = json!({
-            "counts": outcome.counts,
-            "report": outcome.report.as_ref().map(|p| p.to_string_lossy().into_owned()),
-            "cancelled": outcome.cancelled,
-            "report_data": outcome.report_data,
-        });
+        let command = BatchCommand {
+            sources,
+            output: PathBuf::from(output),
+            options,
+            scan_rows: None,
+            concurrency: jobs,
+            existing_output,
+            ask_existing_output: false,
+            cancel_after: None,
+        };
+        let outcome = command.execute(&SystemNative, &NoEvents, &StopToken::new())?;
+        let failed = outcome.cancelled || outcome.counts.get("failed").copied().unwrap_or(0) > 0;
         println!(
             "{}",
-            serde_json::to_string_pretty(&summary).map_err(|e| err(e.to_string()))?
+            serde_json::to_string_pretty(&outcome.into_json(true))
+                .map_err(|e| err(e.to_string()))?
         );
-        let failed = outcome.counts.get("failed").copied().unwrap_or(0);
-        if outcome.cancelled || failed > 0 {
+        if failed {
             Ok(ExitCode::FAILURE)
         } else {
             Ok(ExitCode::SUCCESS)

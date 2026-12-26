@@ -45,15 +45,10 @@ impl Stage {
     pub fn path(&self) -> &Path {
         &self.0
     }
-    pub(crate) fn preserve(mut self) -> PathBuf {
-        std::mem::take(&mut self.0)
-    }
 }
 impl Drop for Stage {
     fn drop(&mut self) {
-        if !self.0.as_os_str().is_empty() {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
+        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
@@ -227,7 +222,120 @@ pub(crate) fn publish_checked(
     overwrite: bool,
     export_data_files: bool,
 ) -> Result<Value> {
-    let mut verified = verify(stage.path())?;
+    publish_package(
+        native,
+        stage,
+        target,
+        source,
+        source_hash,
+        versions,
+        token,
+        overwrite,
+        export_data_files,
+        false,
+    )
+    .map(|output| output.manifest)
+}
+
+/// The manifest and file identities from the same verification pass, bound to
+/// the private package published by conversion.
+pub(crate) struct VerifiedPackage {
+    pub(super) manifest: Value,
+    folder: PathBuf,
+    files: BTreeMap<String, SourceVersion>,
+}
+
+/// Per-item execution status, serialized only when reporting to a caller.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ItemStatus {
+    Converted,
+    Resumed,
+    Skipped,
+    Failed,
+    Cancelled,
+}
+
+impl ItemStatus {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Converted => "converted",
+            Self::Resumed => "resumed",
+            Self::Skipped => "skipped",
+            Self::Failed => "failed",
+            Self::Cancelled => "cancelled",
+        }
+    }
+
+    pub(crate) fn has_output(self) -> bool {
+        matches!(self, Self::Converted | Self::Resumed)
+    }
+
+    pub(crate) fn into_report(self, mut report: Value) -> Value {
+        report["status"] = json!(self.as_str());
+        report
+    }
+}
+
+/// A conversion report and the verified package, if this run created one.
+pub(crate) struct ConversionOutput {
+    pub(crate) status: ItemStatus,
+    pub(crate) report: Value,
+    pub(crate) package: Option<VerifiedPackage>,
+}
+
+impl ConversionOutput {
+    pub(crate) fn resumed(report: Value) -> Self {
+        Self {
+            status: ItemStatus::Resumed,
+            report,
+            package: None,
+        }
+    }
+
+    pub(crate) fn skipped(report: Value) -> Self {
+        Self {
+            status: ItemStatus::Skipped,
+            report,
+            package: None,
+        }
+    }
+
+    pub(crate) fn published(report: Value, package: VerifiedPackage) -> Self {
+        Self {
+            status: ItemStatus::Converted,
+            report,
+            package: Some(package),
+        }
+    }
+
+    pub(crate) fn into_report(self) -> Value {
+        self.status.into_report(self.report)
+    }
+}
+
+impl VerifiedPackage {
+    pub(super) fn files_in(&self, folder: &Path) -> Option<&BTreeMap<String, SourceVersion>> {
+        (self.folder == folder && !self.files.is_empty()).then_some(&self.files)
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn publish_package(
+    native: &dyn crate::engine::Native,
+    stage: &Stage,
+    target: &Path,
+    source: &Path,
+    source_hash: &str,
+    versions: &SourceVersions<'_>,
+    token: &StopToken,
+    overwrite: bool,
+    export_data_files: bool,
+    retain_file_versions: bool,
+) -> Result<VerifiedPackage> {
+    let mut files = BTreeMap::new();
+    // Other platforms may lack stable inode and change-time facts.
+    let retain_file_versions = retain_file_versions && cfg!(unix);
+    let mut verified = verify_package(stage.path(), retain_file_versions.then_some(&mut files))?;
     let time_report = native.prepare_output_times(stage.path(), source, &verified)?;
     let expects_time = verified["options"]["photo_time"].is_object()
         || verified["burst"]["identity"]["photo_time"].is_object();
@@ -243,7 +351,7 @@ pub(crate) fn publish_checked(
             verified["output_sha256"][name] = json!(hash_file(&stage.path().join(name))?);
         }
         write_json(&verified, &stage.path().join(MANIFEST))?;
-        verified = verify(stage.path())?;
+        verified = verify_package(stage.path(), retain_file_versions.then_some(&mut files))?;
     }
     if time_processed {
         if let Some(members) = verified["burst"]["identity"]["members"].as_object() {
@@ -299,7 +407,15 @@ pub(crate) fn publish_checked(
     }
     rename_dir(stage.path(), target, replacing)
         .map_err(|e| Error::new(format!("无法发布结果（可能有同名文件或权限不足）：{e}")))?;
-    Ok(verified)
+    Ok(VerifiedPackage {
+        manifest: verified,
+        folder: if retain_file_versions {
+            target.to_path_buf()
+        } else {
+            PathBuf::new()
+        },
+        files,
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -343,16 +459,31 @@ fn default_names() -> BTreeMap<String, String> {
 
 /// Swift `NativeBatch.verify`: the manifest's files exist and hash right.
 pub fn verify(folder: &Path) -> Result<Value> {
+    verify_package(folder, None)
+}
+
+fn verify_package(
+    folder: &Path,
+    file_versions: Option<&mut BTreeMap<String, SourceVersion>>,
+) -> Result<Value> {
     let invalid = || Error::new("已有输出的校验清单无效");
     let text = read(&folder.join(MANIFEST))?;
     let manifest: Value = serde_json::from_slice(&text).map_err(|_| invalid())?;
-    verify_manifest(folder, &manifest)?;
+    verify_manifest_inner(folder, &manifest, file_versions)?;
     Ok(manifest)
 }
 
 /// The same integrity contract using a manifest retained in the task entry
 /// when the user chose not to write JSON sidecars beside their media.
 pub fn verify_manifest(folder: &Path, manifest: &Value) -> Result<()> {
+    verify_manifest_inner(folder, manifest, None)
+}
+
+fn verify_manifest_inner(
+    folder: &Path,
+    manifest: &Value,
+    mut file_versions: Option<&mut BTreeMap<String, SourceVersion>>,
+) -> Result<()> {
     let invalid = || Error::new("已有输出的校验清单无效");
     let hashes = string_map(&manifest["output_sha256"]).ok_or_else(invalid)?;
     if !manifest["timing"].is_object() || !manifest["hdr"].is_object() {
@@ -490,10 +621,17 @@ pub fn verify_manifest(folder: &Path, manifest: &Value) -> Result<()> {
         if !ok {
             return failure("输出文件扩展名无效");
         }
-        if crate::engine::identity::SourceVersion::read(&folder.join(name)).is_none()
-            || hash_file(&folder.join(name))? != hashes[name]
-        {
-            return failure(format!("已有输出校验失败：{name}"));
+        let path = folder.join(name);
+        let invalid_file = || Error::new(format!("已有输出校验失败：{name}"));
+        let before = SourceVersion::read(&path).ok_or_else(invalid_file)?;
+        if hash_file(&path)? != hashes[name] {
+            return Err(invalid_file());
+        }
+        if let Some(versions) = file_versions.as_deref_mut() {
+            if SourceVersion::read(&path) != Some(before) {
+                return Err(invalid_file());
+            }
+            versions.insert(name.clone(), before);
         }
     }
     if burst {
@@ -599,7 +737,7 @@ pub fn restore_names(
 }
 
 fn resumed(source: &Path, target: &Path, names: Value, detail: &str) -> Value {
-    json!({"status": "resumed", "source": s(source), "output": s(target), "output_files": names, "detail": detail})
+    json!({"source": s(source), "output": s(target), "output_files": names, "detail": detail})
 }
 
 /// Resume an existing `.livephoto` result (Swift `convert`'s first branch).

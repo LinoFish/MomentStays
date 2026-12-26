@@ -1,6 +1,28 @@
 # zh-Hans (zh_CN) and zh-Hant (zh_TW) translations, generated into *.po by
 # po/update.py. zh-Hans follows the macOS app's wording (see po/gen_translations.py).
 T = {
+"Cannot read the export recovery record: {e}":
+ ("无法读取导出恢复记录：{e}", "無法讀取匯出復原記錄：{e}"),
+"The export recovery record contains an invalid filename":
+ ("导出恢复记录中的文件名无效", "匯出復原記錄中的檔案名稱無效"),
+"A destination changed during export recovery. The backup is in {p1}":
+ ("导出恢复遇到已变化的目标，备份保留在 {p1}", "匯出復原遇到已變更的目的地，備份保留在 {p1}"),
+"An original file is missing during export recovery. The backup is in {p1}":
+ ("导出恢复缺少原文件，备份保留在 {p1}", "匯出復原缺少原始檔案，備份保留在 {p1}"),
+"The export destination folder is invalid":
+ ("导出目标目录无效", "匯出目的地資料夾無效"),
+"Export files in the same group must be in one folder":
+ ("同组导出文件必须位于同一目录", "同組匯出檔案必須位於同一資料夾"),
+"Export files in the same group have duplicate names":
+ ("同组导出文件名重复", "同組匯出檔案名稱重複"),
+"An existing output changed before publication and was kept":
+ ("已有输出在发布前变化，未覆盖", "現有輸出在發佈前變更，未覆寫"),
+"A staged file changed before publication":
+ ("暂存文件在发布前变化", "暫存檔案在發佈前變更"),
+"Pairing stopped":
+ ("已停止配对", "已停止配對"),
+"The paired video changed. Scan again":
+ ("配对视频已变化，请重新扫描", "配對影片已變更，請重新掃描"),
 "The legacy gain map version is not supported yet; the original data was kept":
  ("旧版增益图版本尚不支持，已保留原始数据", "舊版增益圖版本尚不支援，已保留原始資料"),
 "An auxiliary image exists, but verifiable HDR luminance parameters are missing; kept unchanged without guessing a gain":

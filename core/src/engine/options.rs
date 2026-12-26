@@ -201,6 +201,16 @@ impl ConversionOptions {
     /// Options from a NativeDriver `batch` request (same keys and defaults
     /// as `apple/shared/tests/NativeDriver.swift`).
     pub fn from_request(req: &Value) -> Self {
+        Self::from_request_with_layout(req, false)
+    }
+
+    /// Batch execution defaults to flat output when no layout is supplied.
+    pub(crate) fn from_request_with_layout(req: &Value, default_folder_export: bool) -> Self {
+        let folder_export = if req["folder_export"].is_null() {
+            default_folder_export
+        } else {
+            req["folder_export"].as_bool().unwrap_or(false)
+        };
         let s = |k: &str, d: &str| req[k].as_str().unwrap_or(d).to_string();
         let b = |k: &str, d: bool| req[k].as_bool().unwrap_or(d);
         let f = |k: &str, d: f64| req[k].as_f64().unwrap_or(d);
@@ -234,8 +244,8 @@ impl ConversionOptions {
             video_track: s("video_track", "primary"),
             output_mode: s("output_mode", "livephoto"),
             repair_auxiliary_duration: b("repair_auxiliary_duration", false),
-            export_data_files: b("export_data_files", !b("folder_export", false)),
-            folder_export: b("folder_export", false),
+            export_data_files: b("export_data_files", !folder_export),
+            folder_export,
             exif_file_times: b("exif_file_times", false),
             photo_time: req.get("photo_time").filter(|v| v.is_object()).cloned(),
             cover_index: req["cover_candidate_index"].as_i64(),

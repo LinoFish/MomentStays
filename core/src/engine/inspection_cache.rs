@@ -30,7 +30,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const SNAPSHOT_SCHEMA: u32 = 1;
@@ -105,7 +105,7 @@ struct Entry {
     private_hdr_reason: Option<String>,
     hdr_checked: bool,
     projections: HashMap<String, ScanRow>,
-    pair_versions: Option<Vec<Stamp>>,
+    pair_versions: Option<Arc<Vec<Stamp>>>,
 }
 
 impl Entry {
@@ -147,7 +147,7 @@ struct DirectoryListing {
 }
 
 struct MovieSelection {
-    versions: Vec<Stamp>,
+    versions: Arc<Vec<Stamp>>,
     images: Vec<Url>,
 }
 
@@ -156,7 +156,9 @@ struct CacheState {
     entries: HashMap<String, Entry>,
     inventories: HashMap<String, Inventory>,
     directory_listings: HashMap<String, DirectoryListing>,
+    pair_snapshots: HashMap<PathBuf, Arc<Vec<Stamp>>>,
     movie_selections: HashMap<String, MovieSelection>,
+    movie_snapshots: HashMap<PathBuf, Arc<Vec<Stamp>>>,
 }
 
 impl CacheState {
@@ -230,7 +232,9 @@ impl InspectionCache {
         state.entries.clear();
         state.inventories.clear();
         state.directory_listings.clear();
+        state.pair_snapshots.clear();
         state.movie_selections.clear();
+        state.movie_snapshots.clear();
         let _ = std::fs::remove_dir_all(&self.folder);
     }
 
@@ -350,6 +354,8 @@ impl InspectionCache {
         let mut pending = PendingFlush::new(events);
         let mut last_progress = Instant::now() - PROGRESS_INTERVAL;
 
+        let pair_index = pairing::PairIndex::default();
+        let mut pair_snapshots = HashMap::new();
         for (index, file_url) in selected.iter().enumerate() {
             if token.is_cancelled() {
                 break;
@@ -409,16 +415,27 @@ impl InspectionCache {
                 continue;
             }
 
-            let mut pair_versions: Option<Vec<Stamp>> = None;
+            let mut pair_versions: Option<Arc<Vec<Stamp>>> = None;
             let mut pair_changed = false;
             if plan.check_pair {
-                let versions = siblings(fs, &mut state, file_path, false)?;
+                let directory = file_path.parent().unwrap_or(Path::new("."));
+                if !pair_snapshots.contains_key(directory) {
+                    let stamps = siblings(fs, &mut state, file_path, false)?;
+                    let snapshot = state
+                        .pair_snapshots
+                        .get(directory)
+                        .filter(|previous| previous.as_ref() == &stamps)
+                        .cloned()
+                        .unwrap_or_else(|| Arc::new(stamps));
+                    pair_snapshots.insert(directory.to_path_buf(), snapshot);
+                }
+                let versions = &pair_snapshots[directory];
                 let recorded = state
                     .entries
                     .get(&file_url.path)
-                    .and_then(|e| e.pair_versions.as_deref());
-                pair_changed = !stamps_match(false, recorded, &versions);
-                pair_versions = Some(versions);
+                    .and_then(|e| e.pair_versions.as_ref());
+                pair_changed = !recorded.is_some_and(|previous| Arc::ptr_eq(previous, versions));
+                pair_versions = Some(versions.clone());
             }
 
             let proj_facts = {
@@ -465,7 +482,7 @@ impl InspectionCache {
                         .pair_validation_count
                         .fetch_add(1, Ordering::Relaxed);
                     rebase(
-                        &pairing::scan_file_with_native(native, file_path, &relative),
+                        &pairing::scan_indexed(native, file_path, &relative, &pair_index, token),
                         &relative,
                         version,
                     )
@@ -571,6 +588,11 @@ impl InspectionCache {
         }
 
         pending.flush();
+        if token.is_cancelled() {
+            state.pair_snapshots.extend(pair_snapshots);
+        } else if direction == "to-android" {
+            state.pair_snapshots = pair_snapshots;
+        }
         Ok((result, produced))
     }
 
@@ -707,6 +729,8 @@ impl InspectionCache {
         token: &StopToken,
     ) -> Result<(Url, Vec<Url>)> {
         let mut images = Vec::new();
+        let mut stills = pairing::StillIndex::default();
+        let mut movie_snapshots = HashMap::new();
         for source in sources.iter().map(|s| fs.normalized(s)) {
             if token.is_cancelled() {
                 break;
@@ -715,19 +739,35 @@ impl InspectionCache {
                 continue;
             }
             if matches_ext(&MOVIE_EXTENSIONS, &source.path) {
-                let versions = siblings(fs, state, Path::new(&source.path), true)?;
+                let path = Path::new(&source.path);
+                let directory = path.parent().unwrap_or(Path::new("."));
+                if !movie_snapshots.contains_key(directory) {
+                    let stamps = siblings(fs, state, path, true)?;
+                    let snapshot = state
+                        .movie_snapshots
+                        .get(directory)
+                        .filter(|previous| previous.as_ref() == &stamps)
+                        .cloned()
+                        .unwrap_or_else(|| Arc::new(stamps));
+                    movie_snapshots.insert(directory.to_path_buf(), snapshot);
+                }
+                let versions = &movie_snapshots[directory];
                 if let Some(prev) = state.movie_selections.get(&source.path) {
-                    if stamps_match(false, Some(&prev.versions), &versions) {
+                    if Arc::ptr_eq(&prev.versions, versions) {
                         images.extend(prev.images.iter().cloned());
                         continue;
                     }
                 }
-                let (_, selected) =
-                    selection::android_selection(fs, std::slice::from_ref(&source))?;
+                let image = match stills.matched_still(Path::new(&source.path), token) {
+                    Ok(image) => image,
+                    Err(_) if token.is_cancelled() => break,
+                    Err(error) => return Err(error),
+                };
+                let selected = vec![Url::new(image.to_string_lossy().into_owned(), false)];
                 state.movie_selections.insert(
                     source.path.clone(),
                     MovieSelection {
-                        versions,
+                        versions: versions.clone(),
                         images: selected.clone(),
                     },
                 );
@@ -735,6 +775,11 @@ impl InspectionCache {
             } else {
                 images.extend(self.source_files(fs, state, &source, token)?);
             }
+        }
+        if token.is_cancelled() {
+            state.movie_snapshots.extend(movie_snapshots);
+        } else {
+            state.movie_snapshots = movie_snapshots;
         }
         if images.is_empty() {
             let base = sources
@@ -804,24 +849,6 @@ fn matches_ext(exts: &[&str], path: &str) -> bool {
         .flat_map(char::to_lowercase)
         .collect();
     exts.contains(&ext.as_str())
-}
-
-fn stamps_match(require_present: bool, recorded: Option<&[Stamp]>, current: &[Stamp]) -> bool {
-    let Some(recorded) = recorded else {
-        return false;
-    };
-    if recorded.len() != current.len() {
-        return false;
-    }
-    for (a, b) in recorded.iter().zip(current) {
-        if require_present && a.version.is_none() {
-            return false;
-        }
-        if a != b {
-            return false;
-        }
-    }
-    true
 }
 
 fn unchanged_directories(recorded: &[Stamp]) -> bool {

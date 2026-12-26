@@ -5,8 +5,8 @@ use crate::engine::identity::SourceVersion;
 use crate::engine::movie::{self, MovieRequest};
 use crate::engine::options::ConversionOptions;
 use crate::engine::output::{
-    candidate_video_role, expected_names, names_json, publish_checked, resume, SourceVersions,
-    Stage, WorkDir, MANIFEST, REVISION,
+    candidate_video_role, expected_names, names_json, publish_package, resume, ConversionOutput,
+    SourceVersions, Stage, WorkDir, MANIFEST, REVISION,
 };
 use crate::engine::paths::{self, file_name, json as s, stem};
 use crate::engine::still;
@@ -43,6 +43,23 @@ pub fn convert(
     overwrite: bool,
     timings: &Timings,
 ) -> Result<Value> {
+    convert_package(
+        native, source, target, options, token, overwrite, timings, false,
+    )
+    .map(ConversionOutput::into_report)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn convert_package(
+    native: &dyn Native,
+    source: &Path,
+    target: &Path,
+    options: &ConversionOptions,
+    token: &StopToken,
+    overwrite: bool,
+    timings: &Timings,
+    retain_file_versions: bool,
+) -> Result<ConversionOutput> {
     let mut options = options.clone();
     if let Some(i) = options
         .cover_selections
@@ -82,9 +99,11 @@ pub fn convert(
     let source_version = SourceVersion::read(source);
     if !overwrite && target.exists() && options.manual_cover.is_none() {
         let source_hash = timings.measure("source_hash", || hash_file(source))?;
-        return timings.measure("resume_verify", || {
-            resume(source, target, options, token, &source_hash)
-        });
+        return timings
+            .measure("resume_verify", || {
+                resume(source, target, options, token, &source_hash)
+            })
+            .map(ConversionOutput::resumed);
     }
     let data = timings.measure("source_read", || read_mapped(source))?;
     let source_hash = timings.measure("source_hash", || sha256_hex(&data));
@@ -108,9 +127,11 @@ pub fn convert(
         return failure("旧式华为人工选帧仅支持主视频与原静态照片 Live Photo；不使用辅助轨候选");
     }
     if !overwrite && target.exists() {
-        return timings.measure("resume_verify", || {
-            resume(source, target, options, token, &source_hash)
-        });
+        return timings
+            .measure("resume_verify", || {
+                resume(source, target, options, token, &source_hash)
+            })
+            .map(ConversionOutput::resumed);
     }
     if options.output_mode != "auxiliary-only"
         && options.cover_index.is_none()
@@ -194,8 +215,8 @@ pub fn convert(
             source: source_version,
             ..Default::default()
         };
-        let manifest = timings.measure("validation_and_publish", || {
-            publish_checked(
+        let package = timings.measure("validation_and_publish", || {
+            publish_package(
                 native,
                 &stage,
                 target,
@@ -205,6 +226,7 @@ pub fn convert(
                 token,
                 overwrite,
                 options.export_data_files,
+                retain_file_versions,
             )
         })?;
         let repaired = if aux.get("duration_repair").is_some() {
@@ -213,11 +235,14 @@ pub fn convert(
             ""
         };
         let num = |k: &str| aux[k].to_string();
-        return Ok(json!({
-            "status": "converted", "source": s(source), "output": s(target),
-            "detail": format!("辅助轨已单独导出：{} × {}，{} 帧，{} 秒；无音频，未重新编码{repaired}", num("width"), num("height"), num("frames"), num("duration_seconds")),
-            "auxiliary_video": aux, "verification": manifest,
-        }));
+        return Ok(ConversionOutput::published(
+            json!({
+                "source": s(source), "output": s(target),
+                "detail": format!("辅助轨已单独导出：{} × {}，{} 帧，{} 秒；无音频，未重新编码{repaired}", num("width"), num("height"), num("frames"), num("duration_seconds")),
+                "auxiliary_video": aux, "verification": package.manifest,
+            }),
+            package,
+        ));
     }
 
     // Cover selection belongs to live-photo assembly. HDR processing accepts
@@ -528,8 +553,8 @@ pub fn convert(
         source: source_version,
         ..Default::default()
     };
-    let manifest = timings.measure("validation_and_publish", || {
-        publish_checked(
+    let package = timings.measure("validation_and_publish", || {
+        publish_package(
             native,
             &stage,
             target,
@@ -539,6 +564,7 @@ pub fn convert(
             token,
             overwrite,
             options.export_data_files,
+            retain_file_versions,
         )
     })?;
     let mut detail = if warnings.is_empty() {
@@ -565,9 +591,12 @@ pub fn convert(
             }
         );
     }
-    Ok(json!({
-        "status": "converted", "source": s(source), "output": s(target), "timing": timing,
-        "hdr": Value::Object(hdr), "warnings": warnings, "output_files": manifest["output_files"],
-        "detail": detail, "verification": manifest,
-    }))
+    Ok(ConversionOutput::published(
+        json!({
+            "source": s(source), "output": s(target), "timing": timing,
+            "hdr": Value::Object(hdr), "warnings": warnings, "output_files": package.manifest["output_files"],
+            "detail": detail, "verification": package.manifest,
+        }),
+        package,
+    ))
 }

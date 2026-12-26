@@ -7,8 +7,10 @@ use crate::model::summary::ProgressSnapshot;
 use momentstays_core::engine::batch::Progress;
 use momentstays_core::engine::decisions::batch_outcome;
 use momentstays_core::engine::decisions::selection::{self, Url};
+use momentstays_core::engine::export::OriginalExportJob;
 use momentstays_core::engine::inspection_cache::InspectionCache;
 use momentstays_core::engine::request::{handle, row_json, Events};
+use momentstays_core::engine::scanrow::ScanRow;
 use momentstays_core::engine::workspace_state::{self, WorkspaceSession};
 use momentstays_core::engine::StopToken;
 use momentstays_core::platform::SystemNative;
@@ -18,14 +20,27 @@ use std::sync::{Arc, Mutex};
 
 /// Progress shared between the worker thread and the UI, which polls it.
 #[derive(Default)]
-pub struct SharedProgress(Mutex<ProgressSnapshot>);
+pub struct SharedProgress {
+    status: Mutex<ProgressSnapshot>,
+    scan_preview: Mutex<Option<Vec<Value>>>,
+}
 
 impl SharedProgress {
     pub fn snapshot(&self) -> ProgressSnapshot {
-        self.0.lock().unwrap_or_else(|p| p.into_inner()).clone()
+        self.status
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
     }
+    pub fn take_scan_preview(&self) -> Option<Vec<Value>> {
+        self.scan_preview
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .take()
+    }
+
     fn set(&self, p: &Progress) {
-        let mut s = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        let mut s = self.status.lock().unwrap_or_else(|p| p.into_inner());
         s.done = p.index;
         s.total = p.total;
         if !p.relative.is_empty() {
@@ -41,6 +56,37 @@ impl Events for Host {
     }
 }
 
+struct ScanEvents {
+    progress: Arc<SharedProgress>,
+    preview_sent: std::sync::atomic::AtomicBool,
+}
+
+impl Events for ScanEvents {
+    fn progress(&self, p: &Progress) {
+        self.progress.set(p);
+    }
+
+    fn rows_ready(&self, rows: &[ScanRow]) {
+        if !self
+            .preview_sent
+            .swap(true, std::sync::atomic::Ordering::Relaxed)
+        {
+            let preview = rows.iter().map(annotated_row).collect();
+            *self
+                .progress
+                .scan_preview
+                .lock()
+                .unwrap_or_else(|p| p.into_inner()) = Some(preview);
+        }
+    }
+}
+
+fn annotated_row(row: &ScanRow) -> Value {
+    let mut value = row_json(row);
+    momentstays_core::messages::annotate(&mut value);
+    value
+}
+
 /// Run one core request (blocking). The reply carries the message codes of
 /// its texts (`"messages": true`); errors are shown in the UI language.
 pub fn run(
@@ -54,6 +100,20 @@ pub fn run(
     }
     handle(&SystemNative, &Host(progress), &token, &req)
         .map_err(|e| crate::i18n::core_error(&e.to_string()))
+}
+
+/// Run the approved originals export with the same progress and localization as conversion.
+pub fn export_originals(
+    job: OriginalExportJob,
+    batch: Option<&Value>,
+    progress: Arc<SharedProgress>,
+    token: &StopToken,
+) -> Result<Value, String> {
+    let mut reply = job
+        .run(&SystemNative, &Host(progress), token, batch)
+        .map_err(|error| crate::i18n::core_error(&error.to_string()))?;
+    momentstays_core::messages::annotate(&mut reply);
+    Ok(reply)
 }
 
 /// Run one stateless workspace state-machine request (`engine::workspace_state`).
@@ -107,21 +167,17 @@ pub fn scan_cached(
     let (rows, _) = cache
         .scan_rows(
             &SystemNative,
-            &Host(progress),
+            &ScanEvents {
+                progress,
+                preview_sent: Default::default(),
+            },
             &token,
             &urls,
             direction,
             false,
         )
         .map_err(|e| crate::i18n::core_error(&e.to_string()))?;
-    Ok(rows
-        .iter()
-        .map(|row| {
-            let mut v = row_json(row);
-            momentstays_core::messages::annotate(&mut v);
-            v
-        })
-        .collect())
+    Ok(rows.iter().map(annotated_row).collect())
 }
 
 /// Validate that `output` does not conflict with any source file or folder.

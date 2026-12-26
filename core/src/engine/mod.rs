@@ -306,6 +306,29 @@ fn set_birthtime(path: &Path, time: std::time::SystemTime) -> Result<()> {
     Ok(())
 }
 
+/// Seconds since an arbitrary start, monotonic (Swift `systemUptime`).
+pub(crate) fn uptime(start: std::time::Instant) -> f64 {
+    start.elapsed().as_secs_f64()
+}
+
+/// Per-stage timings (Swift `BatchTimings`).
+#[derive(Default)]
+pub struct Timings(std::sync::Mutex<Map<String, Value>>);
+impl Timings {
+    pub fn measure<T>(&self, stage: &str, work: impl FnOnce() -> T) -> T {
+        let start = std::time::Instant::now();
+        let out = work();
+        let spent = start.elapsed().as_secs_f64();
+        let mut m = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        let prev = m.get(stage).and_then(Value::as_f64).unwrap_or(0.0);
+        m.insert(stage.to_string(), Value::from(prev + spent));
+        out
+    }
+    pub fn seconds(&self) -> Value {
+        Value::Object(self.0.lock().unwrap_or_else(|p| p.into_inner()).clone())
+    }
+}
+
 #[cfg(test)]
 mod stamp_tests {
     use super::*;
@@ -420,28 +443,5 @@ mod stamp_tests {
         assert!(read_mapped(&dir.join("missing.bin")).is_err());
 
         let _ = std::fs::remove_dir_all(&dir);
-    }
-}
-
-/// Seconds since an arbitrary start, monotonic (Swift `systemUptime`).
-pub(crate) fn uptime(start: std::time::Instant) -> f64 {
-    start.elapsed().as_secs_f64()
-}
-
-/// Per-stage timings (Swift `BatchTimings`).
-#[derive(Default)]
-pub struct Timings(std::sync::Mutex<Map<String, Value>>);
-impl Timings {
-    pub fn measure<T>(&self, stage: &str, work: impl FnOnce() -> T) -> T {
-        let start = std::time::Instant::now();
-        let out = work();
-        let spent = start.elapsed().as_secs_f64();
-        let mut m = self.0.lock().unwrap_or_else(|p| p.into_inner());
-        let prev = m.get(stage).and_then(Value::as_f64).unwrap_or(0.0);
-        m.insert(stage.to_string(), Value::from(prev + spent));
-        out
-    }
-    pub fn seconds(&self) -> Value {
-        Value::Object(self.0.lock().unwrap_or_else(|p| p.into_inner()).clone())
     }
 }

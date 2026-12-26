@@ -1,6 +1,6 @@
 //! Apple Live Photo -> Android workflow and still-HDR option adaptation.
 use super::motion::{assemble, remux};
-use super::pairing::pair;
+use super::pairing::{pair_media, PairIndex};
 use crate::engine::hdr;
 use crate::engine::identity::SourceVersion;
 use crate::engine::options::{AndroidOptions, ConversionOptions};
@@ -33,7 +33,8 @@ pub fn prepare_still(
 }
 
 /// Swift `AndroidExport.convert`.
-pub fn convert(
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn convert(
     native: &dyn Native,
     source: &Path,
     target: &Path,
@@ -41,7 +42,9 @@ pub fn convert(
     token: &StopToken,
     overwrite: bool,
     timings: &Timings,
-) -> Result<Value> {
+    pair_index: &PairIndex,
+    retain_file_versions: bool,
+) -> Result<output::ConversionOutput> {
     let config = &options.android;
     if ![
         "google", "xiaomi", "samsung", "huawei", "honor", "oppo", "vivo",
@@ -90,13 +93,14 @@ pub fn convert(
         {
             return failure("已有输出的输入或设置不同，请选择覆盖或跳过");
         }
-        return Ok(
-            json!({"status": "resumed", "source": source.to_string_lossy(), "output": target.to_string_lossy(), "hdr":previous["hdr"], "detail":format!("已验证安卓动态照片；{}",hdr::summary(&previous["hdr"]))}),
-        );
+        return Ok(output::ConversionOutput::resumed(
+            json!({"source": source.to_string_lossy(), "output": target.to_string_lossy(), "hdr":previous["hdr"], "detail":format!("已验证安卓动态照片；{}",hdr::summary(&previous["hdr"]))}),
+        ));
     }
-    let paired = pair(source, &options.time_domain)?;
-    let video_version = SourceVersion::read(&paired.movie);
-    let video_bytes = read_mapped(&paired.movie)?;
+    let (paired, video_bytes, video_version) = {
+        let still = read_mapped(source)?;
+        pair_media(source, &still, &options.time_domain, pair_index, token)?
+    };
     let video_hash = sha256_hex(&video_bytes);
     let stage = Stage::new(target)?;
     if token.is_cancelled() {
@@ -174,8 +178,8 @@ pub fn convert(
         paired_video: video_version,
         ..Default::default()
     };
-    timings.measure("validation_and_publish", || {
-        output::publish_checked(
+    let verified = timings.measure("validation_and_publish", || {
+        output::publish_package(
             native,
             &stage,
             target,
@@ -185,16 +189,19 @@ pub fn convert(
             token,
             overwrite,
             options.export_data_files,
+            retain_file_versions,
         )
     })?;
-    Ok(json!({
-        "status": "converted",
-        "source": source.to_string_lossy(),
-        "output": target.to_string_lossy(),
-        "detail": format!("已导出 {} {} 动态照片；封面 {} 秒；{}", config.vendor, config.container.to_uppercase(), hdr::swift_double(time as f64 / 1_000_000.0),hdr::summary(&hdr)),
-        "hdr": hdr,
-        "timing": timing,
-        "warnings": warnings,
-        "verification": manifest,
-    }))
+    Ok(output::ConversionOutput::published(
+        json!({
+            "source": source.to_string_lossy(),
+            "output": target.to_string_lossy(),
+            "detail": format!("已导出 {} {} 动态照片；封面 {} 秒；{}", config.vendor, config.container.to_uppercase(), hdr::swift_double(time as f64 / 1_000_000.0),hdr::summary(&hdr)),
+            "hdr": hdr,
+            "timing": timing,
+            "warnings": warnings,
+            "verification": if retain_file_versions { Value::Null } else { verified.manifest.clone() },
+        }),
+        verified,
+    ))
 }
