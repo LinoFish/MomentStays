@@ -359,6 +359,30 @@ impl DeliveryStore {
         self.root.join("inspected.json")
     }
 
+    fn pending_path(&self) -> PathBuf {
+        self.root.join("pending-inspections.json")
+    }
+
+    fn load_pending(&self) -> Result<BTreeMap<String, BTreeMap<String, String>>> {
+        let path = self.pending_path();
+        match std::fs::read(&path) {
+            Ok(data) => serde_json::from_slice(&data).map_err(|e| Error::new(e.to_string())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+            Err(e) => Err(crate::engine::io_error(&path, e)),
+        }
+    }
+
+    fn queue_inspections(&self, scope: &str, versions: BTreeMap<String, String>) -> Result<()> {
+        if versions.is_empty() {
+            return Ok(());
+        }
+        let mutex = lock_for_root(&self.root);
+        let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
+        let mut pending = self.load_pending()?;
+        pending.entry(scope.into()).or_default().extend(versions);
+        crate::engine::write_json(&json!(pending), &self.pending_path())
+    }
+
     fn validated_task_folder(&self, id: &str) -> Result<PathBuf> {
         if !is_valid_uuid(id) {
             return failure("任务标识无效");
@@ -408,17 +432,19 @@ impl DeliveryStore {
         tasks
     }
 
-    pub fn validate_imports(&self) -> Result<()> {
+    fn load_records(&self) -> Result<BTreeMap<String, LibraryImportRecord>> {
         let path = self.imports_path();
-        if path.exists() {
-            let data = std::fs::read(&path).map_err(|_| {
-                Error::new("图库去重记录不可读，已停止写入以避免重复导入；请保留记录并检查。")
-            })?;
-            serde_json::from_slice::<BTreeMap<String, LibraryImportRecord>>(&data).map_err(
-                |_| Error::new("图库去重记录不可读，已停止写入以避免重复导入；请保留记录并检查。"),
-            )?;
+        let error =
+            || Error::new("图库去重记录不可读，已停止写入以避免重复导入；请保留记录并检查。");
+        match std::fs::read(path) {
+            Ok(data) => serde_json::from_slice(&data).map_err(|_| error()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+            Err(_) => Err(error()),
         }
-        Ok(())
+    }
+
+    pub fn validate_imports(&self) -> Result<()> {
+        self.load_records().map(|_| ())
     }
 
     pub fn records(&self) -> BTreeMap<String, LibraryImportRecord> {
@@ -428,10 +454,7 @@ impl DeliveryStore {
     }
 
     fn read_records_unlocked(&self) -> BTreeMap<String, LibraryImportRecord> {
-        let Ok(data) = std::fs::read(self.imports_path()) else {
-            return BTreeMap::new();
-        };
-        serde_json::from_slice(&data).unwrap_or_default()
+        self.load_records().unwrap_or_default()
     }
 
     pub fn save_record(&self, record: &LibraryImportRecord) -> Result<()> {
@@ -444,8 +467,7 @@ impl DeliveryStore {
         }
         let mutex = lock_for_root(&self.root);
         let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
-        self.validate_imports()?;
-        let mut values = self.read_records_unlocked();
+        let mut values = self.load_records()?;
         for record in records {
             values.insert(record.key.clone(), record.clone());
         }
@@ -501,7 +523,20 @@ impl DeliveryStore {
         }
         let json_val =
             serde_json::to_value(&map).map_err(|e| Error::new(format!("JSON 编码失败：{e}")))?;
-        crate::engine::write_json(&json_val, &path)
+        crate::engine::write_json(&json_val, &path)?;
+        let mut pending = self.load_pending()?;
+        if let Some(versions) = pending.get_mut(scope) {
+            for (id, version) in entries {
+                if versions.get(id.as_ref()).map(String::as_str) == Some(version.as_ref()) {
+                    versions.remove(id.as_ref());
+                }
+            }
+            if versions.is_empty() {
+                pending.remove(scope);
+            }
+            crate::engine::write_json(&json!(pending), &self.pending_path())?;
+        }
+        Ok(())
     }
 
     /// Removes only the app-owned task cache directory (`Tasks/{task_id}`).
@@ -1119,6 +1154,14 @@ pub fn handle_request(token: &StopToken, req: &Value) -> Result<Value> {
             let records = store.records();
             Ok(json!({ "records": records }))
         }
+        "record" => {
+            let store = DeliveryStore::new(require_str(req, "root")?);
+            let key = require_str(req, "key")?;
+            let mutex = lock_for_root(&store.root);
+            let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
+            let record = store.load_records()?.remove(key);
+            Ok(json!({ "record": record }))
+        }
         "save-record" => {
             let store = DeliveryStore::new(require_str(req, "root")?);
             let record: LibraryImportRecord = serde_json::from_value(req["record"].clone())
@@ -1136,6 +1179,27 @@ pub fn handle_request(token: &StopToken, req: &Value) -> Result<Value> {
         "generated-asset-ids" => {
             let store = DeliveryStore::new(require_str(req, "root")?);
             let ids: Vec<String> = store.generated_asset_ids().into_iter().collect();
+            Ok(json!({ "ids": ids }))
+        }
+        "queue-inspections" => {
+            let store = DeliveryStore::new(require_str(req, "root")?);
+            let scope = require_str(req, "scope")?;
+            let versions = serde_json::from_value(req["versions"].clone())
+                .map_err(|_| Error::new("invalid inspection versions"))?;
+            store.queue_inspections(scope, versions)?;
+            Ok(json!({ "ok": true }))
+        }
+        "pending-inspections" => {
+            let store = DeliveryStore::new(require_str(req, "root")?);
+            let scope = require_str(req, "scope")?;
+            let mutex = lock_for_root(&store.root);
+            let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
+            let ids: Vec<_> = store
+                .load_pending()?
+                .remove(scope)
+                .unwrap_or_default()
+                .into_keys()
+                .collect();
             Ok(json!({ "ids": ids }))
         }
         "inspection-versions" => {
@@ -1258,6 +1322,30 @@ mod tests {
             result_export: None,
             extra: BTreeMap::new(),
         }
+    }
+
+    #[test]
+    fn pending_inspection_survives_reopen_and_is_cleared_for_matching_version_only() {
+        let temp = crate::engine::output::WorkDir::new().unwrap();
+        let store = DeliveryStore::new(temp.path());
+        let scope = "library";
+        store
+            .queue_inspections(scope, BTreeMap::from([("asset".into(), "updated".into())]))
+            .unwrap();
+        store
+            .record_inspected_batch(&[("asset", "old")], scope)
+            .unwrap();
+
+        let reopened = DeliveryStore::new(temp.path());
+        assert_eq!(reopened.load_pending().unwrap()[scope]["asset"], "updated");
+        reopened
+            .record_inspected_batch(&[("asset", "updated")], scope)
+            .unwrap();
+        assert!(reopened.load_pending().unwrap().is_empty());
+        assert_eq!(
+            reopened.inspection_version("asset", scope).as_deref(),
+            Some("updated")
+        );
     }
 
     #[test]

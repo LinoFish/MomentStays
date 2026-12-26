@@ -35,42 +35,11 @@ pub mod settings;
 pub mod track_info;
 pub mod workspace;
 
-use crate::{fail, Result};
+use crate::Result;
 use std::path::{Path, PathBuf};
 
-const STILLS: [&str; 4] = ["jpg", "jpeg", "heic", "heif"];
-
-fn extension(p: &Path) -> String {
-    p.extension()
-        .map(|e| e.to_string_lossy().to_lowercase())
-        .unwrap_or_default()
-}
-
-/// Swift `AndroidExport.selection`'s movie branch: the one sibling still
-/// whose Apple content identifier equals the movie's.
+/// Find the still paired with a selected Live Photo movie.
 pub fn live_selection(movie: &Path) -> Result<PathBuf> {
-    let id = crate::engine::live::pairing::video_identifier(&crate::engine::read(movie)?)?;
-    let dir = movie.parent().unwrap_or(Path::new("."));
-    let mut matching = Vec::new();
-    let entries = std::fs::read_dir(dir).map_err(|e| crate::engine::io_error(dir, e))?;
-    for entry in entries.flatten() {
-        let p = entry.path();
-        if !STILLS.contains(&extension(&p).as_str()) || !p.is_file() {
-            continue;
-        }
-        let Ok(bytes) = std::fs::read(&p) else {
-            continue;
-        };
-        if crate::engine::live::pairing::image_identifier(&bytes)
-            .ok()
-            .as_deref()
-            == Some(&id)
-        {
-            matching.push(p);
-        }
-    }
-    if matching.len() != 1 {
-        return fail("所选视频缺少唯一匹配的静态照片");
-    }
-    Ok(matching.pop().unwrap())
+    crate::engine::live::pairing::StillIndex::default()
+        .matched_still(movie, &crate::engine::StopToken::new())
 }

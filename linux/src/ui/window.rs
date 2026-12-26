@@ -497,7 +497,20 @@ pub(crate) fn sync(app: &Shared) {
             },
         )
     } else if scanning {
-        (true, "view-refresh-symbolic", gettext("Recognizing photos"))
+        let progress = app.progress.borrow();
+        let message = progress.as_ref().filter(|p| p.total > 0).map_or_else(
+            || gettext("Recognizing photos"),
+            |p| {
+                fill(
+                    &gettext("Processed {done} / {total}"),
+                    &[
+                        ("done", &p.done.to_string()),
+                        ("total", &p.total.to_string()),
+                    ],
+                )
+            },
+        );
+        (true, "view-refresh-symbolic", message)
     } else if failed > 0 {
         (
             true,
@@ -538,7 +551,7 @@ pub(crate) fn sync(app: &Shared) {
     c.feedback_progress.set_visible(busy);
     c.feedback_secondary.set_visible(busy);
     let progress = app.progress.borrow().clone();
-    match (&progress, running) {
+    match (&progress, busy) {
         (Some(p), true) if p.total > 0 => {
             c.feedback_progress.set_fraction(p.fraction());
             c.feedback_percent

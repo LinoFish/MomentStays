@@ -6014,6 +6014,61 @@
    "code": "workspace_state.multi_source_label",
    "zh": "多处来源 · {p1} 项",
    "en": "Multiple sources · {p1} items"
+  },
+  {
+   "code": "export.recovery_read_failed",
+   "zh": "无法读取导出恢复记录：{e}",
+   "en": "Cannot read the export recovery record: {e}"
+  },
+  {
+   "code": "export.recovery_invalid_filename",
+   "zh": "导出恢复记录中的文件名无效",
+   "en": "The export recovery record contains an invalid filename"
+  },
+  {
+   "code": "export.recovery_destination_changed",
+   "zh": "导出恢复遇到已变化的目标，备份保留在 {p1}",
+   "en": "A destination changed during export recovery. The backup is in {p1}"
+  },
+  {
+   "code": "export.recovery_original_missing",
+   "zh": "导出恢复缺少原文件，备份保留在 {p1}",
+   "en": "An original file is missing during export recovery. The backup is in {p1}"
+  },
+  {
+   "code": "export.invalid_destination_folder",
+   "zh": "导出目标目录无效",
+   "en": "The export destination folder is invalid"
+  },
+  {
+   "code": "export.group_requires_one_folder",
+   "zh": "同组导出文件必须位于同一目录",
+   "en": "Export files in the same group must be in one folder"
+  },
+  {
+   "code": "export.group_duplicate_filename",
+   "zh": "同组导出文件名重复",
+   "en": "Export files in the same group have duplicate names"
+  },
+  {
+   "code": "export.destination_changed_before_publish",
+   "zh": "已有输出在发布前变化，未覆盖",
+   "en": "An existing output changed before publication and was kept"
+  },
+  {
+   "code": "export.staged_changed_before_publish",
+   "zh": "暂存文件在发布前变化",
+   "en": "A staged file changed before publication"
+  },
+  {
+   "code": "pairing.stopped",
+   "zh": "已停止配对",
+   "en": "Pairing stopped"
+  },
+  {
+   "code": "pairing.video_changed",
+   "zh": "配对视频已变化，请重新扫描",
+   "en": "The paired video changed. Scan again"
   }
  ],
  "joins": [

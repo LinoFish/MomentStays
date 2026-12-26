@@ -364,9 +364,11 @@ pub fn selection(fs: &dyn Fs, sources: &[Url]) -> Result<(Url, Vec<Url>)> {
 /// whose Apple content identifier it carries.
 pub fn android_selection(fs: &dyn Fs, sources: &[Url]) -> Result<(Url, Vec<Url>)> {
     let mut images = Vec::new();
+    let mut stills = crate::engine::live::pairing::StillIndex::default();
+    let token = crate::engine::StopToken::new();
     for source in sources {
         if MOVIE_EXTENSIONS.contains(&lower_extension(&source.path).as_str()) {
-            let still = super::live_selection(std::path::Path::new(&source.path))?;
+            let still = stills.matched_still(std::path::Path::new(&source.path), &token)?;
             images.push(Url::new(still.to_string_lossy().into_owned(), false));
         } else {
             images.extend(files(fs, source)?);

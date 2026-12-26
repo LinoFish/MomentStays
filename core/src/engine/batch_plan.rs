@@ -13,12 +13,12 @@ use super::output::{expected_names, names_json};
 use super::paths::{self, standard_compare, PHOTO_EXTENSIONS};
 use super::request::row_from_json;
 use super::scanrow::ScanRow;
-use crate::Result;
+use crate::{Error, Result};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
-fn choice<'a>(req: &'a Value, key: &str, allowed: &[&'a str]) -> Result<&'a str> {
+fn choice<'a>(req: &Value, key: &str, allowed: &[&'a str]) -> Result<&'a str> {
     match req.get(key) {
         None | Some(Value::Null) => Ok(allowed[0]),
         Some(v) => match v.as_str() {
@@ -126,20 +126,117 @@ fn per_item(items: Vec<&Item>, roots: &[PathBuf], options: &ConversionOptions) -
         all.flat_namespaces.extend(one.flat_namespaces);
         all.total += one.total;
     }
-    let folded: HashSet<_> = all
-        .targets
-        .iter()
-        .zip(&all.flat_namespaces)
-        .map(|(t, ns)| (t.to_string_lossy().to_lowercase(), ns))
-        .collect();
-    all.clash = folded.len() != all.targets.len();
+    all.clash = !all.conflicting_entries().is_empty();
     all
 }
 
-/// `{"mode":"batch-plan", …}` (see the module docs and ENGINE.md).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Layout {
+    Mirror,
+    PerItem,
+}
+
+impl Layout {
+    fn parse(req: &Value) -> Result<Self> {
+        Ok(match choice(req, "layout", &["mirror", "per-item"])? {
+            "per-item" => Self::PerItem,
+            _ => Self::Mirror,
+        })
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Mirror => "mirror",
+            Self::PerItem => "per-item",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Listing {
+    Recursive,
+    TopLevel,
+}
+
+impl Listing {
+    fn parse(req: &Value) -> Result<Self> {
+        Ok(match choice(req, "listing", &["recursive", "top-level"])? {
+            "top-level" => Self::TopLevel,
+            _ => Self::Recursive,
+        })
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Recursive => "recursive",
+            Self::TopLevel => "top-level",
+        }
+    }
+}
+
+struct PlanRequest {
+    layout: Layout,
+    listing: Listing,
+    existing: &'static str,
+    stop: &'static str,
+    require_motion: bool,
+    options: ConversionOptions,
+    output: PathBuf,
+    base: Option<PathBuf>,
+    items: Vec<Item>,
+}
+
+enum PlanRejection {
+    DuplicateId(String),
+    InvalidId(String),
+    SourceListChanged,
+    OutsideBase(String),
+}
+
+impl PlanRejection {
+    fn into_json(self) -> Value {
+        let (code, message) = match self {
+            Self::DuplicateId(id) => ("duplicate-id", id),
+            Self::InvalidId(id) => ("invalid-id", id),
+            Self::SourceListChanged => ("source-list-changed", SOURCE_LIST_CHANGED.to_owned()),
+            Self::OutsideBase(message) => ("outside-base", message),
+        };
+        json!({"items": [], "order": [], "active": [], "total": 0,
+            "error": {"code": code, "message": message}})
+    }
+}
+
+enum PlanError {
+    InvalidRequest(Error),
+    Rejected(PlanRejection),
+}
+
+impl From<Error> for PlanError {
+    fn from(error: Error) -> Self {
+        Self::InvalidRequest(error)
+    }
+}
+
+struct PlannedBatch {
+    request: PlanRequest,
+    base: PathBuf,
+    kept: Vec<usize>,
+    plan: batch::Plan,
+}
+
+/// Decode and validate the caller's request, then project the calculated plan
+/// back into the existing wire format.
 pub fn request(req: &Value) -> Result<Value> {
-    let layout = choice(req, "layout", &["mirror", "per-item"])?;
-    let listing = choice(req, "listing", &["recursive", "top-level"])?;
+    match decode_request(req).and_then(|request| build_plan(request).map_err(PlanError::Rejected)) {
+        Ok(plan) => Ok(plan.into_json()),
+        Err(PlanError::Rejected(rejection)) => Ok(rejection.into_json()),
+        Err(PlanError::InvalidRequest(error)) => Err(error),
+    }
+}
+
+fn decode_request(req: &Value) -> std::result::Result<PlanRequest, PlanError> {
+    let layout = Layout::parse(req)?;
+    let listing = Listing::parse(req)?;
     let existing = choice(req, "existing", &["ask", "resume", "skip", "overwrite"])?;
     let stop = choice(req, "stop", &["immediate", "after-current"])?;
     let require_motion = req["require_motion"].as_bool().unwrap_or(false);
@@ -160,33 +257,32 @@ pub fn request(req: &Value) -> Result<Value> {
         raw.insert("folder_export".into(), json!(folder_export));
     } else {
         raw.entry("folder_export")
-            .or_insert(json!(layout == "mirror"));
+            .or_insert(json!(layout == Layout::Mirror));
     }
     if let Some(data) = req["export_data_files"].as_bool() {
         raw.insert("export_data_files".into(), json!(data));
     }
     let options = ConversionOptions::from_request(&Value::Object(raw));
     let Some(output) = req["output"].as_str().map(PathBuf::from) else {
-        return crate::fail("batch-plan: output is required");
+        return Err(Error::new("batch-plan: output is required").into());
     };
-    let given = req["items"].as_array().cloned().unwrap_or_default();
-    let error = |code: &str, message: &str| {
-        Ok(json!({"items": [], "order": [], "active": [], "total": 0,
-            "error": {"code": code, "message": message}}))
-    };
+    let given = req["items"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
     let mut ids = HashSet::new();
     let mut items: Vec<Item> = Vec::new();
-    for v in &given {
+    for v in given {
         let (Some(id), Some(path)) = (v["id"].as_str(), v["path"].as_str()) else {
-            return crate::fail("batch-plan: every item needs an id and a path");
+            return Err(Error::new("batch-plan: every item needs an id and a path").into());
         };
         if !ids.insert(id.to_owned()) {
-            return error("duplicate-id", id);
+            return Err(PlanError::Rejected(PlanRejection::DuplicateId(id.into())));
         }
-        if layout == "per-item"
+        if layout == Layout::PerItem
             && (id.is_empty() || id == "." || id == ".." || id.contains(['/', '\\']))
         {
-            return error("invalid-id", id);
+            return Err(PlanError::Rejected(PlanRejection::InvalidId(id.into())));
         }
         let path = PathBuf::from(path);
         let row = v
@@ -194,12 +290,10 @@ pub fn request(req: &Value) -> Result<Value> {
             .filter(|r| r.is_object())
             .and_then(row_from_json);
         if row.as_ref().is_some_and(|r| r.source != path) {
-            return error("source-list-changed", SOURCE_LIST_CHANGED);
+            return Err(PlanError::Rejected(PlanRejection::SourceListChanged));
         }
         let version = v.get("version").and_then(version_from_json);
-        let usable = row
-            .as_ref()
-            .is_some_and(|r| r.version.is_some() && r.version == version);
+        let usable = row.as_ref().is_some_and(|r| r.matches_version(version));
         items.push(Item {
             id: id.to_owned(),
             stale: row.is_some() && !usable,
@@ -209,20 +303,48 @@ pub fn request(req: &Value) -> Result<Value> {
             reject: None,
         });
     }
-    let base = match req["base"].as_str() {
-        Some(b) => PathBuf::from(b),
-        None => common_parent(&items.iter().map(|i| i.path.as_path()).collect::<Vec<_>>()),
-    };
+    Ok(PlanRequest {
+        layout,
+        listing,
+        existing,
+        stop,
+        require_motion,
+        options,
+        output,
+        base: req["base"].as_str().map(PathBuf::from),
+        items,
+    })
+}
+
+fn build_plan(mut request: PlanRequest) -> std::result::Result<PlannedBatch, PlanRejection> {
+    let PlanRequest {
+        layout,
+        listing,
+        require_motion,
+        options,
+        output,
+        items,
+        base: supplied_base,
+        ..
+    } = &mut request;
+    let base = supplied_base.take().unwrap_or_else(|| {
+        common_parent(
+            &items
+                .iter()
+                .map(|item| item.path.as_path())
+                .collect::<Vec<_>>(),
+        )
+    });
     let mut seen = HashSet::new();
-    for item in &mut items {
+    for item in items.iter_mut() {
         let name = paths::file_name(&item.path);
         item.relative = match item.path.strip_prefix(&base) {
-            Ok(r) if layout == "mirror" => slash(r),
+            Ok(r) if *layout == Layout::Mirror => slash(r),
             Ok(_) => name.clone(),
             Err(_) => {
                 let s = slash(&item.path);
                 let message = format!("输入文件位于所选目录之外：{s} / {}", slash(&base));
-                return error("outside-base", &message);
+                return Err(PlanRejection::OutsideBase(message));
             }
         };
         let nested = item
@@ -233,11 +355,11 @@ pub fn request(req: &Value) -> Result<Value> {
             Some("duplicate")
         } else if !PHOTO_EXTENSIONS.contains(&paths::extension(&item.path).as_str()) {
             Some("not-photo")
-        } else if listing == "top-level" && nested {
+        } else if *listing == Listing::TopLevel && nested {
             Some("nested")
-        } else if listing == "top-level" && name.starts_with('.') {
+        } else if *listing == Listing::TopLevel && name.starts_with('.') {
             Some("hidden")
-        } else if require_motion {
+        } else if *require_motion {
             match &item.row {
                 None if item.stale => Some("stale-scan"),
                 None => Some("not-scanned"),
@@ -257,150 +379,175 @@ pub fn request(req: &Value) -> Result<Value> {
     let roots: Vec<PathBuf> = kept
         .iter()
         .map(|i| {
-            if layout == "mirror" {
+            if *layout == Layout::Mirror {
                 output.clone()
             } else {
                 output.join(&items[*i].id)
             }
         })
         .collect();
-    let plan = if layout == "per-item" {
+    let plan = if *layout == Layout::PerItem {
         // Each item is its own run: plan it alone (no burst group spans items).
-        per_item(kept.iter().map(|i| &items[*i]).collect(), &roots, &options)
+        per_item(kept.iter().map(|i| &items[*i]).collect(), &roots, options)
     } else {
         batch::plan(
             kept.iter().map(|i| items[*i].path.clone()).collect(),
             kept.iter().map(|i| items[*i].relative.clone()).collect(),
             kept.iter().map(|i| items[*i].row.clone()).collect(),
-            &options,
+            options,
             &roots,
         )
     };
-    let target_of: HashMap<usize, &PathBuf> =
-        plan.active.iter().copied().zip(&plan.targets).collect();
-    let namespace_of: HashMap<_, _> = plan
-        .active
-        .iter()
-        .copied()
-        .zip(&plan.flat_namespaces)
-        .collect();
-    let mut folds = HashMap::new();
-    for (t, ns) in plan.targets.iter().zip(&plan.flat_namespaces) {
-        *folds
-            .entry((t.to_string_lossy().to_lowercase(), ns))
-            .or_insert(0) += 1;
-    }
-    let leader_of: HashMap<usize, usize> = plan
-        .burst_jobs
-        .iter()
-        .flat_map(|(leader, (_, members))| members.iter().map(move |m| (*m, *leader)))
-        .collect();
-    let mut out: Vec<Value> = Vec::new();
-    for (k, i) in kept.iter().enumerate() {
-        let item = &items[*i];
-        let row = plan.rows[k].as_ref();
-        let (classification, action, reason) = match plan.kinds[k] {
-            Kind::Static => ("static", "skip-static", "static"),
-            Kind::StaticHdr => ("static-hdr", "convert", "static-hdr"),
-            Kind::TimeRepair => ("time-repair", "convert", "time-repair"),
-            Kind::BurstLeader => ("burst-leader", "convert", "burst-group"),
-            Kind::BurstFollower => ("burst-follower", "follow", "burst-member"),
-            Kind::Convert => match row {
-                None if item.stale => ("unknown", "inspect", "stale-scan"),
-                None => ("unknown", "inspect", "not-scanned"),
-                Some(r) if r.is_motion => ("motion", "convert", "motion"),
-                Some(_) => ("unknown", "convert", "unconfirmed"),
-            },
-        };
-        let target = target_of
-            .get(&k)
-            .or_else(|| leader_of.get(&k).and_then(|l| target_of.get(l)))
-            .copied();
-        let namespace = namespace_of
-            .get(&k)
-            .or_else(|| leader_of.get(&k).and_then(|l| namespace_of.get(l)))
+    Ok(PlannedBatch {
+        request,
+        base,
+        kept,
+        plan,
+    })
+}
+
+impl PlannedBatch {
+    fn into_json(self) -> Value {
+        let Self {
+            request,
+            base,
+            kept,
+            plan,
+        } = self;
+        let PlanRequest {
+            layout,
+            listing,
+            existing,
+            stop,
+            require_motion,
+            options,
+            output,
+            items,
+            ..
+        } = request;
+        let target_of: HashMap<usize, &PathBuf> =
+            plan.active.iter().copied().zip(&plan.targets).collect();
+        let namespace_of: HashMap<_, _> = plan
+            .active
+            .iter()
             .copied()
-            .and_then(Option::as_deref);
-        let mut names = match plan.kinds[k] {
-            Kind::Convert
-                if options.direction == "to-apple" && row.is_some_and(|r| r.is_motion) =>
-            {
-                names_json(&expected_names(&item.path, &options))
-            }
-            Kind::TimeRepair => json!({"static": paths::file_name(&item.path)}),
-            _ => Value::Null,
+            .zip(&plan.flat_namespaces)
+            .collect();
+        let conflicting = if plan.clash {
+            plan.conflicting_entries()
+        } else {
+            HashSet::new()
         };
-        if let Some(ns) = namespace {
-            let heic = options.direction == "to-android" && options.android.container == "heic";
-            if plan.kinds[k] == Kind::Convert {
-                names = if options.direction == "to-apple" {
-                    json!({"auxiliary":format!("{}.auxiliary.mov", paths::stem(&item.path))})
-                } else {
-                    json!({"motionphoto":super::output::motionphoto_name(&item.path, heic)})
-                };
-            } else if plan.kinds[k] == Kind::BurstLeader || plan.kinds[k] == Kind::BurstFollower {
-                names = json!({"frame":paths::file_name(&item.path)});
-            }
-            if let Some(names) = names.as_object_mut() {
-                for name in names.values_mut() {
-                    *name = json!(super::folder_export::name(ns, name.as_str().unwrap()));
+        let leader_of: HashMap<usize, usize> = plan
+            .burst_jobs
+            .iter()
+            .flat_map(|(leader, (_, members))| members.iter().map(move |m| (*m, *leader)))
+            .collect();
+        let mut out: Vec<Value> = Vec::new();
+        for (k, i) in kept.iter().enumerate() {
+            let item = &items[*i];
+            let row = plan.rows[k].as_ref();
+            let (classification, action, reason) = match plan.kinds[k] {
+                Kind::Static => ("static", "skip-static", "static"),
+                Kind::StaticHdr => ("static-hdr", "convert", "static-hdr"),
+                Kind::TimeRepair => ("time-repair", "convert", "time-repair"),
+                Kind::BurstLeader => ("burst-leader", "convert", "burst-group"),
+                Kind::BurstFollower => ("burst-follower", "follow", "burst-member"),
+                Kind::Convert => match row {
+                    None if item.stale => ("unknown", "inspect", "stale-scan"),
+                    None => ("unknown", "inspect", "not-scanned"),
+                    Some(r) if r.is_motion => ("motion", "convert", "motion"),
+                    Some(_) => ("unknown", "convert", "unconfirmed"),
+                },
+            };
+            let target = target_of
+                .get(&k)
+                .or_else(|| leader_of.get(&k).and_then(|l| target_of.get(l)))
+                .copied();
+            let namespace = namespace_of
+                .get(&k)
+                .or_else(|| leader_of.get(&k).and_then(|l| namespace_of.get(l)))
+                .copied()
+                .and_then(Option::as_deref);
+            let mut names = match plan.kinds[k] {
+                Kind::Convert
+                    if options.direction == "to-apple" && row.is_some_and(|r| r.is_motion) =>
+                {
+                    names_json(&expected_names(&item.path, &options))
+                }
+                Kind::TimeRepair => json!({"static": paths::file_name(&item.path)}),
+                _ => Value::Null,
+            };
+            if let Some(ns) = namespace {
+                let heic = options.direction == "to-android" && options.android.container == "heic";
+                if plan.kinds[k] == Kind::Convert {
+                    names = if options.direction == "to-apple" {
+                        json!({"auxiliary":format!("{}.auxiliary.mov", paths::stem(&item.path))})
+                    } else {
+                        json!({"motionphoto":super::output::motionphoto_name(&item.path, heic)})
+                    };
+                } else if plan.kinds[k] == Kind::BurstLeader || plan.kinds[k] == Kind::BurstFollower
+                {
+                    names = json!({"frame":paths::file_name(&item.path)});
+                }
+                if let Some(names) = names.as_object_mut() {
+                    for name in names.values_mut() {
+                        *name = json!(super::folder_export::name(ns, name.as_str().unwrap()));
+                    }
                 }
             }
+            let mut v = json!({
+                "id": item.id,
+                "path": paths::json(&item.path),
+                "relative": plan.relatives[k],
+                "classification": classification,
+                "action": action,
+                "reason": reason,
+                "target": target.map(|t| paths::json(t)),
+                "expected_names": names,
+                "flat_namespace": namespace,
+                "data_file": if options.export_data_files { namespace.map(|ns| super::folder_export::name(ns, super::output::MANIFEST)) } else { None },
+            });
+            if let Some(l) = leader_of.get(&k) {
+                v["burst_leader"] = json!(items[kept[*l]].id);
+            }
+            if conflicting.contains(&k) {
+                v["clash"] = json!(true);
+            }
+            out.push(v);
         }
-        let mut v = json!({
-            "id": item.id,
-            "path": paths::json(&item.path),
-            "relative": plan.relatives[k],
-            "classification": classification,
-            "action": action,
-            "reason": reason,
-            "target": target.map(|t| paths::json(t)),
-            "expected_names": names,
-            "flat_namespace": namespace,
-            "data_file": if options.export_data_files { namespace.map(|ns| super::folder_export::name(ns, super::output::MANIFEST)) } else { None },
-        });
-        if let Some(l) = leader_of.get(&k) {
-            v["burst_leader"] = json!(items[kept[*l]].id);
+        for item in items.iter().filter(|i| i.reject.is_some()) {
+            out.push(json!({
+                "id": item.id,
+                "path": paths::json(&item.path),
+                "relative": item.relative,
+                "classification": match &item.row {
+                    Some(r) if r.is_motion => "motion",
+                    Some(r) if r.confirmed_static => "static",
+                    _ => "unknown",
+                },
+                "action": "reject",
+                "reason": item.reject,
+                "target": null,
+                "expected_names": null,
+            }));
         }
-        if target_of
-            .get(&k)
-            .is_some_and(|t| folds[&(t.to_string_lossy().to_lowercase(), namespace_of[&k])] > 1)
-        {
-            v["clash"] = json!(true);
-        }
-        out.push(v);
+        let id = |k: &usize| json!(items[kept[*k]].id);
+        json!({
+            "base": paths::json(&base),
+            "output": paths::json(&output),
+            "direction": options.direction,
+            "layout": layout.as_str(),
+            "listing": listing.as_str(),
+            "existing": existing,
+            "stop": stop,
+            "require_motion": require_motion,
+            "order": (0..kept.len()).map(|k| id(&k)).collect::<Vec<_>>(),
+            "active": plan.active.iter().map(id).collect::<Vec<_>>(),
+            "total": plan.total,
+            "items": out,
+            "effective_options": options.json(),
+            "error": if plan.clash { json!({"code": "output-collision", "message": CLASH}) } else { Value::Null },
+        })
     }
-    for item in items.iter().filter(|i| i.reject.is_some()) {
-        out.push(json!({
-            "id": item.id,
-            "path": paths::json(&item.path),
-            "relative": item.relative,
-            "classification": match &item.row {
-                Some(r) if r.is_motion => "motion",
-                Some(r) if r.confirmed_static => "static",
-                _ => "unknown",
-            },
-            "action": "reject",
-            "reason": item.reject,
-            "target": null,
-            "expected_names": null,
-        }));
-    }
-    let id = |k: &usize| json!(items[kept[*k]].id);
-    Ok(json!({
-        "base": paths::json(&base),
-        "output": paths::json(&output),
-        "direction": options.direction,
-        "layout": layout,
-        "listing": listing,
-        "existing": existing,
-        "stop": stop,
-        "require_motion": require_motion,
-        "order": (0..kept.len()).map(|k| id(&k)).collect::<Vec<_>>(),
-        "active": plan.active.iter().map(id).collect::<Vec<_>>(),
-        "total": plan.total,
-        "items": out,
-        "effective_options": options.json(),
-        "error": if plan.clash { json!({"code": "output-collision", "message": CLASH}) } else { Value::Null },
-    }))
 }

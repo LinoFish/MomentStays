@@ -3,15 +3,18 @@
 //! `apple/shared/tests/NativeDriver.swift`, plus `movie` and
 //! `export-auxiliary` (Swift `MotionLive` helpers).
 
-use crate::engine::batch::{self, ExistingOutput, Progress, RunRequest};
+use crate::engine::batch::{self, ExistingOutput, Progress};
 use crate::engine::movie::{self, MovieRequest};
-use crate::engine::options::{AndroidOptions, ConversionOptions};
+use crate::engine::options::AndroidOptions;
 use crate::engine::scanrow::{ScanRow, SourceVersion};
 use crate::engine::{candidates, needs_native, read, still, write, Native, StopToken};
 use crate::{format, sha256_hex, Error, Result};
 use base64::Engine;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+
+mod batch_command;
+pub use batch_command::BatchCommand;
 
 /// Callbacks from a running request to its host.
 pub trait Events: Sync {
@@ -285,6 +288,10 @@ fn respond(
             use crate::engine::decisions::file_export;
             file_export::remaining_request(file_export::system(), req)
         }
+        "file-export-filter-originals" => {
+            use crate::engine::decisions::file_export;
+            file_export::filter_originals_request(file_export::system(), req)
+        }
         "file-export-results" => {
             use crate::engine::decisions::file_export;
             file_export::results_request(file_export::system(), req)
@@ -421,68 +428,7 @@ fn respond(
             };
             Ok(row_json(&row))
         }
-        "batch" => {
-            let mut raw = req.clone();
-            if raw["folder_export"].is_null() {
-                raw["folder_export"] = json!(true);
-            }
-            let options = ConversionOptions::from_request(&raw);
-            let policy = req["existing_output"].as_str().map(|p| match p {
-                "overwrite" => ExistingOutput::Overwrite,
-                "skip" => ExistingOutput::Skip,
-                "resume" => ExistingOutput::Resume,
-                _ => ExistingOutput::Cancel,
-            });
-            let decide = |s: &Path, t: &Path| {
-                events
-                    .existing_output(s, t)
-                    .or(policy)
-                    .unwrap_or(ExistingOutput::Cancel)
-            };
-            let has_decider =
-                policy.is_some() || req["ask_existing_output"].as_bool().unwrap_or(false);
-            let output = path(req, "output")?;
-            let cancel_after = req["cancel_after"].as_u64().map(|n| n as usize);
-            let scan_rows: Option<Vec<ScanRow>> = req["scan_rows"]
-                .as_array()
-                .map(|a| a.iter().filter_map(row_from_json).collect());
-            let outcome = batch::run(
-                native,
-                &RunRequest {
-                    sources: &inputs,
-                    output: &output,
-                    options: &options,
-                    scan_rows: scan_rows.as_deref(),
-                    concurrency: concurrency(req, false, batch::is_heavy_options(&options)),
-                },
-                token,
-                has_decider.then_some(&decide as &(dyn Fn(&Path, &Path) -> ExistingOutput + Sync)),
-                |p| {
-                    events.progress(p);
-                    if cancel_after.is_some_and(|after| p.index >= after) {
-                        token.cancel();
-                    }
-                },
-            )?;
-            let mut result = json!({
-                "counts": outcome.counts,
-                "report": outcome.report.as_ref().map(|r| r.to_string_lossy().into_owned()),
-                "cancelled": outcome.cancelled,
-            });
-            // `outcome`: what the finished rows mean (`batch-outcome`), in
-            // the same call, for a caller that runs one item at a time.
-            if let Some(extra) = req["outcome"].as_object() {
-                let mut o = Value::Object(extra.clone());
-                o["files"] = outcome.report_data["files"].clone();
-                o["counts"] = json!(outcome.counts);
-                o["cancelled"] = json!(outcome.cancelled);
-                result["outcome"] = crate::engine::decisions::batch_outcome::request(&o);
-            }
-            if outcome.report.is_none() || req["include_report_data"].as_bool().unwrap_or(false) {
-                result["report_data"] = outcome.report_data;
-            }
-            Ok(result)
-        }
+        "batch" => batch_command::respond(native, events, token, req, inputs),
         "verify" => {
             let folder = first()?;
             if req["verification"].is_object() {

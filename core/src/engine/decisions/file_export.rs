@@ -37,7 +37,7 @@
 //! `file-export-view`, `library-import-decision`,
 //! `burst-library-recognized`, `delivery-keys` (a list in one call).
 use super::photo_time::{self, Host};
-use crate::{fail, Result};
+use crate::{fail, Error, Result};
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 
@@ -328,6 +328,21 @@ fn str_list(v: &Value) -> Vec<&str> {
 
 pub fn remaining_request(host: &dyn Host, req: &Value) -> Result<Value> {
     Ok(json!({"keep": remaining(host, &req["items"], &req["files"])}))
+}
+
+/// Update the frozen export request while keeping its options and item metadata.
+pub fn filter_originals_request(host: &dyn Host, req: &Value) -> Result<Value> {
+    let mut request = req["request"]
+        .as_object()
+        .cloned()
+        .ok_or_else(|| Error::new("Missing frozen export request"))?;
+    let items = request.get("items").unwrap_or(&Value::Null);
+    let retained: Vec<_> = remaining(host, items, &req["files"])
+        .into_iter()
+        .map(|index| items[index].clone())
+        .collect();
+    request.insert("items".into(), json!(retained));
+    Ok(Value::Object(request))
 }
 
 pub fn results_request(host: &dyn Host, req: &Value) -> Result<Value> {

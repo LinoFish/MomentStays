@@ -47,6 +47,11 @@ impl Default for ScanRow {
 }
 
 impl ScanRow {
+    /// A scan can only be reused when both sides have the same known version.
+    pub(crate) fn matches_version(&self, current: Option<SourceVersion>) -> bool {
+        current.is_some() && self.version == current
+    }
+
     pub fn is_static_hdr(&self) -> bool {
         self.confirmed_static
             && matches!(

@@ -4,7 +4,9 @@ use super::{
     batch::{ExistingOutput, Progress},
     failure, folder_export,
     identity::SourceVersion,
-    io_error, output, paths,
+    io_error,
+    live::pairing::{pair_media, PairIndex},
+    output, paths,
     request::{self, Events},
     Native, StopToken,
 };
@@ -16,6 +18,9 @@ use std::{
     io::{Read, Write},
     path::{Path, PathBuf},
 };
+
+mod job;
+pub use job::OriginalExportJob;
 
 const REVISION: &str = "verified-export-2";
 const RECEIPT: &str = ".momentstays-export.json";
@@ -80,6 +85,9 @@ fn snapshot(source: &Path, token: &StopToken) -> Result<Value> {
     if SourceVersion::read(source) != Some(before) {
         return failure("原片或结果在检查期间变化，请重新检查");
     }
+    snapshot_with_hash(source, before, hash)
+}
+fn snapshot_with_hash(source: &Path, before: SourceVersion, hash: String) -> Result<Value> {
     let name = paths::file_name(source);
     if !safe_name(&name) || name == RECEIPT {
         return failure("导出资源名称无效或保留名称冲突");
@@ -120,8 +128,9 @@ fn inventory(folder: &Path) -> Result<Vec<PathBuf>> {
     files.sort();
     Ok(files)
 }
-fn validate_resources(plan: &Value, token: &StopToken) -> Result<()> {
-    if plan["kind"] == "originals" {
+fn validate_resources(plan: &Value, token: &StopToken, verify_original_hashes: bool) -> Result<()> {
+    let originals = plan["kind"] == "originals";
+    if originals {
         for c in plan["original_checks"]
             .as_array()
             .ok_or_else(|| Error::new("缺少原片资源范围记录"))?
@@ -141,9 +150,11 @@ fn validate_resources(plan: &Value, token: &StopToken) -> Result<()> {
         if !safe_name(name) || name == RECEIPT || !names.insert(name.to_lowercase()) {
             return failure("导出文件名重复或不安全");
         }
+        check(token)?;
         let p = Path::new(text(r, "path")?);
+        let expected = text(r, "sha256")?;
         if SourceVersion::read(p).map(version).as_ref() != Some(&r["version"])
-            || stream(p, None, token)? != text(r, "sha256")?
+            || ((!originals || verify_original_hashes) && stream(p, None, token)? != expected)
         {
             return failure("来源已变化或资源缺失，导出确认已失效");
         }
@@ -177,11 +188,66 @@ fn image_bytes(source: &Path) -> Result<Vec<u8>> {
     }
     super::read(source)
 }
+#[derive(Default)]
+struct OriginalPairing {
+    index: PairIndex,
+    checked_directories: BTreeMap<PathBuf, SourceVersion>,
+}
+
+impl OriginalPairing {
+    fn check_directory(
+        &mut self,
+        parent: &Path,
+        before: SourceVersion,
+        token: &StopToken,
+    ) -> Result<()> {
+        if let Some(previous) = self.checked_directories.get(parent) {
+            return if *previous == before {
+                Ok(())
+            } else {
+                failure("配对范围发生变化")
+            };
+        }
+        let mut total = 0u64;
+        for (index, entry) in std::fs::read_dir(parent)
+            .map_err(|e| io_error(parent, e))?
+            .enumerate()
+        {
+            check(token)?;
+            let path = entry.map_err(|e| io_error(parent, e))?.path();
+            if index >= 100_000 {
+                return failure("配对目录过大，请缩小来源范围");
+            }
+            if ["mov", "mp4"].contains(&paths::extension(&path).as_str()) {
+                let version = SourceVersion::read(&path)
+                    .ok_or_else(|| Error::new("配对候选不可读取或为符号链接"))?;
+                total = total.saturating_add(version.size);
+                if total > 512 << 20 {
+                    return failure("配对视频检查超过安全上限，请隔离完整配对后重试");
+                }
+            }
+        }
+        self.checked_directories
+            .insert(parent.to_path_buf(), before);
+        Ok(())
+    }
+}
+
+fn hash_bytes(bytes: &[u8], token: &StopToken) -> Result<String> {
+    let mut hash = Sha256::new();
+    for chunk in bytes.chunks(1 << 20) {
+        check(token)?;
+        hash.update(chunk);
+    }
+    Ok(crate::hex(&hash.finalize()))
+}
+
 fn original_resources(
     native: &dyn Native,
     item: &Value,
     direction: &str,
     token: &StopToken,
+    pairing: &mut OriginalPairing,
 ) -> Result<(Value, Vec<PathBuf>, Value)> {
     let source = Path::new(text(item, "source")?);
     let row = request::row_from_json(&item["scan_row"])
@@ -206,10 +272,10 @@ fn original_resources(
     let dir_before =
         SourceVersion::read_directory(parent).ok_or_else(|| Error::new("来源目录不可读取"))?;
     let bytes = image_bytes(source)?;
-    let primary = snapshot(source, token)?;
-    if primary["sha256"] != crate::sha256_hex(&bytes) {
-        return failure("图像检查期间原片已变化");
-    }
+    let before = row
+        .version
+        .ok_or_else(|| Error::new("原片扫描版本已失效，请重新扫描"))?;
+    let primary = snapshot_with_hash(source, before, hash_bytes(&bytes, token)?)?;
     let mut frozen = vec![primary];
     if native.image_decodes(&bytes) == Some(false) {
         return failure("原片图像无法完整解码，未原样导出");
@@ -218,34 +284,15 @@ fn original_resources(
     let apple = apple_id.is_some() || (direction == "to-android" && row.is_motion);
     let mut files = vec![source.to_path_buf()];
     if apple {
-        // Bound the existing pairing parser's total sibling movie input.
-        let mut total = 0u64;
-        let mut count = 0;
-        let mut movies = BTreeMap::new();
-        for e in std::fs::read_dir(parent).map_err(|e| io_error(parent, e))? {
-            check(token)?;
-            let e = e.map_err(|e| io_error(parent, e))?;
-            count += 1;
-            if count > 100_000 {
-                return failure("配对目录过大，请缩小来源范围");
-            }
-            if ["mov", "mp4"].contains(&paths::extension(&e.path()).as_str()) {
-                let v = SourceVersion::read(&e.path())
-                    .ok_or_else(|| Error::new("配对候选不可读取或为符号链接"))?;
-                total = total.saturating_add(v.size);
-                if total > 512 << 20 {
-                    return failure("配对视频检查超过安全上限，请隔离完整配对后重试");
-                }
-                movies.insert(paths::normalized(&e.path()), snapshot(&e.path(), token)?);
-            }
+        pairing.check_directory(parent, dir_before, token)?;
+        let (pair, bytes, before) = pair_media(source, &bytes, "auto", &pairing.index, token)?;
+        let before = before.ok_or_else(|| Error::new("配对范围发生变化"))?;
+        let hash = hash_bytes(&bytes, token)?;
+        if SourceVersion::read(&pair.movie) != Some(before) {
+            return failure("配对范围发生变化");
         }
-        let movie = super::live::pairing::pair(source, "auto")?.movie;
-        frozen.push(
-            movies
-                .remove(&paths::normalized(&movie))
-                .ok_or_else(|| Error::new("配对范围发生变化"))?,
-        );
-        files.push(movie);
+        frozen.push(snapshot_with_hash(&pair.movie, before, hash)?);
+        files.push(pair.movie);
     } else {
         let motion = crate::format::parse(&bytes).is_ok() || super::manual::parse(&bytes).is_ok();
         let complete = crate::scan::confirmed_static(&bytes) || motion;
@@ -321,6 +368,7 @@ pub fn plan(native: &dyn Native, token: &StopToken, req: &Value) -> Result<Value
     let mut units: BTreeMap<String, Vec<(Value, Vec<PathBuf>)>> = BTreeMap::new();
     let mut failures = Vec::new();
     let mut seen = HashSet::new();
+    let mut pairing = OriginalPairing::default();
     for item in items {
         if token.is_cancelled() {
             break;
@@ -334,7 +382,8 @@ pub fn plan(native: &dyn Native, token: &StopToken, req: &Value) -> Result<Value
         }
         let result = (|| -> Result<(String, Value, Vec<PathBuf>)> {
             if kind == "originals" {
-                let (burst, files, checks) = original_resources(native, item, direction, token)?;
+                let (burst, files, checks) =
+                    original_resources(native, item, direction, token, &mut pairing)?;
                 let key = burst["group_id"]
                     .as_str()
                     .map(str::to_owned)
@@ -482,7 +531,7 @@ pub fn plan(native: &dyn Native, token: &StopToken, req: &Value) -> Result<Value
                     .collect::<Vec<_>>());
                 p["verification"] = Value::Null;
             }
-            validate_resources(&p, token)?;
+            validate_resources(&p, token, false)?;
             p["signature"] = json!(fingerprint(&p));
             Ok(p)
         })();
@@ -541,7 +590,7 @@ fn execute(
     if !safe_name(name) {
         return failure("导出目标名称无效");
     }
-    validate_resources(plan, token)?;
+    validate_resources(plan, token, false)?;
     let source = Path::new(text(plan, "source")?);
     let input_paths: Vec<_> = resources(plan)?
         .iter()
@@ -555,12 +604,13 @@ fn execute(
         } else {
             None
         };
-        choice.unwrap_or(match req["existing_output"].as_str() {
-            Some("overwrite") => ExistingOutput::Overwrite,
-            Some("resume") => ExistingOutput::Resume,
-            Some("skip") => ExistingOutput::Skip,
-            _ => ExistingOutput::Cancel,
-        })
+        choice
+            .or_else(|| {
+                req["existing_output"]
+                    .as_str()
+                    .and_then(ExistingOutput::parse)
+            })
+            .unwrap_or(ExistingOutput::Cancel)
     };
     if plan["flat"] == true {
         let stage = output::Stage::new(&target)?;
@@ -607,7 +657,7 @@ fn execute(
             }
             files.push((staged, root.join(name)));
         }
-        validate_resources(plan, token)?;
+        validate_resources(plan, token, false)?;
         let status = folder_export::publish(&files, token, decide)?;
         let outputs: Vec<_> = files
             .iter()
@@ -654,7 +704,7 @@ fn execute(
                     }
                 }
                 verify_copy(&target, plan, token)?;
-                validate_resources(plan, token)?;
+                validate_resources(plan, token, true)?;
                 return Ok(
                     json!({"status":"resumed","output":paths::json(&target),"detail":"已校验并复用完整导出，未重新复制"}),
                 );
@@ -670,7 +720,7 @@ fn execute(
         }
     }
     verify_copy(stage.path(), plan, token)?;
-    validate_resources(plan, token)?;
+    validate_resources(plan, token, false)?;
     if plan["export_data_files"] == true {
         super::write_json(plan, &stage.path().join(RECEIPT))?;
     }

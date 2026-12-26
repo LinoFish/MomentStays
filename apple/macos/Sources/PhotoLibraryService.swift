@@ -8,7 +8,7 @@ struct LibraryScope: Codable, Equatable {
     var direction: ConversionDirection
     var version: LibraryVersion
     var networkAllowed: Bool
-    var key: String { "\(albumID ?? "system")|\(direction.rawValue)|\(version.rawValue)" }
+    var key: String { "v2|\(albumID ?? "system")|\(direction.rawValue)|\(version.rawValue)" }
 }
 struct LibraryReadResult {
     var root: URL
@@ -132,7 +132,11 @@ final class PhotoLibraryService {
                     throw Failure(edited ? "缺少完整编辑版配对；未混用原片" : "缺少完整原片资源")
                 }
                 let filename = URL(fileURLWithPath: photo.originalFilename).lastPathComponent
-                guard ["jpg", "jpeg", "heic", "heif"].contains(URL(fileURLWithPath: filename).pathExtension.lowercased()) else { result.skipped += 1; continue }
+                guard ["jpg", "jpeg", "heic", "heif"].contains(URL(fileURLWithPath: filename).pathExtension.lowercased()) else {
+                    result.skipped += 1
+                    try recordInspected(asset.localIdentifier, version: Self.version(asset, edited: edited))
+                    continue
+                }
                 try fm.createDirectory(at: folder, withIntermediateDirectories: true)
                 let image = folder.appendingPathComponent(filename)
                 try read(photo, to: image, network: scope.networkAllowed, token: token)
@@ -151,7 +155,6 @@ final class PhotoLibraryService {
                     // Keep valid motion photos and malformed motion candidates in the queue for an actionable scan reason.
                 }
                 if let date = asset.creationDate { try fm.setAttributes([.modificationDate: date], ofItemAtPath: image.path) }
-                try recordInspected(asset.localIdentifier, version: Self.version(asset, edited: edited))
                 result.urls.append(image)
                 result.origins[image.path] = Self.origin(asset, edited: edited, filename: filename)
                 progress(index + 1, assets.count, "已识别 \(result.urls.count) 张动态候选 · 静态跳过 \(result.skipped)")
@@ -163,7 +166,8 @@ final class PhotoLibraryService {
                 }
             }
         }
-        try flushInspected()
+        do { try flushInspected() }
+        catch { result.warnings.append(error.localizedDescription) }
         if result.urls.isEmpty { try? fm.removeItem(at: result.root) }
         return result
     }
@@ -226,7 +230,7 @@ final class PhotoLibraryService {
         try file.verify()
         _ = try RustCore.engine(["mode":"verify","input":file.folder])
         let fetchOptions = PHFetchOptions(); fetchOptions.includeAllBurstAssets = true
-        var record = store.records()[file.key]
+        var record = try store.record(file.key)
         if record?.assetIDs == nil {
             guard record == nil || (record?.state == "pending" && record?.assetID == nil) else { throw Failure("连拍上次入库状态待核对，未重复创建") }
             if token.isCancelled { throw Failure("入库已停止") }
@@ -348,7 +352,10 @@ final class PhotoLibraryService {
             if !assetsToAdd.isEmpty {
                 do {
                     try change { PHAssetCollectionChangeRequest(for: collection)?.addAssets(assetsToAdd as NSArray) }
-                    albumMemberIDs = fetchAlbumMemberIDs(collection)
+                    let updated = PHAsset.fetchAssets(in: collection, options: nil)
+                    for asset in assetsToAdd where updated.index(of: asset) != NSNotFound {
+                        albumMemberIDs.insert(asset.localIdentifier)
+                    }
                 } catch {
                     addError = error
                 }
@@ -386,7 +393,7 @@ final class PhotoLibraryService {
             progress("导入相册 \(index + 1) / \(task.results.count)")
             do {
                 if file.burst != nil {
-                    let hadAssets = store.records()[file.key]?.assetIDs != nil
+                    let hadAssets = try store.record(file.key)?.assetIDs != nil
                     try importBurst(file,collection:collection,store:store,token:token)
                     if hadAssets { existing += 1 } else { imported += 1 }
                     continue
@@ -398,7 +405,7 @@ final class PhotoLibraryService {
                     // Check historical deliveries too, before any PhotoKit write.
                     _ = try RustCore.engine(["mode":"audio-check","input":file.files[1]])
                 }
-                var record = store.records()[file.key]
+                var record = try store.record(file.key)
                 var asset: PHAsset?
                 if let id = record?.assetID { asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject }
                 let shouldCreate = try LibraryImportPolicy.shouldCreate(record, assetExists: asset != nil)
@@ -466,7 +473,7 @@ final class PhotoLibraryService {
                     flushAlbumBatch()
                 }
             } catch {
-                if file.burst != nil, var record = store.records()[file.key] {
+                if file.burst != nil, var record = try? store.record(file.key) {
                     record.state = "needs-review"; record.message = error.localizedDescription; try? store.save(record)
                 }
                 failures.append(URL(fileURLWithPath: file.source).lastPathComponent + "：" + error.localizedDescription)
@@ -474,7 +481,9 @@ final class PhotoLibraryService {
         }
         flushAlbumBatch()
         let summary = "入库新增 \(imported) · 已有 \(existing) · 未完成 \(failures.count)" + (token.isCancelled ? " · 已停止" : "")
-        let burstMessages = task.results.filter { $0.burst != nil }.compactMap { store.records()[$0.key]?.message }.filter { !$0.isEmpty }
+        let bursts = task.results.filter { $0.burst != nil }
+        let burstRecords = bursts.isEmpty ? [:] : store.records()
+        let burstMessages = bursts.compactMap { burstRecords[$0.key]?.message }.filter { !$0.isEmpty }
         task.importSummary = summary + (burstMessages.isEmpty ? "" : "\n" + burstMessages.joined(separator:"\n")) + (failures.isEmpty ? "" : "\n" + failures.joined(separator: "\n")); try store.save(task)
         return task.importSummary
     }
@@ -490,6 +499,20 @@ final class PhotoLibraryMonitor: NSObject, PHPhotoLibraryChangeObserver {
         super.init(); PHPhotoLibrary.shared().register(self)
     }
     deinit { PHPhotoLibrary.shared().unregisterChangeObserver(self) }
+    func resumePending(from store: DeliveryStore, completion: @escaping (Result<[PHAsset], Error>) -> Void) {
+        changesQueue.async {
+            let result = Result { () -> [PHAsset] in
+                let ids = try store.pendingInspections(scope: self.scope.key)
+                guard !ids.isEmpty else { return [] }
+                var assets: [PHAsset] = []
+                self.fetched.enumerateObjects { asset, _, _ in
+                    if ids.contains(asset.localIdentifier) { assets.append(asset) }
+                }
+                return assets
+            }
+            DispatchQueue.main.async { completion(result) }
+        }
+    }
     func photoLibraryDidChange(_ changeInstance: PHChange) {
         changesQueue.async {
             guard let changes = changeInstance.changeDetails(for: self.fetched) else { return }
