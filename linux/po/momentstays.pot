@@ -5152,7 +5152,7 @@ msgstr ""
 msgid "Choose this run's output location"
 msgstr ""
 
-#: src/model/flow.rs:361 src/ui/run.rs:80
+#: src/model/flow.rs:361 src/ui/run.rs:78
 msgid "Choose an unchanged-export folder"
 msgstr ""
 
@@ -6171,23 +6171,23 @@ msgstr ""
 msgid "Show JSON Report"
 msgstr ""
 
-#: src/ui/run.rs:35
+#: src/ui/run.rs:33
 msgid "_Select"
 msgstr ""
 
-#: src/ui/run.rs:45 src/ui/sources.rs:35
+#: src/ui/run.rs:43 src/ui/sources.rs:35
 msgid "This folder cannot be opened as a local folder."
 msgstr ""
 
-#: src/ui/run.rs:65
+#: src/ui/run.rs:63
 msgid "Choose Output Folder"
 msgstr ""
 
-#: src/ui/run.rs:301
+#: src/ui/run.rs:260
 msgid "The conversion stopped unexpectedly."
 msgstr ""
 
-#: src/ui/run.rs:361
+#: src/ui/run.rs:320
 #, python-brace-format
 msgid "Results are in “{folder}”."
 msgstr ""

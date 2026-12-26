@@ -5158,7 +5158,7 @@ msgstr "只选择本轮处理特性，转换方向在第一步更改"
 msgid "Choose this run's output location"
 msgstr "请选择本轮输出位置"
 
-#: src/model/flow.rs:361 src/ui/run.rs:80
+#: src/model/flow.rs:361 src/ui/run.rs:78
 msgid "Choose an unchanged-export folder"
 msgstr "请选择原样导出目录"
 
@@ -6177,23 +6177,23 @@ msgstr "显示结果"
 msgid "Show JSON Report"
 msgstr "显示 JSON 报告"
 
-#: src/ui/run.rs:35
+#: src/ui/run.rs:33
 msgid "_Select"
 msgstr "选择(_S)"
 
-#: src/ui/run.rs:45 src/ui/sources.rs:35
+#: src/ui/run.rs:43 src/ui/sources.rs:35
 msgid "This folder cannot be opened as a local folder."
 msgstr "无法将此文件夹作为本地文件夹打开。"
 
-#: src/ui/run.rs:65
+#: src/ui/run.rs:63
 msgid "Choose Output Folder"
 msgstr "选择输出文件夹"
 
-#: src/ui/run.rs:301
+#: src/ui/run.rs:260
 msgid "The conversion stopped unexpectedly."
 msgstr "转换意外中止。"
 
-#: src/ui/run.rs:361
+#: src/ui/run.rs:320
 #, python-brace-format
 msgid "Results are in “{folder}”."
 msgstr "结果已保存到“{folder}”。"
