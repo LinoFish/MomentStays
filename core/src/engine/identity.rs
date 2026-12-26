@@ -2,8 +2,8 @@
 use std::path::Path;
 
 /// Batch-local identity of a file: device, inode, size, modification and
-/// change times (Swift `SourceVersion`, from `lstat`). Never persisted.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// change times (Swift `SourceVersion`, from `lstat`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SourceVersion {
     pub device: u64,
     pub inode: u64,

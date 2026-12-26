@@ -179,6 +179,12 @@ pub fn inspect(file: &Path, data: &[u8]) -> Option<Value> {
 
 /// Group only evidence already supplied by scan. O(n log n), no image reread.
 pub fn plans(rows: &[super::scanrow::ScanRow]) -> Vec<Value> {
+    plans_from_rows(rows)
+}
+
+pub(super) fn plans_from_rows<'a>(
+    rows: impl IntoIterator<Item = &'a super::scanrow::ScanRow>,
+) -> Vec<Value> {
     let mut groups: BTreeMap<String, Vec<&super::scanrow::ScanRow>> = BTreeMap::new();
     for row in rows {
         if let Some(id) = row.burst.as_ref().and_then(|v| v["group_id"].as_str()) {
@@ -508,6 +514,38 @@ pub fn convert_with_hdr_and_time_policy(
     exif_file_times: bool,
     photo_time: Option<&Value>,
 ) -> Result<Value> {
+    convert_package(
+        native,
+        plan,
+        selected,
+        choice,
+        target,
+        token,
+        overwrite,
+        legacy_hdr,
+        honor_ehdr,
+        exif_file_times,
+        photo_time,
+        false,
+    )
+    .map(output::ConversionOutput::into_report)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn convert_package(
+    native: &dyn Native,
+    plan: &Value,
+    selected: &[PathBuf],
+    choice: Choice<'_>,
+    target: &Path,
+    token: &StopToken,
+    overwrite: bool,
+    legacy_hdr: bool,
+    honor_ehdr: bool,
+    exif_file_times: bool,
+    photo_time: Option<&Value>,
+    retain_file_versions: bool,
+) -> Result<output::ConversionOutput> {
     let google = plan["source_format"] == "google-burst";
     let format = source_format(plan);
     let revision = revision(format)?;
@@ -613,9 +651,9 @@ pub fn convert_with_hdr_and_time_policy(
         if token.is_cancelled() {
             return failure("已停止");
         }
-        return Ok(
-            json!({"processing_kind":processing_kind,"status":"resumed","source":paths::json(&all[0]),"output":paths::json(target),"output_files":m["output_files"],"burst":m["burst"],"hdr":m["hdr"],"detail":format!("已校验复用；{}",super::hdr::summary(&m["hdr"])),"processing_detail":if processing_kind == "original-copy" {"独立照片原样输出已校验复用；未转换连拍标记"} else {"整组文件已校验；图库成组状态需单独回查"}}),
-        );
+        return Ok(output::ConversionOutput::resumed(
+            json!({"processing_kind":processing_kind,"source":paths::json(&all[0]),"output":paths::json(target),"output_files":m["output_files"],"burst":m["burst"],"hdr":m["hdr"],"detail":format!("已校验复用；{}",super::hdr::summary(&m["hdr"])),"processing_detail":if processing_kind == "original-copy" {"独立照片原样输出已校验复用；未转换连拍标记"} else {"整组文件已校验；图库成组状态需单独回查"}}),
+        ));
     }
     let stage = output::Stage::new(target)?;
     let mut names = BTreeMap::new();
@@ -715,7 +753,7 @@ pub fn convert_with_hdr_and_time_policy(
         paired_video: None,
         burst_members: Some(&member_versions),
     };
-    output::publish_checked(
+    let package = output::publish_package(
         native,
         &stage,
         target,
@@ -725,10 +763,12 @@ pub fn convert_with_hdr_and_time_policy(
         token,
         overwrite,
         true,
+        retain_file_versions,
     )?;
-    Ok(
-        json!({"processing_kind":processing_kind,"status":"converted","source":paths::json(&all[0]),"output":paths::json(target),"output_files":names,"burst":burst,"hdr":hdr,"detail":format!("{}；{}",if processing_kind == "original-copy" {"独立照片原样输出；未转换连拍标记"} else {"连拍整组已生成并校验；图库成组需单独回查"},hdr["reason"].as_str().unwrap_or("")),"processing_detail":if processing_kind == "original-copy" {"独立照片原样输出；未转换连拍标记"} else {"连拍整组文件已生成并校验；图库成组状态需单独回查"}}),
-    )
+    Ok(output::ConversionOutput::published(
+        json!({"processing_kind":processing_kind,"source":paths::json(&all[0]),"output":paths::json(target),"output_files":names,"burst":burst,"hdr":hdr,"detail":format!("{}；{}",if processing_kind == "original-copy" {"独立照片原样输出；未转换连拍标记"} else {"连拍整组已生成并校验；图库成组需单独回查"},hdr["reason"].as_str().unwrap_or("")),"processing_detail":if processing_kind == "original-copy" {"独立照片原样输出；未转换连拍标记"} else {"连拍整组文件已生成并校验；图库成组状态需单独回查"}}),
+        package,
+    ))
 }
 
 /// Called by the existing manifest verifier, including delivery and resume.

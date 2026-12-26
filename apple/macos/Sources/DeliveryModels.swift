@@ -119,11 +119,10 @@ enum FileExportDecisions {
 enum FileExportRequest {
     static func remainingOriginals(_ record: FileExportRecord, outcome: BatchOutcome) throws -> FileExportRecord {
         var record = record
-        var request = try JSONSerialization.jsonObject(with:record.request) as? [String:Any] ?? [:]
-        let items = request["items"] as? [[String:Any]] ?? []
-        let keep = try RustCore.engine(["mode":"file-export-remaining","items":items,"files":outcome.reportData["files"] ?? NSNull()])["keep"] as? [Int] ?? []
-        request["items"] = keep.filter { items.indices.contains($0) }.map { items[$0] }
-        record.request = try JSONSerialization.data(withJSONObject:request,options:.sortedKeys)
+        let request = try JSONSerialization.jsonObject(with:record.request)
+        let filtered = try RustCore.engine(["mode":"file-export-filter-originals",
+            "request":request,"files":outcome.reportData["files"] ?? NSNull()])
+        record.request = try JSONSerialization.data(withJSONObject:filtered,options:.sortedKeys)
         return record
     }
     static func originals(_ rows: [ScanRow], direction: ConversionDirection, photos: Set<String>, folderExport: Bool = true, exportDataFiles: Bool = false) -> [String:Any] {
@@ -240,6 +239,12 @@ final class DeliveryStore {
               let raw = reply["records"] else { return [:] }
         return (try? decodeDeliveryJSON([String: LibraryImportRecord].self, from: raw)) ?? [:]
     }
+    func record(_ key: String) throws -> LibraryImportRecord? {
+        let reply = try RustCore.deliveryStore(["action":"record","root":root.path,"key":key])
+        guard let raw = reply["record"] else { throw Failure("无法读取图库去重记录") }
+        if raw is NSNull { return nil }
+        return try decodeDeliveryJSON(LibraryImportRecord.self, from: raw)
+    }
     func save(_ record: LibraryImportRecord) throws {
         _ = try RustCore.deliveryStore(["action":"save-record","root":root.path,"record":try encodeDeliveryJSON(record)])
     }
@@ -256,6 +261,14 @@ final class DeliveryStore {
         let reply = try RustCore.deliveryStore(["action":"inspection-versions", "root":root.path, "ids":ids, "scope":scope])
         guard let versions = reply["versions"] as? [String: String] else { throw Failure("无法读取图库检查记录") }
         return versions
+    }
+    func queueInspections(_ versions: [String: String], scope: String) throws {
+        _ = try RustCore.deliveryStore(["action":"queue-inspections","root":root.path,"scope":scope,"versions":versions])
+    }
+    func pendingInspections(scope: String) throws -> Set<String> {
+        let reply = try RustCore.deliveryStore(["action":"pending-inspections","root":root.path,"scope":scope])
+        guard let ids = reply["ids"] as? [String] else { throw Failure("无法恢复图库待处理记录") }
+        return Set(ids)
     }
     func inspectionVersion(_ id: String, scope: String) -> String? {
         guard let reply = try? RustCore.deliveryStore(["action":"inspection-version","root":root.path,"id":id,"scope":scope]) else { return nil }

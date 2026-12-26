@@ -1225,6 +1225,17 @@ workspace_state.original_export_skipped	Skipped	已跳过
 workspace_state.original_export_failed	Failed	失败
 workspace_state.sources_count_label	{p1} files/folders	{p1} 个文件／文件夹
 workspace_state.multi_source_label	Multiple sources · {p1} items	多处来源 · {p1} 项
+export.recovery_read_failed	Cannot read the export recovery record: {e}	无法读取导出恢复记录：{e}
+export.recovery_invalid_filename	The export recovery record contains an invalid filename	导出恢复记录中的文件名无效
+export.recovery_destination_changed	A destination changed during export recovery. The backup is in {p1}	导出恢复遇到已变化的目标，备份保留在 {p1}
+export.recovery_original_missing	An original file is missing during export recovery. The backup is in {p1}	导出恢复缺少原文件，备份保留在 {p1}
+export.invalid_destination_folder	The export destination folder is invalid	导出目标目录无效
+export.group_requires_one_folder	Export files in the same group must be in one folder	同组导出文件必须位于同一目录
+export.group_duplicate_filename	Export files in the same group have duplicate names	同组导出文件名重复
+export.destination_changed_before_publish	An existing output changed before publication and was kept	已有输出在发布前变化，未覆盖
+export.staged_changed_before_publish	A staged file changed before publication	暂存文件在发布前变化
+pairing.stopped	Pairing stopped	已停止配对
+pairing.video_changed	The paired video changed. Scan again	配对视频已变化，请重新扫描
 join.newline	{first}\n{rest}	{first}\n{rest}
 join.semicolon	{first}; {rest}	{first}；{rest}
 join.middle_dot	{first} · {rest}	{first} · {rest}

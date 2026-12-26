@@ -107,6 +107,23 @@ pub fn convert(
     overwrite: bool,
     _timings: &Timings,
 ) -> Result<Value> {
+    convert_package(
+        native, source, target, options, token, overwrite, _timings, false,
+    )
+    .map(output::ConversionOutput::into_report)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn convert_package(
+    native: &dyn Native,
+    source: &Path,
+    target: &Path,
+    options: &crate::engine::options::ConversionOptions,
+    token: &StopToken,
+    overwrite: bool,
+    _timings: &Timings,
+    retain_file_versions: bool,
+) -> Result<output::ConversionOutput> {
     let source_version = SourceVersion::read(source);
     let data = read_mapped(source)?;
     let hash = sha256_hex(&data);
@@ -123,9 +140,9 @@ pub fn convert(
         if token.is_cancelled() {
             return failure("已停止");
         }
-        return Ok(
-            json!({"status":"resumed","source":paths::json(source),"output":paths::json(target),"output_files":m["output_files"],"hdr":m["hdr"],"verification":m,"detail":format!("实况已复用；{}",hdr::summary(&m["hdr"]))}),
-        );
+        return Ok(output::ConversionOutput::resumed(
+            json!({"source":paths::json(source),"output":paths::json(target),"output_files":m["output_files"],"hdr":m["hdr"],"verification":m,"detail":format!("实况已复用；{}",hdr::summary(&m["hdr"]))}),
+        ));
     }
     if token.is_cancelled() {
         return failure("已停止");
@@ -255,7 +272,7 @@ pub fn convert(
         source: source_version,
         ..Default::default()
     };
-    output::publish_checked(
+    let package = output::publish_package(
         native,
         &stage,
         target,
@@ -265,8 +282,10 @@ pub fn convert(
         token,
         overwrite,
         options.export_data_files,
+        retain_file_versions,
     )?;
-    Ok(
-        json!({"status":"converted","source":paths::json(source),"output":paths::json(target),"output_files":m["output_files"],"verification":m,"hdr":report,"detail":format!("荣耀 → Google 实况已转换；{}",hdr::summary(&report))}),
-    )
+    Ok(output::ConversionOutput::published(
+        json!({"source":paths::json(source),"output":paths::json(target),"output_files":m["output_files"],"verification":m,"hdr":report,"detail":format!("荣耀 → Google 实况已转换；{}",hdr::summary(&report))}),
+        package,
+    ))
 }

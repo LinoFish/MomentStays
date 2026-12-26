@@ -452,6 +452,23 @@ pub fn convert(
     overwrite: bool,
     timings: &Timings,
 ) -> Result<Value> {
+    convert_package(
+        native, source, target, options, token, overwrite, timings, false,
+    )
+    .map(output::ConversionOutput::into_report)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn convert_package(
+    native: &dyn Native,
+    source: &Path,
+    target: &Path,
+    options: &ConversionOptions,
+    token: &StopToken,
+    overwrite: bool,
+    timings: &Timings,
+    retain_file_versions: bool,
+) -> Result<output::ConversionOutput> {
     let source_version = SourceVersion::read(source);
     if !overwrite && target.exists() {
         let hash = hash_file(source)?;
@@ -462,9 +479,9 @@ pub fn convert(
         {
             return failure("已有输出的来源或设置不同，请选择覆盖或跳过");
         }
-        return Ok(
-            json!({"status": "resumed", "source": source.to_string_lossy(), "output": target.to_string_lossy(), "detail": "已校验 Google → 荣耀结果，跳过重复转换"}),
-        );
+        return Ok(output::ConversionOutput::resumed(
+            json!({"source": source.to_string_lossy(), "output": target.to_string_lossy(), "detail": "已校验 Google → 荣耀结果，跳过重复转换"}),
+        ));
     }
     if token.is_cancelled() {
         return failure("已停止");
@@ -505,7 +522,7 @@ pub fn convert(
         source: source_version,
         ..Default::default()
     };
-    output::publish_checked(
+    let package = output::publish_package(
         native,
         &stage,
         target,
@@ -515,15 +532,18 @@ pub fn convert(
         token,
         overwrite,
         options.export_data_files,
+        retain_file_versions,
     )?;
-    Ok(json!({
-        "status": "converted",
-        "source": source.to_string_lossy(),
-        "output": target.to_string_lossy(),
-        "output_files": {"motionphoto": name},
-        "timing": timing,
-        "hdr": hdr,
-        "detail": "Google → 荣耀：已无损保留原视频和源封面并校验",
-        "verification": manifest,
-    }))
+    Ok(output::ConversionOutput::published(
+        json!({
+            "source": source.to_string_lossy(),
+            "output": target.to_string_lossy(),
+            "output_files": {"motionphoto": name},
+            "timing": timing,
+            "hdr": hdr,
+            "detail": "Google → 荣耀：已无损保留原视频和源封面并校验",
+            "verification": manifest,
+        }),
+        package,
+    ))
 }

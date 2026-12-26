@@ -851,6 +851,7 @@ pub fn scan(app: &Shared, preserving_results: bool) {
     let sources = app.sources.borrow().paths();
     if sources.is_empty() {
         app.scanning.set(false);
+        app.progress.borrow_mut().take();
         app.scan_complete.set(false);
         app.queue.borrow_mut().clear();
         app.groups.borrow_mut().clear();
@@ -869,40 +870,63 @@ pub fn scan(app: &Shared, preserving_results: bool) {
     let cache = app.cache.clone();
     let token = Arc::new(StopToken::new());
     *app.scan_token.borrow_mut() = Some(token.clone());
+    let progress = Arc::new(engine::SharedProgress::default());
+    *app.progress.borrow_mut() = Some(Default::default());
+    let a = app.clone();
+    let scan_progress = progress.clone();
+    let had_rows = !app.queue.borrow().is_empty();
+    let poll = glib::timeout_add_local(std::time::Duration::from_millis(120), move || {
+        if a.scan_generation.get() != generation {
+            return glib::ControlFlow::Continue;
+        }
+        if let Some(rows) = scan_progress.take_scan_preview() {
+            if !had_rows {
+                a.queue.borrow_mut().replace(rows, direction, false);
+                super::sync(&a);
+            }
+        }
+        let snap = scan_progress.snapshot();
+        if a.progress.borrow().as_ref() != Some(&snap) {
+            *a.progress.borrow_mut() = Some(snap);
+            super::window::sync(&a);
+        }
+        glib::ControlFlow::Continue
+    });
     let a = app.clone();
     glib::spawn_future_local(async move {
         let tok = token.clone();
         let reply = gio::spawn_blocking(move || -> Result<(Vec<Value>, Vec<Value>), String> {
-            let rows = engine::scan_cached(
-                &cache,
-                &sources,
-                direction.engine(),
-                Arc::default(),
-                tok.clone(),
-            )?;
-            let groups =
-                if direction.supports_burst() && rows.iter().any(|r| r["burst"].is_object()) {
-                    engine::run(
-                        &json!({"mode": "burst-plan", "scan_rows": rows}),
-                        Arc::default(),
-                        tok,
-                    )
-                    .map(|v| v["groups"].as_array().cloned().unwrap_or_default())
-                    .unwrap_or_default()
-                } else {
-                    Vec::new()
-                };
+            let rows =
+                engine::scan_cached(&cache, &sources, direction.engine(), progress, tok.clone())?;
+            let groups = if !tok.is_cancelled()
+                && direction.supports_burst()
+                && rows.iter().any(|r| r["burst"].is_object())
+            {
+                engine::run(
+                    &json!({"mode": "burst-plan", "scan_rows": rows}),
+                    Arc::default(),
+                    tok,
+                )
+                .map(|v| v["groups"].as_array().cloned().unwrap_or_default())?
+            } else {
+                Vec::new()
+            };
             Ok((rows, groups))
         })
         .await
         .unwrap_or_else(|_| Err(gettext("The scan stopped unexpectedly.")));
+        poll.remove();
         if a.scan_generation.get() != generation {
             return;
         }
         a.scanning.set(false);
+        a.progress.borrow_mut().take();
         a.scan_token.borrow_mut().take();
         let cancelled = token.is_cancelled();
         match reply {
+            Ok(_) if cancelled && had_rows => {
+                a.scan_complete.set(false);
+            }
             Ok((rows, groups)) => {
                 a.scan_complete.set(!cancelled);
                 a.queue
@@ -934,11 +958,9 @@ pub fn scan(app: &Shared, preserving_results: bool) {
             }
             Err(message) => {
                 a.scan_complete.set(false);
-                a.queue.borrow_mut().clear();
-                a.groups.borrow_mut().clear();
-                a.groups_revision
-                    .set(a.groups_revision.get().wrapping_add(1));
-                a.toast(&message);
+                if !cancelled {
+                    a.toast(&message);
+                }
             }
         }
         super::sync(&a);

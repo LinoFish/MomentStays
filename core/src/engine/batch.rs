@@ -2,6 +2,7 @@
 //! Single-item workflows and output integrity have independent owners.
 use crate::engine::live::{pairing as android, to_android, transfer};
 use crate::engine::options::ConversionOptions;
+use crate::engine::output::ItemStatus;
 use crate::engine::paths::{self, json as s};
 use crate::engine::scanrow::{self, ScanRow, SourceVersion};
 use crate::engine::{decisions::scheduling, folder_export};
@@ -194,13 +195,16 @@ pub fn scan(
     let mut last = Instant::now() - std::time::Duration::from_secs(1);
     let total = entries.len();
     let mut completed = 0;
+    let pair_index = android::PairIndex::default();
     perform(
         &entries,
         concurrency.unwrap_or_else(|| worker_limit(true)),
         false,
         token,
         |i| match direction {
-            "to-android" => android::scan_file_with_native(native, &entries[i], &relatives[i]),
+            "to-android" => {
+                android::scan_indexed(native, &entries[i], &relatives[i], &pair_index, token)
+            }
             "honor-to-google" => {
                 super::live::honor_to_google::scan_file(native, &entries[i], &relatives[i])
             }
@@ -234,6 +238,27 @@ pub enum ExistingOutput {
     Cancel,
 }
 
+impl ExistingOutput {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "resume" => Some(Self::Resume),
+            "skip" => Some(Self::Skip),
+            "overwrite" => Some(Self::Overwrite),
+            "cancel" => Some(Self::Cancel),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Resume => "resume",
+            Self::Skip => "skip",
+            Self::Overwrite => "overwrite",
+            Self::Cancel => "cancel",
+        }
+    }
+}
+
 /// Swift `BatchProgress`.
 #[derive(Clone, Debug)]
 pub struct Progress {
@@ -251,6 +276,20 @@ pub struct Outcome {
     pub report: Option<PathBuf>,
     pub report_data: Value,
     pub cancelled: bool,
+}
+
+impl Outcome {
+    pub fn into_json(self, include_report_data: bool) -> Value {
+        let mut reply = json!({
+            "counts": self.counts,
+            "report": self.report.as_ref().map(|path| path.to_string_lossy()),
+            "cancelled": self.cancelled,
+        });
+        if include_report_data || self.report.is_none() {
+            reply["report_data"] = self.report_data;
+        }
+        reply
+    }
 }
 
 pub struct RunRequest<'a> {
@@ -328,6 +367,15 @@ pub const CLASH: &str = "多个来源映射到同一输出路径，请分批转�
 pub const SOURCE_LIST_CHANGED: &str = "来源清单已变化，请重新扫描后转换";
 
 impl Plan {
+    /// Original entry indices with conflicting outputs. Followers have no
+    /// independent output and are omitted.
+    pub(crate) fn conflicting_entries(&self) -> HashSet<usize> {
+        conflicting_output_offsets(&self.targets, &self.flat_namespaces)
+            .into_iter()
+            .map(|offset| self.active[offset])
+            .collect()
+    }
+
     /// The entry whose size reserves budget for active item `offset`: a
     /// burst group runs its frames one by one, so it reserves for its
     /// largest member (the last one among equals; unreadable = largest).
@@ -343,6 +391,32 @@ impl Plan {
             .copied()
             .unwrap_or(i)
     }
+}
+
+/// Case-insensitive target identity. Outputs sharing a flat directory
+/// conflict only when they also share a namespace.
+fn conflicting_output_offsets(
+    targets: &[PathBuf],
+    namespaces: &[Option<String>],
+) -> HashSet<usize> {
+    let mut first_seen = HashMap::with_capacity(targets.len());
+    let mut conflicts = HashSet::new();
+    for (offset, (target, namespace)) in targets.iter().zip(namespaces).enumerate() {
+        let key = (
+            target.to_string_lossy().to_lowercase(),
+            namespace.as_deref(),
+        );
+        match first_seen.entry(key) {
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                entry.insert(offset);
+            }
+            std::collections::hash_map::Entry::Occupied(entry) => {
+                conflicts.insert(*entry.get());
+                conflicts.insert(offset);
+            }
+        }
+    }
+    conflicts
 }
 
 /// The package suffix of an ordinary entry.
@@ -383,15 +457,17 @@ pub fn plan(
     }
     // Group work is admitted to the same queue as live/HDR items. A group leader
     // owns the transaction; per-member results are emitted only after publication.
-    let inspected: Vec<ScanRow> = rows.iter().flatten().cloned().collect();
     let plans = if options.burst_plans.is_empty() {
-        crate::engine::burst::plans(&inspected)
+        crate::engine::burst::plans_from_rows(rows.iter().flatten())
     } else {
         options.burst_plans.clone()
     };
-    let by_group: HashMap<String, Value> = plans
+    let mut by_group: HashMap<String, Value> = plans
         .into_iter()
-        .filter_map(|p| p["id"].as_str().map(|id| (id.to_owned(), p.clone())))
+        .filter_map(|plan| {
+            let id = plan["id"].as_str()?.to_owned();
+            Some((id, plan))
+        })
         .collect();
     let mut grouped: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for (i, row) in rows.iter().enumerate() {
@@ -405,12 +481,12 @@ pub fn plan(
     }
     let mut burst_jobs: HashMap<usize, (Value, Vec<usize>)> = HashMap::new();
     for (id, indices) in grouped {
-        if let Some(plan) = by_group.get(&id) {
+        if let Some(plan) = by_group.remove(&id) {
             for j in indices.iter().skip(1) {
                 kinds[*j] = Kind::BurstFollower;
             }
             kinds[indices[0]] = Kind::BurstLeader;
-            burst_jobs.insert(indices[0], (plan.clone(), indices));
+            burst_jobs.insert(indices[0], (plan, indices));
         }
     }
     let statics: Vec<usize> = (0..entries.len())
@@ -478,12 +554,7 @@ pub fn plan(
             }
         })
         .collect();
-    let folded: HashSet<_> = targets
-        .iter()
-        .zip(&flat_namespaces)
-        .map(|(path, namespace)| (path.to_string_lossy().to_lowercase(), namespace))
-        .collect();
-    let clash = folded.len() != targets.len();
+    let clash = !conflicting_output_offsets(&targets, &flat_namespaces).is_empty();
     Plan {
         entries,
         relatives,
@@ -506,15 +577,17 @@ fn inspect_file(
     direction: &str,
     file: &Path,
     relative: &str,
-    cached: Option<&&ScanRow>,
+    cached: Option<&ScanRow>,
+    pair_index: &android::PairIndex,
+    token: &StopToken,
 ) -> ScanRow {
     if let Some(cached) = cached {
-        if cached.version.is_some() && cached.version == SourceVersion::read(file) {
-            return (*cached).clone();
+        if cached.matches_version(SourceVersion::read(file)) {
+            return cached.clone();
         }
     }
     if direction == "to-android" {
-        android::scan_file_with_native(native, file, relative)
+        android::scan_indexed(native, file, relative, pair_index, token)
     } else if direction == "honor-to-google" {
         super::live::honor_to_google::scan_file(native, file, relative)
     } else if direction == "android-to-android" {
@@ -559,6 +632,7 @@ pub fn run(
         .iter()
         .map(|r| (paths::normalized(&r.source), r))
         .collect();
+    let pair_index = android::PairIndex::default();
     let mut inspected: Vec<Option<ScanRow>> = vec![None; entries.len()];
     perform(
         &entries,
@@ -571,7 +645,9 @@ pub fn run(
                 &options.direction,
                 &entries[i],
                 &relatives[i],
-                snapshot.get(&entries[i]),
+                snapshot.get(&entries[i]).copied(),
+                &pair_index,
+                token,
             )
         },
         |i, row| inspected[i] = Some(row),
@@ -579,7 +655,7 @@ pub fn run(
     let roots = vec![destination.clone(); entries.len()];
     let plan = plan(entries, relatives, inspected, options, &roots);
     let planned = crate::engine::uptime(started);
-    execute(
+    execute_indexed(
         native,
         &plan,
         &Execution {
@@ -590,6 +666,7 @@ pub fn run(
             enumerated,
             planned,
         },
+        &pair_index,
         token,
         existing_output,
         progress,
@@ -616,6 +693,26 @@ pub fn execute(
     ctx: &Execution,
     token: &StopToken,
     existing_output: Option<&(dyn Fn(&Path, &Path) -> ExistingOutput + Sync)>,
+    progress: impl FnMut(&Progress) + Send,
+) -> Result<Outcome> {
+    execute_indexed(
+        native,
+        plan,
+        ctx,
+        &android::PairIndex::default(),
+        token,
+        existing_output,
+        progress,
+    )
+}
+
+fn execute_indexed(
+    native: &dyn Native,
+    plan: &Plan,
+    ctx: &Execution,
+    pair_index: &android::PairIndex,
+    token: &StopToken,
+    existing_output: Option<&(dyn Fn(&Path, &Path) -> ExistingOutput + Sync)>,
     mut progress: impl FnMut(&Progress) + Send,
 ) -> Result<Outcome> {
     let options = ctx.options;
@@ -633,8 +730,10 @@ pub fn execute(
             .map(|k| (k.to_string(), 0))
             .collect();
     for i in &plan.statics {
-        results.insert(*i, json!({"status": "skipped", "classification": "static", "source": s(&entries[*i]), "detail": "静态照片，已跳过"}));
-        *counts.entry("skipped".into()).or_default() += 1;
+        results.insert(*i, ItemStatus::Skipped.into_report(json!({"classification": "static", "source": s(&entries[*i]), "detail": "静态照片，已跳过"})));
+        *counts
+            .entry(ItemStatus::Skipped.as_str().into())
+            .or_default() += 1;
         progress(&Progress {
             index: 0,
             total,
@@ -686,7 +785,7 @@ pub fn execute(
                 .transpose()
             {
                 Ok(stage) => stage,
-                Err(e) => return json!({"status":"failed","source":s(file),"detail":e.0}),
+                Err(e) => return (ItemStatus::Failed, json!({"source":s(file),"detail":e.0})),
             };
             let staged_target = stage.as_ref().map(|s| s.path().join("result"));
             let target = staged_target.as_ref().unwrap_or(destination);
@@ -708,7 +807,10 @@ pub fn execute(
                     wait = waiting.elapsed().as_secs_f64();
                     match decision {
                         ExistingOutput::Skip => {
-                            return json!({"status": "skipped", "source": s(file), "output": s(target), "detail": "输出已存在，已按选择跳过；已有文件未改动", "decision_wait_seconds": wait})
+                            return (
+                                ItemStatus::Skipped,
+                                json!({"source": s(file), "output": s(target), "detail": "输出已存在，已按选择跳过；已有文件未改动", "decision_wait_seconds": wait}),
+                            )
                         }
                         ExistingOutput::Overwrite => overwrite = true,
                         ExistingOutput::Resume => {}
@@ -717,7 +819,7 @@ pub fn execute(
                 }
             }
             if token.is_cancelled() {
-                return json!({"status": "cancelled"});
+                return (ItemStatus::Cancelled, Value::Null);
             }
             let began = Instant::now();
             let timings = Timings::default();
@@ -728,6 +830,7 @@ pub fn execute(
             } else {
                 options
             };
+            let retain_file_versions = namespace.is_some();
             let outcome = if let Some((bplan, indices)) = burst_jobs.get(&active[offset]) {
                 let id = bplan["id"].as_str().unwrap_or("");
                 let choice = options.burst_choices.get(id);
@@ -743,7 +846,7 @@ pub fn execute(
                 } else if invalid_choice {
                     failure("连拍成员版本变化，代表帧或独立导出确认已失效")
                 } else {
-                    crate::engine::burst::convert_with_hdr_and_time_policy(
+                    crate::engine::burst::convert_package(
                         native,
                         bplan,
                         &selected,
@@ -758,56 +861,108 @@ pub fn execute(
                         options.honor_ehdr,
                         options.exif_file_times,
                         options.photo_time.as_ref(),
+                        retain_file_versions,
                     )
                 }
             } else if kind == Kind::TimeRepair {
-                crate::engine::static_time::convert(native, file, target, options, token, overwrite)
+                crate::engine::static_time::convert_package(
+                    native,
+                    file,
+                    target,
+                    options,
+                    token,
+                    overwrite,
+                    retain_file_versions,
+                )
             } else if kind == Kind::StaticHdr {
-                crate::engine::static_hdr::convert(
-                    native, file, target, options, token, overwrite, &timings,
+                crate::engine::static_hdr::convert_package(
+                    native,
+                    file,
+                    target,
+                    options,
+                    token,
+                    overwrite,
+                    &timings,
+                    retain_file_versions,
                 )
             } else {
                 match options.direction.as_str() {
-                    "honor-to-google" => super::live::honor_to_google::convert(
-                        native, file, target, options, token, overwrite, &timings,
+                    "honor-to-google" => super::live::honor_to_google::convert_package(
+                        native,
+                        file,
+                        target,
+                        options,
+                        token,
+                        overwrite,
+                        &timings,
+                        retain_file_versions,
                     ),
-                    "android-to-android" => {
-                        transfer::convert(native, file, target, options, token, overwrite, &timings)
-                    }
+                    "android-to-android" => transfer::convert_package(
+                        native,
+                        file,
+                        target,
+                        options,
+                        token,
+                        overwrite,
+                        &timings,
+                        retain_file_versions,
+                    ),
                     "to-android" => to_android::convert(
-                        native, file, target, options, token, overwrite, &timings,
+                        native,
+                        file,
+                        target,
+                        options,
+                        token,
+                        overwrite,
+                        &timings,
+                        pair_index,
+                        retain_file_versions,
                     ),
-                    _ => convert(native, file, target, options, token, overwrite, &timings),
+                    _ => super::live::to_apple::convert_package(
+                        native,
+                        file,
+                        target,
+                        options,
+                        token,
+                        overwrite,
+                        &timings,
+                        retain_file_versions,
+                    ),
                 }
             };
-            let outcome = outcome.and_then(|mut result| {
-                if let Some(namespace) = namespace {
-                    if result["status"] == "converted" {
-                        folder_export::batch_publish(
-                            target,
-                            destination,
-                            namespace,
-                            export_data,
-                            &mut result,
-                            token,
-                            |path| {
-                                existing_output.map_or(ExistingOutput::Resume, |decide| {
-                                    let _guard =
-                                        decision_lock.lock().unwrap_or_else(|p| p.into_inner());
-                                    decide(file, path)
-                                })
-                            },
-                        )?;
-                    }
-                }
-                Ok(result)
+            let outcome = outcome.and_then(|output| {
+                let mut result = output.report;
+                let status = if let (Some(namespace), Some(package)) =
+                    (namespace, output.package.as_ref())
+                {
+                    folder_export::batch_publish(
+                        target,
+                        destination,
+                        namespace,
+                        export_data,
+                        &mut result,
+                        package,
+                        token,
+                        |path| {
+                            existing_output.map_or(ExistingOutput::Resume, |decide| {
+                                let _guard =
+                                    decision_lock.lock().unwrap_or_else(|p| p.into_inner());
+                                decide(file, path)
+                            })
+                        },
+                    )?
+                } else {
+                    output.status
+                };
+                Ok((status, result))
             });
-            let mut result = outcome.unwrap_or_else(
-                |e| json!({"status": "failed", "source": s(file), "error": e.0, "detail": e.0}),
-            );
-            if [Some("converted"), Some("resumed")].contains(&result["status"].as_str())
-                && !result["verification"].is_object()
-            {
+            let (status, mut result) = outcome.unwrap_or_else(|e| {
+                (
+                    ItemStatus::Failed,
+                    json!({"source": s(file), "error": e.0, "detail": e.0}),
+                )
+            });
+            if status.has_output() && !result["verification"].is_object() {
                 if let Ok(manifest) = verify(target) {
                     if let Some(time) = manifest.get("photo_time") {
                         result["photo_time"] = time.clone();
@@ -825,13 +980,11 @@ pub fn execute(
             result["stage_seconds"] = timings.seconds();
             result["conversion_seconds"] = json!(began.elapsed().as_secs_f64());
             result["decision_wait_seconds"] = json!(wait);
-            result
+            (status, result)
         },
-        |offset, result| {
-            let status = result["status"].as_str().unwrap_or("failed").to_string();
-            if status == "cancelled"
-                || (token.is_cancelled()
-                    && !["converted", "resumed", "skipped"].contains(&status.as_str()))
+        |offset, (status, result)| {
+            if status == ItemStatus::Cancelled
+                || (token.is_cancelled() && status == ItemStatus::Failed)
             {
                 return;
             }
@@ -840,6 +993,7 @@ pub fn execute(
                 .get(&index)
                 .map(|(_, v)| v.clone())
                 .unwrap_or_else(|| vec![index]);
+            let result = status.into_report(result);
             for index in indices {
                 let mut detail = result["detail"].as_str().unwrap_or("").to_string();
                 let mut item = result.clone();
@@ -857,20 +1011,19 @@ pub fn execute(
                     }
                 }
                 results.insert(index, item);
-                let count_kind = if result["processing_kind"] == "original-copy"
-                    && ["converted", "resumed"].contains(&status.as_str())
-                {
-                    "copied".to_string()
-                } else {
-                    status.clone()
-                };
-                *counts.entry(count_kind).or_default() += 1;
+                let count_kind =
+                    if result["processing_kind"] == "original-copy" && status.has_output() {
+                        "copied"
+                    } else {
+                        status.as_str()
+                    };
+                *counts.entry(count_kind.into()).or_default() += 1;
                 completed += 1;
                 progress(&Progress {
                     index: completed,
                     total,
                     relative: relatives[index].clone(),
-                    status: status.clone(),
+                    status: status.as_str().to_owned(),
                     detail,
                 });
             }
