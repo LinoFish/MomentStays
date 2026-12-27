@@ -58,11 +58,7 @@ fn output(r: &Value) -> PathBuf {
     PathBuf::from(r["report_data"]["files"][0]["output"].as_str().unwrap())
 }
 fn output_count(path: &std::path::Path) -> usize {
-    std::fs::read_dir(path)
-        .unwrap()
-        .map(Result::unwrap)
-        .filter(|entry| entry.file_name() != ".momentstays-publish")
-        .count()
+    std::fs::read_dir(path).unwrap().map(Result::unwrap).count()
 }
 
 #[test]
@@ -516,13 +512,13 @@ fn flat_originals_resolve_same_names_and_existing_files_per_group() {
     let mut contents: Vec<_> = std::fs::read_dir(&out)
         .unwrap()
         .map(|p| p.unwrap().path())
-        .filter(|path| path.file_name().unwrap() != ".momentstays-publish")
         .collect();
     contents.sort();
     assert_eq!(contents.len(), 2);
     assert!(contents
         .iter()
         .all(|p| p.is_file() && p.extension().unwrap() == "jpg"));
+    assert!(!out.join(".momentstays-publish").exists());
     assert_eq!(execute(&p, &out, "resume")["counts"]["resumed"], 2);
     std::fs::write(&contents[0], b"existing").unwrap();
     let unrelated = out.join("same.jpg");
@@ -715,4 +711,94 @@ fn folder_batch_converts_apple_pair_to_flat_android_media() {
     assert_eq!(output_count(&out), 1);
     assert!(momentstays_core::format::parse(&std::fs::read(output).unwrap()).is_ok());
     assert_eq!(call(request)["counts"]["resumed"], 1);
+}
+
+#[test]
+fn originals_job_exports_skipped_conversion_rows_and_leaves_clean_folder() {
+    use momentstays_core::engine::export::OriginalExportJob;
+
+    let dir = Dir::new("originals-job-skipped");
+    let input = dir.0.join("input");
+    let unconverted = photo(&input, "static.jpg");
+    let skipped = photo(&input, "skipped_hdr.jpg");
+    let converted = photo(&input, "converted.jpg");
+    let row = |path: &Path| original(path)["scan_row"].clone();
+    let out = dir.0.join("output");
+    let job = OriginalExportJob {
+        output: out.clone(),
+        direction: "to-apple".into(),
+        export_data_files: false,
+        existing: engine::batch::ExistingOutput::Resume,
+        unconverted_rows: vec![row(&unconverted)],
+        conversion_rows: vec![row(&skipped), row(&converted)],
+    };
+    let batch = json!({"report_data":{"files":[
+        {"status":"skipped","source":skipped},
+        {"status":"converted","source":converted}
+    ]}});
+    let reply = job
+        .run(&NoNative, &NoEvents, &StopToken::new(), Some(&batch))
+        .unwrap();
+    assert_eq!(reply["counts"]["copied"], 2);
+    assert_eq!(reply["counts"]["failed"], 0);
+    let entries: Vec<_> = std::fs::read_dir(&out)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert_eq!(entries.len(), 2);
+    assert!(entries
+        .iter()
+        .all(|p| p.is_file() && p.extension().is_some_and(|e| e == "jpg")));
+    assert!(!out.join(".momentstays-publish").exists());
+}
+
+#[test]
+fn non_live_folder_exports_leave_no_subfolders_or_data_files() {
+    let d = Dir::new("non-live-clean");
+    let hdr_source = photo(&d.0.join("in"), "hdr.jpg");
+    std::fs::write(
+        &hdr_source,
+        engine::hdr::ultra(
+            &std::fs::read(&hdr_source).unwrap(),
+            &b64("tests/fixtures-pycli/base.jpg.b64"),
+            2.0,
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let static_source = photo(&d.0.join("in"), "plain.jpg");
+    let out = d.0.join("out");
+
+    // 1. Static HDR exported to folder (default export_data_files = false).
+    let hdr_reply = call(json!({
+        "mode": "batch",
+        "inputs": [&hdr_source],
+        "output": &out,
+        "folder_export": true,
+        "export_data_files": false,
+        "include_report_data": true
+    }));
+    assert_eq!(hdr_reply["counts"]["copied"], 1, "{hdr_reply}");
+
+    // 2. Unmodified static photo exported to the same folder.
+    let plan = call(json!({
+        "mode": "export-plan",
+        "kind": "originals",
+        "folder_export": true,
+        "export_data_files": false,
+        "items": [original(&static_source)]
+    }));
+    let orig_reply = execute(&plan, &out, "resume");
+    assert_eq!(orig_reply["counts"]["copied"], 1, "{orig_reply}");
+
+    // Folder must contain strictly the two clean JPEG files: no subdirectories, no JSON/lock files.
+    let entries: Vec<_> = std::fs::read_dir(&out)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert_eq!(entries.len(), 2, "unexpected entries: {entries:?}");
+    assert!(entries
+        .iter()
+        .all(|p| p.is_file() && p.extension().is_some_and(|e| e == "jpg")));
+    assert!(!out.join(".momentstays-publish").exists());
 }

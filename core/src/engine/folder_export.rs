@@ -267,6 +267,21 @@ fn publish_files(
         return failure("已停止；当前暂存结果未发布");
     }
     let control = root.join(".momentstays-publish");
+    if let [(from, to)] = files {
+        if !occupied(&control)? && !occupied(to)? {
+            staged_version(from, verified)?;
+            // One new file has no old data to restore or group to roll back.
+            // A no-replace move publishes the whole file or leaves it staged.
+            if token.is_cancelled() {
+                return failure("已停止；当前暂存结果未发布");
+            }
+            match output::rename_dir(from, to, false) {
+                Ok(()) => return Ok(Publication::Published),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(io_error(to, error)),
+            }
+        }
+    }
     fs::create_dir_all(&control).map_err(|e| io_error(&control, e))?;
     if !fs::symlink_metadata(&control)
         .map_err(|e| io_error(&control, e))?
@@ -275,6 +290,30 @@ fn publish_files(
         return failure("导出目标目录无效");
     }
     let lock_path = control.join("lock");
+    let active = control.join("active");
+    let done = control.join("done");
+    // Declared before `lock` so `lock` drops first (required on Windows) and
+    // cleanup runs while `_local_guard` still serializes this process.
+    struct ControlCleanup<'a> {
+        control: &'a Path,
+        lock_path: &'a Path,
+        active: &'a Path,
+        done: &'a Path,
+    }
+    impl Drop for ControlCleanup<'_> {
+        fn drop(&mut self) {
+            if !occupied(self.active).unwrap_or(true) && !occupied(self.done).unwrap_or(true) {
+                let _ = fs::remove_file(self.lock_path);
+                let _ = fs::remove_dir(self.control);
+            }
+        }
+    }
+    let _cleanup = ControlCleanup {
+        control: &control,
+        lock_path: &lock_path,
+        active: &active,
+        done: &done,
+    };
     let lock = fs::OpenOptions::new()
         .read(true)
         .write(true)
@@ -292,8 +331,6 @@ fn publish_files(
             Err(std::fs::TryLockError::Error(error)) => return Err(io_error(&lock_path, error)),
         }
     }
-    let active = control.join("active");
-    let done = control.join("done");
     discard_committed(&done)?;
     recover(root, &active)?;
     if token.is_cancelled() {
@@ -303,8 +340,6 @@ fn publish_files(
     if let [(from, to)] = files {
         if !occupied(to)? {
             staged_version(from, verified)?;
-            // One new file has no old data to restore or group to roll back.
-            // A no-replace move publishes the whole file or leaves it staged.
             if token.is_cancelled() {
                 return failure("已停止；当前暂存结果未发布");
             }
@@ -514,18 +549,20 @@ mod tests {
         );
         assert!(!staged.exists());
         assert_eq!(fs::read(&destination).unwrap(), b"first");
-        assert_eq!(
-            fs::read_dir(root.join(".momentstays-publish"))
-                .unwrap()
-                .count(),
-            1
-        );
-        fs::write(staged, b"second").unwrap();
+        assert!(!root.join(".momentstays-publish").exists());
+        fs::write(&staged, b"second").unwrap();
         assert_eq!(
             publish(&files, &token, |_| ExistingOutput::Skip).unwrap(),
             "skipped"
         );
-        assert_eq!(fs::read(destination).unwrap(), b"first");
+        assert_eq!(fs::read(&destination).unwrap(), b"first");
+        assert!(!root.join(".momentstays-publish").exists());
+        assert_eq!(
+            publish(&files, &token, |_| ExistingOutput::Overwrite).unwrap(),
+            "copied"
+        );
+        assert_eq!(fs::read(&destination).unwrap(), b"second");
+        assert!(!root.join(".momentstays-publish").exists());
     }
 
     #[test]
