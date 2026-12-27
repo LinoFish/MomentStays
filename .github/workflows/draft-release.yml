@@ -1,6 +1,15 @@
 name: Draft Release
 
 on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Target platform(s) to build
+        type: choice
+        default: macos
+        options:
+          - macos
+          - all
   push:
     tags: ['v*']
   pull_request:
@@ -25,7 +34,7 @@ defaults:
 
 jobs:
   version:
-    if: github.event_name == 'pull_request' || (github.event.created && !github.event.deleted)
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || (github.event.created && !github.event.deleted)
     runs-on: ubuntu-24.04
     outputs:
       product: ${{ steps.version.outputs.product }}
@@ -43,6 +52,7 @@ jobs:
     timeout-minutes: 40
     env:
       PRODUCT_VERSION: ${{ needs.version.outputs.product }}
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -55,7 +65,14 @@ jobs:
       - name: Build, package and verify
         run: |
           bash apple/macos/scripts/build_app.sh --universal
-          xcrun lipo dist/MomentStays.app/Contents/MacOS/MomentStays -verify_arch arm64 x86_64
+          binary="dist/MomentStays.app/Contents/MacOS/MomentStays"
+          xcrun lipo "$binary" -verify_arch arm64 x86_64
+          min_sys="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' dist/MomentStays.app/Contents/Info.plist)"
+          test "$min_sys" = "12.0" || { echo "Expected Info.plist LSMinimumSystemVersion=12.0, got ${min_sys:-missing}" >&2; exit 1; }
+          for arch in arm64 x86_64; do
+            minos="$(xcrun vtool -arch "$arch" -show-build "$binary" | awk '$1 == "minos" { print $2; exit }')"
+            test "$minos" = "12.0" || { echo "Expected $arch slice minos=12.0, got ${minos:-missing}" >&2; exit 1; }
+          done
           python3 -m pip install --target .build/dmg-tools -r apple/macos/packaging/dmg-requirements.txt
           bash apple/macos/scripts/make_dmg.sh
           (
@@ -74,6 +91,7 @@ jobs:
           overwrite: true
 
   flatpak:
+    if: github.event_name != 'workflow_dispatch' || inputs.platform == 'all'
     needs: version
     strategy:
       fail-fast: false
@@ -121,6 +139,7 @@ jobs:
           overwrite: true
 
   verify:
+    if: github.event_name != 'workflow_dispatch' || inputs.platform == 'all'
     needs: [version, macos, flatpak]
     runs-on: ubuntu-24.04
     env:

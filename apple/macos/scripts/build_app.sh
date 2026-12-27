@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+export MACOSX_DEPLOYMENT_TARGET=12.0
 cd "$(dirname "$0")/../../.."
 mkdir -p .build/gui dist
 architectures=(x86_64 arm64)
