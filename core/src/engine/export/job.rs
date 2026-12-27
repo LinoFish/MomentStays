@@ -2,7 +2,7 @@
 use super::{plan, run, Events, ExistingOutput, Native, Result, StopToken};
 use crate::engine::{decisions::file_export, paths};
 use serde_json::{json, Value};
-use std::{collections::HashSet, path::PathBuf};
+use std::path::{Path, PathBuf};
 
 /// Inputs frozen by the client when it approves a batch with original export.
 /// The client owns confirmation and presentation; the engine owns the export.
@@ -16,7 +16,7 @@ pub struct OriginalExportJob {
 }
 
 impl OriginalExportJob {
-    /// Export previously unconverted rows and rows that failed conversion.
+    /// Export previously unconverted rows and rows that were not delivered by conversion.
     /// A failed batch request has no item-level outcomes to add.
     pub fn run(
         self,
@@ -25,20 +25,22 @@ impl OriginalExportJob {
         token: &StopToken,
         batch: Option<&Value>,
     ) -> Result<Value> {
-        let failed: HashSet<_> = batch
-            .and_then(|reply| reply["report_data"]["files"].as_array())
-            .into_iter()
-            .flatten()
-            .filter(|entry| entry["status"] == "failed")
-            .filter_map(|entry| entry["source"].as_str())
-            .collect();
+        let host = file_export::system();
+        let completed =
+            batch.map(|reply| file_export::completed_sources(host, &reply["report_data"]["files"]));
         let rows =
             self.unconverted_rows
                 .into_iter()
                 .chain(self.conversion_rows.into_iter().filter(|row| {
-                    row["source"]
-                        .as_str()
-                        .is_some_and(|source| failed.contains(source))
+                    let Some(completed) = completed.as_ref() else {
+                        return false;
+                    };
+                    row["source"].as_str().is_some_and(|source| {
+                        !completed.contains(&host.key(source))
+                            && !completed.contains(
+                                &host.key(&paths::normalized(Path::new(source)).to_string_lossy()),
+                            )
+                    })
                 }));
         let items: Vec<_> = rows
             .map(|row| {

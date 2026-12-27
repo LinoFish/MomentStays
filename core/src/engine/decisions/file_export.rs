@@ -76,6 +76,25 @@ fn one_of(host: &dyn Host, value: &str, set: &[&str]) -> bool {
     set.iter().any(|s| same(host, value, s))
 }
 
+fn insert_source(host: &dyn Host, set: &mut HashSet<String>, source: &str) {
+    set.insert(host.key(source));
+    if !source.is_empty() {
+        let normalized = crate::engine::paths::normalized(std::path::Path::new(source));
+        set.insert(host.key(&normalized.to_string_lossy()));
+    }
+}
+
+fn contains_source(host: &dyn Host, set: &HashSet<String>, source: &str) -> bool {
+    if set.contains(&host.key(source)) {
+        return true;
+    }
+    if !source.is_empty() {
+        let normalized = crate::engine::paths::normalized(std::path::Path::new(source));
+        return set.contains(&host.key(&normalized.to_string_lossy()));
+    }
+    false
+}
+
 /// The sources a conversion report delivered: `source`, `sources` and the
 /// burst members' sources of every converted or resumed entry.
 pub fn completed_sources(host: &dyn Host, files: &Value) -> HashSet<String> {
@@ -85,15 +104,15 @@ pub fn completed_sources(host: &dyn Host, files: &Value) -> HashSet<String> {
             continue;
         }
         if let Some(source) = string(&entry["source"]) {
-            completed.insert(host.key(source));
+            insert_source(host, &mut completed, source);
         }
         for source in strings(&entry["sources"]).unwrap_or_default() {
-            completed.insert(host.key(source));
+            insert_source(host, &mut completed, source);
         }
         if let Some(burst) = entry["burst"].as_object() {
             if let Some(members) = objects(burst.get("members").unwrap_or(&Value::Null)) {
                 for source in members.iter().filter_map(|m| string(&m["source"])) {
-                    completed.insert(host.key(source));
+                    insert_source(host, &mut completed, source);
                 }
             }
         }
@@ -111,7 +130,9 @@ pub fn remaining(host: &dyn Host, items: &Value, files: &Value) -> Vec<usize> {
         .unwrap_or_default()
         .iter()
         .enumerate()
-        .filter(|(_, item)| !completed.contains(&host.key(string(&item["source"]).unwrap_or(""))))
+        .filter(|(_, item)| {
+            !contains_source(host, &completed, string(&item["source"]).unwrap_or(""))
+        })
         .map(|(i, _)| i)
         .collect()
 }
@@ -504,6 +525,27 @@ mod tests {
             remaining(&PortableHost, &json!([{}]), &empty),
             Vec::<usize>::new()
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn remaining_matches_symlinked_and_canonical_paths() {
+        let dir = crate::engine::output::WorkDir::new().unwrap();
+        let real_dir = dir.path().join("real");
+        std::fs::create_dir(&real_dir).unwrap();
+        let link_dir = dir.path().join("link");
+        std::os::unix::fs::symlink(&real_dir, &link_dir).unwrap();
+        let real_a = real_dir.join("a.jpg");
+        let real_b = real_dir.join("b.jpg");
+        std::fs::write(&real_a, b"a").unwrap();
+        std::fs::write(&real_b, b"b").unwrap();
+        let canonical_a = std::fs::canonicalize(&real_a).unwrap();
+        let items = json!([
+            {"source": link_dir.join("a.jpg")},
+            {"source": link_dir.join("b.jpg")}
+        ]);
+        let files = json!([{"status": "converted", "source": canonical_a}]);
+        assert_eq!(remaining(&PortableHost, &items, &files), vec![1]);
     }
 
     #[test]

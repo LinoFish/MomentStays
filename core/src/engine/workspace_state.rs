@@ -576,6 +576,8 @@ fn compute_plan_core(
     let s = &req["settings"];
     let queue_settings = queue::Settings::from_json(s);
     let direction = s["direction"].as_str().unwrap_or("to-apple");
+    let destination = s["destination"].as_str().unwrap_or("ask");
+    let destination_uses_cache = super::decisions::settings::uses_cache(destination);
     let export_mode = s["export_mode"].as_str().unwrap_or("livephoto");
     let legacy_hdr = s["legacy_hdr"].as_bool().unwrap_or(false);
     let honor_ehdr_enabled = s["honor_ehdr_enabled"].as_bool().unwrap_or(false);
@@ -890,9 +892,11 @@ fn compute_plan_core(
         && !sharing
         && (!has_explicit_selection || !selected_ids.is_empty())
         && !items.is_empty();
+    let unconverted_needs_folder = unconverted_export == "separateLocation"
+        || (unconverted_export == "sameLocation" && destination_uses_cache);
     let can_approve_migration = can_review_migration
         && output_is_chosen
-        && (unconverted_export != "separateLocation" || unconverted_output_set)
+        && (!unconverted_needs_folder || unconverted_output_set)
         && (!migration_ready_indices.is_empty()
             || (unconverted_export != "none" && !migration_unconverted_indices.is_empty()));
     let can_start = !manual_plan_active
@@ -2033,6 +2037,58 @@ mod tests {
             out["items"][0]["anticipated_time"],
             "预计时间：2024:01:02 03:04:05 · 文件名候选，待核对 · UTC"
         );
+    }
+
+    #[test]
+    fn cache_destination_requires_unconverted_output_folder() {
+        let mut req = base_plan_req(json!([
+            {
+                "id": "/a/live.jpg",
+                "name": "live.jpg",
+                "relative": "live.jpg",
+                "manufacturer": "Google",
+                "detail": "",
+                "hdr": "SDR",
+                "motion": true,
+                "static": false,
+                "allows_static_hdr": true,
+                "cover": "0.0 秒",
+                "extension": "jpg",
+                "manual_cover": false,
+                "custom_cover": false,
+                "manual_midpoint": false,
+                "has_origin": false,
+                "original_stem": "live",
+            },
+            {
+                "id": "/a/static.jpg",
+                "name": "static.jpg",
+                "relative": "static.jpg",
+                "manufacturer": "Unknown",
+                "detail": "",
+                "hdr": "SDR",
+                "motion": false,
+                "static": true,
+                "allows_static_hdr": true,
+                "cover": "—",
+                "extension": "jpg",
+                "manual_cover": false,
+                "custom_cover": false,
+                "manual_midpoint": false,
+                "has_origin": false,
+                "original_stem": "static",
+            }
+        ]));
+        req["settings"]["destination"] = json!("photos");
+        req["output_is_chosen"] = json!(true);
+        req["unconverted_export"] = json!("sameLocation");
+        req["unconverted_output_set"] = json!(false);
+        let blocked = handle_request(&req).unwrap();
+        assert_eq!(blocked["can_approve_migration"], false);
+
+        req["unconverted_output_set"] = json!(true);
+        let allowed = handle_request(&req).unwrap();
+        assert_eq!(allowed["can_approve_migration"], true);
     }
 
     #[test]

@@ -236,11 +236,16 @@ final class MacPlatformServices: NSObject {
         do {
             pendingOriginalExport = nil
             if review.choice != .none {
+                let usesSeparateOutput = review.choice == .separateLocation || review.settings.destination.usesCache
+                let originalOutputPath = usesSeparateOutput ? (review.originalsOutput?.path ?? "") : ""
+                if usesSeparateOutput && originalOutputPath.isEmpty {
+                    throw Failure("请选择未修改照片的导出目录")
+                }
                 let candidates = model.items.filter { review.readyIDs.contains($0.id) }.map(\.row) + review.originalRows
                 let request = FileExportRequest.originals(candidates,direction:review.settings.direction,photos:Set(origins.keys),
-                    folderExport:review.choice == .separateLocation || !review.settings.destination.usesCache,
+                    folderExport:true,
                     exportDataFiles:review.settings.exportDataFiles)
-                pendingOriginalExport = FileExportRecord(kind:"originals",output:review.choice == .sameLocation ? "" : review.originalsOutput?.path ?? "",
+                pendingOriginalExport = FileExportRecord(kind:"originals",output:originalOutputPath,
                     request:try JSONSerialization.data(withJSONObject:request,options:.sortedKeys))
             }
             if !review.readyIDs.isEmpty {
@@ -253,7 +258,7 @@ final class MacPlatformServices: NSObject {
                 if review.settings.destination.usesCache { task.output = deliveryStore.taskFolder(task.id).appendingPathComponent("Converted").path }
                 var record = record
                 if record.output.isEmpty { record.output = task.output }
-                if review.choice == .separateLocation { task.output = record.output }
+                if review.choice == .separateLocation || review.settings.destination.usesCache { task.output = record.output }
                 task.originalExport = record
                 try deliveryStore.save(task)
                 finishTaskFiles(task)
@@ -278,12 +283,17 @@ final class MacPlatformServices: NSObject {
         let capturedOrigins = origins
         let token = model.beginDelivery("正在校验和保存交付记录…")
         DispatchQueue.global(qos:.userInitiated).async {
+            var collectError: Error?
             let result = Result { () -> DeliveryTask in
                 if let record = task.originalExport {
                     task.originalExport = try FileExportRequest.remainingOriginals(record,outcome:outcome)
                     try self.deliveryStore.save(task)
                 }
-                task.results = try DeliveryStore.collect(outcome,settings:settings,origins:capturedOrigins)
+                do {
+                    task.results = try DeliveryStore.collect(outcome,settings:settings,origins:capturedOrigins)
+                } catch {
+                    collectError = error
+                }
                 task.cancelled = outcome.cancelled
                 try self.deliveryStore.save(task)
                 return task
@@ -293,7 +303,11 @@ final class MacPlatformServices: NSObject {
                 case .failure(let error): self.model.finishDelivery("转换结果保留，但交付准备失败",error:error)
                 case .success(let task):
                     let stopped = token.isCancelled || outcome.cancelled
-                    self.finishTaskFiles(task,cancelled:stopped)
+                    if let error = collectError, task.originalExport == nil {
+                        self.model.finishDelivery("转换结果保留，但交付准备失败",error:error)
+                    } else {
+                        self.finishTaskFiles(task,cancelled:stopped,deliverResults:collectError == nil,initialError:collectError)
+                    }
                 }
             }
         }
@@ -301,7 +315,7 @@ final class MacPlatformServices: NSObject {
 
     // Runs original export after ready conversions, never blocks those conversions
     // on a manual/unsupported item and never imports originals into Photos.
-    private func finishTaskFiles(_ initial: DeliveryTask, cancelled: Bool = false, deliverResults: Bool = true) {
+    private func finishTaskFiles(_ initial: DeliveryTask, cancelled: Bool = false, deliverResults: Bool = true, initialError: Error? = nil) {
         let token = model.beginDelivery("正在处理原样导出与任务记录…")
         let monitoredScope = self.monitoredScope
         if cancelled { token.cancel() }
@@ -338,7 +352,7 @@ final class MacPlatformServices: NSObject {
                 switch save {
                 case .failure(let error): self.model.finishDelivery("文件保留，但任务记录保存失败",error:error)
                 case .success:
-                    self.model.finishDelivery(summary)
+                    self.model.finishDelivery(summary,error:initialError)
                     guard deliverResults, !token.isCancelled, !task.cancelled, !task.results.isEmpty else { return }
                     if task.settings.destination.importsPhotos { self.importTask(task) }
                     else if task.settings.destination.shares { self.shareResults() }
