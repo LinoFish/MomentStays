@@ -1,17 +1,16 @@
-# Release 描述规则
+# 跨端共享
 
-- Release 标题默认使用英文（产品名 MomentStays）；正文先写英文，再附一致的中文翻译。
-- 只写用户可感知的新增功能、体验变化、问题修复及必要的兼容性提示；不写提交、构建、测试过程或重复说明已有功能与常规声明。
+- 胖 `core/` + 薄原生外壳：算法、方向目录、流程状态机、校验、交付编排、文案与报告 schema 归 `core/`；前端仅保留 UI、系统 API（PhotoKit/AVPlayer/分享/文件面板/GTK4/GStreamer）与本地缓存。
+- 平台差异通过能力标志传给 `core/` 统一裁剪，不在 UI 层散落分支；业务回归测试优先放 `core/`。
 
-# 版本规则
+# 发布与版本
 
-- 每次发布递增产品版本号，所有客户端共用同一版本号与单一 tag（如 `v2.2.1`），不复用已发布版本。
-- 各平台 build 号独立递增；Rust 核心 crate 版本仅供内部使用，不必与产品版本一致。
+- Release 标题英文（产品名 MomentStays），正文先英文后一致中文，只写用户可感知变化与必要兼容性提示，不写构建/提交过程或重复声明。
+- 全端共用递增版本号与单一 tag（如 `v2.2.1`），各平台 build 号独立递增，`core` crate 版本内部自管。
 
-# 依赖协议规则
+# 依赖与协议
 
-- 第三方依赖、复用代码与素材仅允许宽松协议：MIT、Apache-2.0、BSD-2-Clause、BSD-3-Clause、ISC、Zlib、Unlicense、Unicode（Unicode-3.0 / Unicode-DFS-2016）、MPL-2.0、CC0-1.0；字体允许 OFL-1.1。
-- 禁止引入 GPL、AGPL、SSPL、静态链接/捆绑的 LGPL 及其他强 copyleft 协议（EUPL、OSL、代码类 CC-BY-SA 等）；不确定时先确认。
-- 仅允许动态链接由操作系统或 Flatpak 运行时提供的 LGPL 系统库（如 GTK、GStreamer），不得捆绑或静态链接。
-- HEVC 等专利编解码优先使用系统自带编解码器（AVFoundation / VideoToolbox、Windows Media Foundation、GStreamer 系统插件），不内置 x265、FFmpeg、libde265 等实现。
-- 新增或升级依赖须通过 `cargo deny check licenses`（`core/deny.toml`），并登记至 `THIRD_PARTY_NOTICES.md`；不得擅自放宽 `core/deny.toml` 允许列表。
+- 第三方依赖/复用代码仅允许 MIT、Apache-2.0、BSD-2/3-Clause、ISC、Zlib、Unlicense、Unicode-3.0/DFS-2016、MPL-2.0、CC0-1.0（字体 OFL-1.1）。
+- 禁用 GPL、AGPL、SSPL、静态/捆绑 LGPL 及其他强 copyleft（EUPL/OSL/代码类 CC-BY-SA）；仅允许动态链接系统/Flatpak 运行时 LGPL 库（GTK/GStreamer）。不确定先问用户。
+- 专利编解码（HEVC 等）用系统编解码器，不内置 x265/FFmpeg/libde265。
+- 依赖变更须过 `cargo deny check licenses`（禁擅自放宽 `core/deny.toml`）并登记 `THIRD_PARTY_NOTICES.md`。
