@@ -906,8 +906,6 @@ final class WorkspaceModel: ObservableObject {
     }
     private func refresh(projection:Bool, preservingResults:Bool) {
         let versions = Dictionary(items.compactMap { item in item.row.version.map { (item.id,$0) } },uniquingKeysWith:{ first,_ in first }).merging(coverVersions,uniquingKeysWith:{ _,cover in cover }).merging(manualVersions,uniquingKeysWith:{ _,new in new }).merging(selectionVersions,uniquingKeysWith:{ _,new in new })
-        let changed = Set(versions.compactMap { SourceVersion.read(URL(fileURLWithPath:$0.key)) != $0.value ? $0.key : nil })
-        invalidateCoverSelections(changed)
         func changedSources(_ rows:[ScanRow]) -> Set<String> {
             Set(rows.compactMap { row in guard let previous = versions[row.source.path], previous != row.version else { return nil }; return row.source.path })
         }
@@ -925,16 +923,30 @@ final class WorkspaceModel: ObservableObject {
         let phase: TaskPhase = projection ? .projecting : .scanning
         let id = begin(phase, message: projection ? "正在切换转换方向…" : "正在检查照片…"), currentToken = token
         report = nil; scanComplete = false; inspectionActive = true; rowIndices = [:]
-        if !preservingResults { items = [] } else { items.removeAll { changed.contains($0.id) } }
+        if !preservingResults { items = [] }
         var streamed = Dictionary(items.map { ($0.id,$0) },uniquingKeysWith:{ first,_ in first })
-        func merge(_ rows:[ScanRow]) -> [PhotoQueueItem] {
-            for item in queueItems(rows) { streamed[item.id] = item }
+        var streamedOrder = items.map(\.id)
+        func merge(_ rows:[ScanRow]) {
+            for item in queueItems(rows) {
+                if streamed.updateValue(item, forKey: item.id) == nil {
+                    streamedOrder.append(item.id)
+                }
+            }
+        }
+        func sortedRows() -> [PhotoQueueItem] {
             return streamed.values.sorted { $0.relative.localizedStandardCompare($1.relative) == .orderedAscending }
         }
+        var lastQueueUpdate: TimeInterval?
         let inspect = projection ? service.project : service.scan
         inspect(sources,settings.direction,currentToken, { [weak self] rows in
             guard let self = self, self.operation == id, self.phase == phase else { return }
-            self.invalidateCoverSelections(changedSources(rows)); self.items = merge(rows)
+            self.invalidateCoverSelections(changedSources(rows))
+            merge(rows)
+            let now = ProcessInfo.processInfo.systemUptime
+            if lastQueueUpdate.map({ now - $0 >= 0.15 }) ?? true {
+                self.items = streamedOrder.compactMap { streamed[$0] }
+                lastQueueUpdate = now
+            }
         }, { [weak self] index, total in
             guard let self = self, self.operation == id, self.phase == phase else { return }
             let text = projection ? "正在检查来源变化 \(index) / \(total)" : "正在检查 \(index) / \(total)"
@@ -949,7 +961,12 @@ final class WorkspaceModel: ObservableObject {
                 self.invalidateCoverSelections(changedSources(rows))
                 if !currentToken.isCancelled { self.invalidateCoverSelections(Set(versions.keys).subtracting(rows.map { $0.source.path })) }
                 self.scanComplete = !currentToken.isCancelled
-                self.items = currentToken.isCancelled ? merge(rows).filter { $0.row.version == nil || SourceVersion.read($0.source) == $0.row.version } : queueItems(rows)
+                if currentToken.isCancelled {
+                    merge(rows)
+                    self.items = sortedRows().filter { $0.row.version == nil || SourceVersion.read($0.source) == $0.row.version }
+                } else {
+                    self.items = queueItems(rows)
+                }
                 self.rebuildBurstGroups()
                 let valid = Set(self.items.map(\.id))
                 self.selectedIDs.formIntersection(valid); self.invalidateCoverSelections(Set(self.manualVersions.keys).subtracting(valid))

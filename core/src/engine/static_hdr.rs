@@ -77,6 +77,23 @@ pub fn convert(
     overwrite: bool,
     timings: &Timings,
 ) -> Result<Value> {
+    convert_package(
+        native, source, target, options, token, overwrite, timings, false,
+    )
+    .map(output::ConversionOutput::into_report)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn convert_package(
+    native: &dyn Native,
+    source: &Path,
+    target: &Path,
+    options: &ConversionOptions,
+    token: &StopToken,
+    overwrite: bool,
+    timings: &Timings,
+    retain_file_versions: bool,
+) -> Result<output::ConversionOutput> {
     if options.output_mode != "livephoto"
         || options.video_track != "primary"
         || options.cover_index.is_some()
@@ -123,10 +140,10 @@ pub fn convert(
         if token.is_cancelled() {
             return failure("已停止");
         }
-        return Ok(
-            json!({"status":"resumed","source":paths::json(source),"output":paths::json(target),
+        return Ok(output::ConversionOutput::resumed(
+            json!({"source":paths::json(source),"output":paths::json(target),
             "output_files":m["output_files"],"hdr":m["hdr"],"processing_kind":m["processing_kind"],"detail":hdr::summary(&m["hdr"])}),
-        );
+        ));
     }
     if token.is_cancelled() {
         return failure("已停止");
@@ -192,10 +209,10 @@ pub fn convert(
         && report["outcome"] == "preserved"
         && crate::hdr::known_ultra_version(&image)?;
     if image.as_slice() == &*original && !original_copy && options.photo_time.is_none() {
-        return Ok(
-            json!({"status":"skipped","source":paths::json(source),"hdr":report,
+        return Ok(output::ConversionOutput::skipped(
+            json!({"source":paths::json(source),"hdr":report,
             "detail":format!("{}；没有可执行的静态转换，可按已选策略原样导出",hdr::summary(&report))}),
-        );
+        ));
     }
     if hdr::honor_private(&image)? != processed.honor_extension {
         return failure("静态私有 HDR 扩展未完整保留");
@@ -236,7 +253,7 @@ pub fn convert(
         source: source_version,
         ..Default::default()
     };
-    output::publish_checked(
+    let package = output::publish_package(
         native,
         &stage,
         target,
@@ -246,9 +263,11 @@ pub fn convert(
         token,
         overwrite,
         options.export_data_files,
+        retain_file_versions,
     )?;
-    Ok(
-        json!({"status":"converted","source":paths::json(source),"output":paths::json(target),
+    Ok(output::ConversionOutput::published(
+        json!({"source":paths::json(source),"output":paths::json(target),
         "output_files":names,"processing_kind":processing_kind,"hdr":report,"warnings":processed.warnings,"detail":format!("{}；{}",if original_copy {"静态 HDR 原样输出，直接保留已有 gainmap，未重建 HDR"} else {"静态图片已处理"},hdr::summary(&report))}),
-    )
+        package,
+    ))
 }

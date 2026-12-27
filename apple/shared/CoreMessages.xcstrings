@@ -85,6 +85,18 @@
         }
       }
     },
+    "A destination changed during export recovery. The backup is in {p1}": {
+      "comment": "core:export.recovery_destination_changed",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出恢复遇到已变化的目标，备份保留在 {p1}"
+          }
+        }
+      }
+    },
     "A high-resolution candidate cover needs the primary motion track": {
       "comment": "core:live.high_resolution_candidate_cover_needs_primary",
       "extractionState": "manual",
@@ -105,6 +117,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "配对候选不可读取或为符号链接"
+          }
+        }
+      }
+    },
+    "A staged file changed before publication": {
+      "comment": "core:export.staged_changed_before_publish",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂存文件在发布前变化"
           }
         }
       }
@@ -253,6 +277,18 @@
         }
       }
     },
+    "An existing output changed before publication and was kept": {
+      "comment": "core:export.destination_changed_before_publish",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有输出在发布前变化，未覆盖"
+          }
+        }
+      }
+    },
     "An export resource is not a regular file or cannot be read": {
       "comment": "core:export.export_resource_not_regular_file_cannot",
       "extractionState": "manual",
@@ -261,6 +297,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "导出资源不是普通文件或不可读取"
+          }
+        }
+      }
+    },
+    "An original file is missing during export recovery. The backup is in {p1}": {
+      "comment": "core:export.recovery_original_missing",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出恢复缺少原文件，备份保留在 {p1}"
           }
         }
       }
@@ -1041,6 +1089,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法读取单张静态照片。"
+          }
+        }
+      }
+    },
+    "Cannot read the export recovery record: {e}": {
+      "comment": "core:export.recovery_read_failed",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取导出恢复记录：{e}"
           }
         }
       }
@@ -2193,6 +2253,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "原样导出"
+          }
+        }
+      }
+    },
+    "Export files in the same group have duplicate names": {
+      "comment": "core:export.group_duplicate_filename",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同组导出文件名重复"
+          }
+        }
+      }
+    },
+    "Export files in the same group must be in one folder": {
+      "comment": "core:export.group_requires_one_folder",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同组导出文件必须位于同一目录"
           }
         }
       }
@@ -7777,6 +7861,18 @@
         }
       }
     },
+    "Pairing stopped": {
+      "comment": "core:pairing.stopped",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已停止配对"
+          }
+        }
+      }
+    },
     "Partially executable: HDR cannot be converted": {
       "comment": "core:workspace_state.status_partial_honor",
       "extractionState": "manual",
@@ -10873,6 +10969,18 @@
         }
       }
     },
+    "The export destination folder is invalid": {
+      "comment": "core:export.invalid_destination_folder",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出目标目录无效"
+          }
+        }
+      }
+    },
     "The export destination is the source file": {
       "comment": "core:export.output_is_source",
       "extractionState": "manual",
@@ -10905,6 +11013,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "导出计划已变化，请重新检查"
+          }
+        }
+      }
+    },
+    "The export recovery record contains an invalid filename": {
+      "comment": "core:export.recovery_invalid_filename",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出恢复记录中的文件名无效"
           }
         }
       }
@@ -11517,6 +11637,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "配对视频在转换期间发生变化，未发布"
+          }
+        }
+      }
+    },
+    "The paired video changed. Scan again": {
+      "comment": "core:pairing.video_changed",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配对视频已变化，请重新扫描"
           }
         }
       }

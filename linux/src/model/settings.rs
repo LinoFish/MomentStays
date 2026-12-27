@@ -172,6 +172,16 @@ impl ExistingOutput {
 }
 
 /// Live Photo output content towards Apple (macOS `ExportMode`).
+impl From<ExistingOutput> for momentstays_core::engine::batch::ExistingOutput {
+    fn from(value: ExistingOutput) -> Self {
+        match value {
+            ExistingOutput::Resume => Self::Resume,
+            ExistingOutput::Skip => Self::Skip,
+            ExistingOutput::Overwrite => Self::Overwrite,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ExportMode {
     #[default]
@@ -611,37 +621,6 @@ pub fn batch_request(
     req
 }
 
-/// `export-plan` request that freezes the complete resources of photos
-/// exported unchanged (`kind: originals`).
-pub fn originals_plan_request(
-    direction: Direction,
-    rows: &[Value],
-    export_data_files: bool,
-) -> Value {
-    json!({
-        "mode": "export-plan",
-        "kind": "originals",
-        "export_data_files": export_data_files,
-        "direction": direction.engine(),
-        "items": rows.iter().map(|row| json!({
-            "source": row["source"],
-            "scan_row": row,
-            "source_kind": "local",
-        })).collect::<Vec<_>>(),
-    })
-}
-
-/// `export` request that copies the frozen plans into `output`.
-pub fn originals_export_request(plans: &Value, output: &Path, existing: ExistingOutput) -> Value {
-    json!({
-        "mode": "export",
-        "kind": "originals",
-        "plans": plans,
-        "output": output.to_string_lossy(),
-        "existing_output": existing.engine(),
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -798,17 +777,5 @@ mod tests {
         s.set_time_options(true, true, 3000.0);
         s.export_mode = ExportMode::AuxiliaryOnly;
         assert!(s.photo_time().is_none());
-    }
-
-    #[test]
-    fn originals_requests() {
-        let row = json!({"source": "/in/a.jpg", "relative": "a.jpg"});
-        let plan = originals_plan_request(Direction::ToApple, std::slice::from_ref(&row), false);
-        assert_eq!(plan["mode"], "export-plan");
-        assert_eq!(plan["items"][0]["scan_row"], row);
-        assert_eq!(plan["items"][0]["source_kind"], "local");
-        let run = originals_export_request(&json!([]), Path::new("/out/o"), ExistingOutput::Skip);
-        assert_eq!(run["kind"], "originals");
-        assert_eq!(run["existing_output"], "skip");
     }
 }

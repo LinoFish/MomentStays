@@ -28,6 +28,7 @@ final class MacPlatformServices: NSObject {
         }
     }
     private var origins: [String: LibraryOrigin] = [:]
+    private var monitoredScope: LibraryScope?
     private var libraryMonitor: PhotoLibraryMonitor?
     private var lastScope: LibraryScope?
     private var pendingAssets: [String: PHAsset] = [:]
@@ -302,6 +303,7 @@ final class MacPlatformServices: NSObject {
     // on a manual/unsupported item and never imports originals into Photos.
     private func finishTaskFiles(_ initial: DeliveryTask, cancelled: Bool = false, deliverResults: Bool = true) {
         let token = model.beginDelivery("正在处理原样导出与任务记录…")
+        let monitoredScope = self.monitoredScope
         if cancelled { token.cancel() }
         DispatchQueue.global(qos:.userInitiated).async {
             var task = initial
@@ -317,6 +319,13 @@ final class MacPlatformServices: NSObject {
                 task.originalExport = record
             }
             let save = Result { try self.deliveryStore.save(task) }
+            if case .success = save, let scope = monitoredScope {
+                // Recent Results can resume delivery from these verified conversion files.
+                let completed = task.results.compactMap { file in
+                    file.origin.map { (id: $0.assetID, version: $0.version) }
+                }
+                try? self.deliveryStore.inspectedBatch(completed, scope: scope.key)
+            }
             DispatchQueue.main.async {
                 self.lastTask = task; self.model.recentTasksAvailable = task.hasRecord || self.model.recentTasksAvailable
                 self.model.shareReady = task.canShare
@@ -527,6 +536,13 @@ final class MacPlatformServices: NSObject {
             self.drainLibraryUpdates()
         }
         libraryMonitor = monitor; lastScope = scope; model.libraryMonitoring = true
+        monitor.resumePending(from: deliveryStore) { [weak self, weak monitor] result in
+            guard let self, let monitor, self.libraryMonitor === monitor else { return }
+            switch result {
+            case .success(let assets): monitor.onChange(assets)
+            case .failure(let error): self.model.librarySummary = error.localizedDescription
+            }
+        }
     }
 
     private func drainLibraryUpdates() {
@@ -543,6 +559,7 @@ final class MacPlatformServices: NSObject {
         guard let child = model.beginMonitoredBatch() else { return }
         let batch = MacPlatformServices(model: child, loadRecentTasks: false)
         batch.window = window
+        batch.monitoredScope = scope
         monitoredBatch = batch
         let assets = Array(pendingAssets.values)
         pendingAssets.removeAll()
@@ -552,11 +569,18 @@ final class MacPlatformServices: NSObject {
             let result = Result { () throws -> LibraryReadResult? in
                 let excluded = self.deliveryStore.generatedAssetIDs
                 let versions = try self.deliveryStore.inspectionVersions(assets.map(\.localIdentifier), scope: scope.key)
-                let candidates = assets.filter {
-                    !excluded.contains($0.localIdentifier) &&
-                    versions[$0.localIdentifier] != PhotoLibraryService.version($0, edited: scope.version == .edited)
+                var pendingVersions: [String: String] = [:]
+                let candidates = assets.filter { asset in
+                    let id = asset.localIdentifier
+                    guard !excluded.contains(id) else { return false }
+                    let version = PhotoLibraryService.version(asset, edited: scope.version == .edited)
+                    guard versions[id] != version else { return false }
+                    pendingVersions[id] = version
+                    return true
                 }
-                guard !candidates.isEmpty, !token.isCancelled else { return nil }
+                guard !candidates.isEmpty else { return nil }
+                try self.deliveryStore.queueInspections(pendingVersions, scope: scope.key)
+                guard !token.isCancelled else { return nil }
                 return try reader.export(candidates, scope: scope, store: self.deliveryStore, token: token) { _, _, message in
                     DispatchQueue.main.async { self.model.updateLibraryStatus(message) }
                 }
