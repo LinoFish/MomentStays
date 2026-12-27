@@ -962,19 +962,25 @@ fn execute_indexed(
                     json!({"source": s(file), "error": e.0, "detail": e.0}),
                 )
             });
-            if status.has_output() && !result["verification"].is_object() {
-                if let Ok(manifest) = verify(target) {
-                    if let Some(time) = manifest.get("photo_time") {
-                        result["photo_time"] = time.clone();
+            if status.has_output() {
+                if !result["verification"].is_object() {
+                    if let Ok(manifest) = verify(target) {
+                        result["verification"] = manifest;
+                    }
+                }
+                if !result["photo_time"].is_object() {
+                    if let Some(time) = result["verification"].get("photo_time").cloned() {
                         if let Some(detail) = result["detail"].as_str() {
                             let records = time["records"].as_array();
                             let count = records
                                 .map(|a| a.iter().filter(|v| v["status"] == "written").count())
                                 .unwrap_or(0);
-                            result["detail"]=json!(format!("{detail}；PhotoTime 补缺 {count} 个照片资源，其余按记录保留或未识别"));
+                            result["detail"] = json!(format!(
+                                "{detail}；PhotoTime 补缺 {count} 个照片资源，其余按记录保留或未识别"
+                            ));
                         }
+                        result["photo_time"] = time;
                     }
-                    result["verification"] = manifest;
                 }
             }
             result["stage_seconds"] = timings.seconds();

@@ -969,7 +969,8 @@ final class WorkspaceModel: ObservableObject {
                 }
                 self.rebuildBurstGroups()
                 let valid = Set(self.items.map(\.id))
-                self.selectedIDs.formIntersection(valid); self.invalidateCoverSelections(Set(self.manualVersions.keys).subtracting(valid))
+                self.selectedIDs.formIntersection(valid)
+                self.invalidateCoverSelections(Set(self.manualVersions.keys).union(self.coverVersions.keys).union(self.selectionVersions.keys).subtracting(valid))
                 self.rowIndices = Dictionary(self.items.enumerated().map { ($0.element.relative, $0.offset) }, uniquingKeysWith: { first, _ in first })
                 if !self.items.contains(where: { $0.id == self.selection }) { self.selection = nil }
                 self.phase = currentToken.isCancelled ? .stopped : .ready
@@ -1054,8 +1055,12 @@ final class WorkspaceModel: ObservableObject {
             switch result {
             case .success(let outcome):
                 let report = ConversionReport(outcome); self.report = report
-                let copied = Set(report.entries.filter { $0.state == .copied }.map(\.source))
-                for index in self.items.indices where copied.contains(self.items[index].id) { self.items[index].resultState = .copied }
+                let copied = Set(report.entries.filter { $0.state == .copied }.flatMap { entry in
+                    [entry.source, NativeBatch.normalized(URL(fileURLWithPath: entry.source)).path]
+                })
+                for index in self.items.indices where copied.contains(self.items[index].id) || copied.contains(NativeBatch.normalized(self.items[index].source).path) {
+                    self.items[index].resultState = .copied
+                }
                 self.phase = outcome.cancelled ? .stopped : .completed; self.status = report.status
                 if !outcome.cancelled && !currentToken.isCancelled && self.followsConversionResults { self.queueScope = .completed }
                 self.followsConversionResults = false; self.onConversionFinished(outcome, capturedSettings)
@@ -1218,8 +1223,9 @@ extension WorkspaceModel {
             items[index].originalDelivery = nil; items[index].originalExportState = nil; items[index].originalExportOutput = nil
         }
         let versions = Dictionary(tracked.compactMap { item in item.row.version.map { (item.id,$0) } },uniquingKeysWith:{ first,_ in first })
+        let effectiveChoice: UnconvertedExportChoice = (unconvertedExport == .sameLocation && settings.destination.usesCache) ? .separateLocation : unconvertedExport
         reviewedMigration = MigrationReviewSnapshot(settings:settings,readyIDs:Set(ready.map(\.id)),originalRows:originals.map(\.row),
-            choice:unconvertedExport,originalsOutput:unconvertedOutput,versions:versions,followsResults:queueScope == .ready)
+            choice:effectiveChoice,originalsOutput:unconvertedOutput,versions:versions,followsResults:queueScope == .ready)
         migrationReviewPresented = false
     }
     func validateReviewedMigration(_ review: MigrationReviewSnapshot) -> Bool {

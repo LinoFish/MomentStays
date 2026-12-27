@@ -676,6 +676,29 @@ struct WorkspaceModelTests {
         let stale = m.reviewedMigration!; m.reviewedMigration = nil
         try Data([9,8,7]).write(to:urls[2])
         check(!m.validateReviewedMigration(stale),"changed unconverted source cannot reuse a frozen export plan")
+        // Cache-only destinations (Photos / Share) have no user folder for same-location original export.
+        let photosModel = WorkspaceModel(service:ControlledService())
+        photosModel.selectMigrationTarget(.apple)
+        photosModel.chooseSources(urls)
+        (photosModel as WorkspaceModel).updateSettings { $0.destination = .photos }
+        photosModel.confirmOutput(destination:.photos,folder:nil,albumID:nil,albumTitle:"Album")
+        let photosRows = urls.enumerated().map { idx, u in
+            ScanRow(source:u,relative:u.lastPathComponent,isMotion:idx == 0,hdr:"SDR",cover:"0.0 秒",detail:"",confirmedStatic:idx > 0,version:SourceVersion.read(u))
+        }
+        // Re-use `m` with `.photos` destination to verify cache destination gating.
+        m.unconvertedOutput = nil
+        m.confirmOutput(destination:.photos,folder:nil,albumID:nil,albumTitle:"Album")
+        m.unconvertedExport = .sameLocation
+        check(!m.canApproveMigration,"cache destination with same-location unconverted export requires choosing an export folder")
+        let photosOriginals = root.appendingPathComponent("photos-originals")
+        try FileManager.default.createDirectory(at:photosOriginals,withIntermediateDirectories:true)
+        m.setUnconvertedOutput(photosOriginals)
+        check(m.canApproveMigration,"cache destination allows approval once unconverted export folder is chosen")
+        m.approveMigrationReview()
+        check(m.reviewedMigration?.choice == .separateLocation && m.reviewedMigration?.originalsOutput == NativeBatch.normalized(photosOriginals),"cache destination freezes separate-location original export with chosen folder")
+        m.reviewedMigration = nil
+        m.confirmOutput(destination:.folder,folder:output,albumID:nil,albumTitle:nil)
+        _ = (photosModel, photosRows)
         let request = FileExportRequest.originals([rows[2]],direction:.toApple,photos:[urls[2].path])
         let items = request["items"] as! [[String:Any]]
         check(items.count == 1 && items[0]["source_kind"] as? String == "photos" && items[0]["scan_row"] is [String:Any],"original planning passes complete scan facts and provenance to Rust")
@@ -853,21 +876,26 @@ struct WorkspaceModelTests {
         check(model.burstBlockingReason(group) != nil,"partial group is blocked until independent policy is explicit")
         model.setBurstChoice(group,independent:true); check(model.burstBlockingReason(group) == nil,"explicit independent mode admits partial selection")
         model.setBurstChoice(group,independent:false); model.selectBurst(group,selected:true)
-        let out = root.appendingPathComponent("burst-output"); try FileManager.default.createDirectory(at:out,withIntermediateDirectories:true)
-        model.setOutput(out); runApproved(model); pump(until:{ !model.isBusy })
+        let cleanBurstOut = root.appendingPathComponent("burst-clean-output"); try FileManager.default.createDirectory(at:cleanBurstOut,withIntermediateDirectories:true)
+        model.setOutput(cleanBurstOut); runApproved(model); pump(until:{ !model.isBusy })
         check(model.report?.counts["converted"] == 3,"group plan reaches the existing real batch engine")
-        let entries = model.report!.entries.map { ["source":$0.source,"output":$0.output ?? "","status":"converted"] }
-        // Reuse the actual integrity manifest to build a delivery outcome, as the batch does.
-        let folder = URL(fileURLWithPath:entries[0]["output"]!)
-        let manifest = try RustCore.engine(["mode":"verify","input":folder.path])
-        let result: [String:Any] = ["source":sources[0].path,"output":folder.path,"status":"converted","output_files":manifest["output_files"]!,"burst":manifest["burst"]!]
-        let outcome = BatchOutcome(counts:["converted":3],report:nil,reportData:["files":[result,result,result]],cancelled:false)
+        let cleanBurstEntries = try FileManager.default.contentsOfDirectory(at: cleanBurstOut, includingPropertiesForKeys: [.isDirectoryKey])
+        check(cleanBurstEntries.count == 3 && cleanBurstEntries.allSatisfy { $0.pathExtension.lowercased() == "jpg" && (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == false }, "default flat burst folder export writes only clean photo files with no subfolders or data files")
+        let out = root.appendingPathComponent("burst-output"); try FileManager.default.createDirectory(at:out,withIntermediateDirectories:true)
+        var capturedBurstOutcome: BatchOutcome?
+        model.onConversionFinished = { outcome, _ in capturedBurstOutcome = outcome }
+        model.updateSettings { $0.exportDataFiles = true }
+        model.setOutput(out); runApproved(model); pump(until:{ !model.isBusy })
+        check(model.report?.counts["converted"] == 3,"group plan with companion data files reaches the existing real batch engine")
+        guard let outcome = capturedBurstOutcome else { throw Failure("missing burst batch outcome") }
         let delivered = try DeliveryStore.collect(outcome,settings:model.settings,origins:[:])
         check(delivered.count == 1 && delivered[0].files.count == 3 && delivered[0].hashes.count == 7,"delivery deduplicates per-frame results and verifies the complete group plus originals")
         var task = DeliveryTask(settings:model.settings,output:out.path,results:delivered)
         let store = DeliveryStore(root:root.appendingPathComponent("burst-share"))
         let shares = try store.stageShare(&task)
         check(shares.count == 1 && shares[0].pathExtension == "zip","shared burst preserves all media, archive resources and manifest together")
+        model.updateSettings { $0.exportDataFiles = false }
+        model.onConversionFinished = { _, _ in }
         model.presentExistingOutput = { _,_,reply in reply(.resume) }
         model.rescan(); pump(until:{ !model.isBusy })
         runApproved(model); pump(until:{ !model.isBusy })
@@ -1202,7 +1230,9 @@ struct WorkspaceModelTests {
         runApproved(reverse)
         pump(until: { !reverse.isBusy })
         check(reverse.report?.counts["converted"] == 1 && reverse.report?.url == nil, "real reverse conversion retains in-memory report without JSON")
-        let transferSource = reverseOutput.appendingPathComponent(still.lastPathComponent + ".motionphoto").appendingPathComponent(still.deletingPathExtension().lastPathComponent + ".MP.jpg")
+        let reverseEntries = try FileManager.default.contentsOfDirectory(at: reverseOutput, includingPropertiesForKeys: [.isDirectoryKey])
+        check(reverseEntries.count == 1 && reverseEntries[0].pathExtension == "jpg" && (try? reverseEntries[0].resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == false, "flat reverse folder export writes only the clean photo file with no subfolders or data files")
+        let transferSource = reverseEntries[0]
         let transfer = WorkspaceModel()
         transfer.updateSettings { $0.direction = .androidToAndroid; $0.vendor = .samsung; $0.container = .heic; $0.destination = .folderAndShare }
         transfer.selectMigrationTarget(transfer.migrationTarget)
@@ -1214,11 +1244,37 @@ struct WorkspaceModelTests {
         check(transfer.canApproveMigration, "confirmed transfer output enables the run")
         runApproved(transfer); pump(until:{ !transfer.isBusy })
         check(transfer.report?.counts["converted"] == 1, "model executes third direction without Apple pair")
-        let transferFolder = transferOutput.appendingPathComponent(transferSource.lastPathComponent + ".motionphoto")
-        let outputPhoto = transferFolder.appendingPathComponent(transferSource.deletingPathExtension().lastPathComponent + ".MP.jpg")
-        let outcome = BatchOutcome(counts:["converted":1],report:nil,reportData:["files":[["status":"converted","source":transferSource.path,"output":transferFolder.path],["status":"failed","source":source.path]]],cancelled:false)
+        let transferEntries = try FileManager.default.contentsOfDirectory(at: transferOutput, includingPropertiesForKeys: [.isDirectoryKey])
+        check(transferEntries.count == 1 && transferEntries[0].pathExtension == "jpg" && (try? transferEntries[0].resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == false, "flat transfer folder export writes only the clean photo file with no subfolders or data files")
+        let outputPhoto = transferOutput.appendingPathComponent(transferEntries[0].lastPathComponent)
+        let outcome = BatchOutcome(counts:["converted":1],report:nil,reportData:["files":[["status":"converted","source":transferSource.path,"output":transferOutput.path,"output_files":["motionphoto":outputPhoto.lastPathComponent]],["status":"failed","source":source.path]]],cancelled:false)
         let delivered = try DeliveryStore.collect(outcome,settings:transfer.settings,origins:[:])
         check(delivered.count == 1 && delivered[0].files == [outputPhoto.path], "transfer shares only published JPEG despite hidden HEIC selection")
+        // Regression: mixed converted + unmodified export with symlinked path prefix filters out converted items and leaves no subfolders/data files.
+        let mixedIn = root.appendingPathComponent("mixed-sync-in")
+        let mixedOut = root.appendingPathComponent("mixed-sync-out")
+        try FileManager.default.createDirectory(at: mixedIn, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: mixedOut, withIntermediateDirectories: true)
+        let mixedFixture = root.appendingPathComponent("mixed-sync-fixture")
+        _ = try fixture(["folder": mixedFixture.path])
+        let mixedMotion = mixedIn.appendingPathComponent("motion.jpg")
+        let mixedStatic = mixedIn.appendingPathComponent("static.jpg")
+        try FileManager.default.copyItem(at: source, to: mixedMotion)
+        try FileManager.default.copyItem(at: mixedFixture.appendingPathComponent("still.jpg"), to: mixedStatic)
+        let mixedModel = WorkspaceModel()
+        mixedModel.selectMigrationTarget(.apple)
+        mixedModel.chooseSources([mixedMotion, mixedStatic])
+        pump(until: { !mixedModel.isBusy })
+        check(mixedModel.items.count == 2, "mixed sync scan finds both motion and static photos")
+        let frozenReq = FileExportRequest.originals(mixedModel.items.map(\.row), direction: .toApple, photos: [], folderExport: true, exportDataFiles: false)
+        var origRecord = FileExportRecord(kind: "originals", output: mixedOut.path, request: try JSONSerialization.data(withJSONObject: frozenReq, options: .sortedKeys))
+        let canonicalMotion = NativeBatch.normalized(mixedMotion).path
+        let syncOutcome = BatchOutcome(counts: ["converted": 1], report: nil, reportData: ["files": [["source": canonicalMotion, "status": "converted"]]], cancelled: false)
+        origRecord = try FileExportRequest.remainingOriginals(origRecord, outcome: syncOutcome)
+        try FileExportRequest.run(&origRecord, token: StopToken(), progress: { _ in }, existing: { _, _ in .cancel }, checkpoint: { _ in })
+        check(origRecord.counts["copied"] == 1 && (origRecord.counts["failed"] ?? 0) == 0, "mixed sync export copies only the unmodified photo once")
+        let mixedOutEntries = try FileManager.default.contentsOfDirectory(at: mixedOut, includingPropertiesForKeys: [.isDirectoryKey])
+        check(mixedOutEntries.count == 1 && mixedOutEntries[0].pathExtension == "jpg" && (try? mixedOutEntries[0].resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == false, "static original folder export writes only the clean photo file with no subfolders or data files")
         var task = DeliveryTask(settings:transfer.settings,output:transferOutput.path,results:delivered)
         let share = try DeliveryStore(root:root.appendingPathComponent("transfer-share")).stageShare(&task)
         check(share.count == 1 && share[0].pathExtension == "jpg", "transfer reuses complete-file sharing")
