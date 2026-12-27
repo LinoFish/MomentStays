@@ -271,7 +271,15 @@ impl ItemStatus {
     }
 
     pub(crate) fn into_report(self, mut report: Value) -> Value {
-        report["status"] = json!(self.as_str());
+        let fields = report.as_object_mut().expect("item report is an object");
+        // Burst reports lead with processing_kind. Other reports lead with status.
+        let index = usize::from(
+            fields
+                .keys()
+                .next()
+                .is_some_and(|key| key == "processing_kind"),
+        );
+        fields.shift_insert(index, "status".into(), json!(self.as_str()));
         report
     }
 }
