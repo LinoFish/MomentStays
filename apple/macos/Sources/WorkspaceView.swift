@@ -539,7 +539,7 @@ struct WorkspaceView: View {
             return model.isTimeOnlyWorkspace ? "仅补缺照片时间；原照片格式保持不变" : "只选择本轮处理特性，转换方向在第一步更改"
         case .preview:
             if !model.outputIsChosen { return "请选择本轮输出位置" }
-            if model.unconvertedExport != .none && (model.unconvertedExport == .separateLocation || model.settings.destination.usesCache) && model.unconvertedOutput == nil { return "请选择原样导出目录" }
+            if model.unconvertedNeedsFolder && model.unconvertedOutput == nil { return "请选择原样导出目录" }
             return "按本轮就绪范围执行，预估不代表实际成功"
         case .results: return "保留本轮结果，可返回查看照片"
         }
@@ -732,20 +732,18 @@ struct UnconvertedExportControl: View {
                     .recordLayout("unconverted-export-toggle")
             }
             if showsLocation && model.unconvertedExport != .none {
-                let needsSeparateFolder = model.settings.destination.usesCache || model.unconvertedExport == .separateLocation
+                let needsSeparateFolder = model.unconvertedNeedsFolder
                 VStack(alignment:.leading,spacing:7) {
-                    if !model.settings.destination.usesCache {
-                        Picker(AppText.text("原样导出位置"),selection:location) {
-                            Text(AppText.text("导出到相同位置")).tag(UnconvertedExportChoice.sameLocation)
-                            Text(AppText.text("导出到不同位置")).tag(UnconvertedExportChoice.separateLocation)
-                        }.labelsHidden().frame(maxWidth:.infinity,alignment:.leading).accessibilityIdentifier("unconverted-export-location")
-                    }
+                    Picker(AppText.text("原样导出位置"),selection:location) {
+                        Text(AppText.text("导出到相同位置")).tag(UnconvertedExportChoice.sameLocation)
+                        Text(AppText.text("导出到不同位置")).tag(UnconvertedExportChoice.separateLocation)
+                    }.labelsHidden().frame(maxWidth:.infinity,alignment:.leading).accessibilityIdentifier("unconverted-export-location")
                     if needsSeparateFolder {
                         Button(AppText.text("选择目录…"),action:actions.chooseUnconvertedOutput).accessibilityIdentifier("unconverted-export-folder")
                             .recordLayout("unconverted-export-folder")
                     }
                 }
-                Text(AppText.text(needsSeparateFolder ? model.unconvertedOutput?.path ?? (model.settings.destination.usesCache ? "仅输出到相册或共享菜单时，未修改照片需选择导出文件夹" : "请选择不同的原文件导出目录") : "使用本次转换的输出位置。原样导出单独计数。"))
+                Text(AppText.text(needsSeparateFolder ? model.unconvertedOutput?.path ?? "请选择不同的原文件导出目录" : "使用本次转换的输出位置。原样导出单独计数。"))
                     .font(.caption).foregroundColor(.secondary).lineLimit(2).truncationMode(.middle)
                     .textSelection(.enabled).help(AppText.text(model.unconvertedOutput?.path ?? "原样导出不会计为转换成功"))
             }

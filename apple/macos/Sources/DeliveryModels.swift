@@ -57,6 +57,7 @@ struct DeliveredFile: Codable, Equatable {
     var hashes: [String: String] = [:]
     var standaloneHDR: Bool? = nil
     var burst: DeliveredBurst? = nil
+    var unchanged: Bool? = nil
     // Opaque engine verification, retained even when JSON output attachments are disabled.
     var verification: Data? = nil
     func verify() throws {
@@ -77,6 +78,14 @@ struct DeliveryTask: Codable, Identifiable {
     var processingCounts: [String:Int]? = nil
     var originalExport: FileExportRecord? = nil
     var resultExport: FileExportRecord? = nil
+    var originalStaging: FileExportRecord? = nil
+    var originalResults: [DeliveredFile]? = nil
+    var preparationError: String? = nil
+    var libraryOriginalReport: Data? = nil
+    var deliveryView: [String:Any] {
+        guard let task = try? encodeDeliveryJSON(self) else { return [:] }
+        return FileExportDecisions.ask(["mode":"delivery","action":"task-view","task":task])
+    }
     private var view: [String:Any] {
         do { return try RustCore.deliveryStore(["action":"task-view","task":try encodeDeliveryJSON(self)]) }
         catch { fatalError("Rust delivery store task-view: \(error.localizedDescription)") }
@@ -125,71 +134,17 @@ enum FileExportRequest {
         record.request = try JSONSerialization.data(withJSONObject:filtered,options:.sortedKeys)
         return record
     }
-    static func originals(_ rows: [ScanRow], direction: ConversionDirection, photos: Set<String>, folderExport: Bool = true, exportDataFiles: Bool = false) -> [String:Any] {
+    static func originals(_ rows: [ScanRow], direction: ConversionDirection, photos: Set<String>, origins: [String: LibraryOrigin] = [:], folderExport: Bool = true, exportDataFiles: Bool = false) -> [String:Any] {
         ["mode":"export-plan","kind":"originals","folder_export":folderExport,"export_data_files":exportDataFiles,"direction":direction.rawValue,"items":rows.map { row in
-            ["source":row.source.path,"source_kind":photos.contains(row.source.path) ? "photos" : "local","scan_row":RustCore.rowJSON(row)] as [String:Any]
+            var item: [String:Any] = ["source":row.source.path,"source_kind":photos.contains(row.source.path) ? "photos" : "local","scan_row":RustCore.rowJSON(row)]
+            if let origin = origins[row.source.path] { item["origin"] = try? encodeDeliveryJSON(origin) }
+            return item
         }]
     }
     static func results(_ results: [DeliveredFile], exportDataFiles: Bool = false) throws -> [String:Any] {
-        var scopes = Set<[String]>()
-        let items = try results.compactMap { result -> [String:Any]? in
-            var item: [String:Any] = ["source":result.folder]
-            var namespace = ""
-            if let data = result.verification {
-                let verification = try JSONSerialization.jsonObject(with:data)
-                item["verification"] = verification
-                namespace = (verification as? [String:Any])?["flat_namespace"] as? String ?? ""
-            }
-            guard scopes.insert([result.folder, namespace]).inserted else { return nil }
-            return item
-        }
-        return ["mode":"export-plan","kind":"results","export_data_files":exportDataFiles,"items":items]
+        try RustCore.engine(["mode":"delivery","action":"results-request","results":try encodeDeliveryJSON(results),"export_data_files":exportDataFiles])
     }
-    /// The record once its plan is known: the plan's rejected files are its report so far.
-    static func planned(_ record: inout FileExportRecord, rejected: [[String:Any]]) throws {
-        let next = try RustCore.engine(["mode":"file-export-record","stage":"planned","kind":record.kind,"files":rejected])
-        record.counts = next["counts"] as? [String:Int] ?? [:]
-        record.state = next["state"] as! String
-        record.report = try JSONSerialization.data(withJSONObject:next["report"] as! [String:Any],options:.sortedKeys)
-    }
-    /// Whether the planned export runs; when it does not, the record's final state is set.
-    static func gate(_ record: inout FileExportRecord, cancelled: Bool, plannedCancelled: Bool, planCount: Int,
-                     rejected: [[String:Any]]) throws -> [String:Any]? {
-        let gate = try RustCore.engine(["mode":"file-export-record","stage":"gate","token_cancelled":cancelled,
-            "planned_cancelled":plannedCancelled,"plan_count":planCount,"files":rejected])
-        guard gate["export"] as? Bool == true else { record.state = gate["state"] as! String; return nil }
-        return gate
-    }
-    /// The record after the export ran: its counts with the plan's failures, the full report and the state.
-    static func finished(_ record: inout FileExportRecord, rejected: [[String:Any]], result: [String:Any], cancelled: Bool) throws {
-        let next = try RustCore.engine(["mode":"file-export-record","stage":"finished","counts":record.counts,
-            "rejected":rejected,"result":result,"token_cancelled":cancelled])
-        record.counts = next["counts"] as? [String:Int] ?? [:]
-        record.report = try JSONSerialization.data(withJSONObject:next["report"] as! [String:Any],options:.sortedKeys)
-        record.state = next["state"] as! String
-    }
-    /// The state of a record whose export did not run to its end.
-    static func interruptedState(deferred: Bool, cancelled: Bool) -> String {
-        FileExportDecisions.ask(["mode":"file-export-record","stage":"interrupted","deferred":deferred,"cancelled":cancelled])["state"] as! String
-    }
-    static func run(_ record: inout FileExportRecord, token: StopToken,
-                    progress: @escaping (BatchProgress) -> Void,
-                    existing: @escaping (URL,URL) -> ExistingOutputDecision,
-                    checkpoint: (FileExportRecord) throws -> Void) throws {
-        let request = try JSONSerialization.jsonObject(with:record.request) as? [String:Any] ?? [:]
-        let planned = try RustCore.engine(request,token:token)
-        let plans = planned["plans"] as? [Any] ?? []
-        record.plans = try JSONSerialization.data(withJSONObject:plans,options:.sortedKeys)
-        let rejected = planned["files"] as? [[String:Any]] ?? []
-        try FileExportRequest.planned(&record,rejected:rejected)
-        try checkpoint(record)
-        guard let next = try FileExportRequest.gate(&record,cancelled:token.isCancelled,plannedCancelled:planned["cancelled"] as? Bool == true,
-                                  planCount:plans.count,rejected:rejected) else { return }
-        let result = try RustCore.engine(["mode":"export","kind":record.kind,"output":record.output,"plans":plans,
-            "existing_output":next["existing_output"] as! String,"ask_existing_output":next["ask_existing_output"] as! Bool],
-            token:token,progress:progress,existing:existing)
-        try FileExportRequest.finished(&record,rejected:rejected,result:result,cancelled:token.isCancelled)
-    }
+
 }
 
 struct LibraryImportRecord: Codable {
@@ -230,6 +185,28 @@ final class DeliveryStore {
         guard let reply = try? RustCore.deliveryStore(["action":"tasks","root":root.path]),
               let raw = reply["tasks"] else { return [] }
         return (try? decodeDeliveryJSON([DeliveryTask].self, from: raw)) ?? []
+    }
+    @discardableResult
+    func deliver(_ task: inout DeliveryTask, action: String, fields: [String:Any] = [:], token: StopToken? = nil,
+                 progress: ((BatchProgress) -> Void)? = nil, existing: ((URL, URL) -> ExistingOutputDecision)? = nil) throws -> [String:Any] {
+        var request = fields
+        request["mode"] = "delivery"; request["action"] = action
+        request["root"] = root.path; request["task"] = try encodeDeliveryJSON(task)
+        let reply = try RustCore.engine(request,token:token,progress:progress,existing:existing)
+        if let updated = reply["task"] { task = try decodeDeliveryJSON(DeliveryTask.self, from:updated) }
+        return reply
+    }
+    func photosItems(_ task: DeliveryTask) throws -> [DeliveredFile] {
+        let reply = try RustCore.engine(["mode":"delivery","action":"photos-items","task":try encodeDeliveryJSON(task)])
+        return try decodeDeliveryJSON([DeliveredFile].self, from:reply["files"] ?? [])
+    }
+    static func photosStandalone(_ file: DeliveredFile, candidates: Bool, create: Bool, token: StopToken) throws -> Bool {
+        let reply = try RustCore.engine(["mode":"delivery","action":"photos-resources","file":try encodeDeliveryJSON(file),
+                                         "candidates":candidates,"create":create], token:token)
+        return reply["standalone"] as? Bool == true
+    }
+    func claimImport(_ record: LibraryImportRecord) throws {
+        _ = try RustCore.deliveryStore(["action":"claim-import","root":root.path,"record":try encodeDeliveryJSON(record)])
     }
     func validate() throws {
         _ = try RustCore.deliveryStore(["action":"validate-imports","root":root.path])
@@ -303,6 +280,11 @@ final class DeliveryStore {
         return keys
     }
     static func collect(_ outcome: BatchOutcome, settings: ConversionSettings, origins: [String: LibraryOrigin]) throws -> [DeliveredFile] {
+        let reply = try RustCore.deliveryStore(["action":"collect"].merging(try outcomeFields(outcome,settings:settings,origins:origins)) { _,new in new })
+        guard let raw = reply["results"] else { throw Failure("Rust delivery store: missing collect results") }
+        return try decodeDeliveryJSON([DeliveredFile].self, from:raw)
+    }
+    static func outcomeFields(_ outcome: BatchOutcome, settings: ConversionSettings, origins: [String: LibraryOrigin]) throws -> [String:Any] {
         var settingsPayload: [String:Any] = [
             "direction": settings.direction.rawValue,
             "container": settings.container.rawValue,
@@ -312,16 +294,13 @@ final class DeliveryStore {
         ]
         if let covers = settings.coverSelections { settingsPayload["cover_selections"] = covers }
         if let manual = settings.manualCovers { settingsPayload["manual_covers"] = manual.mapValues { $0.json } }
-        let reply = try RustCore.deliveryStore([
-            "action": "collect",
+        return [
             "report_data": outcome.reportData,
             "counts": outcome.counts,
             "cancelled": outcome.cancelled,
             "settings": settingsPayload,
             "origins": try encodeDeliveryJSON(origins),
-        ])
-        guard let raw = reply["results"] else { throw Failure("Rust delivery store: missing collect results") }
-        return try decodeDeliveryJSON([DeliveredFile].self, from: raw)
+        ]
     }
     func stageShare(_ task: inout DeliveryTask, token: StopToken? = nil) throws -> [URL] {
         let reply = try RustCore.deliveryStore([

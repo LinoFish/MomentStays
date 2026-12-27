@@ -248,6 +248,7 @@ fn original_resources(
     direction: &str,
     token: &StopToken,
     pairing: &mut OriginalPairing,
+    for_library: bool,
 ) -> Result<(Value, Vec<PathBuf>, Value)> {
     let source = Path::new(text(item, "source")?);
     let row = request::row_from_json(&item["scan_row"])
@@ -264,7 +265,7 @@ fn original_resources(
     if !matches!(item["source_kind"].as_str(), Some("local" | "photos")) {
         return failure("原样导出缺少来源类型");
     }
-    if item["source_kind"] == "photos" && !row.is_motion {
+    if !for_library && item["source_kind"] == "photos" && !row.is_motion {
         return failure("系统图库静态照片不在本轮原样导出范围");
     }
     check(token)?;
@@ -362,6 +363,7 @@ pub fn plan(native: &dyn Native, token: &StopToken, req: &Value) -> Result<Value
         .as_array()
         .filter(|a| a.len() <= 100_000)
         .ok_or_else(|| Error::new("导出范围无效"))?;
+    let for_library = kind == "originals" && req["library_originals"] == true;
     let folder_export = req["folder_export"].as_bool().unwrap_or(true);
     let data = req["export_data_files"].as_bool().unwrap_or(!folder_export);
     let direction = req["direction"].as_str().unwrap_or("to-apple");
@@ -383,9 +385,10 @@ pub fn plan(native: &dyn Native, token: &StopToken, req: &Value) -> Result<Value
         let result = (|| -> Result<(String, Value, Vec<PathBuf>)> {
             if kind == "originals" {
                 let (burst, files, checks) =
-                    original_resources(native, item, direction, token, &mut pairing)?;
-                let key = burst["group_id"]
-                    .as_str()
+                    original_resources(native, item, direction, token, &mut pairing, for_library)?;
+                let key = (!for_library)
+                    .then(|| burst["group_id"].as_str())
+                    .flatten()
                     .map(str::to_owned)
                     .unwrap_or_else(|| {
                         paths::normalized(Path::new(source))

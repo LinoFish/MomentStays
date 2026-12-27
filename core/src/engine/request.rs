@@ -163,6 +163,7 @@ fn respond(
             .ok_or_else(|| Error::new("Missing input"))
     };
     match mode {
+        "delivery" => super::delivery::handle(native, events, token, req),
         "export-plan" => crate::engine::export::plan(native, token, req),
         "export" => crate::engine::export::run(events, token, req),
         "format" => {

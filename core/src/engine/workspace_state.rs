@@ -577,7 +577,6 @@ fn compute_plan_core(
     let queue_settings = queue::Settings::from_json(s);
     let direction = s["direction"].as_str().unwrap_or("to-apple");
     let destination = s["destination"].as_str().unwrap_or("ask");
-    let destination_uses_cache = super::decisions::settings::uses_cache(destination);
     let export_mode = s["export_mode"].as_str().unwrap_or("livephoto");
     let legacy_hdr = s["legacy_hdr"].as_bool().unwrap_or(false);
     let honor_ehdr_enabled = s["honor_ehdr_enabled"].as_bool().unwrap_or(false);
@@ -892,8 +891,8 @@ fn compute_plan_core(
         && !sharing
         && (!has_explicit_selection || !selected_ids.is_empty())
         && !items.is_empty();
-    let unconverted_needs_folder = unconverted_export == "separateLocation"
-        || (unconverted_export == "sameLocation" && destination_uses_cache);
+    let unconverted_needs_folder =
+        super::delivery::original_route(destination, unconverted_export).needs_folder;
     let can_approve_migration = can_review_migration
         && output_is_chosen
         && (!unconverted_needs_folder || unconverted_output_set)
@@ -1132,6 +1131,7 @@ fn compute_plan_core(
         "is_time_only_workspace": is_time_only_workspace,
         "can_review_migration": can_review_migration,
         "can_approve_migration": can_approve_migration,
+        "unconverted_needs_folder": unconverted_needs_folder,
         "can_start": can_start,
     });
 
@@ -1648,9 +1648,13 @@ fn record_original_export(req: &Value) -> Result<Value> {
             other => other,
         };
         let detail = entry["detail"].as_str();
-        let original_delivery = match detail {
-            Some(d) => format!("原样导出：{title} · {d}"),
-            None => format!("原样导出：{title}"),
+        let original_delivery = if req["target"] == "photos" {
+            format!("原片入册：{}", detail.unwrap_or(title))
+        } else {
+            match detail {
+                Some(d) => format!("原样导出：{title} · {d}"),
+                None => format!("原样导出：{title}"),
+            }
         };
         let original_export_state = match status {
             "copied" | "resumed" => Some("copied"),
@@ -2040,7 +2044,7 @@ mod tests {
     }
 
     #[test]
-    fn cache_destination_requires_unconverted_output_folder() {
+    fn same_location_cache_delivery_needs_no_folder() {
         let mut req = base_plan_req(json!([
             {
                 "id": "/a/live.jpg",
@@ -2083,8 +2087,14 @@ mod tests {
         req["output_is_chosen"] = json!(true);
         req["unconverted_export"] = json!("sameLocation");
         req["unconverted_output_set"] = json!(false);
+        let allowed = handle_request(&req).unwrap();
+        assert_eq!(allowed["can_approve_migration"], true);
+        assert_eq!(allowed["unconverted_needs_folder"], false);
+
+        req["unconverted_export"] = json!("separateLocation");
         let blocked = handle_request(&req).unwrap();
         assert_eq!(blocked["can_approve_migration"], false);
+        assert_eq!(blocked["unconverted_needs_folder"], true);
 
         req["unconverted_output_set"] = json!(true);
         let allowed = handle_request(&req).unwrap();

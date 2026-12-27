@@ -802,3 +802,241 @@ fn non_live_folder_exports_leave_no_subfolders_or_data_files() {
         .all(|p| p.is_file() && p.extension().is_some_and(|e| e == "jpg")));
     assert!(!out.join(".momentstays-publish").exists());
 }
+
+#[test]
+fn same_location_photos_delivers_converted_and_unmodified_with_safe_retry() {
+    let dir = Dir::new("photos-delivery");
+    let converted = result(&dir.0, false);
+    let input = dir.0.join("originals");
+    let still = photo(&input, "still.jpg");
+    let duplicate = photo(&input, "duplicate.jpg");
+    let broken = photo(&input, "broken.jpg");
+    let broken_row = original(&broken);
+    std::fs::write(&broken, b"changed").unwrap();
+    let mut results = json!([converted]);
+    let source = results[0]["source"].clone();
+    results.as_array_mut().unwrap().push(json!({
+        "status":"converted", "source": input.join("missing.jpg"),
+        "output": dir.0.join("missing"), "output_files":{"static":"missing.jpg"}
+    }));
+    let history = dir.0.join("history");
+    let task = call(json!({
+        "mode":"delivery", "action":"initialize", "root":history,
+        "task":{"settings":{"direction":"to-apple","destination":"photos"},"output":""},
+        "choice":"sameLocation","originals":{
+            "kind":"originals","items":[original(Path::new(source.as_str().unwrap())),
+                                       original(&still),original(&duplicate),broken_row],
+        }
+    }))["task"]
+        .clone();
+    assert!(task["originalExport"].is_null());
+    assert!(task["originalStaging"].is_object());
+    let batch = call(json!({
+        "mode":"delivery","action":"finish-batch","root":history,"task":task,
+        "settings":{"direction":"to-apple"},"counts":{"converted":2},
+        "report_data":{"files":results}
+    }))["task"]
+        .clone();
+    assert_eq!(batch["results"].as_array().unwrap().len(), 1);
+    assert!(batch["preparationError"].is_string());
+
+    let stop = StopToken::new();
+    stop.cancel();
+    let stopped = request::handle(
+        &NoNative,
+        &NoEvents,
+        &stop,
+        &json!({
+            "mode":"delivery","action":"deliver","root":history,"task":batch
+        }),
+    )
+    .unwrap()["task"]
+        .clone();
+    assert!(stopped["originalResults"].is_null());
+    assert_eq!(stopped["originalStaging"]["state"], "待继续（本轮已停止）");
+
+    let staged =
+        call(json!({"mode":"delivery","action":"retry-staging","root":history,"task":stopped}))
+            ["task"]
+            .clone();
+    assert_eq!(staged["originalStaging"]["counts"]["failed"], 1);
+    assert_eq!(staged["originalStaging"]["counts"]["copied"], 2);
+    let items = call(json!({"mode":"delivery","action":"photos-items","task":staged}));
+    assert_eq!(items["files"].as_array().unwrap().len(), 2);
+    assert_eq!(items["files"][0]["files"].as_array().unwrap().len(), 2);
+    let unchanged = &items["files"][1];
+    assert_eq!(unchanged["unchanged"], true);
+    let path = unchanged["files"][0].as_str().unwrap();
+    assert_eq!(std::fs::read(path).unwrap(), std::fs::read(&still).unwrap());
+    assert_eq!(
+        call(json!({"mode":"delivery","action":"photos-resources","file":unchanged,"create":true}))
+            ["standalone"],
+        true
+    );
+    let view = call(json!({"mode":"delivery","action":"task-view","task":staged}));
+    assert_eq!(view["automatic"], "photos");
+    assert_eq!(view["retry"], "photos");
+
+    std::fs::remove_file(still).unwrap();
+    std::fs::remove_file(duplicate).unwrap();
+    let retried =
+        call(json!({"mode":"delivery","action":"retry-staging","root":history,"task":staged}))
+            ["task"]
+            .clone();
+    assert_eq!(retried["originalResults"], staged["originalResults"]);
+    assert_eq!(retried["originalStaging"]["counts"]["resumed"], 2);
+    assert_eq!(retried["originalStaging"]["counts"]["failed"], 1);
+
+    let key = &unchanged["key"];
+    let token = StopToken::new();
+    let saved = engine::delivery_store::handle_request(
+        &token,
+        &json!({
+            "action":"claim-import","root":history,
+            "record":{"key":key,"assetID":"first","state":"submitting"}
+        }),
+    )
+    .unwrap();
+    assert_eq!(saved["ok"], true);
+    let claim = engine::delivery_store::handle_request(
+        &token,
+        &json!({
+            "action":"claim-import","root":history,
+            "record":{"key":key,"assetID":"second","state":"submitting"}
+        }),
+    );
+    assert!(claim.is_err());
+    let record = engine::delivery_store::handle_request(
+        &token,
+        &json!({
+            "action":"record","root":history,"key":key
+        }),
+    )
+    .unwrap();
+    assert_eq!(record["record"]["assetID"], "first");
+}
+
+#[test]
+fn folder_and_photos_same_location_keeps_flat_stills_and_live_pairs() {
+    let dir = Dir::new("folder-photos-delivery");
+    let pair = result(&dir.0, false);
+    let folder = Path::new(pair["output"].as_str().unwrap());
+    let still = folder.join(pair["output_files"]["still"].as_str().unwrap());
+    let movie = folder.join(pair["output_files"]["video"].as_str().unwrap());
+    let static_file = photo(&dir.0.join("static"), "static.jpg");
+    let history = dir.0.join("history");
+    let output = dir.0.join("public");
+    let task = call(json!({
+        "mode":"delivery","action":"initialize","root":history,
+        "task":{"settings":{"direction":"to-apple","destination":"folderAndPhotos"},"output":output},
+        "choice":"sameLocation","originals":{
+            "kind":"originals","folder_export":true,"items":[original(&static_file),original(&still)],
+        }
+    }))["task"].clone();
+    let task = call(json!({"mode":"delivery","action":"deliver","root":history,"task":task}))
+        ["task"]
+        .clone();
+    assert_eq!(task["originalExport"]["counts"]["copied"], 2);
+    assert_eq!(task["originalStaging"]["counts"]["copied"], 2);
+    let entries: Vec<_> = std::fs::read_dir(&output)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert_eq!(entries.len(), 2);
+    let static_copy = entries.iter().find(|p| p.is_file()).unwrap();
+    assert_eq!(
+        std::fs::read(static_copy).unwrap(),
+        std::fs::read(static_file).unwrap()
+    );
+    let published_pair = entries.iter().find(|p| p.is_dir()).unwrap();
+    assert!(published_pair.join(still.file_name().unwrap()).is_file());
+    assert!(published_pair.join(movie.file_name().unwrap()).is_file());
+    let original_pair = task["originalResults"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["files"].as_array().unwrap().len() == 2)
+        .unwrap();
+    for (staged, source) in original_pair["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip([still, movie])
+    {
+        assert_eq!(
+            std::fs::read(staged.as_str().unwrap()).unwrap(),
+            std::fs::read(source).unwrap()
+        );
+    }
+    let other = dir.0.join("separate");
+    let task = call(json!({
+        "mode":"delivery","action":"initialize","root":history,
+        "task":{"settings":{"direction":"to-apple","destination":"photos"},"output":""},
+        "choice":"separateLocation","original_output":other,"originals_only":true,
+        "originals":{"kind":"originals","items":[]}
+    }))["task"]
+        .clone();
+    assert_eq!(task["originalExport"]["output"], json!(other));
+    assert!(task["originalStaging"].is_null());
+}
+
+#[test]
+fn cache_share_keeps_completed_originals_after_mid_delivery_cancellation() {
+    struct StopAfterFirst<'a>(&'a StopToken);
+    impl Events for StopAfterFirst<'_> {
+        fn progress(&self, _: &engine::batch::Progress) {
+            self.0.cancel();
+        }
+    }
+    let dir = Dir::new("share-originals-retry");
+    let input = dir.0.join("input");
+    let still = photo(&input, "a.jpg");
+    let motion = input.join("b.jpg");
+    std::fs::write(
+        &motion,
+        engine_support::motion(Cover::Time(800_000), Vendor::Google),
+    )
+    .unwrap();
+    let history = dir.0.join("history");
+    let task = call(json!({
+        "mode":"delivery","action":"initialize","root":history,
+        "task":{"settings":{"direction":"android-to-android","destination":"share"},"output":""},
+        "choice":"sameLocation","originals_only":true,
+        "originals":{"kind":"originals","direction":"android-to-android","items":[original(&still),original(&motion)]}
+    }))["task"].clone();
+    let token = StopToken::new();
+    let stopped = request::handle(
+        &NoNative,
+        &StopAfterFirst(&token),
+        &token,
+        &json!({
+            "mode":"delivery","action":"deliver","root":history,"task":task
+        }),
+    )
+    .unwrap()["task"]
+        .clone();
+    assert_eq!(stopped["originalStaging"]["state"], "已停止");
+    assert_eq!(stopped["originalResults"].as_array().unwrap().len(), 1);
+    let original = &stopped["originalResults"][0];
+    let task =
+        call(json!({"mode":"delivery","action":"retry-staging","root":history,"task":stopped}))
+            ["task"]
+            .clone();
+    assert_eq!(task["originalResults"].as_array().unwrap().len(), 2);
+    assert_eq!(task["originalResults"][0], *original);
+    let share = engine::delivery_store::handle_request(
+        &StopToken::new(),
+        &json!({
+            "action":"stage-share","root":history,"task":task
+        }),
+    )
+    .unwrap();
+    let staged = share["files"].as_array().unwrap();
+    assert_eq!(staged.len(), 2);
+    for (staged, source) in staged.iter().zip([still, motion]) {
+        assert_eq!(
+            std::fs::read(staged.as_str().unwrap()).unwrap(),
+            std::fs::read(source).unwrap()
+        );
+    }
+}

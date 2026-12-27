@@ -433,7 +433,13 @@ struct WorkspaceModelTests {
             FileExportRecord(kind:kind,output:output.path,request:try JSONSerialization.data(withJSONObject:request,options:.sortedKeys))
         }
         func run(_ record: inout FileExportRecord, token: StopToken = StopToken()) throws {
-            try FileExportRequest.run(&record,token:token,progress:{_ in},existing:{_,_ in .resume},checkpoint:{_ in})
+            let store = DeliveryStore(root:root.appendingPathComponent("delivery-history"))
+            var task = DeliveryTask(settings:ConversionSettings(),output:record.output)
+            let originals = record.kind == "originals"
+            if originals { task.originalExport = record } else { task.resultExport = record }
+            try store.deliver(&task,action:originals ? "retry-original-export" : "retry-result-export",
+                              token:token,existing:{_,_ in .resume})
+            record = (originals ? task.originalExport : task.resultExport)!
         }
         func files(_ record: FileExportRecord) throws -> [[String:Any]] {
             let report = try JSONSerialization.jsonObject(with:record.report!) as! [String:Any]
@@ -473,12 +479,45 @@ struct WorkspaceModelTests {
         var cancelled = try record("originals",root.appendingPathComponent("cancel-export"),FileExportRequest.originals(fresh,direction:.toApple,photos:[]))
         let token = StopToken(); token.cancel()
         try run(&cancelled,token:token)
-        check(cancelled.state == "已停止" && cancelled.counts["copied",default:0] == 0 && !FileManager.default.fileExists(atPath:cancelled.output),"cancelled original export publishes no unit and does not continue")
+        check(cancelled.state == "待继续（本轮已停止）" && cancelled.counts["copied",default:0] == 0 && !FileManager.default.fileExists(atPath:cancelled.output),"cancelled original export publishes no unit and does not continue")
         var settings = ConversionSettings(); settings.exportDataFiles = false
         let outcome = try NativeBatch.run(sources:[motion],output:root.appendingPathComponent("converted"),options:settings.options,token:StopToken(),progress:{_ in})
         check(outcome.counts["converted"] == 1,"one real codec conversion supplies the inline-verification result fixture")
         let delivered = try DeliveryStore.collect(outcome,settings:settings,origins:[:])
         check(delivered.count == 1 && delivered[0].verification != nil,"real conversion verification survives Swift collection when JSON attachments are off")
+        let photosStore = DeliveryStore(root:root.appendingPathComponent("photos-history"))
+        settings.destination = .photos
+        var photosTask = DeliveryTask(settings:settings,output:"")
+        let frozenRows = try NativeBatch.scan(sources:[motion,selected],token:StopToken(),progress:{_,_ in})
+        try photosStore.deliver(&photosTask,action:"initialize",fields:[
+            "choice":"sameLocation","originals":FileExportRequest.originals(frozenRows,direction:.toApple,photos:[])
+        ])
+        try photosStore.deliver(&photosTask,action:"finish-batch",fields:DeliveryStore.outcomeFields(outcome,settings:settings,origins:[:]))
+        let stopped = StopToken(); stopped.cancel()
+        try photosStore.deliver(&photosTask,action:"deliver",token:stopped)
+        check(photosTask.originalResults == nil && photosTask.originalExport == nil,"same-location Photos can stop before staging without using a separate folder")
+        try photosStore.deliver(&photosTask,action:"retry-staging")
+        let photosItems = try photosStore.photosItems(photosTask)
+        check(photosItems.map { $0.files.count } == [2,1] && photosItems.last?.unchanged == true,
+              "PhotoKit adapter receives one converted Live Photo and one unchanged still in the same task")
+        let staged = photosItems[1]
+        let stagedBytes = try Data(contentsOf:URL(fileURLWithPath:staged.files[0]))
+        let standalone = try DeliveryStore.photosStandalone(staged,candidates:false,create:true,token:StopToken())
+        check(stagedBytes == bytes && standalone,"unchanged still retains its bytes and uses the single-photo resource path")
+        let first = LibraryImportRecord(key:staged.key,assetID:"synthetic-asset",state:"submitting")
+        try photosStore.claimImport(first)
+        do {
+            try photosStore.claimImport(LibraryImportRecord(key:staged.key,assetID:"duplicate",state:"submitting"))
+            check(false,"a competing import must not claim the same delivery key")
+        } catch {}
+        let existing = try photosStore.record(staged.key)
+        check(existing?.assetID == first.assetID,"a competing import cannot overwrite its placeholder")
+        try photosStore.deliver(&photosTask,action:"photos-report",fields:[
+            "imported":[photosItems[0].key],"existing":[staged.key],"failures":[String:String]()
+        ])
+        let savedPhotos = photosStore.tasks().first!
+        check(savedPhotos.importSummary.contains("入库新增 1 · 已有 1 · 未完成 0") && savedPhotos.libraryOriginalReport != nil,
+              "Photos receipt persists converted and unmodified associations together")
         let folder = URL(fileURLWithPath:delivered[0].folder)
         check(!FileManager.default.fileExists(atPath:folder.appendingPathComponent("manifest.json").path),"result fixture follows the actual no-sidecar output rule")
         let extra = Data("synthetic-private-attachment".utf8)
@@ -676,29 +715,21 @@ struct WorkspaceModelTests {
         let stale = m.reviewedMigration!; m.reviewedMigration = nil
         try Data([9,8,7]).write(to:urls[2])
         check(!m.validateReviewedMigration(stale),"changed unconverted source cannot reuse a frozen export plan")
-        // Cache-only destinations (Photos / Share) have no user folder for same-location original export.
-        let photosModel = WorkspaceModel(service:ControlledService())
-        photosModel.selectMigrationTarget(.apple)
-        photosModel.chooseSources(urls)
-        (photosModel as WorkspaceModel).updateSettings { $0.destination = .photos }
-        photosModel.confirmOutput(destination:.photos,folder:nil,albumID:nil,albumTitle:"Album")
-        let photosRows = urls.enumerated().map { idx, u in
-            ScanRow(source:u,relative:u.lastPathComponent,isMotion:idx == 0,hdr:"SDR",cover:"0.0 秒",detail:"",confirmedStatic:idx > 0,version:SourceVersion.read(u))
-        }
-        // Re-use `m` with `.photos` destination to verify cache destination gating.
         m.unconvertedOutput = nil
         m.confirmOutput(destination:.photos,folder:nil,albumID:nil,albumTitle:"Album")
         m.unconvertedExport = .sameLocation
-        check(!m.canApproveMigration,"cache destination with same-location unconverted export requires choosing an export folder")
+        check(m.canApproveMigration && !m.unconvertedNeedsFolder,"same-location Photos approval needs no folder")
+        m.approveMigrationReview()
+        check(m.reviewedMigration?.choice == .sameLocation && m.reviewedMigration?.originalsOutput == nil,"Photos keeps the reviewed same-location route")
+        m.reviewedMigration = nil
+        m.unconvertedExport = .separateLocation
+        check(!m.canApproveMigration && m.unconvertedNeedsFolder,"explicit separate output still requires a folder")
         let photosOriginals = root.appendingPathComponent("photos-originals")
         try FileManager.default.createDirectory(at:photosOriginals,withIntermediateDirectories:true)
         m.setUnconvertedOutput(photosOriginals)
-        check(m.canApproveMigration,"cache destination allows approval once unconverted export folder is chosen")
-        m.approveMigrationReview()
-        check(m.reviewedMigration?.choice == .separateLocation && m.reviewedMigration?.originalsOutput == NativeBatch.normalized(photosOriginals),"cache destination freezes separate-location original export with chosen folder")
+        check(m.canApproveMigration,"Photos can use an explicit original export folder")
         m.reviewedMigration = nil
         m.confirmOutput(destination:.folder,folder:output,albumID:nil,albumTitle:nil)
-        _ = (photosModel, photosRows)
         let request = FileExportRequest.originals([rows[2]],direction:.toApple,photos:[urls[2].path])
         let items = request["items"] as! [[String:Any]]
         check(items.count == 1 && items[0]["source_kind"] as? String == "photos" && items[0]["scan_row"] is [String:Any],"original planning passes complete scan facts and provenance to Rust")
@@ -1271,7 +1302,10 @@ struct WorkspaceModelTests {
         let canonicalMotion = NativeBatch.normalized(mixedMotion).path
         let syncOutcome = BatchOutcome(counts: ["converted": 1], report: nil, reportData: ["files": [["source": canonicalMotion, "status": "converted"]]], cancelled: false)
         origRecord = try FileExportRequest.remainingOriginals(origRecord, outcome: syncOutcome)
-        try FileExportRequest.run(&origRecord, token: StopToken(), progress: { _ in }, existing: { _, _ in .cancel }, checkpoint: { _ in })
+        let mixedStore = DeliveryStore(root:root.appendingPathComponent("mixed-delivery-store"))
+        var mixedTask = DeliveryTask(settings:mixedModel.settings,output:mixedOut.path,originalExport:origRecord)
+        try mixedStore.deliver(&mixedTask,action:"retry-original-export",existing:{ _, _ in .cancel })
+        origRecord = mixedTask.originalExport!
         check(origRecord.counts["copied"] == 1 && (origRecord.counts["failed"] ?? 0) == 0, "mixed sync export copies only the unmodified photo once")
         let mixedOutEntries = try FileManager.default.contentsOfDirectory(at: mixedOut, includingPropertiesForKeys: [.isDirectoryKey])
         check(mixedOutEntries.count == 1 && mixedOutEntries[0].pathExtension == "jpg" && (try? mixedOutEntries[0].resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == false, "static original folder export writes only the clean photo file with no subfolders or data files")

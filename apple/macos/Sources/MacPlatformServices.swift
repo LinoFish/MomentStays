@@ -18,7 +18,7 @@ final class MacPlatformServices: NSObject {
     private let deliveryStore = DeliveryStore()
     private let sharingService = SystemSharingService()
     private var activeTask: DeliveryTask?
-    private var pendingOriginalExport: FileExportRecord?
+    private var pendingDelivery: [String:Any]?
     private var consumingMigration = false
     private var pendingSources: [URL] = []
     private var lastTask: DeliveryTask? {
@@ -45,11 +45,9 @@ final class MacPlatformServices: NSObject {
         model.prepareConversion = { [weak self] settings, output in
             guard let self = self else { throw Failure("窗口已关闭") }
             var task = DeliveryTask(settings:settings,output:output.path)
-            if settings.destination.usesCache { task.output = self.deliveryStore.taskFolder(task.id).appendingPathComponent("Converted").path }
-            task.originalExport = self.pendingOriginalExport
-            self.pendingOriginalExport = nil
-            if var record = task.originalExport, record.output.isEmpty { record.output = task.output; task.originalExport = record }
-            try self.deliveryStore.save(task)
+            let fields = self.pendingDelivery ?? [:]
+            self.pendingDelivery = nil
+            try self.deliveryStore.deliver(&task,action:"initialize",fields:fields)
             self.activeTask = task; self.model.deliverySummary = ""; self.model.shareReady = false
             return URL(fileURLWithPath:task.output)
         }
@@ -133,9 +131,10 @@ final class MacPlatformServices: NSObject {
     // that can still be continued from Recent Results in this session.
     private func purgeUnreferencedPhotoCopies() {
         guard !ownedPhotoCopies.isEmpty else { return }
-        let requests = deliveryStore.tasks().compactMap { task -> String? in
-            guard let data = task.originalExport?.request else { return nil }
-            return String(decoding:data,as:UTF8.self).replacingOccurrences(of:"\\/",with:"/")
+        let requests = deliveryStore.tasks().flatMap { task in
+            [task.originalExport?.request, task.originalStaging?.request].compactMap { $0 }.map {
+                String(decoding:$0,as:UTF8.self).replacingOccurrences(of:"\\/",with:"/")
+            }
         }
         ownedPhotoCopies = ownedPhotoCopies.filter { root in
             let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
@@ -234,36 +233,24 @@ final class MacPlatformServices: NSObject {
         guard model.validateReviewedMigration(review) else { model.recoverFromUnstartedReview(); return }
         batchDecision = nil
         do {
-            pendingOriginalExport = nil
+            var fields: [String:Any] = ["choice":review.choice.rawValue,"originals_only":review.readyIDs.isEmpty]
             if review.choice != .none {
-                let usesSeparateOutput = review.choice == .separateLocation || review.settings.destination.usesCache
-                let originalOutputPath = usesSeparateOutput ? (review.originalsOutput?.path ?? "") : ""
-                if usesSeparateOutput && originalOutputPath.isEmpty {
-                    throw Failure("请选择未修改照片的导出目录")
-                }
                 let candidates = model.items.filter { review.readyIDs.contains($0.id) }.map(\.row) + review.originalRows
-                let request = FileExportRequest.originals(candidates,direction:review.settings.direction,photos:Set(origins.keys),
-                    folderExport:true,
-                    exportDataFiles:review.settings.exportDataFiles)
-                pendingOriginalExport = FileExportRecord(kind:"originals",output:originalOutputPath,
-                    request:try JSONSerialization.data(withJSONObject:request,options:.sortedKeys))
+                fields["originals"] = FileExportRequest.originals(candidates,direction:review.settings.direction,
+                    photos:Set(origins.keys),origins:origins,exportDataFiles:review.settings.exportDataFiles)
+                fields["original_output"] = review.originalsOutput?.path
             }
             if !review.readyIDs.isEmpty {
+                pendingDelivery = fields
                 model.startReviewedMigration(review,outputOverride:model.output ?? deliveryStore.root)
-                pendingOriginalExport = nil
+                pendingDelivery = nil
                 if !model.isBusy { model.recoverFromUnstartedReview() }
-            } else if let record = pendingOriginalExport {
-                pendingOriginalExport = nil
+            } else {
                 var task = DeliveryTask(settings:review.settings,output:model.output?.path ?? deliveryStore.root.path)
-                if review.settings.destination.usesCache { task.output = deliveryStore.taskFolder(task.id).appendingPathComponent("Converted").path }
-                var record = record
-                if record.output.isEmpty { record.output = task.output }
-                if review.choice == .separateLocation || review.settings.destination.usesCache { task.output = record.output }
-                task.originalExport = record
-                try deliveryStore.save(task)
+                try deliveryStore.deliver(&task,action:"initialize",fields:fields)
                 finishTaskFiles(task)
             }
-        } catch { pendingOriginalExport = nil; model.errorMessage = error.localizedDescription; model.recoverFromUnstartedReview() }
+        } catch { pendingDelivery = nil; model.errorMessage = error.localizedDescription; model.recoverFromUnstartedReview() }
     }
 
     func chooseUnconvertedOutput() {
@@ -279,62 +266,30 @@ final class MacPlatformServices: NSObject {
     private func converted(_ outcome: BatchOutcome, settings: ConversionSettings) {
         guard var task = activeTask else { return }; activeTask = nil
         task.settings = settings
-        task.processingCounts = ConversionReport(outcome).counts
         let capturedOrigins = origins
         let token = model.beginDelivery("正在校验和保存交付记录…")
         DispatchQueue.global(qos:.userInitiated).async {
-            var collectError: Error?
-            let result = Result { () -> DeliveryTask in
-                if let record = task.originalExport {
-                    task.originalExport = try FileExportRequest.remainingOriginals(record,outcome:outcome)
-                    try self.deliveryStore.save(task)
-                }
-                do {
-                    task.results = try DeliveryStore.collect(outcome,settings:settings,origins:capturedOrigins)
-                } catch {
-                    collectError = error
-                }
-                task.cancelled = outcome.cancelled
-                try self.deliveryStore.save(task)
-                return task
+            let result = Result {
+                let fields = try DeliveryStore.outcomeFields(outcome,settings:settings,origins:capturedOrigins)
+                try self.deliveryStore.deliver(&task,action:"finish-batch",fields:fields)
             }
             DispatchQueue.main.async {
                 switch result {
                 case .failure(let error): self.model.finishDelivery("转换结果保留，但交付准备失败",error:error)
-                case .success(let task):
-                    let stopped = token.isCancelled || outcome.cancelled
-                    if let error = collectError, task.originalExport == nil {
-                        self.model.finishDelivery("转换结果保留，但交付准备失败",error:error)
-                    } else {
-                        self.finishTaskFiles(task,cancelled:stopped,deliverResults:collectError == nil,initialError:collectError)
-                    }
+                case .success: self.finishTaskFiles(task,cancelled:token.isCancelled || outcome.cancelled)
                 }
             }
         }
     }
 
-    // Runs original export after ready conversions, never blocks those conversions
-    // on a manual/unsupported item and never imports originals into Photos.
-    private func finishTaskFiles(_ initial: DeliveryTask, cancelled: Bool = false, deliverResults: Bool = true, initialError: Error? = nil) {
+    private func finishTaskFiles(_ initial: DeliveryTask, cancelled: Bool = false, retryFolder: Bool = false) {
         let token = model.beginDelivery("正在处理原样导出与任务记录…")
         let monitoredScope = self.monitoredScope
         if cancelled { token.cancel() }
         DispatchQueue.global(qos:.userInitiated).async {
             var task = initial
-            if var record = task.originalExport {
-                if token.isCancelled { record.state = FileExportRequest.interruptedState(deferred:true,cancelled:true) }
-                else {
-                    do {
-                        try self.runExport(&record,token:token) { checkpoint in
-                            var saved = task; saved.originalExport = checkpoint; try self.deliveryStore.save(saved)
-                        }
-                    } catch { record.state = FileExportRequest.interruptedState(deferred:false,cancelled:token.isCancelled); record.detail = error.localizedDescription }
-                }
-                task.originalExport = record
-            }
-            let save = Result { try self.deliveryStore.save(task) }
-            if case .success = save, let scope = monitoredScope {
-                // Recent Results can resume delivery from these verified conversion files.
+            let save = Result { try self.runDelivery(&task,action:retryFolder ? "retry-original-export" : "deliver",token:token) }
+            if case .success = save, !retryFolder, let scope = monitoredScope {
                 let completed = task.results.compactMap { file in
                     file.origin.map { (id: $0.assetID, version: $0.version) }
                 }
@@ -343,27 +298,25 @@ final class MacPlatformServices: NSObject {
             DispatchQueue.main.async {
                 self.lastTask = task; self.model.recentTasksAvailable = task.hasRecord || self.model.recentTasksAvailable
                 self.model.shareReady = task.canShare
-                var summary = "生成结果：" + task.resultSummary
-                if !task.processingSummary.isEmpty { summary += "；" + task.processingSummary }
-                if let record = task.originalExport {
-                    summary += "；" + record.summary + (record.detail.map { "；" + $0 } ?? "")
-                    self.model.recordOriginalExport(record.report)
-                }
+                self.model.recordOriginalExport(task.originalExport?.report ?? (task.settings.destination.importsPhotos ? nil : task.originalStaging?.report))
                 switch save {
                 case .failure(let error): self.model.finishDelivery("文件保留，但任务记录保存失败",error:error)
                 case .success:
-                    self.model.finishDelivery(summary,error:initialError)
-                    guard deliverResults, !token.isCancelled, !task.cancelled, !task.results.isEmpty else { return }
-                    if task.settings.destination.importsPhotos { self.importTask(task) }
-                    else if task.settings.destination.shares { self.shareResults() }
+                    let view = task.deliveryView
+                    self.model.finishDelivery(view["summary"] as? String ?? "",error:task.preparationError.map { Failure($0) },deliveryFailures:view["failed"] as? Int ?? 0)
+                    guard !retryFolder, !token.isCancelled else { return }
+                    switch view["automatic"] as? String {
+                    case "photos": self.importTask(task)
+                    case "share": self.shareTask(task)
+                    default: break
+                    }
                 }
             }
         }
     }
 
-    private func runExport(_ record: inout FileExportRecord, token: StopToken,
-                           checkpoint: (FileExportRecord) throws -> Void) throws {
-        try FileExportRequest.run(&record,token:token,progress:{ update in
+    private func runDelivery(_ task: inout DeliveryTask, action: String, fields: [String:Any] = [:], token: StopToken) throws {
+        try deliveryStore.deliver(&task,action:action,fields:fields,token:token,progress:{ update in
             DispatchQueue.main.async { self.model.deliveryProgress("导出 \(update.index) / \(update.total) · " + update.relative) }
         },existing:{ source,target in
             let latch = OutputDecisionLatch()
@@ -375,7 +328,7 @@ final class MacPlatformServices: NSObject {
                 }
             }
             return latch.wait(token:token)
-        },checkpoint:checkpoint)
+        })
     }
 
     func exportResults(_ selected: DeliveryTask? = nil) {
@@ -387,36 +340,31 @@ final class MacPlatformServices: NSObject {
             guard let self = self, response == .OK, let output = panel.url else { return }
             do {
                 try CoreInputSelection.validateOutput(sources:self.model.sources,output:output)
-                let request = try FileExportRequest.results(task.results,exportDataFiles:self.model.settings.exportDataFiles)
-                let record = FileExportRecord(kind:"results",output:output.path,request:try JSONSerialization.data(withJSONObject:request,options:.sortedKeys))
-                self.runResultExport(task,record:record)
+                self.runResultExport(task,output:output)
             } catch { self.model.errorMessage = error.localizedDescription }
         }
     }
 
-    private func runResultExport(_ initial: DeliveryTask, record: FileExportRecord) {
+    private func runResultExport(_ initial: DeliveryTask, output: URL) {
         batchDecision = nil
         let token = model.beginDelivery("正在校验完整转换结果…")
+        let fields: [String:Any] = ["output":output.path,"export_data_files":model.settings.exportDataFiles]
         DispatchQueue.global(qos:.userInitiated).async {
-            var task = initial, record = record
-            do {
-                try self.runExport(&record,token:token) { checkpoint in
-                    var saved = task; saved.resultExport = checkpoint; try self.deliveryStore.save(saved)
-                }
-            } catch { record.state = FileExportRequest.interruptedState(deferred:false,cancelled:token.isCancelled); record.detail = error.localizedDescription }
-            task.resultExport = record
-            let save = Result { try self.deliveryStore.save(task) }
+            var task = initial
+            let save = Result { try self.runDelivery(&task,action:"export-results",fields:fields,token:token) }
             DispatchQueue.main.async {
                 self.lastTask = task
                 switch save {
                 case .failure(let error): self.model.finishDelivery("文件保留，导出记录保存失败",error:error)
-                case .success: self.model.finishDelivery(record.summary + (record.detail.map { "；" + $0 } ?? ""))
+                case .success:
+                    let record = task.resultExport
+                    self.model.finishDelivery((record?.summary ?? "") + (record?.detail.map { "；" + $0 } ?? ""))
                 }
             }
         }
     }
 
-    private func importTask(_ task: DeliveryTask) {
+    private func importTask(_ task: DeliveryTask, retry: Bool = false) {
         guard !model.isBusy, !model.sharing else { return }
         let token = model.beginDelivery("正在准备写入相册…")
         PhotoLibraryService.authorize { [weak self] result in
@@ -428,13 +376,19 @@ final class MacPlatformServices: NSObject {
                 let service = PhotoLibraryService(); self.libraryReader = service
                 DispatchQueue.global(qos: .userInitiated).async {
                     var task = task
-                    let result = Result { try service.importResults(&task, store: self.deliveryStore, token: token) { message in
-                        DispatchQueue.main.async { self.model.deliveryProgress(message) }
-                    } }
+                    let result = Result {
+                        if retry { try self.runDelivery(&task,action:"retry-staging",token:token) }
+                        return try service.importResults(&task, store: self.deliveryStore, token: token) { message in
+                            DispatchQueue.main.async { self.model.deliveryProgress(message) }
+                        }
+                    }
                     DispatchQueue.main.async {
                         self.libraryReader = nil; self.lastTask = task
                         switch result {
-                        case .success(let summary): self.model.finishDelivery(summary + (task.originalExport.map { "；" + $0.summary } ?? ""))
+                        case .success(let summary):
+                            if task.originalExport == nil { self.model.recordOriginalExport(task.libraryOriginalReport) }
+                            self.model.finishDelivery(summary + (task.originalExport.map { "；" + $0.summary } ?? ""),
+                                error:task.preparationError.map { Failure($0) },deliveryFailures:service.deliveryFailures)
                         case .failure(let error): self.model.finishDelivery("入册未完成；可在最近结果中重试", error: error)
                         }
                     }
@@ -444,18 +398,27 @@ final class MacPlatformServices: NSObject {
     }
 
     func shareResults() {
-        guard !model.isBusy, !model.sharing, let window = window, window.attachedSheet == nil,
-              var task = lastTask, task.canShare else { return }
+        guard let task = lastTask, task.canShare else { return }
+        shareTask(task, retry:true)
+    }
+
+    private func shareTask(_ initial: DeliveryTask, retry: Bool = false) {
+        guard !model.isBusy, !model.sharing, let window = window, window.attachedSheet == nil else { return }
         let token = model.beginDelivery("正在准备完整文件共享…")
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = Result { try self.deliveryStore.stageShare(&task, token: token) }
+            var task = initial
+            let result = Result {
+                if retry { try self.runDelivery(&task,action:"retry-staging",token:token) }
+                return try self.deliveryStore.stageShare(&task, token: token)
+            }
             DispatchQueue.main.async {
                 self.lastTask = task
-                self.model.finishDelivery("文件已就绪；请在系统菜单中选择共享应用")
-                guard !token.isCancelled else { return }
+                if token.isCancelled { self.model.finishDelivery("共享准备已停止；文件保留"); return }
                 switch result {
-                case .failure(let error): self.model.errorMessage = error.localizedDescription
+                case .failure(let error): self.model.finishDelivery("未共享；文件保留",error:error)
                 case .success(let urls):
+                    self.model.finishDelivery("文件已就绪；请在系统菜单中选择共享应用",
+                        error:task.preparationError.map { Failure($0) },deliveryFailures:task.deliveryView["failed"] as? Int ?? 0)
                     self.model.sharing = true
                     self.sharingService.present(urls, window: window) { [weak self] message, active in
                         guard let self = self else { return }
@@ -653,7 +616,7 @@ final class MacPlatformServices: NSObject {
         if model.phase == .stopping { model.librarySummary = "本次自动处理已停止" }
         if let batch = monitoredBatch {
             // Recent Results can still need originals to resume an interrupted export.
-            if batch.lastTask?.originalExport != nil {
+            if batch.lastTask?.originalExport != nil || batch.lastTask?.originalStaging != nil {
                 ownedPhotoCopies.append(contentsOf: batch.ownedPhotoCopies)
                 batch.ownedPhotoCopies.removeAll()
             }
@@ -695,12 +658,15 @@ final class MacPlatformServices: NSObject {
             panel.contentView = nil
             guard let self = self, !self.model.isBusy, !self.model.sharing else { return }
             if let task = exportTask { self.exportResults(task); return }
-            if let task = originalsTask { self.batchDecision = nil; self.finishTaskFiles(task,deliverResults:false); return }
+            if let task = originalsTask { self.batchDecision = nil; self.finishTaskFiles(task,retryFolder:true); return }
             guard let task = retryTask else { return }
             self.lastTask = task
             self.model.shareReady = task.canShare
-            if task.settings.direction.exportsAndroid { self.shareResults() }
-            else { self.importTask(task) }
+            switch task.deliveryView["retry"] as? String {
+            case "share": self.shareTask(task,retry:true)
+            case "photos": self.importTask(task,retry:true)
+            default: break
+            }
         }
     }
 
@@ -827,22 +793,14 @@ struct RecentTasksView: View {
 
     private var selectedTask: DeliveryTask? { tasks.first { $0.id == selection } }
     private func existingFiles(_ task: DeliveryTask) -> [URL] {
-        let paths = task.results.flatMap(\.files) + (task.originalExport?.outputs ?? []) + (task.resultExport?.outputs ?? [])
+        let paths = (task.results + (task.originalResults ?? [])).flatMap(\.files) + (task.originalExport?.outputs ?? []) + (task.resultExport?.outputs ?? [])
         return paths.filter { FileManager.default.fileExists(atPath: $0) }
             .map { URL(fileURLWithPath: $0) }
     }
-    private func filesAvailable(_ task: DeliveryTask) -> Bool {
-        !task.results.isEmpty && task.results.allSatisfy { result in
-            !result.files.isEmpty && result.files.allSatisfy { FileManager.default.fileExists(atPath: $0) }
-        }
-    }
-    private func canRedeliver(_ task: DeliveryTask) -> Bool {
-        !task.results.isEmpty && (task.settings.direction.exportsAndroid || task.settings.exportMode != .auxiliaryOnly)
-    }
     private func deliveryStatus(_ task: DeliveryTask) -> String {
-        if task.results.isEmpty, let record = task.originalExport { return record.summary }
-        if task.settings.direction.exportsAndroid { return task.shareState }
         if !task.importSummary.isEmpty { return task.importSummary }
+        if task.settings.direction.exportsAndroid, task.canShare { return task.shareState }
+        if task.results.isEmpty, let record = task.originalExport ?? task.originalStaging { return record.summary }
         return task.cancelled ? "任务已停止，已完成结果保留" : "转换结果已保存"
     }
 
@@ -929,9 +887,15 @@ struct RecentTasksView: View {
                 if task.cancelled { Text(AppText.text("仅保留已完成的结果。")).font(.callout).foregroundColor(.secondary) }
               }
               Group {
+                if let error = task.preparationError {
+                    Text(AppText.text(error)).font(.callout).foregroundColor(.secondary).textSelection(.enabled)
+                }
                 if let record = task.originalExport { exportDetails(record) }
+                if let record = task.originalStaging { exportDetails(stagedDetails(record)) }
                 if let record = task.resultExport { exportDetails(record) }
-                if !task.results.isEmpty && !filesAvailable(task) {
+                if task.results.contains(where: { result in
+                    result.files.isEmpty || result.files.contains { !FileManager.default.fileExists(atPath:$0) }
+                }) {
                     Label(AppText.text("部分文件已移走或清理，请重新转换后重试。"),systemImage:"exclamationmark.triangle")
                         .font(.callout).foregroundColor(.secondary)
                 }
@@ -939,6 +903,12 @@ struct RecentTasksView: View {
               }
             }.frame(maxWidth:.infinity,alignment:.leading).padding(16)
         }.frame(maxHeight:.infinity)
+    }
+
+    private func stagedDetails(_ record: FileExportRecord) -> FileExportRecord {
+        var details = record
+        details.kind = "original-staging"
+        return details
     }
 
     private func exportDetails(_ record: FileExportRecord) -> some View {
@@ -982,10 +952,10 @@ struct RecentTasksView: View {
             if task.originalExport != nil {
                 Button(AppText.text("继续原样导出")) { originals(task) }.disabled(model.isBusy || model.sharing).fixedSize()
             }
-            if canRedeliver(task) {
-                Button(AppText.text(task.settings.direction.exportsAndroid ? "再次共享…" : "再次导入图库…")) { retry(task) }
-                    .disabled(!filesAvailable(task) || model.isBusy || model.sharing).fixedSize()
-                    .help(AppText.text(filesAvailable(task) ? "使用已校验的结果再次交付，不重新转换" : "部分文件已移走或清理，请重新转换后重试。"))
+            if let action = task.deliveryView["retry"] as? String, action != "none" {
+                Button(AppText.text(action == "share" ? "再次共享…" : "再次导入图库…")) { retry(task) }
+                    .disabled(model.isBusy || model.sharing).fixedSize()
+                    .help(AppText.text("使用已校验的结果再次交付，不重新转换"))
             }
         }.padding(16).recordLayout("recent-actions")
     }

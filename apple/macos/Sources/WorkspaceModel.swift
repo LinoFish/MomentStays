@@ -315,7 +315,7 @@ private final class CoreWorkspacePlan {
     var hiddenSelectionCount = 0; var motionCount = 0; var issueCount = 0
     var availableLive = false; var availableBurst = false; var availableHonorEHDR = false; var availableHDR = false
     var availableTime = false; var availableMetadataTime = false; var isTimeOnlyWorkspace = false
-    var canReviewMigration = false; var canApproveMigration = false; var sourceSignature: Int?
+    var canReviewMigration = false; var canApproveMigration = false; var unconvertedNeedsFolder = false; var sourceSignature: Int?
 
     func reset(_ rev: Int, clearItems: Bool = true) {
         revision = rev
@@ -329,7 +329,7 @@ private final class CoreWorkspacePlan {
         hiddenSelectionCount = 0; motionCount = 0; issueCount = 0
         availableLive = false; availableBurst = false; availableHonorEHDR = false; availableHDR = false
         availableTime = false; availableMetadataTime = false; isTimeOnlyWorkspace = false
-        canReviewMigration = false; canApproveMigration = false
+        canReviewMigration = false; canApproveMigration = false; unconvertedNeedsFolder = false
     }
 }
 
@@ -531,6 +531,7 @@ final class WorkspaceModel: ObservableObject {
         corePlan.availableTime = reply["available_time"] as? Bool ?? false; corePlan.availableMetadataTime = reply["available_metadata_time"] as? Bool ?? false
         corePlan.isTimeOnlyWorkspace = reply["is_time_only_workspace"] as? Bool ?? false
         corePlan.canReviewMigration = reply["can_review_migration"] as? Bool ?? false
+        corePlan.unconvertedNeedsFolder = reply["unconverted_needs_folder"] as? Bool ?? false
         corePlan.canApproveMigration = reply["can_approve_migration"] as? Bool ?? false
     }
 
@@ -1115,9 +1116,9 @@ final class WorkspaceModel: ObservableObject {
         phase = .delivering; token = StopToken(); status = message; progress = nil; currentFile = ""; errorMessage = nil; notice = nil; return token
     }
     func deliveryProgress(_ message: String) { if phase == .delivering { progressState.updateThrottled(status: message) } }
-    func finishDelivery(_ message: String, error: Error? = nil) {
+    func finishDelivery(_ message: String, error: Error? = nil, deliveryFailures: Int = 0) {
         deliverySummary = message
-        if let r = try? RustCore.workspace(["op": "finish-delivery", "cancelled": token.isCancelled, "failed_count": report?.counts["failed", default: 0] ?? 0]) {
+        if let r = try? RustCore.workspace(["op": "finish-delivery", "cancelled": token.isCancelled, "failed_count": (report?.counts["failed", default: 0] ?? 0) + max(deliveryFailures,error == nil ? 0 : 1)]) {
             status = r["status"] as? String ?? ""; phase = (r["phase"] as? String).flatMap(TaskPhase.init(rawValue:)) ?? .completed
         }
         progress = nil; if let error = error { errorMessage = error.localizedDescription }
@@ -1215,6 +1216,7 @@ extension WorkspaceModel {
     var hiddenMigrationSelectionCount: Int { plan.hiddenSelectionCount }
     func migrationPlanSummary(_ item: PhotoQueueItem) -> String { plan.byID[item.id]?.planSummary ?? "" }
     var canApproveMigration: Bool { plan.canApproveMigration }
+    var unconvertedNeedsFolder: Bool { plan.unconvertedNeedsFolder }
     func approveMigrationReview() {
         guard canApproveMigration else { return }
         let ready = migrationReadyItems, originals = unconvertedExport == .none ? [] : migrationUnconvertedItems, tracked = ready + originals
@@ -1223,9 +1225,8 @@ extension WorkspaceModel {
             items[index].originalDelivery = nil; items[index].originalExportState = nil; items[index].originalExportOutput = nil
         }
         let versions = Dictionary(tracked.compactMap { item in item.row.version.map { (item.id,$0) } },uniquingKeysWith:{ first,_ in first })
-        let effectiveChoice: UnconvertedExportChoice = (unconvertedExport == .sameLocation && settings.destination.usesCache) ? .separateLocation : unconvertedExport
         reviewedMigration = MigrationReviewSnapshot(settings:settings,readyIDs:Set(ready.map(\.id)),originalRows:originals.map(\.row),
-            choice:effectiveChoice,originalsOutput:unconvertedOutput,versions:versions,followsResults:queueScope == .ready)
+            choice:unconvertedExport,originalsOutput:unconvertedOutput,versions:versions,followsResults:queueScope == .ready)
         migrationReviewPresented = false
     }
     func validateReviewedMigration(_ review: MigrationReviewSnapshot) -> Bool {
@@ -1246,7 +1247,7 @@ extension WorkspaceModel {
     func recordOriginalExport(_ data: Data?) {
         guard let data = data, let report = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
               let files = report["files"] as? [[String:Any]],
-              let reply = try? RustCore.workspace(["op": "record-original-export", "files": files]),
+              let reply = try? RustCore.workspace(["op": "record-original-export", "files": files, "target": report["target"] ?? "folder"]),
               let updates = reply["updates"] as? [[String: Any]] else { return }
         for update in updates {
             let sources = Set(update["sources"] as? [String] ?? [])

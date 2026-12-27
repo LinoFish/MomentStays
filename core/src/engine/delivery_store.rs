@@ -123,6 +123,8 @@ pub struct DeliveredFile {
         skip_serializing_if = "Option::is_none"
     )]
     pub standalone_hdr: Option<bool>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unchanged: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub burst: Option<DeliveredBurst>,
     /// Opaque engine verification JSON encoded as base64 (matching Swift `Data`).
@@ -219,6 +221,30 @@ pub struct DeliveryTask {
         skip_serializing_if = "Option::is_none"
     )]
     pub result_export: Option<FileExportRecord>,
+    #[serde(
+        rename = "originalStaging",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub original_staging: Option<FileExportRecord>,
+    #[serde(
+        rename = "originalResults",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub original_results: Vec<DeliveredFile>,
+    #[serde(
+        rename = "preparationError",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub preparation_error: Option<String>,
+    #[serde(
+        rename = "libraryOriginalReport",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub library_original_report: Option<String>,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }
@@ -258,7 +284,7 @@ impl DeliveryTask {
     }
 
     pub fn can_share(&self) -> bool {
-        if self.results.is_empty() {
+        if self.results.is_empty() && self.original_results.is_empty() {
             return false;
         }
         let direction = self
@@ -271,7 +297,10 @@ impl DeliveryTask {
     }
 
     pub fn has_record(&self) -> bool {
-        !self.results.is_empty() || self.original_export.is_some()
+        !self.results.is_empty()
+            || self.original_export.is_some()
+            || self.original_staging.is_some()
+            || self.preparation_error.is_some()
     }
 
     pub fn view_json(&self) -> Value {
@@ -383,7 +412,7 @@ impl DeliveryStore {
         crate::engine::write_json(&json!(pending), &self.pending_path())
     }
 
-    fn validated_task_folder(&self, id: &str) -> Result<PathBuf> {
+    pub(super) fn validated_task_folder(&self, id: &str) -> Result<PathBuf> {
         if !is_valid_uuid(id) {
             return failure("任务标识无效");
         }
@@ -459,6 +488,26 @@ impl DeliveryStore {
 
     pub fn save_record(&self, record: &LibraryImportRecord) -> Result<()> {
         self.save_records_batch(std::slice::from_ref(record))
+    }
+
+    /// Claims a delivery key before the host attaches resources to its native
+    /// transaction. A competing window cannot overwrite a submitted record.
+    fn claim_import(&self, record: LibraryImportRecord) -> Result<()> {
+        let mutex = lock_for_root(&self.root);
+        let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
+        let mut values = self.load_records()?;
+        if record.state != IMPORT_STATE_SUBMITTING
+            || (record.asset_id.is_none() && record.asset_ids.as_ref().is_none_or(Vec::is_empty))
+            || values.get(&record.key).is_some_and(|old| {
+                old.state != IMPORT_STATE_PENDING
+                    || old.asset_id.is_some()
+                    || old.asset_ids.is_some()
+            })
+        {
+            return failure("此照片已有入库记录，可重试关联相册");
+        }
+        values.insert(record.key.clone(), record);
+        crate::engine::write_json(&json!(values), &self.imports_path())
     }
 
     pub fn save_records_batch(&self, records: &[LibraryImportRecord]) -> Result<()> {
@@ -564,7 +613,20 @@ impl DeliveryStore {
         std::fs::create_dir_all(&shared_dir)
             .map_err(|e| crate::engine::io_error(&shared_dir, e))?;
 
-        for item in &task.results {
+        let mut original_keys = HashSet::new();
+        let items: Vec<_> = task
+            .results
+            .iter()
+            .chain(
+                task.original_results
+                    .iter()
+                    .filter(|f| original_keys.insert(&f.key)),
+            )
+            .collect();
+        if items.is_empty() {
+            return failure("没有可共享的文件");
+        }
+        for item in &items {
             if token.is_cancelled() {
                 return failure("共享准备已停止；文件保留");
             }
@@ -574,11 +636,12 @@ impl DeliveryStore {
         let mut names: HashSet<String> = HashSet::new();
         let mut staged: Vec<String> = Vec::new();
 
-        let archived: Vec<&DeliveredFile> = task
-            .results
+        let archived: Vec<&DeliveredFile> = items
             .iter()
+            .copied()
             .filter(|item| {
                 item.burst.is_some()
+                    || (item.unchanged && item.files.len() == 2)
                     || item.hashes.keys().any(|p| {
                         Path::new(p).file_name().and_then(|n| n.to_str())
                             == Some("source-original.bin")
@@ -647,7 +710,7 @@ impl DeliveryStore {
         }
 
         let archived_keys: HashSet<&str> = archived.iter().map(|i| i.key.as_str()).collect();
-        for item in &task.results {
+        for item in items {
             if archived_keys.contains(item.key.as_str()) {
                 continue;
             }
@@ -976,6 +1039,7 @@ pub fn collect(req: &Value) -> Result<Vec<DeliveredFile>> {
                 origin: None,
                 hashes,
                 standalone_hdr: None,
+                unchanged: false,
                 burst: Some(burst),
                 verification: verification_b64,
                 extra: BTreeMap::new(),
@@ -1065,6 +1129,7 @@ pub fn collect(req: &Value) -> Result<Vec<DeliveredFile>> {
             origin: origin.clone(),
             hashes,
             standalone_hdr: Some(static_photo.is_some()),
+            unchanged: false,
             burst: None,
             verification: verification_b64.clone(),
             extra: BTreeMap::new(),
@@ -1098,6 +1163,7 @@ pub fn collect(req: &Value) -> Result<Vec<DeliveredFile>> {
                         origin: origin.clone(),
                         hashes: cand_hashes,
                         standalone_hdr: None,
+                        unchanged: false,
                         burst: None,
                         verification: verification_b64.clone(),
                         extra: BTreeMap::new(),
@@ -1161,6 +1227,13 @@ pub fn handle_request(token: &StopToken, req: &Value) -> Result<Value> {
             let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
             let record = store.load_records()?.remove(key);
             Ok(json!({ "record": record }))
+        }
+        "claim-import" => {
+            let store = DeliveryStore::new(require_str(req, "root")?);
+            let record = serde_json::from_value(req["record"].clone())
+                .map_err(|e| Error::new(format!("图库去重记录无效：{e}")))?;
+            store.claim_import(record)?;
+            Ok(json!({"ok":true}))
         }
         "save-record" => {
             let store = DeliveryStore::new(require_str(req, "root")?);
@@ -1320,6 +1393,10 @@ mod tests {
             processing_counts: None,
             original_export: None,
             result_export: None,
+            original_staging: None,
+            original_results: Vec::new(),
+            preparation_error: None,
+            library_original_report: None,
             extra: BTreeMap::new(),
         }
     }
@@ -1596,6 +1673,7 @@ mod tests {
                 origin: None,
                 hashes: BTreeMap::from([(photo_str, digest)]),
                 standalone_hdr: None,
+                unchanged: false,
                 burst: None,
                 verification: None,
                 extra: BTreeMap::new(),

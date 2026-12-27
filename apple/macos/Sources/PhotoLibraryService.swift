@@ -20,6 +20,7 @@ struct LibraryReadResult {
 }
 
 final class PhotoLibraryService {
+    private(set) var deliveryFailures = 0
     private let lock = NSLock()
     private var requests: Set<PHAssetResourceDataRequestID> = []
     func cancel() {
@@ -240,7 +241,7 @@ final class PhotoLibraryService {
             if let index = ordered.firstIndex(where:{ $0.representative }), index != 0 { ordered.insert(ordered.remove(at:index),at:0) }
             let metadata = ordered.map { Self.fileMetadata(URL(fileURLWithPath:$0.source)) }
             var pending = LibraryImportRecord(key:file.key,state:"pending")
-            try store.save(pending)
+            var claimed = false
             var persistenceError: Error?
             do {
                 try change {
@@ -248,7 +249,7 @@ final class PhotoLibraryService {
                     let ids = requests.compactMap { $0.placeholderForCreatedAsset?.localIdentifier }
                     guard ids.count == ordered.count else { persistenceError = Failure("连拍资产标识不完整"); return }
                     pending.assetIDs = ids; pending.state = "submitting"
-                    do { try store.save(pending) } catch { persistenceError = error; return }
+                    do { try store.claimImport(pending); claimed = true } catch { persistenceError = error; return }
                     for (index,request) in requests.enumerated() {
                         let url = URL(fileURLWithPath:file.folder).appendingPathComponent(ordered[index].file)
                         let options = PHAssetResourceCreationOptions(); options.shouldMoveFile = false; options.originalFilename = url.lastPathComponent
@@ -257,8 +258,11 @@ final class PhotoLibraryService {
                     }
                 }
             } catch {
-                pending.state = "pending"; pending.assetIDs = nil; pending.message = error.localizedDescription
-                try store.save(pending); throw error
+                if claimed {
+                    pending.state = "pending"; pending.assetIDs = nil; pending.message = error.localizedDescription
+                    try store.save(pending)
+                }
+                throw persistenceError ?? error
             }
             if let error = persistenceError { throw error }
             pending.state = "created"; try store.save(pending); record = pending
@@ -324,17 +328,25 @@ final class PhotoLibraryService {
                        progress: @escaping (String) -> Void) throws -> String {
         try store.validate()
         guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized || PHPhotoLibrary.authorizationStatus(for: .readWrite) == .limited else { throw Failure("图库权限已撤销，请重新授权后重试导入") }
+        let files = try store.photosItems(task)
+        if token.isCancelled || files.isEmpty {
+            try store.deliver(&task,action:"photos-report",fields:["imported":[String](),"existing":[String](),"failures":[String:String]()],token:token)
+            deliveryFailures = task.originalStaging?.counts["failed"] ?? 0
+            return task.importSummary
+        }
         let collection = try album(task.settings)
         var albumMemberIDs = fetchAlbumMemberIDs(collection)
         struct PendingAlbumEntry {
             let file: DeliveredFile
             let asset: PHAsset
             let record: LibraryImportRecord
+            let created: Bool
         }
         let albumBatchSize = 50
         var pendingAlbumBatch: [PendingAlbumEntry] = []
         pendingAlbumBatch.reserveCapacity(albumBatchSize)
-        var imported = 0, existing = 0, failures: [String] = []
+        var imported: Set<String> = [], existing: Set<String> = []
+        var failures: [String:String] = [:]
 
         func flushAlbumBatch() {
             guard !pendingAlbumBatch.isEmpty else { return }
@@ -374,53 +386,47 @@ final class PhotoLibraryService {
                 } else {
                     // Record stays in "created" state on disk so retry associates without recreating.
                     let reason = addError?.localizedDescription ?? "照片已入库但加入相册未确认，可重试关联"
-                    failures.append(URL(fileURLWithPath: entry.file.source).lastPathComponent + "：" + reason)
+                    failures[entry.file.key] = reason
                 }
             }
             if !completedRecords.isEmpty {
                 do {
                     try store.saveBatch(completedRecords)
+                    for entry in confirmedEntries {
+                        if entry.created { imported.insert(entry.file.key) } else { existing.insert(entry.file.key) }
+                    }
                 } catch {
                     for entry in confirmedEntries {
-                        failures.append(URL(fileURLWithPath: entry.file.source).lastPathComponent + "：" + error.localizedDescription)
+                        failures[entry.file.key] = error.localizedDescription
                     }
                 }
             }
         }
 
-        for (index, file) in task.results.enumerated() {
+        for (index, file) in files.enumerated() {
             if token.isCancelled { break }
-            progress("导入相册 \(index + 1) / \(task.results.count)")
+            progress("导入相册 \(index + 1) / \(files.count)")
             do {
                 if file.burst != nil {
                     let hadAssets = try store.record(file.key)?.assetIDs != nil
                     try importBurst(file,collection:collection,store:store,token:token)
-                    if hadAssets { existing += 1 } else { imported += 1 }
+                    if hadAssets { existing.insert(file.key) } else { imported.insert(file.key) }
                     continue
-                }
-                let standalone = file.files.count == 1 && (file.standaloneHDR == true || task.settings.exportMode == .withCandidates)
-                guard standalone || file.files.count == 2 else { throw Failure("缺少完整实况配对") }
-                if !standalone {
-                    // Hash-preserved audio is not proof of Apple decodability.
-                    // Check historical deliveries too, before any PhotoKit write.
-                    _ = try RustCore.engine(["mode":"audio-check","input":file.files[1]])
                 }
                 var record = try store.record(file.key)
                 var asset: PHAsset?
                 if let id = record?.assetID { asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject }
                 let shouldCreate = try LibraryImportPolicy.shouldCreate(record, assetExists: asset != nil)
+                let standalone = try DeliveryStore.photosStandalone(file,candidates:task.settings.exportMode == .withCandidates,
+                                                                     create:shouldCreate,token:token)
                 if shouldCreate {
-                    try file.verify()
-                    let still = URL(fileURLWithPath: file.files[0])
+                    if token.isCancelled { break }
+                    let still = URL(fileURLWithPath:file.files[0])
                     let movie = standalone ? nil : URL(fileURLWithPath:file.files[1])
-                    if let movie = movie {
-                        let paired = try AndroidExport.pair(still)
-                        guard paired.movie.standardizedFileURL == movie.standardizedFileURL else { throw Failure("配对视频不匹配") }
-                    }
-                    _ = try RustCore.engine(["mode":"still-check","input":still.path])
-                    var pending = LibraryImportRecord(key: file.key, state: "pending")
-                    try store.save(pending)
-                    let fallback = Self.fileMetadata(URL(fileURLWithPath:file.source))
+                    var pending = LibraryImportRecord(key:file.key,state:"pending")
+                    var claimed = false
+                    var persistenceError: Error?
+                    let fallback = Self.fileMetadata(file.unchanged == true ? still : URL(fileURLWithPath:file.source))
                     do {
                         try change {
                             let request = PHAssetCreationRequest.forAsset()
@@ -431,12 +437,12 @@ final class PhotoLibraryService {
                             // Persist the placeholder before the block can commit. If that fails,
                             // never attach resources: validation fails rather than creating an untracked pair.
                             guard let placeholder = request.placeholderForCreatedAsset?.localIdentifier else {
-                                pending.message = "无法取得入库资产标识，未附加资源"; return
+                                persistenceError = Failure("无法取得入库资产标识，未附加资源"); return
                             }
                             pending.assetID = placeholder
                             pending.state = "submitting"
-                            do { try store.save(pending) }
-                            catch { pending.message = error.localizedDescription; return }
+                            do { try store.claimImport(pending); claimed = true }
+                            catch { persistenceError = error; return }
                             request.addResource(with: .photo, fileURL: still, options: imageOptions)
                             if let movie = movie {
                                 let movieOptions = PHAssetResourceCreationOptions(); movieOptions.originalFilename = movie.lastPathComponent; movieOptions.shouldMoveFile = false
@@ -444,14 +450,18 @@ final class PhotoLibraryService {
                             }
                         }
                     } catch {
-                        pending.state = "pending"; pending.assetID = nil; pending.message = error.localizedDescription
-                        try store.save(pending); throw error
+                        if claimed {
+                            pending.state = "pending"; pending.assetID = nil; pending.message = error.localizedDescription
+                            try store.save(pending)
+                        }
+                        throw persistenceError ?? error
                     }
+                    if let error = persistenceError { throw error }
                     guard let id = pending.assetID, let created = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else {
                         pending.state = "needs-review"; try store.save(pending); throw Failure("入库完成但新资产不可读，需核对")
                     }
-                    asset = created; pending.state = "created"; try store.save(pending); record = pending; imported += 1
-                } else { existing += 1 }
+                    asset = created; pending.state = "created"; try store.save(pending); record = pending
+                }
                 guard let asset = asset, standalone || asset.mediaSubtypes.contains(.photoLive) else { throw Failure("入库结果未识别为 Live Photo") }
                 let resources = PHAssetResource.assetResources(for: asset)
                 guard let photoResource = resources.first(where: { $0.type == .photo }),
@@ -466,25 +476,20 @@ final class PhotoLibraryService {
                 }
                 let baseRecord = record ?? LibraryImportRecord(key: file.key, assetID: asset.localIdentifier, state: "created")
                 if baseRecord.state == "completed", baseRecord.albumID == collection.localIdentifier, albumMemberIDs.contains(asset.localIdentifier) {
+                    existing.insert(file.key)
                     continue
                 }
-                pendingAlbumBatch.append(PendingAlbumEntry(file: file, asset: asset, record: baseRecord))
+                pendingAlbumBatch.append(PendingAlbumEntry(file:file,asset:asset,record:baseRecord,created:shouldCreate))
                 if pendingAlbumBatch.count >= albumBatchSize {
                     flushAlbumBatch()
                 }
             } catch {
-                if file.burst != nil, var record = try? store.record(file.key) {
-                    record.state = "needs-review"; record.message = error.localizedDescription; try? store.save(record)
-                }
-                failures.append(URL(fileURLWithPath: file.source).lastPathComponent + "：" + error.localizedDescription)
+                failures[file.key] = error.localizedDescription
             }
         }
         flushAlbumBatch()
-        let summary = "入库新增 \(imported) · 已有 \(existing) · 未完成 \(failures.count)" + (token.isCancelled ? " · 已停止" : "")
-        let bursts = task.results.filter { $0.burst != nil }
-        let burstRecords = bursts.isEmpty ? [:] : store.records()
-        let burstMessages = bursts.compactMap { burstRecords[$0.key]?.message }.filter { !$0.isEmpty }
-        task.importSummary = summary + (burstMessages.isEmpty ? "" : "\n" + burstMessages.joined(separator:"\n")) + (failures.isEmpty ? "" : "\n" + failures.joined(separator: "\n")); try store.save(task)
+        try store.deliver(&task,action:"photos-report",fields:["imported":Array(imported),"existing":Array(existing),"failures":failures],token:token)
+        deliveryFailures = failures.count + (task.originalStaging?.counts["failed"] ?? 0)
         return task.importSummary
     }
 }

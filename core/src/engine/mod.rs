@@ -24,6 +24,7 @@ pub mod cabi;
 pub mod candidates;
 pub mod contracts;
 pub mod decisions;
+mod delivery;
 pub mod delivery_store;
 pub mod export;
 mod folder_export;

@@ -262,7 +262,9 @@ pub fn view(
     report: &Value,
 ) -> Value {
     let c = counts(record_counts);
-    let title = if same(host, kind, "originals") {
+    let title = if kind == "original-staging" {
+        "未修改照片准备"
+    } else if same(host, kind, "originals") {
         "原样导出"
     } else {
         "结果导出"
