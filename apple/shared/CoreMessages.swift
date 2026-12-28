@@ -12,6 +12,16 @@ enum CoreMessages {
         }
         return out
     }()
+    static let exactEnglish: [String: String] = {
+        var out: [String: String] = [:]
+        for line in source.split(separator: "\n", omittingEmptySubsequences: true) {
+            let f = line.split(separator: "\t", omittingEmptySubsequences: false).map { unescape(String($0)) }
+            if f.count == 3, !f[1].contains("{"), !f[2].contains("{"), out[f[2]] == nil {
+                out[f[2]] = f[1]
+            }
+        }
+        return out
+    }()
     static func unescape(_ s: String) -> String {
         guard s.contains("\\") else { return s }
         var out = "", escaped = false

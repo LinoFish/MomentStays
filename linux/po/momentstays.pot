@@ -654,7 +654,7 @@ msgstr ""
 msgid "Pending continuation (stopped in this run)"
 msgstr ""
 
-#: src/core_messages.rs:172 src/ui/flow.rs:1148
+#: src/core_messages.rs:172 src/ui/flow.rs:1140
 msgid "Export Unchanged"
 msgstr ""
 
@@ -2223,7 +2223,7 @@ msgstr ""
 msgid "Burst image over the safety limit; not read or converted"
 msgstr ""
 
-#: src/core_messages.rs:557 src/ui/direction.rs:42
+#: src/core_messages.rs:557
 msgid "Huawei"
 msgstr ""
 
@@ -3861,7 +3861,7 @@ msgstr ""
 msgid "HONOR"
 msgstr ""
 
-#: src/core_messages.rs:960 src/ui/direction.rs:40
+#: src/core_messages.rs:960
 msgid "Xiaomi"
 msgstr ""
 
@@ -3869,7 +3869,7 @@ msgstr ""
 msgid "Redmi"
 msgstr ""
 
-#: src/core_messages.rs:962 src/ui/direction.rs:41
+#: src/core_messages.rs:962
 msgid "Samsung"
 msgstr ""
 
@@ -4972,36 +4972,452 @@ msgid "The paired video changed. Scan again"
 msgstr ""
 
 #: src/core_messages.rs:1225
-#, python-brace-format
-msgid "{first}\n{rest}"
+msgid "Unchanged Photo Staging"
 msgstr ""
 
 #: src/core_messages.rs:1226
 #, python-brace-format
-msgid "{first}; {rest}"
+msgid "Invalid delivery record: {e}"
 msgstr ""
 
 #: src/core_messages.rs:1227
-#, python-brace-format
-msgid "{first} · {rest}"
+msgid "Choose an export folder for unchanged photos"
 msgstr ""
 
 #: src/core_messages.rs:1228
-#, python-brace-format
-msgid "{first}: {rest}"
+msgid "Invalid original delivery report"
 msgstr ""
 
 #: src/core_messages.rs:1229
-#, python-brace-format
-msgid "{first}. {rest}"
+msgid "Reused staged original files"
 msgstr ""
 
 #: src/core_messages.rs:1230
 #, python-brace-format
+msgid "Generated results: {p1}"
+msgstr ""
+
+#: src/core_messages.rs:1231
+msgid "Missing complete Live Photo pair"
+msgstr ""
+
+#: src/core_messages.rs:1232
+msgid "Paired video does not match"
+msgstr ""
+
+#: src/core_messages.rs:1233
+msgid "Original kept and confirmed in album"
+msgstr ""
+
+#: src/core_messages.rs:1234
+msgid "Not yet confirmed in album"
+msgstr ""
+
+#: src/core_messages.rs:1235
+#, python-brace-format
+msgid "Imported {p1} · Existing {p2} · Incomplete {p3}"
+msgstr ""
+
+#: src/core_messages.rs:1236
+msgid " · Stopped"
+msgstr ""
+
+#: src/core_messages.rs:1237
+msgid "Missing delivery record directory"
+msgstr ""
+
+#: src/core_messages.rs:1238
+msgid "Unknown delivery action"
+msgstr ""
+
+#: src/core_messages.rs:1239
+msgid "This photo already has a library import record; retry linking it to the album"
+msgstr ""
+
+#: src/core_messages.rs:1240
+msgid "No files available to share"
+msgstr ""
+
+#: src/core_messages.rs:1241
+#, python-brace-format
+msgid "Original album import: {p1}"
+msgstr ""
+
+#: src/core_messages.rs:1242
+msgid "Standard Directions"
+msgstr ""
+
+#: src/core_messages.rs:1243
+msgid "Verified primary transfer routes"
+msgstr ""
+
+#: src/core_messages.rs:1244
+msgid "Apple to Android"
+msgstr ""
+
+#: src/core_messages.rs:1245
+msgid "Apple Live Photos · Static HDR · No bursts"
+msgstr ""
+
+#: src/core_messages.rs:1246
+msgid "Android to Android"
+msgstr ""
+
+#: src/core_messages.rs:1247
+msgid "Directional JPEG route only"
+msgstr ""
+
+#: src/core_messages.rs:1248
+msgid "Supported photos → Apple (Live / HDR / Burst)"
+msgstr ""
+
+#: src/core_messages.rs:1249
+msgid "Apple Live Photos → Google / General"
+msgstr ""
+
+#: src/core_messages.rs:1250
+msgid "Apple Live Photos → Xiaomi"
+msgstr ""
+
+#: src/core_messages.rs:1251
+msgid "Apple Live Photos → Samsung"
+msgstr ""
+
+#: src/core_messages.rs:1252
+msgid "Apple Live Photos → Huawei"
+msgstr ""
+
+#: src/core_messages.rs:1253
+msgid "Apple Live Photos → HONOR (Fallback)"
+msgstr ""
+
+#: src/core_messages.rs:1254
+msgid "Apple Live Photos → OPPO"
+msgstr ""
+
+#: src/core_messages.rs:1255
+msgid "Apple Live Photos → vivo V2"
+msgstr ""
+
+#: src/core_messages.rs:1256
+msgid "Google → HONOR (JPEG)"
+msgstr ""
+
+#: src/core_messages.rs:1257
+msgid "HONOR → Google (JPEG)"
+msgstr ""
+
+#: src/core_messages.rs:1258
+msgid "Android → Apple"
+msgstr ""
+
+#: src/core_messages.rs:1259
+msgid "Google / General"
+msgstr ""
+
+#: src/core_messages.rs:1260
+msgid "HONOR (Fallback)"
+msgstr ""
+
+#: src/core_messages.rs:1261
+msgid "Google → HONOR"
+msgstr ""
+
+#: src/core_messages.rs:1262
+msgid "HONOR → Google"
+msgstr ""
+
+#: src/core_messages.rs:1263
+msgid "Android Motion Photos, static HDR, and HONOR/Huawei JPEG bursts"
+msgstr ""
+
+#: src/core_messages.rs:1264
+msgid "Local files only; no HEIC, Photos library, or bursts"
+msgstr ""
+
+#: src/core_messages.rs:1265
+msgid "Local files only; HEIC and bursts are unsupported"
+msgstr ""
+
+#: src/core_messages.rs:1266
+msgid "Supported motion photos, local static HDR, and same-format HONOR/Huawei JPEG bursts → Apple. Google original-filename and Samsung SEF JPEG bursts have experimental support."
+msgstr ""
+
+#: src/core_messages.rs:1267
+msgid "Google → HONOR supports the verified Google Motion Photo JPEG route only, not HEIC. The only Android transfer routes are this one and HONOR → Google."
+msgstr ""
+
+#: src/core_messages.rs:1268
+msgid "HONOR → Google supports recognized HONOR Motion Photo JPEG only. Static HDR is handled as an independent image, subject to inspection. HEIC is unsupported."
+msgstr ""
+
+#: src/core_messages.rs:1269
+#, python-brace-format
+msgid "{title}; {formats}. Local static HDR is handled independently, subject to inspection."
+msgstr ""
+
+#: src/core_messages.rs:1270 src/ui/flow.rs:750 src/ui/queue.rs:1778
+msgid "Live Photo"
+msgstr ""
+
+#: src/core_messages.rs:1271
+msgid "Static HDR"
+msgstr ""
+
+#: src/core_messages.rs:1272 src/ui/flow.rs:780 src/ui/queue.rs:1769 src/ui/queue.rs:1771 src/ui/queue.rs:1894 src/ui/queue.rs:1896
+msgid "Burst"
+msgstr ""
+
+#: src/core_messages.rs:1273
+msgid "Exp. EHDR"
+msgstr ""
+
+#: src/core_messages.rs:1274
+msgid "JPEG only"
+msgstr ""
+
+#: src/core_messages.rs:1275 src/ui/direction.rs:169 src/ui/flow.rs:450
+msgid "Experimental"
+msgstr ""
+
+#: src/core_messages.rs:1276
+msgid "Local files or folders"
+msgstr ""
+
+#: src/core_messages.rs:1277
+msgid "System Photos library"
+msgstr ""
+
+#: src/core_messages.rs:1278
+msgid "System Photos library is not supported on this platform."
+msgstr ""
+
+#: src/core_messages.rs:1279
+msgid "This direction supports local original JPEG files only"
+msgstr ""
+
+#: src/core_messages.rs:1280
+msgid "Album"
+msgstr ""
+
+#: src/core_messages.rs:1281 src/ui/flow.rs:1106
+msgid "Folder"
+msgstr ""
+
+#: src/core_messages.rs:1282
+msgid "Album and Folder"
+msgstr ""
+
+#: src/core_messages.rs:1283
+msgid "Share Menu"
+msgstr ""
+
+#: src/core_messages.rs:1284
+msgid "Folder and Share Menu"
+msgstr ""
+
+#: src/core_messages.rs:1285
+msgid "Photos library output is not supported on this platform."
+msgstr ""
+
+#: src/core_messages.rs:1286
+msgid "Photos library output is not supported for this direction or auxiliary-video-only mode."
+msgstr ""
+
+#: src/core_messages.rs:1287
+msgid "System Share menu is not supported on this platform."
+msgstr ""
+
+#: src/core_messages.rs:1288
+msgid "System Share menu is not supported for this direction."
+msgstr ""
+
+#: src/core_messages.rs:1289
+msgid "Local JPEG / HEIC Motion Photos, supported HDR, and bursts; regular still photos can have capture time repaired or be exported unchanged in the next step."
+msgstr ""
+
+#: src/core_messages.rs:1290
+msgid "Import complete Apple Live Photos (image and companion MOV); static HDR is handled according to supported capabilities."
+msgstr ""
+
+#: src/core_messages.rs:1291
+msgid "Supports verified Google Motion Photo JPEG → HONOR only; import from local files, HEIC is unsupported."
+msgstr ""
+
+#: src/core_messages.rs:1292
+msgid "Supports recognized HONOR Motion Photo and static HDR JPEG → Google only (HONOR EHDR to Ultra HDR is experimental and off by default); import from local files, HEIC is unsupported."
+msgstr ""
+
+#: src/core_messages.rs:1293
+msgid "Conversion Direction"
+msgstr ""
+
+#: src/core_messages.rs:1294
+msgid "Import Photos"
+msgstr ""
+
+#: src/core_messages.rs:1295
+msgid "Choose Features"
+msgstr ""
+
+#: src/core_messages.rs:1296
+msgid "Export Preview"
+msgstr ""
+
+#: src/core_messages.rs:1297
+msgid "Results"
+msgstr ""
+
+#: src/core_messages.rs:1298
+msgid "Choose source and target to determine import scope"
+msgstr ""
+
+#: src/core_messages.rs:1299
+msgid "Add photos and choose this run's scope"
+msgstr ""
+
+#: src/core_messages.rs:1300
+msgid "Choose the photo features to process in this run"
+msgstr ""
+
+#: src/core_messages.rs:1301
+msgid "Inspect planned output and choose a destination"
+msgstr ""
+
+#: src/core_messages.rs:1302
+msgid "View progress and per-photo results"
+msgstr ""
+
+#: src/core_messages.rs:1303
+msgid "Current"
+msgstr ""
+
+#: src/core_messages.rs:1304
+msgid "View"
+msgstr ""
+
+#: src/core_messages.rs:1305
+msgid "Upcoming"
+msgstr ""
+
+#: src/core_messages.rs:1306
+msgid "Stop"
+msgstr ""
+
+#: src/core_messages.rs:1307 src/ui/window.rs:488
+msgid "Stopping"
+msgstr ""
+
+#: src/core_messages.rs:1308
+msgid "Preview Export"
+msgstr ""
+
+#: src/core_messages.rs:1309
+msgid "Choose Output Location…"
+msgstr ""
+
+#: src/core_messages.rs:1310
+#, python-brace-format
+msgid "Export {count} Unchanged Photos"
+msgstr ""
+
+#: src/core_messages.rs:1311
+#, python-brace-format
+msgid "Run on {count} Photos"
+msgstr ""
+
+#: src/core_messages.rs:1312 src/ui/queue.rs:432
+msgid "Back to Import Photos"
+msgstr ""
+
+#: src/core_messages.rs:1313
+msgid "Waiting for a safe stop"
+msgstr ""
+
+#: src/core_messages.rs:1314
+msgid "The task is frozen. Earlier steps can be browsed read-only"
+msgstr ""
+
+#: src/core_messages.rs:1315
+msgid "0 selected. Select photos to continue"
+msgstr ""
+
+#: src/core_messages.rs:1316
+msgid "Direction selected. Import photos next"
+msgstr ""
+
+#: src/core_messages.rs:1317
+msgid "Choose a direction card on the left"
+msgstr ""
+
+#: src/core_messages.rs:1318
+msgid "Recognizing sources; please wait"
+msgstr ""
+
+#: src/core_messages.rs:1319
+msgid "Add photos, then select this run's scope"
+msgstr ""
+
+#: src/core_messages.rs:1320
+#, python-brace-format
+msgid "This run: {count} photos. Filtering does not change selection"
+msgstr ""
+
+#: src/core_messages.rs:1321
+msgid "Fill missing dates only; keep the original photo format"
+msgstr ""
+
+#: src/core_messages.rs:1322
+msgid "Choose this run's features here; change direction in step 1"
+msgstr ""
+
+#: src/core_messages.rs:1323
+msgid "Choose this run's output location"
+msgstr ""
+
+#: src/core_messages.rs:1324 src/ui/run.rs:78
+msgid "Choose an unchanged-export folder"
+msgstr ""
+
+#: src/core_messages.rs:1325
+msgid "Run the ready scope. Estimates do not guarantee success"
+msgstr ""
+
+#: src/core_messages.rs:1326
+msgid "Keep this run's results and return to photos"
+msgstr ""
+
+#: src/core_messages.rs:1327
+#, python-brace-format
+msgid "{first}\n{rest}"
+msgstr ""
+
+#: src/core_messages.rs:1328
+#, python-brace-format
+msgid "{first}; {rest}"
+msgstr ""
+
+#: src/core_messages.rs:1329
+#, python-brace-format
+msgid "{first} · {rest}"
+msgstr ""
+
+#: src/core_messages.rs:1330
+#, python-brace-format
+msgid "{first}: {rest}"
+msgstr ""
+
+#: src/core_messages.rs:1331
+#, python-brace-format
+msgid "{first}. {rest}"
+msgstr ""
+
+#: src/core_messages.rs:1332
+#, python-brace-format
 msgid "{first}, {rest}"
 msgstr ""
 
-#: src/main.rs:21 src/ui/window.rs:77 src/ui/window.rs:913
+#: src/main.rs:21 src/ui/window.rs:77 src/ui/window.rs:914
 msgid "MomentStays"
 msgstr ""
 
@@ -5025,145 +5441,6 @@ msgstr ""
 msgid "This build has no Linux codec backend: static HDR checks, burst checks and image re-encoding are unavailable."
 msgstr ""
 
-#: src/model/flow.rs:35
-msgid "Conversion Direction"
-msgstr ""
-
-#: src/model/flow.rs:36 src/model/flow.rs:291
-msgid "Import Photos"
-msgstr ""
-
-#: src/model/flow.rs:37 src/model/flow.rs:292
-msgid "Choose Features"
-msgstr ""
-
-#: src/model/flow.rs:38
-msgid "Export Preview"
-msgstr ""
-
-#: src/model/flow.rs:39
-msgid "Results"
-msgstr ""
-
-#: src/model/flow.rs:44
-msgid "Choose source and target to determine import scope"
-msgstr ""
-
-#: src/model/flow.rs:45
-msgid "Add photos and choose this run's scope"
-msgstr ""
-
-#: src/model/flow.rs:46
-msgid "Choose the photo features to process in this run"
-msgstr ""
-
-#: src/model/flow.rs:47
-msgid "Inspect planned output and choose a destination"
-msgstr ""
-
-#: src/model/flow.rs:48
-msgid "View progress and per-photo results"
-msgstr ""
-
-#: src/model/flow.rs:136
-msgid "Current"
-msgstr ""
-
-#: src/model/flow.rs:137
-msgid "View"
-msgstr ""
-
-#: src/model/flow.rs:138
-msgid "Upcoming"
-msgstr ""
-
-#: src/model/flow.rs:281 src/ui/window.rs:487
-msgid "Stopping"
-msgstr ""
-
-#: src/model/flow.rs:283
-msgid "Stop"
-msgstr ""
-
-#: src/model/flow.rs:293
-msgid "Preview Export"
-msgstr ""
-
-#: src/model/flow.rs:296
-msgid "Choose Output Location…"
-msgstr ""
-
-#: src/model/flow.rs:298
-#, python-brace-format
-msgid "Export {count} Unchanged Photos"
-msgstr ""
-
-#: src/model/flow.rs:300
-#, python-brace-format
-msgid "Run on {count} Photos"
-msgstr ""
-
-#: src/model/flow.rs:303 src/ui/queue.rs:432
-msgid "Back to Import Photos"
-msgstr ""
-
-#: src/model/flow.rs:318
-msgid "Waiting for a safe stop"
-msgstr ""
-
-#: src/model/flow.rs:320
-msgid "The task is frozen. Earlier steps can be browsed read-only"
-msgstr ""
-
-#: src/model/flow.rs:326
-msgid "0 selected. Select photos to continue"
-msgstr ""
-
-#: src/model/flow.rs:331
-msgid "Direction selected. Import photos next"
-msgstr ""
-
-#: src/model/flow.rs:333
-msgid "Choose a direction card on the left"
-msgstr ""
-
-#: src/model/flow.rs:338
-msgid "Recognizing sources; please wait"
-msgstr ""
-
-#: src/model/flow.rs:340
-msgid "Add photos, then select this run's scope"
-msgstr ""
-
-#: src/model/flow.rs:343
-#, python-brace-format
-msgid "This run: {count} photos. Filtering does not change selection"
-msgstr ""
-
-#: src/model/flow.rs:350
-msgid "Fill missing dates only; keep the original photo format"
-msgstr ""
-
-#: src/model/flow.rs:352
-msgid "Choose this run's features here; change direction in step 1"
-msgstr ""
-
-#: src/model/flow.rs:357
-msgid "Choose this run's output location"
-msgstr ""
-
-#: src/model/flow.rs:361 src/ui/run.rs:78
-msgid "Choose an unchanged-export folder"
-msgstr ""
-
-#: src/model/flow.rs:363
-msgid "Run the ready scope. Estimates do not guarantee success"
-msgstr ""
-
-#: src/model/flow.rs:366
-msgid "Keep this run's results and return to photos"
-msgstr ""
-
 #: src/model/plan.rs:133
 msgid "Expected to Run"
 msgstr ""
@@ -5174,22 +5451,6 @@ msgstr ""
 
 #: src/model/plan.rs:135
 msgid "Will Not Convert"
-msgstr ""
-
-#: src/model/plan.rs:555
-msgid "Local JPEG/HEIC motion photos, supported HDR, and bursts. Ordinary stills can be processed for dates only or exported unchanged in the next step."
-msgstr ""
-
-#: src/model/plan.rs:556
-msgid "Import complete Apple Live Photos (image and adjacent MOV). Static HDR follows the supported processing path."
-msgstr ""
-
-#: src/model/plan.rs:557
-msgid "Verified Google Motion Photo JPEG → HONOR only, from local files. HEIC is unsupported."
-msgstr ""
-
-#: src/model/plan.rs:558
-msgid "Recognized HONOR Motion Photo JPEG → Google only, from local files. HEIC is unsupported."
 msgstr ""
 
 #: src/model/queue.rs:48
@@ -5359,112 +5620,20 @@ msgstr ""
 msgid "Some source hints could not be placed in the visible sample range."
 msgstr ""
 
-#: src/ui/direction.rs:29
-msgid "Android → Apple"
-msgstr ""
-
-#: src/ui/direction.rs:30 src/ui/direction.rs:39
-msgid "Google / General"
-msgstr ""
-
-#: src/ui/direction.rs:32
-msgid "Google → HONOR"
-msgstr ""
-
-#: src/ui/direction.rs:33
-msgid "HONOR → Google"
-msgstr ""
-
-#: src/ui/direction.rs:43
-msgid "HONOR (Fallback)"
-msgstr ""
-
-#: src/ui/direction.rs:52
-msgid "Supported photos → Apple (Live / HDR / Burst)"
-msgstr ""
-
-#: src/ui/direction.rs:53
-msgid "Apple Live Photos → "
-msgstr ""
-
-#: src/ui/direction.rs:54
-msgid "Google → HONOR (JPEG)"
-msgstr ""
-
-#: src/ui/direction.rs:55
-msgid "HONOR → Google (JPEG)"
-msgstr ""
-
-#: src/ui/direction.rs:62 src/ui/direction.rs:68 src/ui/direction.rs:75
-msgid "Live"
-msgstr ""
-
-#: src/ui/direction.rs:63 src/ui/direction.rs:69
-msgid "Static HDR"
-msgstr ""
-
-#: src/ui/direction.rs:64 src/ui/flow.rs:788 src/ui/queue.rs:1769 src/ui/queue.rs:1771 src/ui/queue.rs:1894 src/ui/queue.rs:1896
-msgid "Burst"
-msgstr ""
-
-#: src/ui/direction.rs:65 src/ui/direction.rs:71
-msgid "Exp. EHDR"
-msgstr ""
-
-#: src/ui/direction.rs:70 src/ui/direction.rs:76
-msgid "JPEG Only"
-msgstr ""
-
-#: src/ui/direction.rs:74 src/ui/direction.rs:79 src/ui/direction.rs:216 src/ui/flow.rs:458
-msgid "Experimental"
-msgstr ""
-
-#: src/ui/direction.rs:94
-msgid "Android Motion Photos, static HDR, and HONOR/Huawei JPEG bursts"
-msgstr ""
-
-#: src/ui/direction.rs:96
-msgid "Local files only; HEIC and bursts are unsupported"
-msgstr ""
-
-#: src/ui/direction.rs:98 src/ui/direction.rs:309
-msgid "Apple Live Photos · Static HDR · Bursts unsupported"
-msgstr ""
-
-#: src/ui/direction.rs:245
+#: src/ui/direction.rs:198
 msgid "Originals stay read-only; keep backups. Only the verified routes below are supported. Actual scope depends on inspection preview, and experimental HDR is off by default."
 msgstr ""
 
-#: src/ui/direction.rs:266
-msgid "Common Directions"
-msgstr ""
-
-#: src/ui/direction.rs:268
-msgid "Verified primary migration routes"
-msgstr ""
-
-#: src/ui/direction.rs:278
+#: src/ui/direction.rs:239
 msgid "Show experimental directions"
 msgstr ""
 
-#: src/ui/direction.rs:283
+#: src/ui/direction.rs:244
 msgid "Includes Apple to Android and Google → HONOR"
 msgstr ""
 
-#: src/ui/direction.rs:298
+#: src/ui/direction.rs:259
 msgid "An experimental direction is currently selected. Continue on the right, or click a card above to switch."
-msgstr ""
-
-#: src/ui/direction.rs:307
-msgid "Apple to Android"
-msgstr ""
-
-#: src/ui/direction.rs:316
-msgid "Android to Android"
-msgstr ""
-
-#: src/ui/direction.rs:318
-msgid "Targeted JPEG route only"
 msgstr ""
 
 #: src/ui/flow.rs:50 src/ui/window.rs:113
@@ -5498,314 +5667,306 @@ msgstr ""
 msgid "Finish the earlier steps to open {step}"
 msgstr ""
 
-#: src/ui/flow.rs:431
+#: src/ui/flow.rs:423
 msgid "Selected Direction"
 msgstr ""
 
-#: src/ui/flow.rs:433 src/ui/queue.rs:1154
+#: src/ui/flow.rs:425 src/ui/queue.rs:1154
 msgid "Choose a conversion direction first"
 msgstr ""
 
-#: src/ui/flow.rs:467
+#: src/ui/flow.rs:459
 msgid "Import Scope"
 msgstr ""
 
-#: src/ui/flow.rs:479
+#: src/ui/flow.rs:471
 msgid "Choose a source and target on the left. Import options depend on this direction; choose processing features after importing."
 msgstr ""
 
-#: src/ui/flow.rs:494
+#: src/ui/flow.rs:486
 msgid "Changing direction reuses valid inspection data and rechecks eligibility. Sources and selections are retained; incompatible items show a reason."
 msgstr ""
 
-#: src/ui/flow.rs:511
+#: src/ui/flow.rs:503
 msgid "Sources"
 msgstr ""
 
-#: src/ui/flow.rs:515 src/ui/window.rs:880
+#: src/ui/flow.rs:507 src/ui/window.rs:881
 msgid "Rescan Sources"
 msgstr ""
 
-#: src/ui/flow.rs:517
+#: src/ui/flow.rs:509
 msgid "Clear Sources and List"
 msgstr ""
 
-#: src/ui/flow.rs:523
+#: src/ui/flow.rs:515
 msgid "Rescan or clear sources"
 msgstr ""
 
-#: src/ui/flow.rs:527
+#: src/ui/flow.rs:519
 msgid "Source Actions"
 msgstr ""
 
-#: src/ui/flow.rs:532
+#: src/ui/flow.rs:524
 msgid "Add Folder…"
 msgstr ""
 
-#: src/ui/flow.rs:533
+#: src/ui/flow.rs:525
 msgid "Add Photo Files…"
 msgstr ""
 
-#: src/ui/flow.rs:561
+#: src/ui/flow.rs:553
 msgid "Add files or folders, or drop them into the photo area on the left."
 msgstr ""
 
-#: src/ui/flow.rs:570
+#: src/ui/flow.rs:562
 msgid "Clear All Sources"
 msgstr ""
 
-#: src/ui/flow.rs:574
+#: src/ui/flow.rs:566
 msgid "Clear this run's list only; never delete source files"
 msgstr ""
 
-#: src/ui/flow.rs:585
+#: src/ui/flow.rs:577
 #, python-brace-format
 msgid "{sources} sources · {photos} photos"
 msgstr ""
 
-#: src/ui/flow.rs:597
+#: src/ui/flow.rs:589
 msgid "All Sources"
 msgstr ""
 
-#: src/ui/flow.rs:624 src/ui/flow.rs:626
+#: src/ui/flow.rs:616 src/ui/flow.rs:618
 msgid "Watch for Changes"
 msgstr ""
 
-#: src/ui/flow.rs:639
+#: src/ui/flow.rs:631
 msgid "Remove Source"
 msgstr ""
 
-#: src/ui/flow.rs:758 src/ui/queue.rs:1778
-msgid "Live Photo"
-msgstr ""
-
-#: src/ui/flow.rs:765
+#: src/ui/flow.rs:757
 msgid "Format, Video, and Cover Options"
 msgstr ""
 
-#: src/ui/flow.rs:795
+#: src/ui/flow.rs:787
 msgid "Choose Burst Members and Representative…"
 msgstr ""
 
-#: src/ui/flow.rs:807
+#: src/ui/flow.rs:799
 msgid "Export Unchanged Photos"
 msgstr ""
 
-#: src/ui/flow.rs:819
+#: src/ui/flow.rs:811
 msgid "Export complete, unchanged source resources. Choose the location in Export Preview."
 msgstr ""
 
-#: src/ui/flow.rs:826
+#: src/ui/flow.rs:818
 msgid "Photo Dates"
 msgstr ""
 
-#: src/ui/flow.rs:827
+#: src/ui/flow.rs:819
 msgid "Enable only when photo dates appear out of order in Photos. Source files are not modified."
 msgstr ""
 
-#: src/ui/flow.rs:842
+#: src/ui/flow.rs:834
 msgid "Fill missing capture dates (PhotoTime)"
 msgstr ""
 
-#: src/ui/flow.rs:843
+#: src/ui/flow.rs:835
 msgid "Recognize a date or Unix timestamp from the original filename. Fill missing dates only in output copies; existing nonempty dates stay unchanged."
 msgstr ""
 
-#: src/ui/flow.rs:858
+#: src/ui/flow.rs:850
 msgid "Generate synthetic ordering dates when recognition fails"
 msgstr ""
 
-#: src/ui/flow.rs:861
+#: src/ui/flow.rs:853
 msgid "Synthetic dates are not actual capture dates. They follow natural filename order at one-second intervals. Time zone: "
 msgstr ""
 
-#: src/ui/flow.rs:867
+#: src/ui/flow.rs:859
 msgid "If a motion container or HDR resource cannot be fully verified, it is not published or split into a still; see Export Preview for the reason."
 msgstr ""
 
-#: src/ui/flow.rs:871
+#: src/ui/flow.rs:863
 msgid "Set output file dates from EXIF"
 msgstr ""
 
-#: src/ui/flow.rs:872
+#: src/ui/flow.rs:864
 msgid "Independently set creation and modification dates; off by default. After repair, read actual EXIF dates. Without usable EXIF, keep source file dates."
 msgstr ""
 
-#: src/ui/flow.rs:883
+#: src/ui/flow.rs:875
 msgid "Honor EHDR to Ultra HDR (experimental, off by default)"
 msgstr ""
 
-#: src/ui/flow.rs:884
+#: src/ui/flow.rs:876
 msgid "Independent of Live Photo conversion; converts calibrated static and live Honor EHDR losslessly to standard Ultra HDR. When off, Live Photos are packaged normally with the private extension preserved."
 msgstr ""
 
-#: src/ui/flow.rs:894
+#: src/ui/flow.rs:886
 msgid "Other HDR conversion (legacy / experimental, off by default)"
 msgstr ""
 
-#: src/ui/flow.rs:895
+#: src/ui/flow.rs:887
 msgid "Covers legacy Apple HDR, experimental OPPO UHDR, and similar paths, independent of the Honor EHDR switch. Unsupported items are listed in preview."
 msgstr ""
 
-#: src/ui/flow.rs:920
+#: src/ui/flow.rs:912
 msgid "Output content"
 msgstr ""
 
-#: src/ui/flow.rs:929
+#: src/ui/flow.rs:921
 msgid "Main photo live, other covers still"
 msgstr ""
 
-#: src/ui/flow.rs:933
+#: src/ui/flow.rs:925
 msgid "Export Every Cover as a Live Photo"
 msgstr ""
 
-#: src/ui/flow.rs:938
+#: src/ui/flow.rs:930
 msgid "High-resolution Cover Output"
 msgstr ""
 
-#: src/ui/flow.rs:958
+#: src/ui/flow.rs:950
 msgid "Video Source"
 msgstr ""
 
-#: src/ui/flow.rs:970
+#: src/ui/flow.rs:962
 msgid "A high-resolution cover is selected; the motion video is required."
 msgstr ""
 
-#: src/ui/flow.rs:995
+#: src/ui/flow.rs:987
 msgid "Use Choose Cover beside a photo to select a high-resolution candidate. New covers are JPEG and do not preserve the original cover's HDR."
 msgstr ""
 
-#: src/ui/flow.rs:1005
+#: src/ui/flow.rs:997
 msgid "Target Format"
 msgstr ""
 
-#: src/ui/flow.rs:1012
+#: src/ui/flow.rs:1004
 msgid "Return to step 1, Conversion Direction, to change the route or target brand."
 msgstr ""
 
-#: src/ui/flow.rs:1016
+#: src/ui/flow.rs:1008
 msgid "Google / General is recommended for newer HONOR devices. HONOR format is a fallback."
 msgstr ""
 
-#: src/ui/flow.rs:1019
+#: src/ui/flow.rs:1011
 msgid "Newer HONOR devices have been verified with the Google format exported by MomentStays. This does not imply support for Google Camera originals."
 msgstr ""
 
-#: src/ui/flow.rs:1027
+#: src/ui/flow.rs:1019
 msgid "Photo Format"
 msgstr ""
 
-#: src/ui/flow.rs:1033
+#: src/ui/flow.rs:1025
 msgid "This vendor supports JPEG only."
 msgstr ""
 
-#: src/ui/flow.rs:1038
+#: src/ui/flow.rs:1030
 msgid "Preserve original JPEG encoding"
 msgstr ""
 
-#: src/ui/flow.rs:1044
+#: src/ui/flow.rs:1036
 msgid "Main image quality"
 msgstr ""
 
-#: src/ui/flow.rs:1045
+#: src/ui/flow.rs:1037
 msgid "Gain-map quality"
 msgstr ""
 
-#: src/ui/flow.rs:1064
+#: src/ui/flow.rs:1056
 msgid "JPEG preservation avoids recompression. HEIC-to-JPEG uses main image quality; gain-map quality applies only when re-encoding."
 msgstr ""
 
-#: src/ui/flow.rs:1065
+#: src/ui/flow.rs:1057
 msgid "HDR uses Ultra HDR. SDR stays unchanged."
 msgstr ""
 
-#: src/ui/flow.rs:1070
+#: src/ui/flow.rs:1062
 msgid "Preserve original HEIC encoding"
 msgstr ""
 
-#: src/ui/flow.rs:1074
+#: src/ui/flow.rs:1066
 msgid "No quality adjustment is needed. Check compatibility and HDR display on the target phone."
 msgstr ""
 
-#: src/ui/flow.rs:1101
+#: src/ui/flow.rs:1093
 msgid "Choose Folder…"
 msgstr ""
 
-#: src/ui/flow.rs:1110
+#: src/ui/flow.rs:1102
 msgid "Output Location"
 msgstr ""
 
-#: src/ui/flow.rs:1114
-msgid "Folder"
-msgstr ""
-
-#: src/ui/flow.rs:1116
+#: src/ui/flow.rs:1108
 msgid "Not selected"
 msgstr ""
 
-#: src/ui/flow.rs:1119
+#: src/ui/flow.rs:1111
 msgid "Media files go directly into the selected folder. Apple Live Photos keep their paired folders."
 msgstr ""
 
-#: src/ui/flow.rs:1127
+#: src/ui/flow.rs:1119
 msgid "Export to the Same Location"
 msgstr ""
 
-#: src/ui/flow.rs:1131
+#: src/ui/flow.rs:1123
 msgid "Export to a Different Location"
 msgstr ""
 
-#: src/ui/flow.rs:1136
+#: src/ui/flow.rs:1128
 msgid "Unchanged-export location"
 msgstr ""
 
-#: src/ui/flow.rs:1150
+#: src/ui/flow.rs:1142
 msgid "Choose a different folder for unchanged resources"
 msgstr ""
 
-#: src/ui/flow.rs:1154
+#: src/ui/flow.rs:1146
 msgid "Use this conversion’s output location. Unchanged exports are counted separately."
 msgstr ""
 
-#: src/ui/flow.rs:1161
+#: src/ui/flow.rs:1153
 msgid "When a Result Exists"
 msgstr ""
 
-#: src/ui/flow.rs:1178
+#: src/ui/flow.rs:1170
 msgid "Existing Output"
 msgstr ""
 
-#: src/ui/flow.rs:1183
+#: src/ui/flow.rs:1175
 msgid "Verify and Reuse keeps complete results that match the current export."
 msgstr ""
 
-#: src/ui/flow.rs:1190
+#: src/ui/flow.rs:1182
 msgid "Export Additional Data Files"
 msgstr ""
 
-#: src/ui/flow.rs:1191
+#: src/ui/flow.rs:1183
 msgid "Save available reports, manifests, and source archives with the media."
 msgstr ""
 
-#: src/ui/flow.rs:1222 src/ui/window.rs:491 src/ui/window.rs:505
+#: src/ui/flow.rs:1214 src/ui/window.rs:492 src/ui/window.rs:506
 #, python-brace-format
 msgid "Processed {done} / {total}"
 msgstr ""
 
-#: src/ui/flow.rs:1275
+#: src/ui/flow.rs:1267
 #, python-brace-format
 msgid "Unchanged export: new {copied} · reused {resumed} · skipped {skipped} · failed {failed}"
 msgstr ""
 
-#: src/ui/flow.rs:1294 src/ui/window.rs:46
+#: src/ui/flow.rs:1286 src/ui/window.rs:46
 msgid "Open Output Folder"
 msgstr ""
 
-#: src/ui/flow.rs:1301
+#: src/ui/flow.rs:1293
 msgid "View Full Report"
 msgstr ""
 
-#: src/ui/flow.rs:1309 src/ui/window.rs:598
+#: src/ui/flow.rs:1301 src/ui/window.rs:599
 msgid "File generation and unchanged exports are recorded separately. Click a photo for its actual result and reason."
 msgstr ""
 
@@ -5970,7 +6131,7 @@ msgstr ""
 msgid "Inspect Burst Groups"
 msgstr ""
 
-#: src/ui/queue.rs:248 src/ui/window.rs:878
+#: src/ui/queue.rs:248 src/ui/window.rs:879
 msgid "Search Photos"
 msgstr ""
 
@@ -6042,7 +6203,7 @@ msgstr ""
 msgid "No photos selected for this run"
 msgstr ""
 
-#: src/ui/queue.rs:443 src/ui/window.rs:502
+#: src/ui/queue.rs:443 src/ui/window.rs:503
 msgid "Recognizing photos"
 msgstr ""
 
@@ -6192,7 +6353,7 @@ msgstr ""
 msgid "Results are in “{folder}”."
 msgstr ""
 
-#: src/ui/sources.rs:19 src/ui/window.rs:876
+#: src/ui/sources.rs:19 src/ui/window.rs:877
 msgid "Add Source Folder"
 msgstr ""
 
@@ -6208,7 +6369,7 @@ msgstr ""
 msgid "All Files"
 msgstr ""
 
-#: src/ui/sources.rs:63 src/ui/window.rs:877
+#: src/ui/sources.rs:63 src/ui/window.rs:878
 msgid "Add Photo Files"
 msgstr ""
 
@@ -6282,92 +6443,92 @@ msgstr ""
 msgid "Stopping task before closing…"
 msgstr ""
 
-#: src/ui/window.rs:518
+#: src/ui/window.rs:519
 msgid "Finished; some photos need attention"
 msgstr ""
 
-#: src/ui/window.rs:576
+#: src/ui/window.rs:577
 msgid "Show Reason"
 msgstr ""
 
-#: src/ui/window.rs:578
+#: src/ui/window.rs:579
 msgid "View Report"
 msgstr ""
 
-#: src/ui/window.rs:591
+#: src/ui/window.rs:592
 #, python-brace-format
 msgid "{count} photos expected to run. Click a photo for output resources and reasons. Estimates do not guarantee success."
 msgstr ""
 
-#: src/ui/window.rs:611
+#: src/ui/window.rs:612
 #, python-brace-format
 msgid "Export estimate · {count} photos · Source thumbnails"
 msgstr ""
 
-#: src/ui/window.rs:615
+#: src/ui/window.rs:616
 #, python-brace-format
 msgid "Results · {count} photos · Source thumbnails"
 msgstr ""
 
-#: src/ui/window.rs:618
+#: src/ui/window.rs:619
 msgid "Scope: all pending photos"
 msgstr ""
 
-#: src/ui/window.rs:621
+#: src/ui/window.rs:622
 #, python-brace-format
 msgid "{count} selected"
 msgstr ""
 
-#: src/ui/window.rs:627
+#: src/ui/window.rs:628
 #, python-brace-format
 msgid " · {count} selected items hidden"
 msgstr ""
 
-#: src/ui/window.rs:635
+#: src/ui/window.rs:636
 msgid "Click a photo to inspect it. Use the check mark or Ctrl-click to include it. Filtering and preview do not change the processing scope"
 msgstr ""
 
-#: src/ui/window.rs:643
+#: src/ui/window.rs:644
 #, python-brace-format
 msgid "Showing {shown} / {total}"
 msgstr ""
 
-#: src/ui/window.rs:873
+#: src/ui/window.rs:874
 msgid "General"
 msgstr ""
 
-#: src/ui/window.rs:879
+#: src/ui/window.rs:880
 msgid "Select Shown Photos"
 msgstr ""
 
-#: src/ui/window.rs:881
+#: src/ui/window.rs:882
 msgid "Next Step"
 msgstr ""
 
-#: src/ui/window.rs:882
+#: src/ui/window.rs:883
 msgid "Stop Task"
 msgstr ""
 
-#: src/ui/window.rs:885
+#: src/ui/window.rs:886
 msgid "Show or Hide the Photo Inspector"
 msgstr ""
 
-#: src/ui/window.rs:887
+#: src/ui/window.rs:888
 msgid "Export Settings"
 msgstr ""
 
-#: src/ui/window.rs:888
+#: src/ui/window.rs:889
 msgid "Keyboard Shortcuts"
 msgstr ""
 
-#: src/ui/window.rs:889
+#: src/ui/window.rs:890
 msgid "Quit"
 msgstr ""
 
-#: src/ui/window.rs:921
+#: src/ui/window.rs:922
 msgid "Convert Android Motion Photos and Apple Live Photos, keeping the moment."
 msgstr ""
 
-#: src/ui/window.rs:924
+#: src/ui/window.rs:925
 msgid "translator-credits"
 msgstr ""

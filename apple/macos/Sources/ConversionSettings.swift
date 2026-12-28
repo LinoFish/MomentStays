@@ -550,6 +550,7 @@ enum AppText {
             // A text the core returned (or part of one): its message code and parameters.
             if let result=CoreText.english(value,plain:{ self.render($0,depth:depth+1) }) { return result }
             if let result=strings[value] { return result }
+            if let result=CoreMessages.exactEnglish[value] { return result }
             if let result=cache.object(forKey:value as NSString) { return result as String }
             let full=NSRange(value.startIndex...,in:value)
             for entry in templates where value.hasPrefix(entry.prefix) {

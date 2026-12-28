@@ -10,11 +10,12 @@ returns, with its code, its exact zh-Hans template and its English msgid
   apple/shared/CoreMessages.swift      the same table compiled into the apps
   linux/src/core_messages.rs           code → English gettext msgid (N_)
 
-Then run `python3 po/gen_translations.py && python3 po/update.py` in linux/
-(the zh_CN text of each msgid is the catalog's zh). Run from the repository
+When `linux/po/` is present, generating also runs `po/extract.py`,
+`po/gen_translations.py`, and `po/update.py` in `linux/` so macOS and
+Linux catalogs stay synchronized in one command. Run from the repository
 root: python3 core/messages/generate.py [--check]
 """
-import json, pathlib, sys
+import json, pathlib, re, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 cat = json.loads((ROOT / "core/messages/catalog.json").read_text(encoding="utf-8"))
@@ -39,6 +40,16 @@ enum CoreMessages {{
         for line in source.split(separator: "\\n", omittingEmptySubsequences: true) {{
             let f = line.split(separator: "\\t", omittingEmptySubsequences: false).map {{ unescape(String($0)) }}
             if f.count == 3 {{ out[f[0]] = (f[1], f[2]) }}
+        }}
+        return out
+    }}()
+    static let exactEnglish: [String: String] = {{
+        var out: [String: String] = [:]
+        for line in source.split(separator: "\\n", omittingEmptySubsequences: true) {{
+            let f = line.split(separator: "\\t", omittingEmptySubsequences: false).map {{ unescape(String($0)) }}
+            if f.count == 3, !f[1].contains("{{"), !f[2].contains("{{"), out[f[2]] == nil {{
+                out[f[2]] = f[1]
+            }}
         }}
         return out
     }}()
@@ -98,6 +109,49 @@ outputs = {
     ROOT / "apple/shared/CoreMessages.xcstrings": xcstrings(),
     ROOT / "linux/src/core_messages.rs": linux(),
 }
+
+
+def po_escape(s):
+    return s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
+def parse_po(path):
+    entries_map = {}
+    msgid = None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith('msgid "') and line.endswith('"'):
+            msgid = line[7:-1]
+        elif line.startswith('msgstr "') and line.endswith('"') and msgid is not None:
+            entries_map[msgid] = line[8:-1]
+            msgid = None
+    return entries_map
+
+
+def check_linux_po():
+    linux_dir = ROOT / "linux"
+    if not (linux_dir / "po/update.py").exists():
+        return []
+    problems = []
+    for lang in ("zh_CN", "zh_TW"):
+        po_path = linux_dir / f"po/{lang}.po"
+        if not po_path.exists():
+            problems.append(f"linux/po/{lang}.po (missing)")
+            continue
+        catalog = parse_po(po_path)
+        for e in entries:
+            key = po_escape(e["en"])
+            val = catalog.get(key)
+            if lang == "zh_CN":
+                expected = po_escape(e["zh"])
+                if val != expected:
+                    problems.append(f"linux/po/zh_CN.po ({e['code']})")
+                    break
+            elif not val:
+                problems.append(f"linux/po/zh_TW.po ({e['code']})")
+                break
+    return problems
+
+
 stale = []
 for path, text in outputs.items():
     if "--check" in sys.argv:
@@ -105,7 +159,13 @@ for path, text in outputs.items():
             stale.append(str(path.relative_to(ROOT)))
     else:
         path.write_text(text, encoding="utf-8")
-if stale:
-    print("stale (run python3 core/messages/generate.py):", *stale, sep="\n  ")
-    sys.exit(1)
+if "--check" in sys.argv:
+    stale.extend(check_linux_po())
+    if stale:
+        print("stale (run python3 core/messages/generate.py):", *stale, sep="\n  ")
+        sys.exit(1)
+elif (ROOT / "linux/po/update.py").exists() and "--no-linux-po" not in sys.argv:
+    linux_dir = ROOT / "linux"
+    for script in ("po/extract.py", "po/gen_translations.py", "po/update.py"):
+        subprocess.run([sys.executable, script], cwd=linux_dir, check=True)
 print(len(entries), "messages")

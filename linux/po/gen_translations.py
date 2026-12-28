@@ -13,7 +13,70 @@ import json, re, sys, pathlib
 sys.dont_write_bytecode = True
 sys.path.insert(0, "po")
 from translations import T
-from opencc import OpenCC
+try:
+    from opencc import OpenCC as _OpenCC
+except ImportError:
+    _OpenCC = None
+
+# Pure-Python Simplified -> Taiwan Traditional fallback when opencc is not
+# installed (e.g. default macOS Python during `core/messages/generate.py`).
+_TW_PHRASES = [
+    ("文件夹", "資料夾"),
+    ("文件名", "檔名"),
+    ("文件", "檔案"),
+    ("相册", "相簿"),
+    ("入册", "加入相簿"),
+    ("图库", "圖庫"),
+    ("视频", "影片"),
+    ("支持", "支援"),
+    ("默认", "預設"),
+    ("信息", "資訊"),
+    ("菜单", "選單"),
+    ("本地", "本機"),
+    ("原片", "原圖"),
+    ("兼容", "相容"),
+    ("关联", "關聯"),
+    ("复用", "重複使用"),
+    ("备用", "備用"),
+    ("普通", "一般"),
+    ("当前", "目前"),
+    ("通过", "透過"),
+    ("目录", "目錄"),
+    ("记录", "記錄"),
+    ("报告", "報告"),
+    ("验证", "驗證"),
+    ("识别", "識別"),
+    ("实验", "實驗"),
+    ("转换", "轉換"),
+    ("导出", "匯出"),
+    ("导入", "匯入"),
+    ("输出", "輸出"),
+    ("选择", "選擇"),
+    ("静态", "靜態"),
+    ("连拍", "連拍"),
+    ("荣耀", "榮耀"),
+    ("华为", "華為"),
+    ("苹果", "Apple"),
+    ("安卓", "Android"),
+    ("实况", "原況"),
+]
+_TW_CHARS = str.maketrans(
+    "与为仅从体关册况准别华单只台图处备复夹实对导并库当录态报择无时样检没独确线结统置联荣视认记证识试请资转辅输迁连选闭间际静频验默",
+    "與為僅從體關冊況準別華單只臺圖處備複夾實對導並庫當錄態報擇無時樣檢沒獨確線結統置聯榮視認記證識試請資轉輔輸遷連選閉間際靜頻驗默",
+)
+
+
+def _to_tw(zh: str) -> str:
+    if _OpenCC is not None:
+        tw = _OpenCC("s2twp").convert(zh)
+    else:
+        tw = zh
+        for a, b in _TW_PHRASES:
+            tw = tw.replace(a, b)
+        tw = tw.translate(_TW_CHARS)
+    for a, b in TW_TERMS:
+        tw = tw.replace(a, b)
+    return tw
 
 MANUAL = {
     "Apple Live Photos → ": "苹果实况 → ",
@@ -154,7 +217,6 @@ def from_wb(msgid):
 
 pot = pathlib.Path("po/momentstays.pot").read_text(encoding="utf-8")
 ids = re.findall(r'^msgid "(.*)"$', pot, re.M)[1:]
-cc = OpenCC("s2twp")
 po = lambda s: s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")  # as in a .po string
 out, missing = {}, []
 for i in ids:
@@ -176,9 +238,7 @@ for i in ids:
     if old and old[0] == po(zh):
         out[i] = old
         continue
-    tw = cc.convert(zh)
-    for a, b in TW_TERMS:
-        tw = tw.replace(a, b)
+    tw = _to_tw(zh)
     out[i] = (po(zh), po(tw))
 if missing:
     print("missing:", *missing, sep="\n  ")
