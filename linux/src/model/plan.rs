@@ -6,7 +6,7 @@ use super::claims::N_;
 use super::queue::{PhotoItem, PhotoState, Queue};
 use super::settings::{Direction, ExportSettings, Unconverted};
 use crate::engine::{self, WorkspaceEngine};
-use crate::i18n::{core_field, core_field_opt, gettext};
+use crate::i18n::{core_field, core_field_opt};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
 

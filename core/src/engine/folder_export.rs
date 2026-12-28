@@ -156,9 +156,10 @@ fn recover(root: &Path, active: &Path) -> Result<()> {
         }
         let to = root.join(name);
         let old = active.join(index.to_string());
-        if entry
-            .original
-            .is_some_and(|identity| still_owns(&to, identity))
+        if !occupied(&old)?
+            && entry
+                .original
+                .is_some_and(|identity| still_owns(&to, identity))
         {
             continue;
         }
@@ -598,6 +599,39 @@ mod tests {
         let outcome = publish(&files, &StopToken::new(), |_| {
             assert_eq!(fs::read(&files[0].1).unwrap(), b"old");
             assert_eq!(fs::read(&files[1].1).unwrap(), b"old");
+            ExistingOutput::Skip
+        })
+        .unwrap();
+        assert_eq!(outcome, "skipped");
+        assert!(!active.exists());
+    }
+
+    #[test]
+    fn restores_interrupted_group_when_backup_exists_even_if_versions_collide() {
+        let temp = output::WorkDir::new().unwrap();
+        let root = temp.path();
+        let active = root.join(".momentstays-publish/active");
+        fs::create_dir_all(&active).unwrap();
+        let staged = root.join("staged");
+        fs::create_dir(&staged).unwrap();
+        let from = staged.join("still.jpg");
+        let to = root.join("still.jpg");
+        fs::write(&from, b"new").unwrap();
+        fs::write(&to, b"old").unwrap();
+        let entries = vec![PublishEntry {
+            name: to.file_name().unwrap().to_owned(),
+            original: SourceVersion::read(&to),
+            replacement: SourceVersion::read(&from).unwrap(),
+        }];
+        fs::write(
+            active.join("publish.json"),
+            serde_json::to_vec(&entries).unwrap(),
+        )
+        .unwrap();
+        fs::rename(&to, active.join("0")).unwrap();
+        fs::rename(&from, &to).unwrap();
+        let outcome = publish(&[(from, to.clone())], &StopToken::new(), |_| {
+            assert_eq!(fs::read(&to).unwrap(), b"old");
             ExistingOutput::Skip
         })
         .unwrap();

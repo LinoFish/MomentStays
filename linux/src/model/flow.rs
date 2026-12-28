@@ -114,11 +114,6 @@ impl Facts {
         }
     }
 
-    /// macOS `canContinueImport`.
-    pub fn can_continue_import(&self) -> bool {
-        self.to_core().can_continue_import()
-    }
-
     /// macOS `canReviewMigration`.
     pub fn can_review(&self) -> bool {
         self.to_core().can_review()
@@ -231,6 +226,7 @@ impl Flow {
 
     /// The Back button: skip steps whose prerequisites no longer hold
     /// instead of reopening them.
+    #[cfg(test)]
     pub fn back_target(&self, f: &Facts) -> Option<Step> {
         self.inner.previous_step(&f.to_core()).map(Step::from_core)
     }
@@ -243,6 +239,7 @@ impl Flow {
         self.inner.go_back(&f.to_core())
     }
 
+    #[cfg(test)]
     pub fn can_advance(&self, f: &Facts) -> bool {
         self.inner.can_advance(&f.to_core())
     }
