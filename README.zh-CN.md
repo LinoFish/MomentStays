@@ -152,10 +152,11 @@ bash apple/macos/scripts/build_app.sh
 open dist/MomentStays.app
 ```
 
-使用已构建的应用，无需 Python、FFmpeg、ExifTool、Homebrew 或额外运行时。仅构建 Apple Silicon 时可显式选择：
+使用已构建的应用，无需 Python、FFmpeg、ExifTool、Homebrew 或额外运行时。GitHub Releases 分别提供 Apple Silicon（`arm64`）与 Intel（`x86_64`）独立安装包。本地可按架构显式构建：
 
 ```bash
 bash apple/macos/scripts/build_app.sh --arm64
+bash apple/macos/scripts/build_app.sh --x86_64
 bash apple/macos/scripts/build_app.sh --universal
 ```
 

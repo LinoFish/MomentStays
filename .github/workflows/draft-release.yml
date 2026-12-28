@@ -64,29 +64,38 @@ jobs:
           cargo fetch --locked --manifest-path core/Cargo.toml
       - name: Build, package and verify
         run: |
-          bash apple/macos/scripts/build_app.sh --universal
-          binary="dist/MomentStays.app/Contents/MacOS/MomentStays"
-          xcrun lipo "$binary" -verify_arch arm64 x86_64
-          min_sys="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' dist/MomentStays.app/Contents/Info.plist)"
-          test "$min_sys" = "12.0" || { echo "Expected Info.plist LSMinimumSystemVersion=12.0, got ${min_sys:-missing}" >&2; exit 1; }
+          python3 -m pip install --target .build/dmg-tools -r apple/macos/packaging/dmg-requirements.txt
           for arch in arm64 x86_64; do
+            bash apple/macos/scripts/build_app.sh "--$arch"
+            binary="dist/MomentStays.app/Contents/MacOS/MomentStays"
+            actual_archs="$(xcrun lipo -archs "$binary")"
+            test "$actual_archs" = "$arch" || { echo "Expected single arch $arch, got ${actual_archs:-missing}" >&2; exit 1; }
+            min_sys="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' dist/MomentStays.app/Contents/Info.plist)"
+            test "$min_sys" = "12.0" || { echo "Expected Info.plist LSMinimumSystemVersion=12.0, got ${min_sys:-missing}" >&2; exit 1; }
             minos="$(xcrun vtool -arch "$arch" -show-build "$binary" | awk '$1 == "minos" { print $2; exit }')"
             test "$minos" = "12.0" || { echo "Expected $arch slice minos=12.0, got ${minos:-missing}" >&2; exit 1; }
+            bash apple/macos/scripts/make_dmg.sh --arch "$arch"
+            (
+              cd dist
+              shasum -a 256 -c SHA256SUMS.txt
+              hdiutil verify "MomentStays-$PRODUCT_VERSION-macos-$arch.dmg"
+              unzip -tq "MomentStays-$PRODUCT_VERSION-macos-$arch.zip"
+            )
           done
-          python3 -m pip install --target .build/dmg-tools -r apple/macos/packaging/dmg-requirements.txt
-          bash apple/macos/scripts/make_dmg.sh
-          (
-            cd dist
-            shasum -a 256 -c SHA256SUMS.txt
-            hdiutil verify "MomentStays-$PRODUCT_VERSION-universal.dmg"
-            unzip -tq "MomentStays-$PRODUCT_VERSION-universal.zip"
-          )
       - uses: actions/upload-artifact@v4
         with:
-          name: packages-macos
+          name: packages-macos-arm64
           path: |
-            dist/MomentStays-${{ env.PRODUCT_VERSION }}-universal.dmg
-            dist/MomentStays-${{ env.PRODUCT_VERSION }}-universal.zip
+            dist/MomentStays-${{ env.PRODUCT_VERSION }}-macos-arm64.dmg
+            dist/MomentStays-${{ env.PRODUCT_VERSION }}-macos-arm64.zip
+          if-no-files-found: error
+          overwrite: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-macos-x86_64
+          path: |
+            dist/MomentStays-${{ env.PRODUCT_VERSION }}-macos-x86_64.dmg
+            dist/MomentStays-${{ env.PRODUCT_VERSION }}-macos-x86_64.zip
           if-no-files-found: error
           overwrite: true
 

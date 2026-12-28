@@ -1,6 +1,6 @@
 # DMG 构建
 
-先运行 `bash apple/macos/scripts/build_app.sh --universal`，然后安装仅用于打包的依赖：
+先运行 `bash apple/macos/scripts/build_app.sh --arm64` 或 `--x86_64`（如需本地通用包也可用 `--universal`），然后安装仅用于打包的依赖：
 
 ```bash
 python3 -m pip install --target .build/dmg-tools -r apple/macos/packaging/dmg-requirements.txt

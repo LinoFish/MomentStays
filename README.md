@@ -152,10 +152,11 @@ bash apple/macos/scripts/build_app.sh
 open dist/MomentStays.app
 ```
 
-A built app requires no Python, FFmpeg, ExifTool, Homebrew, or additional runtime. To build only for Apple Silicon:
+A built app requires no Python, FFmpeg, ExifTool, Homebrew, or additional runtime. GitHub Releases ship separate Apple Silicon (`arm64`) and Intel (`x86_64`) packages. To build for a specific architecture locally:
 
 ```bash
 bash apple/macos/scripts/build_app.sh --arm64
+bash apple/macos/scripts/build_app.sh --x86_64
 bash apple/macos/scripts/build_app.sh --universal
 ```
 

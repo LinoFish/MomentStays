@@ -24,9 +24,13 @@ def require(condition, message):
 
 def package_names(version):
     return {
-        "packages-macos": [
-            f"MomentStays-{version}-universal.dmg",
-            f"MomentStays-{version}-universal.zip",
+        "packages-macos-arm64": [
+            f"MomentStays-{version}-macos-arm64.dmg",
+            f"MomentStays-{version}-macos-arm64.zip",
+        ],
+        "packages-macos-x86_64": [
+            f"MomentStays-{version}-macos-x86_64.dmg",
+            f"MomentStays-{version}-macos-x86_64.zip",
         ],
         "packages-linux-x86_64": [f"MomentStays-{version}-linux-x86_64.flatpak"],
         "packages-linux-aarch64": [f"MomentStays-{version}-linux-aarch64.flatpak"],
