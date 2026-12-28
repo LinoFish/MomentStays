@@ -27,6 +27,10 @@ if [[ $diagnostics_mode -eq 1 ]]; then
 elif [[ $fast_mode -eq 1 ]]; then
   optimization=(-O)
 fi
+linker_flags=()
+if [[ $diagnostics_mode -eq 0 ]]; then
+  linker_flags=(-Xlinker -dead_strip)
+fi
 sources=(apple/shared/RustCore.swift apple/shared/CoreMessages.swift apple/shared/BatchEngine.swift
   apple/macos/Sources/ConversionSettings.swift apple/macos/Sources/PhotoTimeRepair.swift apple/macos/Sources/ConversionService.swift apple/macos/Sources/WorkspaceModel.swift apple/macos/Sources/DeliveryModels.swift apple/macos/Sources/PhotoLibraryService.swift apple/macos/Sources/SystemSharingService.swift
   apple/macos/Sources/InterfaceSupport.swift apple/macos/Sources/ExportSettingsView.swift apple/macos/Sources/MotionPreview.swift apple/macos/Sources/PhotoTimelineView.swift apple/macos/Sources/PhotoQueueView.swift apple/macos/Sources/WorkspaceView.swift apple/macos/Sources/ReportView.swift
@@ -41,7 +45,11 @@ for arch in "${architectures[@]}"; do
   echo "Building macOS 12 app: $arch (rust=$rust_profile, swift=${optimization[*]})"
   xcrun swiftc -parse-as-library "${definitions[@]}" "${optimization[@]}" -target "$arch-apple-macosx12.0" \
     -module-cache-path "/private/tmp/motionlive-gui-swift-cache-$arch" "${sources[@]}" "${rust_bridge_flags[@]}" \
+    ${linker_flags[@]+"${linker_flags[@]}"} \
     -o ".build/gui/MomentStays-$arch"
+  if [[ $diagnostics_mode -eq 0 ]]; then
+    xcrun strip -x ".build/gui/MomentStays-$arch"
+  fi
   binaries+=(".build/gui/MomentStays-$arch")
 done
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
