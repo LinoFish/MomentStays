@@ -6069,6 +6069,91 @@
    "code": "pairing.video_changed",
    "zh": "配对视频已变化，请重新扫描",
    "en": "The paired video changed. Scan again"
+  },
+  {
+   "code": "file_export.original_staging",
+   "zh": "未修改照片准备",
+   "en": "Unchanged Photo Staging"
+  },
+  {
+   "code": "delivery.invalid_record",
+   "zh": "交付记录无效：{e}",
+   "en": "Invalid delivery record: {e}"
+  },
+  {
+   "code": "delivery.choose_original_export_folder",
+   "zh": "请选择未修改照片的导出目录",
+   "en": "Choose an export folder for unchanged photos"
+  },
+  {
+   "code": "delivery.invalid_original_report",
+   "zh": "原片交付报告无效",
+   "en": "Invalid original delivery report"
+  },
+  {
+   "code": "delivery.reused_staged_original",
+   "zh": "复用已准备的原片资源",
+   "en": "Reused staged original files"
+  },
+  {
+   "code": "delivery.generated_results",
+   "zh": "生成结果：{p1}",
+   "en": "Generated results: {p1}"
+  },
+  {
+   "code": "delivery.missing_live_photo_pair",
+   "zh": "缺少完整实况配对",
+   "en": "Missing complete Live Photo pair"
+  },
+  {
+   "code": "delivery.paired_video_mismatch",
+   "zh": "配对视频不匹配",
+   "en": "Paired video does not match"
+  },
+  {
+   "code": "delivery.original_kept_and_added_to_album",
+   "zh": "已保留原片并确认加入相册",
+   "en": "Original kept and confirmed in album"
+  },
+  {
+   "code": "delivery.not_confirmed_in_album",
+   "zh": "尚未确认加入相册",
+   "en": "Not yet confirmed in album"
+  },
+  {
+   "code": "delivery.library_import_summary",
+   "zh": "入库新增 {p1} · 已有 {p2} · 未完成 {p3}",
+   "en": "Imported {p1} · Existing {p2} · Incomplete {p3}"
+  },
+  {
+   "code": "delivery.stopped_suffix",
+   "zh": " · 已停止",
+   "en": " · Stopped"
+  },
+  {
+   "code": "delivery.missing_record_root",
+   "zh": "缺少交付记录目录",
+   "en": "Missing delivery record directory"
+  },
+  {
+   "code": "delivery.unknown_action",
+   "zh": "未知交付操作",
+   "en": "Unknown delivery action"
+  },
+  {
+   "code": "delivery_store.import_record_exists_retry_album",
+   "zh": "此照片已有入库记录，可重试关联相册",
+   "en": "This photo already has a library import record; retry linking it to the album"
+  },
+  {
+   "code": "delivery_store.no_shareable_files",
+   "zh": "没有可共享的文件",
+   "en": "No files available to share"
+  },
+  {
+   "code": "workspace_state.original_album_delivery",
+   "zh": "原片入册：{p1}",
+   "en": "Original album import: {p1}"
   }
  ],
  "joins": [

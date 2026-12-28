@@ -1,6 +1,18 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    " · Stopped": {
+      "comment": "core:delivery.stopped_suffix",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " · 已停止"
+          }
+        }
+      }
+    },
     "; zero durations repaired as set, frame data unchanged": {
       "comment": "core:live.zero_durations_repaired_set_frame_data",
       "extractionState": "manual",
@@ -1233,6 +1245,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "请选择 Android 动态照片 JPEG/HEIC 或照片文件夹"
+          }
+        }
+      }
+    },
+    "Choose an export folder for unchanged photos": {
+      "comment": "core:delivery.choose_original_export_folder",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择未修改照片的导出目录"
           }
         }
       }
@@ -2749,6 +2773,18 @@
         }
       }
     },
+    "Generated results: {p1}": {
+      "comment": "core:delivery.generated_results",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生成结果：{p1}"
+          }
+        }
+      }
+    },
     "Google BurstID and CameraBurstID differ or are missing": {
       "comment": "core:burst.google_burstid_cameraburstid_differ_missing",
       "extractionState": "manual",
@@ -4201,6 +4237,18 @@
         }
       }
     },
+    "Imported {p1} · Existing {p2} · Incomplete {p3}": {
+      "comment": "core:delivery.library_import_summary",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入库新增 {p1} · 已有 {p2} · 未完成 {p3}"
+          }
+        }
+      }
+    },
     "Incomplete": {
       "comment": "core:file_export.incomplete",
       "extractionState": "manual",
@@ -5461,6 +5509,18 @@
         }
       }
     },
+    "Invalid delivery record: {e}": {
+      "comment": "core:delivery.invalid_record",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "交付记录无效：{e}"
+          }
+        }
+      }
+    },
     "Invalid embedded ICC color profile": {
       "comment": "core:platform.invalid_embedded_icc_color_profile",
       "extractionState": "manual",
@@ -5721,6 +5781,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Google 连拍 XMP 字段无效或冲突：{name}"
+          }
+        }
+      }
+    },
+    "Invalid original delivery report": {
+      "comment": "core:delivery.invalid_original_report",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原片交付报告无效"
           }
         }
       }
@@ -6925,6 +6997,30 @@
         }
       }
     },
+    "Missing complete Live Photo pair": {
+      "comment": "core:delivery.missing_live_photo_pair",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少完整实况配对"
+          }
+        }
+      }
+    },
+    "Missing delivery record directory": {
+      "comment": "core:delivery.missing_record_root",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少交付记录目录"
+          }
+        }
+      }
+    },
     "Missing record of the original resource scope": {
       "comment": "core:export.missing_record_original_resource_scope",
       "extractionState": "manual",
@@ -7165,6 +7261,18 @@
         }
       }
     },
+    "No files available to share": {
+      "comment": "core:delivery_store.no_shareable_files",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有可共享的文件"
+          }
+        }
+      }
+    },
     "No recoverable HDR detected; no gain map is generated": {
       "comment": "core:apple_hdr.no_recoverable_hdr_detected_no_gain",
       "extractionState": "manual",
@@ -7329,6 +7437,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "未记录"
+          }
+        }
+      }
+    },
+    "Not yet confirmed in album": {
+      "comment": "core:delivery.not_confirmed_in_album",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未确认加入相册"
           }
         }
       }
@@ -7741,6 +7861,18 @@
         }
       }
     },
+    "Original album import: {p1}": {
+      "comment": "core:workspace_state.original_album_delivery",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原片入册：{p1}"
+          }
+        }
+      }
+    },
     "Original export: {title}": {
       "comment": "core:workspace_state.original_export_delivery",
       "extractionState": "manual",
@@ -7813,6 +7945,18 @@
         }
       }
     },
+    "Original kept and confirmed in album": {
+      "comment": "core:delivery.original_kept_and_added_to_album",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保留原片并确认加入相册"
+          }
+        }
+      }
+    },
     "Output exists and was skipped as chosen; the existing file is unchanged": {
       "comment": "core:batch.output_exists_skipped_chosen_existing_file",
       "extractionState": "manual",
@@ -7857,6 +8001,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "配对依据：Apple ContentIdentifier"
+          }
+        }
+      }
+    },
+    "Paired video does not match": {
+      "comment": "core:delivery.paired_video_mismatch",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配对视频不匹配"
           }
         }
       }
@@ -8793,6 +8949,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "结果导出"
+          }
+        }
+      }
+    },
+    "Reused staged original files": {
+      "comment": "core:delivery.reused_staged_original",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复用已准备的原片资源"
           }
         }
       }
@@ -12937,6 +13105,18 @@
         }
       }
     },
+    "This photo already has a library import record; retry linking it to the album": {
+      "comment": "core:delivery_store.import_record_exists_retry_album",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此照片已有入库记录，可重试关联相册"
+          }
+        }
+      }
+    },
     "This platform lacks native audio verification": {
       "comment": "core:request.platform_lacks_native_audio_verification",
       "extractionState": "manual",
@@ -13089,6 +13269,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法将荣耀主图解码为 8-bit sRGB 像素"
+          }
+        }
+      }
+    },
+    "Unchanged Photo Staging": {
+      "comment": "core:file_export.original_staging",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未修改照片准备"
           }
         }
       }
@@ -13257,6 +13449,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "未知转换方向"
+          }
+        }
+      }
+    },
+    "Unknown delivery action": {
+      "comment": "core:delivery.unknown_action",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知交付操作"
           }
         }
       }

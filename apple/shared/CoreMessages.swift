@@ -1236,6 +1236,23 @@ export.destination_changed_before_publish	An existing output changed before publ
 export.staged_changed_before_publish	A staged file changed before publication	暂存文件在发布前变化
 pairing.stopped	Pairing stopped	已停止配对
 pairing.video_changed	The paired video changed. Scan again	配对视频已变化，请重新扫描
+file_export.original_staging	Unchanged Photo Staging	未修改照片准备
+delivery.invalid_record	Invalid delivery record: {e}	交付记录无效：{e}
+delivery.choose_original_export_folder	Choose an export folder for unchanged photos	请选择未修改照片的导出目录
+delivery.invalid_original_report	Invalid original delivery report	原片交付报告无效
+delivery.reused_staged_original	Reused staged original files	复用已准备的原片资源
+delivery.generated_results	Generated results: {p1}	生成结果：{p1}
+delivery.missing_live_photo_pair	Missing complete Live Photo pair	缺少完整实况配对
+delivery.paired_video_mismatch	Paired video does not match	配对视频不匹配
+delivery.original_kept_and_added_to_album	Original kept and confirmed in album	已保留原片并确认加入相册
+delivery.not_confirmed_in_album	Not yet confirmed in album	尚未确认加入相册
+delivery.library_import_summary	Imported {p1} · Existing {p2} · Incomplete {p3}	入库新增 {p1} · 已有 {p2} · 未完成 {p3}
+delivery.stopped_suffix	 · Stopped	 · 已停止
+delivery.missing_record_root	Missing delivery record directory	缺少交付记录目录
+delivery.unknown_action	Unknown delivery action	未知交付操作
+delivery_store.import_record_exists_retry_album	This photo already has a library import record; retry linking it to the album	此照片已有入库记录，可重试关联相册
+delivery_store.no_shareable_files	No files available to share	没有可共享的文件
+workspace_state.original_album_delivery	Original album import: {p1}	原片入册：{p1}
 join.newline	{first}\n{rest}	{first}\n{rest}
 join.semicolon	{first}; {rest}	{first}；{rest}
 join.middle_dot	{first} · {rest}	{first} · {rest}
