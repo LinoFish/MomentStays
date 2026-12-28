@@ -33,6 +33,7 @@ mod files;
 mod fixtures;
 mod fuzz_entrypoints;
 mod fuzz_light;
+mod golden_journey;
 mod google_burst;
 mod heic;
 mod heic_matrix;
