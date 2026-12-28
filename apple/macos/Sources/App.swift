@@ -149,9 +149,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
         // ⌘Return mirrors the primary button: on the preview it starts, earlier it opens the preview.
-        case #selector(start): return !model.sharing && window?.attachedSheet == nil &&
-            (model.workspaceStep == .preview ? model.canApproveMigration
-                : [.importPhotos,.conversion].contains(model.workspaceStep) && model.canReviewMigration)
+        case #selector(start): return model.workflow.canShortcutStart && window?.attachedSheet == nil
         case #selector(NSText.selectAll(_:)): return model.canSelectAllPhotos && window?.attachedSheet == nil
         case #selector(stop): return model.canStop
         case #selector(rescan): return model.canRescan
@@ -188,7 +186,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     @objc private func openOutput() { platform.openOutput() }
     @objc private func showReport() { platform.showReport() }
     @objc private func showSettings() {
-        model.workspaceStep = !model.migrationTargetConfirmed ? .direction : model.items.isEmpty ? .importPhotos : .conversion
+        model.openWorkflowSettings()
     }
     @objc private func showHelp() {
         NSWorkspace.shared.open(UserGuide.url(for: .current))

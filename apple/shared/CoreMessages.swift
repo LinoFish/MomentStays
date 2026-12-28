@@ -1304,6 +1304,40 @@ direction.scope_to_apple_files	Local JPEG / HEIC Motion Photos, supported HDR, a
 direction.scope_to_android_files	Import complete Apple Live Photos (image and companion MOV); static HDR is handled according to supported capabilities.	导入完整 Apple 实况照片（图片及同位置 MOV）；静态 HDR 按实际已支持能力处理。
 direction.scope_android_to_android_files	Supports verified Google Motion Photo JPEG → HONOR only; import from local files, HEIC is unsupported.	仅支持已验证的 Google Motion Photo JPEG → 荣耀；从本地文件导入，不支持 HEIC。
 direction.scope_honor_to_google_files	Supports recognized HONOR Motion Photo and static HDR JPEG → Google only (HONOR EHDR to Ultra HDR is experimental and off by default); import from local files, HEIC is unsupported.	仅支持已识别的荣耀实况与静态 HDR JPEG → Google（荣耀 EHDR 转 Ultra HDR 为实验功能，默认关闭）；从本地文件导入，不支持 HEIC。
+workflow.step_direction_title	Conversion Direction	转换方向
+workflow.step_import_title	Import Photos	导入照片
+workflow.step_conversion_title	Choose Features	选择转换特性
+workflow.step_preview_title	Export Preview	导出预览
+workflow.step_results_title	Results	执行结果
+workflow.step_direction_detail	Choose source and target to determine import scope	选择来源与目标，确定可导入范围
+workflow.step_import_detail	Add photos and choose this run's scope	添加照片，确定本轮范围
+workflow.step_conversion_detail	Choose the photo features to process in this run	选择本轮要处理的照片特性
+workflow.step_preview_detail	Inspect planned output and choose a destination	检查预计输出，选择导出位置
+workflow.step_results_detail	View progress and per-photo results	查看执行进度与逐项结果
+workflow.status_current	Current	当前
+workflow.status_view	View	可查看
+workflow.status_upcoming	Upcoming	待进行
+workflow.primary_stop	Stop	停止
+workflow.primary_stopping	Stopping	停止中
+workflow.primary_preview_export	Preview Export	预览导出
+workflow.primary_choose_output	Choose Output Location…	选择输出位置…
+workflow.primary_export_unchanged	Export {count} Unchanged Photos	原样导出 {count} 张
+workflow.primary_run_count	Run on {count} Photos	开始执行 {count} 张
+workflow.primary_back_to_import	Back to Import Photos	返回导入照片
+workflow.hint_stopping	Waiting for a safe stop	等待安全停止
+workflow.hint_running_frozen	The task is frozen. Earlier steps can be browsed read-only	任务已冻结，可只读浏览前面的步骤
+workflow.hint_explicit_empty	0 selected. Select photos to continue	已选 0 张，请重新勾选照片
+workflow.hint_direction_selected	Direction selected. Import photos next	方向已选，下一步导入照片
+workflow.hint_choose_direction	Choose a direction card on the left	请选择左侧的方向卡片
+workflow.hint_scanning_sources	Recognizing sources; please wait	正在识别来源，请稍候
+workflow.hint_add_photos	Add photos, then select this run's scope	添加照片后选择本轮范围
+workflow.hint_import_scope_count	This run: {count} photos. Filtering does not change selection	本轮 {count} 张，筛选不改变选择
+workflow.hint_time_only	Fill missing dates only; keep the original photo format	仅补缺照片时间；原照片格式保持不变
+workflow.hint_choose_features	Choose this run's features here; change direction in step 1	只选择本轮处理特性，转换方向在第一步更改
+workflow.hint_choose_output	Choose this run's output location	请选择本轮输出位置
+workflow.hint_choose_unchanged_folder	Choose an unchanged-export folder	请选择原样导出目录
+workflow.hint_ready_to_run	Run the ready scope. Estimates do not guarantee success	按本轮就绪范围执行，预估不代表实际成功
+workflow.hint_results_return	Keep this run's results and return to photos	保留本轮结果，可返回查看照片
 join.newline	{first}\n{rest}	{first}\n{rest}
 join.semicolon	{first}; {rest}	{first}；{rest}
 join.middle_dot	{first} · {rest}	{first} · {rest}

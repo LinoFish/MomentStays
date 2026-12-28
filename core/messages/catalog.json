@@ -6409,6 +6409,176 @@
    "code": "direction.scope_honor_to_google_files",
    "zh": "仅支持已识别的荣耀实况与静态 HDR JPEG → Google（荣耀 EHDR 转 Ultra HDR 为实验功能，默认关闭）；从本地文件导入，不支持 HEIC。",
    "en": "Supports recognized HONOR Motion Photo and static HDR JPEG → Google only (HONOR EHDR to Ultra HDR is experimental and off by default); import from local files, HEIC is unsupported."
+  },
+  {
+   "code": "workflow.step_direction_title",
+   "zh": "转换方向",
+   "en": "Conversion Direction"
+  },
+  {
+   "code": "workflow.step_import_title",
+   "zh": "导入照片",
+   "en": "Import Photos"
+  },
+  {
+   "code": "workflow.step_conversion_title",
+   "zh": "选择转换特性",
+   "en": "Choose Features"
+  },
+  {
+   "code": "workflow.step_preview_title",
+   "zh": "导出预览",
+   "en": "Export Preview"
+  },
+  {
+   "code": "workflow.step_results_title",
+   "zh": "执行结果",
+   "en": "Results"
+  },
+  {
+   "code": "workflow.step_direction_detail",
+   "zh": "选择来源与目标，确定可导入范围",
+   "en": "Choose source and target to determine import scope"
+  },
+  {
+   "code": "workflow.step_import_detail",
+   "zh": "添加照片，确定本轮范围",
+   "en": "Add photos and choose this run's scope"
+  },
+  {
+   "code": "workflow.step_conversion_detail",
+   "zh": "选择本轮要处理的照片特性",
+   "en": "Choose the photo features to process in this run"
+  },
+  {
+   "code": "workflow.step_preview_detail",
+   "zh": "检查预计输出，选择导出位置",
+   "en": "Inspect planned output and choose a destination"
+  },
+  {
+   "code": "workflow.step_results_detail",
+   "zh": "查看执行进度与逐项结果",
+   "en": "View progress and per-photo results"
+  },
+  {
+   "code": "workflow.status_current",
+   "zh": "当前",
+   "en": "Current"
+  },
+  {
+   "code": "workflow.status_view",
+   "zh": "可查看",
+   "en": "View"
+  },
+  {
+   "code": "workflow.status_upcoming",
+   "zh": "待进行",
+   "en": "Upcoming"
+  },
+  {
+   "code": "workflow.primary_stop",
+   "zh": "停止",
+   "en": "Stop"
+  },
+  {
+   "code": "workflow.primary_stopping",
+   "zh": "停止中",
+   "en": "Stopping"
+  },
+  {
+   "code": "workflow.primary_preview_export",
+   "zh": "预览导出",
+   "en": "Preview Export"
+  },
+  {
+   "code": "workflow.primary_choose_output",
+   "zh": "选择输出位置…",
+   "en": "Choose Output Location…"
+  },
+  {
+   "code": "workflow.primary_export_unchanged",
+   "zh": "原样导出 {count} 张",
+   "en": "Export {count} Unchanged Photos"
+  },
+  {
+   "code": "workflow.primary_run_count",
+   "zh": "开始执行 {count} 张",
+   "en": "Run on {count} Photos"
+  },
+  {
+   "code": "workflow.primary_back_to_import",
+   "zh": "返回导入照片",
+   "en": "Back to Import Photos"
+  },
+  {
+   "code": "workflow.hint_stopping",
+   "zh": "等待安全停止",
+   "en": "Waiting for a safe stop"
+  },
+  {
+   "code": "workflow.hint_running_frozen",
+   "zh": "任务已冻结，可只读浏览前面的步骤",
+   "en": "The task is frozen. Earlier steps can be browsed read-only"
+  },
+  {
+   "code": "workflow.hint_explicit_empty",
+   "zh": "已选 0 张，请重新勾选照片",
+   "en": "0 selected. Select photos to continue"
+  },
+  {
+   "code": "workflow.hint_direction_selected",
+   "zh": "方向已选，下一步导入照片",
+   "en": "Direction selected. Import photos next"
+  },
+  {
+   "code": "workflow.hint_choose_direction",
+   "zh": "请选择左侧的方向卡片",
+   "en": "Choose a direction card on the left"
+  },
+  {
+   "code": "workflow.hint_scanning_sources",
+   "zh": "正在识别来源，请稍候",
+   "en": "Recognizing sources; please wait"
+  },
+  {
+   "code": "workflow.hint_add_photos",
+   "zh": "添加照片后选择本轮范围",
+   "en": "Add photos, then select this run's scope"
+  },
+  {
+   "code": "workflow.hint_import_scope_count",
+   "zh": "本轮 {count} 张，筛选不改变选择",
+   "en": "This run: {count} photos. Filtering does not change selection"
+  },
+  {
+   "code": "workflow.hint_time_only",
+   "zh": "仅补缺照片时间；原照片格式保持不变",
+   "en": "Fill missing dates only; keep the original photo format"
+  },
+  {
+   "code": "workflow.hint_choose_features",
+   "zh": "只选择本轮处理特性，转换方向在第一步更改",
+   "en": "Choose this run's features here; change direction in step 1"
+  },
+  {
+   "code": "workflow.hint_choose_output",
+   "zh": "请选择本轮输出位置",
+   "en": "Choose this run's output location"
+  },
+  {
+   "code": "workflow.hint_choose_unchanged_folder",
+   "zh": "请选择原样导出目录",
+   "en": "Choose an unchanged-export folder"
+  },
+  {
+   "code": "workflow.hint_ready_to_run",
+   "zh": "按本轮就绪范围执行，预估不代表实际成功",
+   "en": "Run the ready scope. Estimates do not guarantee success"
+  },
+  {
+   "code": "workflow.hint_results_return",
+   "zh": "保留本轮结果，可返回查看照片",
+   "en": "Keep this run's results and return to photos"
   }
  ],
  "joins": [

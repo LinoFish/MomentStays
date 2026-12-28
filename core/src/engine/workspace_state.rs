@@ -12,6 +12,8 @@
 //! delivery completion, and original-export report ingestion).
 
 use crate::engine::decisions::{photo_time, queue, settings as core_settings, workspace};
+use crate::engine::direction_catalog::PlatformCapabilities;
+use crate::engine::workflow::{WorkflowFacts, WorkflowState, WorkflowStep};
 use crate::{Error, Result};
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -109,8 +111,8 @@ pub fn handle_request(req: &Value) -> Result<Value> {
         "import-scope-description" => {
             let caps = req
                 .get("capabilities")
-                .map(crate::engine::direction_catalog::PlatformCapabilities::from_json)
-                .unwrap_or_else(crate::engine::direction_catalog::PlatformCapabilities::macos);
+                .map(PlatformCapabilities::from_json)
+                .unwrap_or_else(PlatformCapabilities::macos);
             Ok(json!({
                 "description": import_scope_description(
                     req["direction"].as_str().unwrap_or("to-apple"),
@@ -118,6 +120,8 @@ pub fn handle_request(req: &Value) -> Result<Value> {
                 )
             }))
         }
+        "workflow" => Ok(crate::engine::workflow::handle_evaluate(req)),
+        "workflow-transition" => crate::engine::workflow::handle_transition(req),
         _ => Err(Error::new(format!("Unknown workspace op: {op}"))),
     }
 }
@@ -456,11 +460,13 @@ struct WorkspaceSessionInner {
     search_haystacks: Vec<String>,
     last_items: Vec<ComputedItem>,
     items_generation: u64,
+    workflow: WorkflowState,
 }
 
-/// Stateful workspace session holding the scanned item table and burst groups
-/// across interactive UI updates (selection toggles, search keystrokes, scope
-/// switches, settings changes) so callers only send lightweight dynamic state.
+/// Stateful workspace session holding the scanned item table, burst groups,
+/// and 5-step workflow cursor across interactive UI updates (selection toggles,
+/// search keystrokes, scope switches, settings changes, step navigation) so
+/// callers only send lightweight dynamic state.
 pub struct WorkspaceSession {
     inner: Mutex<WorkspaceSessionInner>,
 }
@@ -481,6 +487,7 @@ impl WorkspaceSession {
                 search_haystacks: Vec::new(),
                 last_items: Vec::new(),
                 items_generation: 0,
+                workflow: WorkflowState::default(),
             }),
         }
     }
@@ -532,6 +539,7 @@ impl WorkspaceSession {
                 let mut inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
                 let diff_items = req["diff_items"].as_bool() == Some(true)
                     && inner.last_items.len() == inner.items.len();
+                let mut workflow = inner.workflow;
                 let (reply, computed) = compute_plan_core(
                     &inner.items,
                     &inner.burst_groups,
@@ -543,12 +551,52 @@ impl WorkspaceSession {
                     } else {
                         None
                     },
+                    &mut workflow,
                 )?;
+                inner.workflow = workflow;
                 inner.last_items = computed;
                 Ok(reply)
             }
+            "workflow" => {
+                let mut inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+                sync_workflow_from_req(&mut inner.workflow, req);
+                let facts_val = req.get("facts").unwrap_or(req);
+                let mut facts = WorkflowFacts::from_json(facts_val);
+                if facts_val.get("items_count").is_none() {
+                    facts.items_count = inner.items.len();
+                }
+                Ok(inner.workflow.evaluate(&facts).to_json())
+            }
+            "workflow-transition" => {
+                let action = req["action"]
+                    .as_str()
+                    .ok_or_else(|| Error::new("Missing workflow action"))?;
+                let target_step = req.get("target_step").and_then(WorkflowStep::from_json);
+                let mut inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+                sync_workflow_from_req(&mut inner.workflow, req);
+                let facts_val = req.get("facts").unwrap_or(req);
+                let mut facts = WorkflowFacts::from_json(facts_val);
+                if facts_val.get("items_count").is_none() {
+                    facts.items_count = inner.items.len();
+                }
+                inner.workflow.apply_transition(action, target_step, &facts)
+            }
             _ => handle_request(req),
         }
+    }
+}
+
+fn sync_workflow_from_req(workflow: &mut WorkflowState, req: &Value) {
+    let step = req
+        .get("step")
+        .or_else(|| req.get("workspace_step"))
+        .and_then(WorkflowStep::from_json);
+    let furthest = req.get("furthest_step").and_then(WorkflowStep::from_json);
+    match (step, furthest) {
+        (Some(s), Some(f)) => workflow.sync(s, f),
+        (Some(s), None) => workflow.set_step(s),
+        (None, Some(f)) => workflow.sync(workflow.step(), f),
+        (None, None) => {}
     }
 }
 
@@ -565,7 +613,16 @@ fn compute_plan(req: &Value) -> Result<Value> {
             burst_membership.entry(member.clone()).or_insert(g_idx);
         }
     }
-    let (reply, _) = compute_plan_core(&items, &burst_groups, &burst_membership, None, req, None)?;
+    let mut workflow = WorkflowState::default();
+    let (reply, _) = compute_plan_core(
+        &items,
+        &burst_groups,
+        &burst_membership,
+        None,
+        req,
+        None,
+        &mut workflow,
+    )?;
     Ok(reply)
 }
 
@@ -576,6 +633,7 @@ fn compute_plan_core(
     search_haystacks: Option<&[String]>,
     req: &Value,
     prev_items: Option<&[ComputedItem]>,
+    workflow: &mut WorkflowState,
 ) -> Result<(Value, Vec<ComputedItem>)> {
     let s = &req["settings"];
     let queue_settings = queue::Settings::from_json(s);
@@ -1114,6 +1172,32 @@ fn compute_plan_core(
         .map(|(idx, _)| idx)
         .collect();
 
+    sync_workflow_from_req(workflow, req);
+    let workflow_facts = WorkflowFacts {
+        capabilities: req
+            .get("capabilities")
+            .map(PlatformCapabilities::from_json)
+            .unwrap_or_else(PlatformCapabilities::macos),
+        target_confirmed: migration_target_confirmed,
+        scan_complete,
+        is_busy,
+        execution_active: req["execution_active"].as_bool().unwrap_or(false),
+        stopping: req["stopping"].as_bool().unwrap_or(false),
+        sharing,
+        items_count: items.len(),
+        explicit_empty: has_explicit_selection && selected_ids.is_empty(),
+        scope_count: migration_scope_indices.len(),
+        ready_count: migration_ready_indices.len(),
+        unconverted_count: migration_unconverted_indices.len(),
+        unconverted_export_enabled: unconverted_export != "none",
+        unconverted_needs_folder,
+        unconverted_output_set,
+        output_chosen: output_is_chosen,
+        has_results: req["has_results"].as_bool().unwrap_or(false),
+        is_time_only_workspace,
+    };
+    let workflow_decision = workflow.evaluate(&workflow_facts);
+
     let mut reply = json!({
         "bursts": burst_results,
         "selected_burst_indices": selected_burst_indices,
@@ -1137,6 +1221,7 @@ fn compute_plan_core(
         "can_approve_migration": can_approve_migration,
         "unconverted_needs_folder": unconverted_needs_folder,
         "can_start": can_start,
+        "workflow": workflow_decision.to_json(),
     });
 
     if let Some(prev) = prev_items {
@@ -2305,5 +2390,161 @@ mod tests {
         );
         assert!(session_req_bytes < stateless_req_bytes / 100);
         assert!(session_resp_bytes < stateless_resp_bytes / 10);
+    }
+
+    #[test]
+    fn workspace_session_embeds_and_transitions_five_step_workflow() {
+        let session = WorkspaceSession::new();
+        let items = json!([
+            sample_motion_item("/p/live.jpg", "live.jpg"),
+            {
+                "id": "/p/still.jpg",
+                "name": "still.jpg",
+                "relative": "still.jpg",
+                "manufacturer": "Unknown",
+                "detail": "",
+                "hdr": "SDR",
+                "hdr_kind": "sdr",
+                "motion": false,
+                "static": true,
+                "allows_static_hdr": true,
+                "cover": "—",
+                "extension": "jpg",
+                "capture_time_missing": false,
+                "manual_cover": false,
+                "custom_cover": false,
+                "manual_midpoint": false,
+                "has_origin": false,
+                "original_stem": "still",
+            }
+        ]);
+        session
+            .handle_request(&json!({
+                "op": "sync_items",
+                "items": items,
+                "burst_groups": [],
+            }))
+            .unwrap();
+
+        // 1. Unconfirmed direction: only step 1 reachable, advance disabled.
+        let mut req = base_plan_req(json!([]));
+        req.as_object_mut().unwrap().remove("items");
+        req["migration_target_confirmed"] = json!(false);
+        req["output_is_chosen"] = json!(false);
+        let p0 = session.handle_request(&req).unwrap();
+        assert_eq!(p0["workflow"]["step"], "direction");
+        assert_eq!(p0["workflow"]["visitable_steps"], json!(["direction"]));
+        assert_eq!(p0["workflow"]["can_advance"], false);
+        assert_eq!(
+            p0["workflow"]["primary_action_hint"],
+            "请选择左侧的方向卡片"
+        );
+
+        // 2. Confirm direction -> advance through import_photos -> conversion -> preview.
+        req["migration_target_confirmed"] = json!(true);
+        let p1 = session.handle_request(&req).unwrap();
+        assert_eq!(p1["workflow"]["can_advance"], true);
+        assert_eq!(
+            p1["workflow"]["advance_action"],
+            json!({"kind": "go_to_step", "step": "import_photos"})
+        );
+
+        let t1 = session
+            .handle_request(&json!({
+                "op": "workflow-transition",
+                "action": "advance",
+                "target_confirmed": true,
+                "scan_complete": true,
+            }))
+            .unwrap();
+        assert_eq!(t1["step"], "import_photos");
+
+        // Explicit empty selection blocks step 3 & 4 and shows empty-selection hint.
+        req["has_explicit_selection"] = json!(true);
+        req["selected_ids"] = json!([]);
+        let p_empty = session.handle_request(&req).unwrap();
+        assert_eq!(p_empty["workflow"]["can_advance"], false);
+        assert_eq!(
+            p_empty["workflow"]["visitable_steps"],
+            json!(["direction", "import_photos"])
+        );
+        assert_eq!(
+            p_empty["workflow"]["primary_action_hint"],
+            "已选 0 张，请重新勾选照片"
+        );
+
+        // Clear explicit selection and jump to preview without output chosen -> ChooseOutput.
+        req["has_explicit_selection"] = json!(false);
+        req["workspace_step"] = json!("preview");
+        let p_preview = session.handle_request(&req).unwrap();
+        assert_eq!(p_preview["workflow"]["can_advance"], true);
+        assert_eq!(
+            p_preview["workflow"]["advance_action"],
+            json!({"kind": "choose_output"})
+        );
+        assert_eq!(
+            p_preview["workflow"]["primary_action_title"],
+            "选择输出位置…"
+        );
+
+        // Choose output -> ApproveAndStart for 1 ready photo.
+        req["output_is_chosen"] = json!(true);
+        let p_ready = session.handle_request(&req).unwrap();
+        assert_eq!(
+            p_ready["workflow"]["advance_action"],
+            json!({"kind": "approve_and_start"})
+        );
+        assert_eq!(p_ready["workflow"]["primary_action_title"], "开始执行 1 张");
+        assert_eq!(p_ready["workflow"]["can_shortcut_start"], true);
+
+        // Start execution -> Results, frozen execution keeps preview/conversion visitable.
+        let t_run = session
+            .handle_request(&json!({
+                "op": "workflow-transition",
+                "action": "run_started",
+                "target_confirmed": true,
+                "execution_active": true,
+                "is_busy": true,
+            }))
+            .unwrap();
+        assert_eq!(t_run["step"], "results");
+        assert_eq!(t_run["furthest_step"], "results");
+        assert_eq!(t_run["workflow"]["primary_action"]["is_stop"], true);
+        assert_eq!(
+            t_run["workflow"]["visitable_steps"],
+            json!([
+                "direction",
+                "import_photos",
+                "conversion",
+                "preview",
+                "results"
+            ])
+        );
+
+        // After run finishes with results, explicit empty selection makes `back` skip 4 & 3 to import_photos.
+        let t_back = session
+            .handle_request(&json!({
+                "op": "workflow-transition",
+                "action": "back",
+                "target_confirmed": true,
+                "scan_complete": true,
+                "explicit_empty": true,
+                "has_results": true,
+            }))
+            .unwrap();
+        assert_eq!(t_back["step"], "import_photos");
+
+        // Direction change from preview drops furthest back to import_photos.
+        let t_dir = session
+            .handle_request(&json!({
+                "op": "workflow-transition",
+                "action": "direction_changed",
+                "workspace_step": "preview",
+                "furthest_step": "results",
+                "target_confirmed": true,
+            }))
+            .unwrap();
+        assert_eq!(t_dir["step"], "import_photos");
+        assert_eq!(t_dir["furthest_step"], "import_photos");
     }
 }

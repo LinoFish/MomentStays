@@ -4,7 +4,7 @@
 
 use super::direction::{direction_icon, make_tag, preset_title};
 use super::Shared;
-use crate::i18n::{fill, gettext};
+use crate::i18n::{core_text, fill, gettext};
 use crate::model::flow::{Advance, Step};
 use crate::model::plan::import_scope_description;
 use crate::model::settings::{
@@ -72,7 +72,7 @@ impl FlowColumn {
             number.add_css_class("step-badge");
             number.add_css_class("numeric");
             let title = gtk::Label::builder()
-                .label(gettext(step.title()))
+                .label(core_text(step.title()))
                 .xalign(0.0)
                 .hexpand(true)
                 .ellipsize(gtk::pango::EllipsizeMode::End)
@@ -134,7 +134,7 @@ impl FlowColumn {
                 .child(&container)
                 .build();
             let page = adw::NavigationPage::builder()
-                .title(gettext(step.title()))
+                .title(core_text(step.title()))
                 .tag(format!("step-{}", step.number()))
                 .child(&scroll)
                 .can_pop(false)
@@ -232,7 +232,7 @@ pub fn sync(app: &Shared) {
     app.binding.set(true);
     for (s, row, number, title, status) in &w.rows {
         let st = flow.status(*s, &f);
-        status.set_label(&gettext(st.title()));
+        status.set_label(&core_text(st.title()));
         row.set_sensitive(flow.can_visit(*s, &f));
         let current = *s == step;
         if current {
@@ -246,12 +246,12 @@ pub fn sync(app: &Shared) {
         row.set_tooltip_text(Some(&if flow.can_visit(*s, &f) {
             fill(
                 &gettext("View {step}, keeping the current selection and settings"),
-                &[("step", &gettext(s.title()))],
+                &[("step", &core_text(s.title()))],
             )
         } else {
             fill(
                 &gettext("Finish the earlier steps to open {step}"),
-                &[("step", &gettext(s.title()))],
+                &[("step", &core_text(s.title()))],
             )
         }));
     }
@@ -259,11 +259,7 @@ pub fn sync(app: &Shared) {
 
     w.back.set_sensitive(flow.can_go_back());
     let p = flow.primary(&f);
-    let title = gettext(p.title);
-    let title = match p.count {
-        Some(n) => fill(&title, &[("count", &n.to_string())]),
-        None => title,
-    };
+    let title = core_text(&p.title);
     if let Some(l) = w.primary.child().and_downcast::<gtk::Label>() {
         l.set_label(&title);
     }
@@ -276,12 +272,8 @@ pub fn sync(app: &Shared) {
         w.primary.remove_css_class("destructive-action");
         w.primary.add_css_class("suggested-action");
     }
-    let (hint, count) = flow.hint(&f, app.scanning.get());
-    let hint = gettext(hint);
-    w.hint.set_label(&match count {
-        Some(n) => fill(&hint, &[("count", &n.to_string())]),
-        None => hint,
-    });
+    let hint = core_text(&flow.hint(&f, app.scanning.get()));
+    w.hint.set_label(&hint);
 
     navigate(app, step);
     let key = panel_key(app, step);

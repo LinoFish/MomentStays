@@ -18,6 +18,15 @@ enum MigrationPhotoFeature: String, CaseIterable, Identifiable {
 enum WorkspaceStep: Int, CaseIterable, Identifiable {
     case direction = 1, importPhotos, conversion, preview, results
     var id: Int { rawValue }
+    var coreCode: String {
+        switch self {
+        case .direction: return "direction"
+        case .importPhotos: return "import_photos"
+        case .conversion: return "conversion"
+        case .preview: return "preview"
+        case .results: return "results"
+        }
+    }
     var title: String {
         switch self {
         case .direction: return "转换方向"
@@ -37,7 +46,110 @@ enum WorkspaceStep: Int, CaseIterable, Identifiable {
         }
     }
     static func fromCore(_ name: String) -> WorkspaceStep {
-        name == "importPhotos" ? .importPhotos : name == "conversion" ? .conversion : name == "preview" ? .preview : name == "results" ? .results : .direction
+        switch name {
+        case "import_photos", "importPhotos", "import": return .importPhotos
+        case "conversion", "features": return .conversion
+        case "preview": return .preview
+        case "results": return .results
+        default: return .direction
+        }
+    }
+}
+
+enum CoreWorkflowAdvanceAction: Equatable {
+    case goToStep(WorkspaceStep)
+    case chooseOutput
+    case approveAndStart
+
+    static func decode(_ raw: [String: Any]?) -> CoreWorkflowAdvanceAction? {
+        guard let kind = raw?["kind"] as? String else { return nil }
+        switch kind {
+        case "go_to_step":
+            guard let step = raw?["step"] as? String else { return nil }
+            return .goToStep(WorkspaceStep.fromCore(step))
+        case "choose_output": return .chooseOutput
+        case "approve_and_start": return .approveAndStart
+        default: return nil
+        }
+    }
+}
+
+struct CoreWorkflowPrimaryAction: Equatable {
+    let title: String
+    let count: Int?
+    let isStop: Bool
+    let enabled: Bool
+}
+
+struct CoreWorkflowStepDecision: Equatable {
+    let step: WorkspaceStep
+    let canVisit: Bool
+    let status: String
+    let statusTitle: String
+}
+
+struct CoreWorkflowDecision: Equatable {
+    let step: WorkspaceStep
+    let furthestStep: WorkspaceStep
+    let steps: [WorkspaceStep: CoreWorkflowStepDecision]
+    let canGoBack: Bool
+    let previousStep: WorkspaceStep?
+    let canContinueImport: Bool
+    let canReview: Bool
+    let canApprove: Bool
+    let canAdvance: Bool
+    let canShortcutStart: Bool
+    let advanceAction: CoreWorkflowAdvanceAction?
+    let primaryAction: CoreWorkflowPrimaryAction
+    let primaryActionHint: String
+
+    func canVisit(_ step: WorkspaceStep) -> Bool { steps[step]?.canVisit ?? (step == .direction) }
+    func statusTitle(_ step: WorkspaceStep) -> String { steps[step]?.statusTitle ?? (step == self.step ? "当前" : "待进行") }
+
+    static let fallback = CoreWorkflowDecision(
+        step: .direction, furthestStep: .direction,
+        steps: [.direction: CoreWorkflowStepDecision(step: .direction, canVisit: true, status: "current", statusTitle: "当前")],
+        canGoBack: false, previousStep: nil,
+        canContinueImport: false, canReview: false, canApprove: false, canAdvance: false, canShortcutStart: false,
+        advanceAction: nil,
+        primaryAction: CoreWorkflowPrimaryAction(title: "导入照片", count: nil, isStop: false, enabled: false),
+        primaryActionHint: "请选择左侧的方向卡片"
+    )
+
+    static func decode(_ raw: [String: Any]?) -> CoreWorkflowDecision {
+        guard let raw = raw else { return .fallback }
+        let step = WorkspaceStep.fromCore(raw["step"] as? String ?? "direction")
+        let furthest = WorkspaceStep.fromCore(raw["furthest_step"] as? String ?? step.coreCode)
+        var stepMap: [WorkspaceStep: CoreWorkflowStepDecision] = [:]
+        for entry in raw["steps"] as? [[String: Any]] ?? [] {
+            let s = WorkspaceStep.fromCore(entry["step"] as? String ?? "direction")
+            stepMap[s] = CoreWorkflowStepDecision(
+                step: s,
+                canVisit: entry["can_visit"] as? Bool ?? (s == .direction),
+                status: entry["status"] as? String ?? "upcoming",
+                statusTitle: entry["status_title"] as? String ?? "待进行"
+            )
+        }
+        let pa = raw["primary_action"] as? [String: Any]
+        let primary = CoreWorkflowPrimaryAction(
+            title: pa?["title"] as? String ?? raw["primary_action_title"] as? String ?? "导入照片",
+            count: pa?["count"] as? Int,
+            isStop: pa?["is_stop"] as? Bool ?? false,
+            enabled: pa?["enabled"] as? Bool ?? false
+        )
+        return CoreWorkflowDecision(
+            step: step, furthestStep: furthest, steps: stepMap,
+            canGoBack: raw["can_go_back"] as? Bool ?? false,
+            previousStep: (raw["previous_step"] as? String).map(WorkspaceStep.fromCore),
+            canContinueImport: raw["can_continue_import"] as? Bool ?? false,
+            canReview: raw["can_review"] as? Bool ?? false,
+            canApprove: raw["can_approve"] as? Bool ?? false,
+            canAdvance: raw["can_advance"] as? Bool ?? false,
+            canShortcutStart: raw["can_shortcut_start"] as? Bool ?? false,
+            advanceAction: CoreWorkflowAdvanceAction.decode(raw["advance_action"] as? [String: Any]),
+            primaryAction: primary,
+            primaryActionHint: raw["primary_action_hint"] as? String ?? ""
+        )
     }
 }
 
@@ -316,6 +428,7 @@ private final class CoreWorkspacePlan {
     var availableLive = false; var availableBurst = false; var availableHonorEHDR = false; var availableHDR = false
     var availableTime = false; var availableMetadataTime = false; var isTimeOnlyWorkspace = false
     var canReviewMigration = false; var canApproveMigration = false; var unconvertedNeedsFolder = false; var sourceSignature: Int?
+    var workflow: CoreWorkflowDecision = .fallback
 
     func reset(_ rev: Int, clearItems: Bool = true) {
         revision = rev
@@ -330,6 +443,7 @@ private final class CoreWorkspacePlan {
         availableLive = false; availableBurst = false; availableHonorEHDR = false; availableHDR = false
         availableTime = false; availableMetadataTime = false; isTimeOnlyWorkspace = false
         canReviewMigration = false; canApproveMigration = false; unconvertedNeedsFolder = false
+        workflow = .fallback
     }
 }
 
@@ -352,16 +466,22 @@ final class WorkspaceModel: ObservableObject {
     private var candidateCapabilityCache: [String:CandidateCapability] = [:]
     @Published private var availableCoverCandidateVersions: [String:SourceVersion] = [:]
     @Published private(set) var notice: String?
-    @Published private(set) var report: ConversionReport?
+    @Published private(set) var report: ConversionReport? { didSet { derivedRevision &+= 1 } }
     @Published var errorMessage: String?
-    @Published var deliverySummary = ""
+    @Published var deliverySummary = "" { didSet { derivedRevision &+= 1 } }
     @Published var librarySummary = ""
     @Published var libraryMonitoring = false
     @Published var shareReady = false
     @Published var sharing = false { didSet { derivedRevision &+= 1 } }
     @Published var recentTasksAvailable = false
     @Published var recentOutput: URL?
-    @Published var workspaceStep: WorkspaceStep = .direction
+    @Published var workspaceStep: WorkspaceStep = .direction {
+        didSet {
+            if workspaceStep.rawValue > furthestWorkflowStep.rawValue { furthestWorkflowStep = workspaceStep }
+            derivedRevision &+= 1
+        }
+    }
+    private(set) var furthestWorkflowStep: WorkspaceStep = .direction { didSet { derivedRevision &+= 1 } }
     @Published private(set) var resultScopeIDs: Set<String>?
     @Published var detailExpanded = false
     @Published var previewVisible = false
@@ -493,7 +613,11 @@ final class WorkspaceModel: ObservableObject {
             "unconverted_export": unconvertedExport.rawValue, "unconverted_output_set": unconvertedOutput != nil,
             "migration_target_confirmed": migrationTargetConfirmed, "scan_complete": scanComplete, "is_busy": isBusy, "sharing": sharing,
             "output_is_chosen": outputIsChosen, "manual_plan_active": false,
-            "manual_preparation": false, "manual_prompt_presented": false, "default_time_zone": TimeZone.current.identifier]
+            "manual_preparation": false, "manual_prompt_presented": false, "default_time_zone": TimeZone.current.identifier,
+            "workspace_step": workspaceStep.coreCode, "furthest_step": furthestWorkflowStep.coreCode,
+            "execution_active": executionActive, "stopping": phase == .stopping,
+            "has_results": report != nil || !deliverySummary.isEmpty,
+            "capabilities": ["photos_library": true, "system_share": true]]
         if let src = migrationSource { req["source_filter"] = src }
         guard let reply = try? workspaceSession.call(req) else { return }
 
@@ -533,7 +657,73 @@ final class WorkspaceModel: ObservableObject {
         corePlan.canReviewMigration = reply["can_review_migration"] as? Bool ?? false
         corePlan.unconvertedNeedsFolder = reply["unconverted_needs_folder"] as? Bool ?? false
         corePlan.canApproveMigration = reply["can_approve_migration"] as? Bool ?? false
+        corePlan.workflow = CoreWorkflowDecision.decode(reply["workflow"] as? [String: Any])
     }
+
+    // MARK: - Five-Step Workflow State Machine (Rust-backed)
+
+    var executionActive: Bool {
+        let phases: [TaskPhase] = [.converting, .awaitingDecision, .delivering, .stopping]
+        return phases.contains(phase) || sharing
+    }
+
+    var workflow: CoreWorkflowDecision { plan.workflow }
+
+    private func workflowFactsJSON() -> [String: Any] {
+        let p = plan
+        return [
+            "capabilities": ["photos_library": true, "system_share": true],
+            "target_confirmed": migrationTargetConfirmed,
+            "scan_complete": scanComplete,
+            "is_busy": isBusy,
+            "execution_active": executionActive,
+            "stopping": phase == .stopping,
+            "sharing": sharing,
+            "items_count": items.count,
+            "explicit_empty": hasExplicitSelection && selectedIDs.isEmpty,
+            "scope_count": p.migrationScopeItems.count,
+            "ready_count": p.migrationReadyItems.count,
+            "unconverted_count": p.migrationUnconvertedItems.count,
+            "unconverted_export": unconvertedExport.rawValue,
+            "unconverted_export_enabled": unconvertedExport != .none,
+            "unconverted_needs_folder": p.unconvertedNeedsFolder,
+            "unconverted_output_set": unconvertedOutput != nil,
+            "output_chosen": outputIsChosen,
+            "has_results": report != nil || !deliverySummary.isEmpty,
+            "is_time_only_workspace": p.isTimeOnlyWorkspace,
+        ]
+    }
+
+    @discardableResult
+    private func applyWorkflowTransition(_ action: String, targetStep: WorkspaceStep? = nil) -> CoreWorkflowAdvanceAction? {
+        var req: [String: Any] = [
+            "op": "workflow-transition",
+            "action": action,
+            "workspace_step": workspaceStep.coreCode,
+            "furthest_step": furthestWorkflowStep.coreCode,
+            "facts": workflowFactsJSON(),
+        ]
+        if let targetStep = targetStep { req["target_step"] = targetStep.coreCode }
+        guard let reply = try? workspaceSession.call(req, annotateMessages: false) else { return nil }
+        if let nextStepRaw = reply["step"] as? String {
+            let nextStep = WorkspaceStep.fromCore(nextStepRaw)
+            if workspaceStep != nextStep { workspaceStep = nextStep }
+        }
+        if let nextFurthestRaw = reply["furthest_step"] as? String {
+            let nextFurthest = WorkspaceStep.fromCore(nextFurthestRaw)
+            if furthestWorkflowStep != nextFurthest { furthestWorkflowStep = nextFurthest }
+        }
+        return CoreWorkflowAdvanceAction.decode(reply["advance_action"] as? [String: Any])
+    }
+
+    func visitWorkflowStep(_ step: WorkspaceStep) { _ = applyWorkflowTransition("visit", targetStep: step) }
+    func goBackWorkflowStep() { _ = applyWorkflowTransition("back") }
+    func advanceWorkflowStep() -> CoreWorkflowAdvanceAction? { applyWorkflowTransition("advance") }
+    func handleWorkflowRunStarted() { _ = applyWorkflowTransition("run_started") }
+    func handleWorkflowSourcesEmptied() { _ = applyWorkflowTransition("sources_emptied") }
+    func handleWorkflowDirectionChanged() { _ = applyWorkflowTransition("direction_changed") }
+    func openWorkflowSettings() { _ = applyWorkflowTransition("open_settings") }
+    func openWorkflowReview() { _ = applyWorkflowTransition("open_review") }
 
     var sourceSignature: Int {
         if let value = plan.sourceSignature { return value }

@@ -13,6 +13,18 @@
         }
       }
     },
+    "0 selected. Select photos to continue": {
+      "comment": "core:workflow.hint_explicit_empty",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已选 0 张，请重新勾选照片"
+          }
+        }
+      }
+    },
     "; zero durations repaired as set, frame data unchanged": {
       "comment": "core:live.zero_durations_repaired_set_frame_data",
       "extractionState": "manual",
@@ -213,6 +225,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "APP9 Tag 0x3a 缺失或被截断，已安全回退至平坦 LUT2（纯解析逆 Reinhard 曲线）"
+          }
+        }
+      }
+    },
+    "Add photos and choose this run's scope": {
+      "comment": "core:workflow.step_import_detail",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加照片，确定本轮范围"
+          }
+        }
+      }
+    },
+    "Add photos, then select this run's scope": {
+      "comment": "core:workflow.hint_add_photos",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加照片后选择本轮范围"
           }
         }
       }
@@ -765,6 +801,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "辅助视频轨数校验失败"
+          }
+        }
+      }
+    },
+    "Back to Import Photos": {
+      "comment": "core:workflow.primary_back_to_import",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回导入照片"
           }
         }
       }
@@ -1417,6 +1465,42 @@
         }
       }
     },
+    "Choose Features": {
+      "comment": "core:workflow.step_conversion_title",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择转换特性"
+          }
+        }
+      }
+    },
+    "Choose Output Location…": {
+      "comment": "core:workflow.primary_choose_output",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择输出位置…"
+          }
+        }
+      }
+    },
+    "Choose a direction card on the left": {
+      "comment": "core:workflow.hint_choose_direction",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择左侧的方向卡片"
+          }
+        }
+      }
+    },
     "Choose an Android Motion Photo JPEG/HEIC or a photo folder": {
       "comment": "core:selection.choose_android_motion_photo_jpeg_heic",
       "extractionState": "manual",
@@ -1453,6 +1537,18 @@
         }
       }
     },
+    "Choose an unchanged-export folder": {
+      "comment": "core:workflow.hint_choose_unchanged_folder",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择原样导出目录"
+          }
+        }
+      }
+    },
     "Choose one valid burst representative frame": {
       "comment": "core:burst.choose_one_valid_burst_representative_frame",
       "extractionState": "manual",
@@ -1473,6 +1569,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "请选择照片或文件夹"
+          }
+        }
+      }
+    },
+    "Choose source and target to determine import scope": {
+      "comment": "core:workflow.step_direction_detail",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择来源与目标，确定可导入范围"
+          }
+        }
+      }
+    },
+    "Choose the photo features to process in this run": {
+      "comment": "core:workflow.step_conversion_detail",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择本轮要处理的照片特性"
+          }
+        }
+      }
+    },
+    "Choose this run's features here; change direction in step 1": {
+      "comment": "core:workflow.hint_choose_features",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只选择本轮处理特性，转换方向在第一步更改"
+          }
+        }
+      }
+    },
+    "Choose this run's output location": {
+      "comment": "core:workflow.hint_choose_output",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择本轮输出位置"
           }
         }
       }
@@ -1557,6 +1701,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "MotionPhoto 模式下 Container:Directory 顺序必须为 Primary -> GainMap -> MotionPhoto"
+          }
+        }
+      }
+    },
+    "Conversion Direction": {
+      "comment": "core:workflow.step_direction_title",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转换方向"
           }
         }
       }
@@ -1773,6 +1929,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "封面时间不明确：{p1}"
+          }
+        }
+      }
+    },
+    "Current": {
+      "comment": "core:workflow.status_current",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前"
           }
         }
       }
@@ -2037,6 +2205,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "主图解码尺寸 ({p1}x{p2}) 与 SOF 编码网格 ({p3}x{p4}) 不一致"
+          }
+        }
+      }
+    },
+    "Direction selected. Import photos next": {
+      "comment": "core:workflow.hint_direction_selected",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方向已选，下一步导入照片"
           }
         }
       }
@@ -2485,6 +2665,18 @@
         }
       }
     },
+    "Export Preview": {
+      "comment": "core:workflow.step_preview_title",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出预览"
+          }
+        }
+      }
+    },
     "Export Unchanged": {
       "comment": "core:file_export.export_unchanged",
       "extractionState": "manual",
@@ -2553,6 +2745,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "已停止导出"
+          }
+        }
+      }
+    },
+    "Export {count} Unchanged Photos": {
+      "comment": "core:workflow.primary_export_unchanged",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原样导出 {count} 张"
           }
         }
       }
@@ -2745,6 +2949,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "补全照片拍摄时间"
+          }
+        }
+      }
+    },
+    "Fill missing dates only; keep the original photo format": {
+      "comment": "core:workflow.hint_time_only",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅补缺照片时间；原照片格式保持不变"
           }
         }
       }
@@ -4561,6 +4777,18 @@
         }
       }
     },
+    "Import Photos": {
+      "comment": "core:workflow.step_import_title",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入照片"
+          }
+        }
+      }
+    },
     "Import complete Apple Live Photos (image and companion MOV); static HDR is handled according to supported capabilities.": {
       "comment": "core:direction.scope_to_android_files",
       "extractionState": "manual",
@@ -4737,6 +4965,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "输入文件位于所选目录之外：{path} / {root}"
+          }
+        }
+      }
+    },
+    "Inspect planned output and choose a destination": {
+      "comment": "core:workflow.step_preview_detail",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查预计输出，选择导出位置"
           }
         }
       }
@@ -6537,6 +6777,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "JSON 编码失败：{e}"
+          }
+        }
+      }
+    },
+    "Keep this run's results and return to photos": {
+      "comment": "core:workflow.hint_results_return",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留本轮结果，可返回查看照片"
           }
         }
       }
@@ -8629,6 +8881,18 @@
         }
       }
     },
+    "Preview Export": {
+      "comment": "core:workflow.primary_preview_export",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览导出"
+          }
+        }
+      }
+    },
     "Previously imported photos are deleted or unreadable; they were not restored automatically": {
       "comment": "core:file_export.previously_imported_photos_deleted_unreadable_they",
       "extractionState": "manual",
@@ -9109,6 +9373,18 @@
         }
       }
     },
+    "Recognizing sources; please wait": {
+      "comment": "core:workflow.hint_scanning_sources",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在识别来源，请稍候"
+          }
+        }
+      }
+    },
     "Recoverable legacy Apple HDR detected": {
       "comment": "core:apple_hdr.recoverable_legacy_apple_hdr_detected",
       "extractionState": "manual",
@@ -9397,6 +9673,18 @@
         }
       }
     },
+    "Results": {
+      "comment": "core:workflow.step_results_title",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "执行结果"
+          }
+        }
+      }
+    },
     "Reused staged original files": {
       "comment": "core:delivery.reused_staged_original",
       "extractionState": "manual",
@@ -9405,6 +9693,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "复用已准备的原片资源"
+          }
+        }
+      }
+    },
+    "Run on {count} Photos": {
+      "comment": "core:workflow.primary_run_count",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始执行 {count} 张"
+          }
+        }
+      }
+    },
+    "Run the ready scope. Estimates do not guarantee success": {
+      "comment": "core:workflow.hint_ready_to_run",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按本轮就绪范围执行，预估不代表实际成功"
           }
         }
       }
@@ -10201,6 +10513,18 @@
         }
       }
     },
+    "Stop": {
+      "comment": "core:workflow.primary_stop",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止"
+          }
+        }
+      }
+    },
     "Stopped": {
       "comment": "core:burst.stopped",
       "extractionState": "manual",
@@ -10257,6 +10581,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "已停止；原有文件名未改动"
+          }
+        }
+      }
+    },
+    "Stopping": {
+      "comment": "core:workflow.primary_stopping",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止中"
           }
         }
       }
@@ -13177,6 +13513,18 @@
         }
       }
     },
+    "The task is frozen. Earlier steps can be browsed read-only": {
+      "comment": "core:workflow.hint_running_frozen",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务已冻结，可只读浏览前面的步骤"
+          }
+        }
+      }
+    },
     "The task is still reading or sharing resources and cannot be cleared yet": {
       "comment": "core:delivery_store.task_active_cannot_remove",
       "extractionState": "manual",
@@ -13713,6 +14061,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "当前平台缺少原生音频校验能力"
+          }
+        }
+      }
+    },
+    "This run: {count} photos. Filtering does not change selection": {
+      "comment": "core:workflow.hint_import_scope_count",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本轮 {count} 张，筛选不改变选择"
           }
         }
       }
@@ -14557,6 +14917,18 @@
         }
       }
     },
+    "Upcoming": {
+      "comment": "core:workflow.status_upcoming",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待进行"
+          }
+        }
+      }
+    },
     "Valid result already exists": {
       "comment": "core:workspace_state.status_already_converted",
       "extractionState": "manual",
@@ -14805,6 +15177,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "视频采样超出文件范围"
+          }
+        }
+      }
+    },
+    "View": {
+      "comment": "core:workflow.status_view",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可查看"
+          }
+        }
+      }
+    },
+    "View progress and per-photo results": {
+      "comment": "core:workflow.step_results_detail",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看执行进度与逐项结果"
+          }
+        }
+      }
+    },
+    "Waiting for a safe stop": {
+      "comment": "core:workflow.hint_stopping",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待安全停止"
           }
         }
       }

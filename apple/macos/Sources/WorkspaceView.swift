@@ -11,7 +11,6 @@ struct WorkspaceView: View {
     var layoutObserver: ([String: CGRect]) -> Void = { _ in }
     @State private var showingError = false
     @State private var showingOutputChoices = false
-    @State private var furthestStep: WorkspaceStep = .direction
     @State private var showExperimentalDirections = false
 
     private static let directionGridColumns = [GridItem(.adaptive(minimum:230),spacing:12)]
@@ -20,14 +19,7 @@ struct WorkspaceView: View {
         Binding(get:{ .all },
                 set:{ model.selectQueueScope($0) })
     }
-    private var canContinueImport: Bool {
-        model.migrationTargetConfirmed && !model.isBusy && !model.sharing && !model.items.isEmpty &&
-            (!model.hasExplicitSelection || !model.selectedIDs.isEmpty)
-    }
-    private var executionActive: Bool {
-        let phases: [TaskPhase] = [.converting,.awaitingDecision,.delivering,.stopping]
-        return phases.contains(model.phase) || model.sharing
-    }
+    private var executionActive: Bool { model.executionActive }
     private var queueIsVisible: Bool {
         model.workspaceStep != .direction
     }
@@ -72,26 +64,20 @@ struct WorkspaceView: View {
                 showExperimentalDirections = true
             }
         }
-        .onChange(of:model.workspaceStep) { step in
-            if step.rawValue > furthestStep.rawValue { furthestStep = step }
-        }
         .onChange(of:model.phase) { phase in
-            if phase == .converting { model.workspaceStep = .results }
+            if phase == .converting { model.handleWorkflowRunStarted() }
         }
         .onChange(of:model.sources.isEmpty) { empty in
-            if empty && !executionActive { model.workspaceStep = model.migrationTargetConfirmed ? .importPhotos : .direction; furthestStep = model.workspaceStep }
+            if empty { model.handleWorkflowSourcesEmptied() }
         }
         // A new route re-plans the queue; steps 3–5 of the old route are stale.
         .onChange(of:model.settings.direction) { _ in
-            guard !executionActive else { return }
-            let floor: WorkspaceStep = model.migrationTargetConfirmed ? .importPhotos : .direction
-            if furthestStep.rawValue > floor.rawValue { furthestStep = floor }
-            if model.workspaceStep.rawValue > furthestStep.rawValue { model.workspaceStep = furthestStep }
+            model.handleWorkflowDirectionChanged()
         }
         .onChange(of:model.migrationReviewPresented) { presented in
             if presented {
                 model.migrationReviewPresented = false
-                model.workspaceStep = model.canReviewMigration ? .preview : model.migrationTargetConfirmed ? .importPhotos : .direction
+                model.openWorkflowReview()
             }
         }
         .alert(AppText.text("无法完成操作"),isPresented:$showingError) { Button(AppText.text("好"),role:.cancel) {} }
@@ -150,15 +136,12 @@ struct WorkspaceView: View {
                 Divider()
                 HStack(spacing:8) {
                     Button(AppText.text("返回")) {
-                        // Skip steps whose prerequisites no longer hold instead of reopening them.
-                        var candidate = WorkspaceStep(rawValue:model.workspaceStep.rawValue - 1)
-                        while let step = candidate, !canVisit(step) { candidate = WorkspaceStep(rawValue:step.rawValue - 1) }
-                        if let previous = candidate { model.workspaceStep = previous }
-                    }.disabled(model.workspaceStep == .direction)
+                        model.goBackWorkflowStep()
+                    }.disabled(!model.workflow.canGoBack)
                         .help(AppText.text("返回上一步，保留当前选择和设置"))
                     primaryAction.frame(maxWidth:.infinity)
                 }.controlSize(.large).recordLayout("command-bar")
-                Text(AppText.text(primaryActionHint)).font(.caption).foregroundColor(.secondary)
+                Text(AppText.text(model.workflow.primaryActionHint)).font(.caption).foregroundColor(.secondary)
                     .fixedSize(horizontal:false,vertical:true)
                     .frame(maxWidth:.infinity,minHeight:28,alignment:.leading)
             }.padding(12)
@@ -182,11 +165,11 @@ struct WorkspaceView: View {
         }.background(InterfaceStyle.content).recordLayout("workflow-sidebar")
     }
     private func workflowStep(_ step: WorkspaceStep) -> some View {
+        let decision = model.workflow
         let current = model.workspaceStep == step
-        let available = canVisit(step)
+        let available = decision.canVisit(step)
         return Button {
-            guard available else { return }
-            model.workspaceStep = step
+            model.visitWorkflowStep(step)
         } label: {
             HStack(alignment:.top,spacing:9) {
                 Text(AppText.text("\(step.rawValue)")).font(.caption.weight(.semibold))
@@ -198,7 +181,7 @@ struct WorkspaceView: View {
                     HStack {
                         Text(AppText.text(step.title)).font(.callout.weight(current ? .semibold : .regular))
                         Spacer(minLength:0)
-                        Text(AppText.text(current ? "当前" : available ? "可查看" : "待进行"))
+                        Text(AppText.text(decision.statusTitle(step)))
                             .font(.caption2).foregroundColor(.secondary)
                     }
                 }
@@ -215,19 +198,6 @@ struct WorkspaceView: View {
             .accessibilityAddTraits(current ? .isSelected : [])
             .accessibilityIdentifier("workflow-step-\(step.rawValue)")
             .recordLayout("workflow-step-\(step.rawValue)")
-    }
-    // Steps 3 and 4 need a valid scope now; the furthest-visited step only keeps
-    // them browsable while a frozen task runs, so an emptied selection or rescan
-    // can never reopen a stale plan.
-    private func canVisit(_ step: WorkspaceStep) -> Bool {
-        let visitedWhileRunning = executionActive && furthestStep.rawValue >= step.rawValue
-        switch step {
-        case .direction: return true
-        case .importPhotos: return model.migrationTargetConfirmed
-        case .conversion: return model.migrationTargetConfirmed && (canContinueImport || visitedWhileRunning)
-        case .preview: return model.migrationTargetConfirmed && (model.canReviewMigration || visitedWhileRunning)
-        case .results: return executionActive || model.report != nil || !model.deliverySummary.isEmpty || model.workspaceStep == .results
-        }
     }
     private var directionCanvas: some View {
         ScrollView {
@@ -401,18 +371,19 @@ struct WorkspaceView: View {
         }
     }
     @ViewBuilder private var primaryAction: some View {
-        if model.isBusy || model.sharing {
+        let action = model.workflow.primaryAction
+        if action.isStop {
             Button(action:model.stop) {
-                Label(AppText.text(model.phase == .stopping ? "停止中" : "停止"),systemImage:"stop.fill")
+                Label(AppText.text(action.title),systemImage:"stop.fill")
                     .frame(maxWidth:.infinity)
             }.disabled(!model.canStop).recordLayout("primary-action").accessibilityIdentifier("stop-button")
         } else {
             Button(action:advance) {
                 // The narrow sidebar (264 pt) truncated longer localized titles.
-                Text(AppText.text(primaryActionTitle)).lineLimit(1).minimumScaleFactor(0.85).frame(maxWidth:.infinity)
+                Text(AppText.text(action.title)).lineLimit(1).minimumScaleFactor(0.85).frame(maxWidth:.infinity)
             }.buttonStyle(.borderedProminent).tint(InterfaceStyle.accent)
                 .foregroundColor(InterfaceStyle.accentForeground)
-                .disabled(!canAdvance).recordLayout("primary-action")
+                .disabled(!action.enabled).recordLayout("primary-action")
                 .accessibilityIdentifier(model.workspaceStep == .preview ? "convert-button" : "workflow-next")
                 .popover(isPresented:$showingOutputChoices,arrowEdge:.trailing) { outputLocationChoices }
         }
@@ -445,57 +416,15 @@ struct WorkspaceView: View {
                 .padding(.horizontal,8).padding(.vertical,7).contentShape(Rectangle())
         }.buttonStyle(.plain)
     }
-    private var canAdvance: Bool {
-        switch model.workspaceStep {
-        case .direction: return model.migrationTargetConfirmed && !executionActive
-        case .importPhotos: return canContinueImport
-        case .conversion: return model.canReviewMigration
-        case .preview: return !model.outputIsChosen ? model.canReviewMigration : model.canApproveMigration
-        case .results: return !model.isBusy && !model.sharing
-        }
-    }
     private func advance() {
-        guard canAdvance else { return }
-        switch model.workspaceStep {
-        case .direction: model.workspaceStep = .importPhotos
-        case .importPhotos: model.workspaceStep = .conversion
-        case .conversion: model.workspaceStep = .preview
-        case .preview:
-            if !model.outputIsChosen { showingOutputChoices = true; return }
+        switch model.advanceWorkflowStep() {
+        case .chooseOutput:
+            showingOutputChoices = true
+        case .approveAndStart:
             model.approveMigrationReview()
-            if model.reviewedMigration != nil { model.workspaceStep = .results }
-        case .results: model.workspaceStep = .importPhotos
-        }
-    }
-    private var primaryActionTitle: String {
-        switch model.workspaceStep {
-        case .direction: return "导入照片"
-        case .importPhotos: return "选择转换特性"
-        case .conversion: return "预览导出"
-        case .preview:
-            if !model.outputIsChosen { return "选择输出位置…" }
-            if model.migrationReadyItems.isEmpty && model.unconvertedExport != .none {
-                return "原样导出 \(model.migrationUnconvertedItems.count) 张"
-            }
-            return "开始执行 \(model.migrationReadyItems.count) 张"
-        case .results: return "返回导入照片"
-        }
-    }
-    private var primaryActionHint: String {
-        if executionActive { return model.phase == .stopping ? "等待安全停止" : "任务已冻结，可只读浏览前面的步骤" }
-        if model.hasExplicitSelection && model.selectedIDs.isEmpty { return "已选 0 张，请重新勾选照片" }
-        switch model.workspaceStep {
-        case .direction: return model.migrationTargetConfirmed ? "方向已选，下一步导入照片" : "请选择左侧的方向卡片"
-        case .importPhotos:
-            if model.isBusy { return "正在识别来源，请稍候" }
-            return model.items.isEmpty ? "添加照片后选择本轮范围" : "本轮 \(model.migrationScopeItems.count) 张，筛选不改变选择"
-        case .conversion:
-            return model.isTimeOnlyWorkspace ? "仅补缺照片时间；原照片格式保持不变" : "只选择本轮处理特性，转换方向在第一步更改"
-        case .preview:
-            if !model.outputIsChosen { return "请选择本轮输出位置" }
-            if model.unconvertedNeedsFolder && model.unconvertedOutput == nil { return "请选择原样导出目录" }
-            return "按本轮就绪范围执行，预估不代表实际成功"
-        case .results: return "保留本轮结果，可返回查看照片"
+            if model.reviewedMigration != nil { model.handleWorkflowRunStarted() }
+        case .goToStep, .none:
+            break
         }
     }
     private var addButton: some View {

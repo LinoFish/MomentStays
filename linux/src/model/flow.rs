@@ -1,11 +1,13 @@
-//! The five-step workflow of the right column, its gating, back/recovery
-//! rules and wording. A one-to-one port of the macOS `WorkspaceView`
-//! (`canVisit`, `canAdvance`, `advance`, `primaryActionTitle`,
-//! `primaryActionHint`, the Back button and the `onChange` recovery
-//! handlers) so both apps step through a run the same way.
+//! Thin Linux adapter over `momentstays_core::engine::workflow`, using
+//! `PlatformCapabilities::linux()` so GNOME and macOS share one 5-step
+//! workflow state machine, gating, recovery transitions, and copy.
 
-use super::claims::N_;
 use super::settings::Unconverted;
+use momentstays_core::engine::direction_catalog::PlatformCapabilities;
+use momentstays_core::engine::workflow::{
+    WorkflowAdvanceAction, WorkflowFacts, WorkflowPrimaryAction, WorkflowState, WorkflowStep,
+    WorkflowStepStatus,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Step {
@@ -24,33 +26,41 @@ impl Step {
         Step::Preview,
         Step::Results,
     ];
+
     pub fn number(self) -> u32 {
-        self as u32
+        self.to_core().number()
     }
-    fn from_number(n: u32) -> Option<Step> {
-        Step::ALL.get((n as usize).checked_sub(1)?).copied()
+
+    pub fn to_core(self) -> WorkflowStep {
+        match self {
+            Step::Direction => WorkflowStep::Direction,
+            Step::Import => WorkflowStep::ImportPhotos,
+            Step::Features => WorkflowStep::Conversion,
+            Step::Preview => WorkflowStep::Preview,
+            Step::Results => WorkflowStep::Results,
+        }
     }
+
+    pub fn from_core(step: WorkflowStep) -> Step {
+        match step {
+            WorkflowStep::Direction => Step::Direction,
+            WorkflowStep::ImportPhotos => Step::Import,
+            WorkflowStep::Conversion => Step::Features,
+            WorkflowStep::Preview => Step::Preview,
+            WorkflowStep::Results => Step::Results,
+        }
+    }
+
     pub fn title(self) -> &'static str {
-        match self {
-            Step::Direction => N_("Conversion Direction"),
-            Step::Import => N_("Import Photos"),
-            Step::Features => N_("Choose Features"),
-            Step::Preview => N_("Export Preview"),
-            Step::Results => N_("Results"),
-        }
+        self.to_core().title()
     }
+
     pub fn detail(self) -> &'static str {
-        match self {
-            Step::Direction => N_("Choose source and target to determine import scope"),
-            Step::Import => N_("Add photos and choose this run's scope"),
-            Step::Features => N_("Choose the photo features to process in this run"),
-            Step::Preview => N_("Inspect planned output and choose a destination"),
-            Step::Results => N_("View progress and per-photo results"),
-        }
+        self.to_core().detail()
     }
 }
 
-/// Everything the gating reads, sampled from the app state.
+/// Everything the gating reads, sampled from the Linux app state.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Facts {
     /// A direction card was chosen (macOS `migrationTargetConfirmed`).
@@ -81,24 +91,42 @@ pub struct Facts {
 }
 
 impl Facts {
-    fn busy(&self) -> bool {
-        self.scanning || self.running
+    fn to_core(&self) -> WorkflowFacts {
+        WorkflowFacts {
+            capabilities: PlatformCapabilities::linux(),
+            target_confirmed: self.target_confirmed,
+            scan_complete: !self.scanning,
+            is_busy: self.scanning || self.running,
+            execution_active: self.running,
+            stopping: self.stopping,
+            sharing: false,
+            items_count: self.items,
+            explicit_empty: self.explicit_empty,
+            scope_count: self.scope,
+            ready_count: self.ready,
+            unconverted_count: self.unconverted,
+            unconverted_export_enabled: self.unconverted_export != Unconverted::None,
+            unconverted_needs_folder: self.unconverted_export == Unconverted::SeparateLocation,
+            unconverted_output_set: self.unconverted_output,
+            output_chosen: self.output_chosen,
+            has_results: self.has_results,
+            is_time_only_workspace: self.time_only,
+        }
     }
+
     /// macOS `canContinueImport`.
     pub fn can_continue_import(&self) -> bool {
-        self.target_confirmed && !self.busy() && self.items > 0 && !self.explicit_empty
+        self.to_core().can_continue_import()
     }
+
     /// macOS `canReviewMigration`.
     pub fn can_review(&self) -> bool {
-        self.target_confirmed && !self.busy() && !self.explicit_empty && self.items > 0
+        self.to_core().can_review()
     }
+
     /// macOS `canApproveMigration`.
     pub fn can_approve(&self) -> bool {
-        self.can_review()
-            && self.output_chosen
-            && (self.unconverted_export != Unconverted::SeparateLocation || self.unconverted_output)
-            && (self.ready > 0
-                || self.unconverted_export != Unconverted::None && self.unconverted > 0)
+        self.to_core().can_approve()
     }
 }
 
@@ -112,14 +140,34 @@ pub enum Advance {
     Start,
 }
 
-/// The primary button: a message ID and an optional count for `{count}`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+impl Advance {
+    fn from_core(action: WorkflowAdvanceAction) -> Advance {
+        match action {
+            WorkflowAdvanceAction::GoToStep(step) => Advance::Go(Step::from_core(step)),
+            WorkflowAdvanceAction::ChooseOutput => Advance::ChooseOutput,
+            WorkflowAdvanceAction::ApproveAndStart => Advance::Start,
+        }
+    }
+}
+
+/// The primary button state returned by `core`.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Primary {
-    pub title: &'static str,
-    pub count: Option<usize>,
+    /// Core zh-Hans message text (translate via `crate::i18n::core_text`).
+    pub title: String,
     /// The Stop button replaces the primary action while busy.
     pub stop: bool,
     pub enabled: bool,
+}
+
+impl From<WorkflowPrimaryAction> for Primary {
+    fn from(value: WorkflowPrimaryAction) -> Self {
+        Primary {
+            title: value.title,
+            stop: value.is_stop,
+            enabled: value.enabled,
+        }
+    }
 }
 
 /// How a step reads in the step list.
@@ -131,301 +179,119 @@ pub enum StepStatus {
 }
 
 impl StepStatus {
+    fn from_core(status: WorkflowStepStatus) -> StepStatus {
+        match status {
+            WorkflowStepStatus::Current => StepStatus::Current,
+            WorkflowStepStatus::View => StepStatus::View,
+            WorkflowStepStatus::Upcoming => StepStatus::Upcoming,
+        }
+    }
+
     pub fn title(self) -> &'static str {
         match self {
-            StepStatus::Current => N_("Current"),
-            StepStatus::View => N_("View"),
-            StepStatus::Upcoming => N_("Upcoming"),
+            StepStatus::Current => WorkflowStepStatus::Current.title(),
+            StepStatus::View => WorkflowStepStatus::View.title(),
+            StepStatus::Upcoming => WorkflowStepStatus::Upcoming.title(),
         }
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Flow {
-    step: Step,
-    /// The furthest step reached; keeps steps browsable while a run is frozen.
-    furthest: Step,
-}
-
-impl Default for Flow {
-    fn default() -> Self {
-        Flow {
-            step: Step::Direction,
-            furthest: Step::Direction,
-        }
-    }
+    inner: WorkflowState,
 }
 
 impl Flow {
     pub fn step(&self) -> Step {
-        self.step
+        Step::from_core(self.inner.step())
     }
+
     #[cfg(test)]
     pub fn furthest(&self) -> Step {
-        self.furthest
+        Step::from_core(self.inner.furthest())
     }
 
-    /// Move to `step` (macOS `workspaceStep = …`; `onChange` raises `furthestStep`).
+    /// Move to `step` (macOS `workspaceStep = …`; raises `furthest`).
     pub fn set_step(&mut self, step: Step) {
-        self.step = step;
-        if step > self.furthest {
-            self.furthest = step;
-        }
+        self.inner.set_step(step.to_core());
     }
 
-    /// Steps 3 and 4 need a valid scope now; the furthest-visited step only
-    /// keeps them browsable while a frozen task runs, so an emptied
-    /// selection or rescan can never reopen a stale plan.
     pub fn can_visit(&self, step: Step, f: &Facts) -> bool {
-        let visited_while_running = f.running && self.furthest >= step;
-        match step {
-            Step::Direction => true,
-            Step::Import => f.target_confirmed,
-            Step::Features => {
-                f.target_confirmed && (f.can_continue_import() || visited_while_running)
-            }
-            Step::Preview => f.target_confirmed && (f.can_review() || visited_while_running),
-            Step::Results => f.running || f.has_results || self.step == Step::Results,
-        }
+        self.inner.can_visit(step.to_core(), &f.to_core())
     }
 
     pub fn status(&self, step: Step, f: &Facts) -> StepStatus {
-        if self.step == step {
-            StepStatus::Current
-        } else if self.can_visit(step, f) {
-            StepStatus::View
-        } else {
-            StepStatus::Upcoming
-        }
+        StepStatus::from_core(self.inner.step_status(step.to_core(), &f.to_core()))
     }
 
     /// Click on a step in the list.
     pub fn visit(&mut self, step: Step, f: &Facts) -> bool {
-        if !self.can_visit(step, f) {
-            return false;
-        }
-        self.set_step(step);
-        true
+        self.inner.visit(step.to_core(), &f.to_core())
     }
 
     /// The Back button: skip steps whose prerequisites no longer hold
     /// instead of reopening them.
     pub fn back_target(&self, f: &Facts) -> Option<Step> {
-        let mut n = self.step.number().checked_sub(1)?;
-        while let Some(step) = Step::from_number(n) {
-            if self.can_visit(step, f) {
-                return Some(step);
-            }
-            n = n.checked_sub(1)?;
-        }
-        None
+        self.inner.previous_step(&f.to_core()).map(Step::from_core)
     }
+
     pub fn can_go_back(&self) -> bool {
-        self.step != Step::Direction
+        self.inner.can_go_back()
     }
+
     pub fn back(&mut self, f: &Facts) -> bool {
-        match self.back_target(f) {
-            Some(step) => {
-                self.step = step;
-                true
-            }
-            None => false,
-        }
+        self.inner.go_back(&f.to_core())
     }
 
     pub fn can_advance(&self, f: &Facts) -> bool {
-        match self.step {
-            Step::Direction => f.target_confirmed && !f.running,
-            Step::Import => f.can_continue_import(),
-            Step::Features => f.can_review(),
-            Step::Preview => {
-                if f.output_chosen {
-                    f.can_approve()
-                } else {
-                    f.can_review()
-                }
-            }
-            Step::Results => !f.running && !f.scanning,
-        }
+        self.inner.can_advance(&f.to_core())
     }
 
     /// The primary button. Moves the flow except for `ChooseOutput` and
     /// `Start`, which the caller completes (choose a folder; start the run
     /// and call [`Flow::run_started`]).
     pub fn advance(&mut self, f: &Facts) -> Option<Advance> {
-        if !self.can_advance(f) {
-            return None;
-        }
-        let next = match self.step {
-            Step::Direction => Step::Import,
-            Step::Import => Step::Features,
-            Step::Features => Step::Preview,
-            Step::Preview => {
-                return Some(if f.output_chosen {
-                    Advance::Start
-                } else {
-                    Advance::ChooseOutput
-                });
-            }
-            Step::Results => Step::Import,
-        };
-        self.set_step(next);
-        Some(Advance::Go(next))
+        self.inner.advance(&f.to_core()).map(Advance::from_core)
     }
 
     pub fn primary(&self, f: &Facts) -> Primary {
-        // macOS: Stop replaces the primary action while busy, scans included.
-        if f.running || f.scanning {
-            return Primary {
-                title: if f.stopping {
-                    N_("Stopping")
-                } else {
-                    N_("Stop")
-                },
-                count: None,
-                stop: true,
-                enabled: !f.stopping,
-            };
-        }
-        let (title, count) = match self.step {
-            Step::Direction => (N_("Import Photos"), None),
-            Step::Import => (N_("Choose Features"), None),
-            Step::Features => (N_("Preview Export"), None),
-            Step::Preview => {
-                if !f.output_chosen {
-                    (N_("Choose Output Location…"), None)
-                } else if f.ready == 0 && f.unconverted_export != Unconverted::None {
-                    (N_("Export {count} Unchanged Photos"), Some(f.unconverted))
-                } else {
-                    (N_("Run on {count} Photos"), Some(f.ready))
-                }
-            }
-            Step::Results => (N_("Back to Import Photos"), None),
-        };
-        Primary {
-            title,
-            count,
-            stop: false,
-            enabled: self.can_advance(f),
-        }
+        self.inner.primary_action(&f.to_core()).into()
     }
 
-    /// The hint under the command bar; `{count}` is `scope`.
-    pub fn hint(&self, f: &Facts, scanning_sources: bool) -> (&'static str, Option<usize>) {
-        if f.running {
-            return (
-                if f.stopping {
-                    N_("Waiting for a safe stop")
-                } else {
-                    N_("The task is frozen. Earlier steps can be browsed read-only")
-                },
-                None,
-            );
+    /// The hint under the command bar (core zh-Hans text; render with `i18n::core_text`).
+    pub fn hint(&self, f: &Facts, scanning_sources: bool) -> String {
+        let mut core_facts = f.to_core();
+        if scanning_sources {
+            core_facts.is_busy = true;
         }
-        if f.explicit_empty {
-            return (N_("0 selected. Select photos to continue"), None);
-        }
-        let text = match self.step {
-            Step::Direction => {
-                if f.target_confirmed {
-                    N_("Direction selected. Import photos next")
-                } else {
-                    N_("Choose a direction card on the left")
-                }
-            }
-            Step::Import => {
-                if scanning_sources {
-                    N_("Recognizing sources; please wait")
-                } else if f.items == 0 {
-                    N_("Add photos, then select this run's scope")
-                } else {
-                    return (
-                        N_("This run: {count} photos. Filtering does not change selection"),
-                        Some(f.scope),
-                    );
-                }
-            }
-            Step::Features => {
-                if f.time_only {
-                    N_("Fill missing dates only; keep the original photo format")
-                } else {
-                    N_("Choose this run's features here; change direction in step 1")
-                }
-            }
-            Step::Preview => {
-                if !f.output_chosen {
-                    N_("Choose this run's output location")
-                } else if f.unconverted_export == Unconverted::SeparateLocation
-                    && !f.unconverted_output
-                {
-                    N_("Choose an unchanged-export folder")
-                } else {
-                    N_("Run the ready scope. Estimates do not guarantee success")
-                }
-            }
-            Step::Results => N_("Keep this run's results and return to photos"),
-        };
-        (text, None)
+        self.inner.primary_action_hint(&core_facts)
     }
 
     // ---- Recovery (macOS `onChange` handlers) -------------------------
 
     /// A run began converting: show its results.
     pub fn run_started(&mut self) {
-        self.set_step(Step::Results);
+        self.inner.run_started();
     }
 
     /// Every source was removed while no run is active.
     pub fn sources_emptied(&mut self, f: &Facts) {
-        if f.running {
-            return;
-        }
-        self.step = if f.target_confirmed {
-            Step::Import
-        } else {
-            Step::Direction
-        };
-        self.furthest = self.step;
+        self.inner.sources_emptied(&f.to_core());
     }
 
     /// A new route re-plans the queue; steps 3–5 of the old route are stale.
     pub fn direction_changed(&mut self, f: &Facts) {
-        if f.running {
-            return;
-        }
-        let floor = if f.target_confirmed {
-            Step::Import
-        } else {
-            Step::Direction
-        };
-        if self.furthest > floor {
-            self.furthest = floor;
-        }
-        if self.step > self.furthest {
-            self.step = self.furthest;
-        }
+        self.inner.direction_changed(&f.to_core());
     }
 
     /// Export Settings from the menu opens the step that holds them.
     pub fn open_settings(&mut self, f: &Facts) {
-        self.set_step(if !f.target_confirmed {
-            Step::Direction
-        } else if f.items == 0 {
-            Step::Import
-        } else {
-            Step::Features
-        });
+        self.inner.open_settings(&f.to_core());
     }
 
     /// Preview Export… from the queue's status bar.
     pub fn open_review(&mut self, f: &Facts) {
-        self.set_step(if f.can_review() {
-            Step::Preview
-        } else if f.target_confirmed {
-            Step::Import
-        } else {
-            Step::Direction
-        });
+        self.inner.open_review(&f.to_core());
     }
 }
 
@@ -445,20 +311,19 @@ mod tests {
     }
 
     #[test]
-    fn steps_have_mac_names_and_numbers() {
+    fn steps_have_core_names_and_numbers() {
         let titles: Vec<_> = Step::ALL.iter().map(|s| s.title()).collect();
         assert_eq!(
             titles,
             [
-                "Conversion Direction",
-                "Import Photos",
-                "Choose Features",
-                "Export Preview",
-                "Results"
+                "转换方向",
+                "导入照片",
+                "选择转换特性",
+                "导出预览",
+                "执行结果"
             ]
         );
         assert_eq!(Step::Results.number(), 5);
-        assert_eq!(Step::from_number(0), None);
     }
 
     #[test]
@@ -470,10 +335,7 @@ mod tests {
             assert!(!flow.can_visit(step, &f), "{step:?}");
         }
         assert!(!flow.can_advance(&f));
-        assert_eq!(
-            flow.hint(&f, false).0,
-            "Choose a direction card on the left"
-        );
+        assert_eq!(flow.hint(&f, false), "请选择左侧的方向卡片");
         assert!(!flow.can_go_back());
     }
 
@@ -484,29 +346,19 @@ mod tests {
             target_confirmed: true,
             ..Facts::default()
         };
-        assert_eq!(flow.primary(&f).title, "Import Photos");
+        assert_eq!(flow.primary(&f).title, "导入照片");
         assert_eq!(flow.advance(&f), Some(Advance::Go(Step::Import)));
-        // No photos yet: Choose Features stays disabled.
         assert!(!flow.can_advance(&f));
-        assert_eq!(
-            flow.hint(&f, false).0,
-            "Add photos, then select this run's scope"
-        );
+        assert_eq!(flow.hint(&f, false), "添加照片后选择本轮范围");
         f.scanning = true;
-        assert_eq!(flow.hint(&f, true).0, "Recognizing sources; please wait");
+        assert_eq!(flow.hint(&f, true), "正在识别来源，请稍候");
         assert!(flow.primary(&f).stop);
         assert!(!flow.can_visit(Step::Features, &f));
         f = ready_facts();
         assert!(flow.can_advance(&f));
-        assert_eq!(
-            flow.hint(&f, false),
-            (
-                "This run: {count} photos. Filtering does not change selection",
-                Some(3)
-            )
-        );
+        assert_eq!(flow.hint(&f, false), "本轮 3 张，筛选不改变选择");
         assert_eq!(flow.advance(&f), Some(Advance::Go(Step::Features)));
-        assert_eq!(flow.primary(&f).title, "Preview Export");
+        assert_eq!(flow.primary(&f).title, "预览导出");
     }
 
     #[test]
@@ -520,10 +372,7 @@ mod tests {
         assert!(!flow.can_advance(&f));
         assert!(!flow.can_visit(Step::Features, &f));
         assert!(!flow.can_visit(Step::Preview, &f));
-        assert_eq!(
-            flow.hint(&f, false).0,
-            "0 selected. Select photos to continue"
-        );
+        assert_eq!(flow.hint(&f, false), "已选 0 张，请重新勾选照片");
     }
 
     #[test]
@@ -532,17 +381,16 @@ mod tests {
         flow.set_step(Step::Preview);
         let mut f = ready_facts();
         let p = flow.primary(&f);
-        assert_eq!((p.title, p.enabled), ("Choose Output Location…", true));
+        assert_eq!((p.title.as_str(), p.enabled), ("选择输出位置…", true));
         assert_eq!(flow.advance(&f), Some(Advance::ChooseOutput));
         assert_eq!(flow.step(), Step::Preview);
         f.output_chosen = true;
         let p = flow.primary(&f);
-        assert_eq!((p.title, p.count), ("Run on {count} Photos", Some(2)));
+        assert_eq!(p.title, "开始执行 2 张");
         assert_eq!(flow.advance(&f), Some(Advance::Start));
-        // A separate unchanged-export folder must be chosen first.
         f.unconverted_export = Unconverted::SeparateLocation;
         assert!(!flow.can_advance(&f));
-        assert_eq!(flow.hint(&f, false).0, "Choose an unchanged-export folder");
+        assert_eq!(flow.hint(&f, false), "请选择原样导出目录");
         f.unconverted_output = true;
         assert!(flow.can_advance(&f));
     }
@@ -559,10 +407,7 @@ mod tests {
         assert!(!flow.can_advance(&f));
         f.unconverted_export = Unconverted::SameLocation;
         let p = flow.primary(&f);
-        assert_eq!(
-            (p.title, p.count, p.enabled),
-            ("Export {count} Unchanged Photos", Some(1), true)
-        );
+        assert_eq!((p.title.as_str(), p.enabled), ("原样导出 1 张", true));
     }
 
     #[test]
@@ -571,7 +416,6 @@ mod tests {
         flow.set_step(Step::Preview);
         flow.run_started();
         assert_eq!(flow.step(), Step::Results);
-        // The scope may be gone while a frozen run continues.
         let f = Facts {
             target_confirmed: true,
             running: true,
@@ -580,14 +424,14 @@ mod tests {
         assert!(flow.can_visit(Step::Features, &f));
         assert!(flow.can_visit(Step::Preview, &f));
         let p = flow.primary(&f);
-        assert!(p.stop && p.enabled && p.title == "Stop");
+        assert!(p.stop && p.enabled && p.title == "停止");
         let stopping = Facts {
             stopping: true,
             ..f.clone()
         };
-        assert_eq!(flow.primary(&stopping).title, "Stopping");
+        assert_eq!(flow.primary(&stopping).title, "停止中");
         assert!(!flow.primary(&stopping).enabled);
-        assert_eq!(flow.hint(&stopping, false).0, "Waiting for a safe stop");
+        assert_eq!(flow.hint(&stopping, false), "等待安全停止");
         assert!(!flow.can_advance(&f));
     }
 
@@ -595,7 +439,6 @@ mod tests {
     fn back_skips_steps_that_no_longer_hold() {
         let mut flow = Flow::default();
         flow.set_step(Step::Results);
-        // Results were kept but the selection was emptied: back skips 3 and 4.
         let f = Facts {
             explicit_empty: true,
             has_results: true,
@@ -617,7 +460,7 @@ mod tests {
             has_results: true,
             ..ready_facts()
         };
-        assert_eq!(flow.primary(&f).title, "Back to Import Photos");
+        assert_eq!(flow.primary(&f).title, "返回导入照片");
         assert_eq!(flow.advance(&f), Some(Advance::Go(Step::Import)));
         assert!(flow.can_visit(Step::Results, &f));
         assert_eq!(flow.status(Step::Results, &f), StepStatus::View);
@@ -625,22 +468,13 @@ mod tests {
     }
 
     #[test]
-    fn direction_change_drops_stale_steps() {
+    fn direction_change_and_emptied_sources_recover_correctly() {
         let mut flow = Flow::default();
         flow.set_step(Step::Preview);
         let f = ready_facts();
         flow.direction_changed(&f);
         assert_eq!((flow.step(), flow.furthest()), (Step::Import, Step::Import));
-        // While running nothing moves.
-        let mut running = Flow::default();
-        running.set_step(Step::Results);
-        running.direction_changed(&Facts { running: true, ..f });
-        assert_eq!(running.step(), Step::Results);
-    }
 
-    #[test]
-    fn emptied_sources_return_to_import_or_direction() {
-        let mut flow = Flow::default();
         flow.set_step(Step::Features);
         flow.sources_emptied(&Facts {
             target_confirmed: true,
@@ -649,46 +483,5 @@ mod tests {
         assert_eq!(flow.step(), Step::Import);
         flow.sources_emptied(&Facts::default());
         assert_eq!(flow.step(), Step::Direction);
-    }
-
-    #[test]
-    fn settings_and_review_open_the_right_step() {
-        let mut flow = Flow::default();
-        flow.open_settings(&Facts::default());
-        assert_eq!(flow.step(), Step::Direction);
-        flow.open_settings(&Facts {
-            target_confirmed: true,
-            ..Facts::default()
-        });
-        assert_eq!(flow.step(), Step::Import);
-        flow.open_settings(&ready_facts());
-        assert_eq!(flow.step(), Step::Features);
-        flow.open_review(&ready_facts());
-        assert_eq!(flow.step(), Step::Preview);
-        flow.open_review(&Facts {
-            scanning: true,
-            ..ready_facts()
-        });
-        assert_eq!(flow.step(), Step::Import);
-    }
-
-    #[test]
-    fn step_list_status() {
-        let mut flow = Flow::default();
-        flow.set_step(Step::Import);
-        let f = ready_facts();
-        let s: Vec<_> = Step::ALL.iter().map(|s| flow.status(*s, &f)).collect();
-        assert_eq!(
-            s,
-            [
-                StepStatus::View,
-                StepStatus::Current,
-                StepStatus::View,
-                StepStatus::View,
-                StepStatus::Upcoming
-            ]
-        );
-        assert!(!flow.visit(Step::Results, &f));
-        assert!(flow.visit(Step::Preview, &f));
     }
 }

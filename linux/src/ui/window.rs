@@ -4,7 +4,7 @@
 
 use super::{direction, flow, inspector, queue, App, Shared, Widgets};
 use crate::config::{APP_ID, NATIVE_CODECS, VERSION};
-use crate::i18n::{fill, gettext};
+use crate::i18n::{core_text, fill, gettext};
 use crate::model::claims;
 use crate::model::flow::Step;
 use crate::model::queue::Base;
@@ -461,11 +461,12 @@ pub(crate) fn sync(app: &Shared) {
     let c = &app.w.canvas;
     let flow = app.flow.get();
     let step = flow.step();
-    let title = gettext(step.title());
+    let title = core_text(step.title());
     c.title.set_label(&title);
     c.title.set_tooltip_text(Some(&title));
-    c.detail.set_label(&gettext(step.detail()));
-    c.detail.set_tooltip_text(Some(&gettext(step.detail())));
+    let detail = core_text(step.detail());
+    c.detail.set_label(&detail);
+    c.detail.set_tooltip_text(Some(&detail));
     let queue_visible = step != Step::Direction;
     c.stack
         .set_visible_child_name(if queue_visible { "queue" } else { "direction" });
