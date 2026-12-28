@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../../.."
 mkdir -p .build/gui dist
 architectures=(x86_64 arm64)
 definitions=(-D MOTIONLIVE_LIBRARY)
-optimization=(-O -whole-module-optimization)
+optimization=(-Osize -whole-module-optimization)
 rust_profile="${MOTIONLIVE_RUST_PROFILE:-release}"
 fast_mode=0
 diagnostics_mode=0
@@ -25,7 +25,7 @@ done
 if [[ $diagnostics_mode -eq 1 ]]; then
   optimization=(-Onone)
 elif [[ $fast_mode -eq 1 ]]; then
-  optimization=(-O)
+  optimization=(-Osize)
 fi
 linker_flags=()
 if [[ $diagnostics_mode -eq 0 ]]; then
