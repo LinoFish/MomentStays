@@ -31,7 +31,7 @@ struct ExportSettingsView: View {
                         }
                     }.accessibilityIdentifier("output-destination")
                     if !availability.allowsPhotos {
-                        note(OutputDestinationAvailability.photosUnavailableNote)
+                        note(availability.photosUnavailableNote)
                     }
                     if model.settings.destination != .ask && !model.settings.destination.usesCache && model.settings.outputConfirmed == true {
                         HStack(spacing:8) {
@@ -256,13 +256,18 @@ struct ExportSettingsView: View {
 }
 
 struct OutputDestinationAvailability {
-    static let photosUnavailableNote = "当前方向或仅辅助视频模式不支持输出到系统相册。"
     let allowsPhotos: Bool
     let allowsShare: Bool
     let allowsFolderAndShare: Bool
+    let photosUnavailableNote: String
     init(settings: ConversionSettings) {
-        allowsPhotos = settings.direction == .toApple && settings.exportMode != .auxiliaryOnly
-        allowsShare = settings.destinations.contains(.share)
-        allowsFolderAndShare = settings.destinations.contains(.folderAndShare)
+        let availability = CoreDirectionCatalog.outputAvailability(
+            direction: settings.direction,
+            exportMode: settings.exportMode
+        )
+        allowsPhotos = availability.allowsPhotos
+        allowsShare = availability.allowsShare
+        allowsFolderAndShare = availability.allowsFolderAndShare
+        photosUnavailableNote = availability.photosUnavailableReason ?? ""
     }
 }

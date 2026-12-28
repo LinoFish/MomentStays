@@ -316,6 +316,10 @@ fn respond(
         "batch-scheduling" => Ok(crate::engine::decisions::scheduling::request(req)),
         "conversion-settings-tables" => Ok(crate::engine::decisions::settings::tables_json()),
         "conversion-settings" => Ok(crate::engine::decisions::settings::decide_json(req)),
+        "direction-catalog" => Ok(crate::engine::direction_catalog::catalog_json(req)),
+        "output-availability" => Ok(crate::engine::direction_catalog::output_availability_json(
+            req,
+        )),
         "input-files" => {
             let fs = crate::engine::decisions::selection::system();
             crate::engine::decisions::selection::files_request(fs, req)

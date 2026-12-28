@@ -1184,8 +1184,8 @@ final class WorkspaceModel: ObservableObject {
 // Presentation plans and migration aggregates are computed in Rust (`ms_workspace_call`).
 extension WorkspaceModel {
     var canImportSources: Bool { migrationTargetConfirmed && canAppendSources }
-    var canImportFromLibrary: Bool { migrationTargetConfirmed && settings.direction != .androidToAndroid && settings.direction != .honorToGoogle }
-    var importScopeDescription: String { (try? RustCore.workspace(["op": "import-scope-description", "direction": settings.direction.rawValue])["description"] as? String) ?? "" }
+    var canImportFromLibrary: Bool { migrationTargetConfirmed && migrationTarget.allowsPhotosLibraryImport }
+    var importScopeDescription: String { migrationTarget.importScopeDescription }
     var migrationTarget: MigrationTargetPreset { MigrationTargetPreset.current(settings) }
     func selectMigrationTarget(_ target: MigrationTargetPreset) {
         guard canSwitchDirection else { return }

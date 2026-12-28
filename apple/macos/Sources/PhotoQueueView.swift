@@ -823,7 +823,7 @@ struct PhotoQueueView: View {
                         .recordLayout("import-from-folder")
                     Button(action:actions.importPhotos) { Label(AppText.text("从相册导入"),systemImage:"photo.on.rectangle") }
                         .disabled(!model.canImportSources || !model.canImportFromLibrary)
-                        .help(AppText.text(model.canImportFromLibrary ? "从系统照片相册导入" : "当前方向只支持本地原始 JPEG"))
+                        .help(AppText.text(model.canImportFromLibrary ? "从系统照片相册导入" : (model.migrationTarget.photosLibraryImportDisabledReason ?? "当前方向只支持本地原始 JPEG")))
                         .accessibilityIdentifier("import-from-album").recordLayout("import-from-album")
                 }.controlSize(.large)
                 if !short {

@@ -80,15 +80,6 @@ const DELIVERY_STOPPED: &str = "任务已停止，已完成结果保留";
 const DELIVERY_PARTIAL: &str = "已完成，部分文件需要检查";
 const DELIVERY_COMPLETE: &str = "转换及交付处理完成";
 
-const SCOPE_TO_APPLE: &str =
-    "本地 JPEG / HEIC 实况、受支持的 HDR 与连拍；普通静态照片可在下一步仅处理时间或原样导出。相册来源按可用原始资源检查。";
-const SCOPE_TO_ANDROID: &str =
-    "导入完整 Apple 实况照片（图片及同位置 MOV），或从相册选择实况；静态 HDR 按实际已支持能力处理。";
-const SCOPE_ANDROID_TO_ANDROID: &str =
-    "仅支持已验证的 Google Motion Photo JPEG → 荣耀；从本地文件导入，不支持 HEIC 或相册来源。";
-const SCOPE_HONOR_TO_GOOGLE: &str =
-    "仅支持已识别的荣耀实况与静态 HDR JPEG → Google（荣耀 EHDR 转 Ultra HDR 为实验功能，默认关闭）；从本地文件导入，不支持 HEIC 或相册来源。";
-
 const HONOR_HDR_LABEL: &str = "荣耀私有 HDR";
 
 const SCOPES: [&str; 6] = ["ready", "manual", "completed", "all", "still", "attention"];
@@ -111,9 +102,22 @@ pub fn handle_request(req: &Value) -> Result<Value> {
         "finish-delivery" => finish_delivery(req),
         "record-original-export" => record_original_export(req),
         "append-sources" => append_sources_plan(req),
-        "import-scope-description" => Ok(json!({
-            "description": import_scope_description(req["direction"].as_str().unwrap_or("to-apple"))
-        })),
+        "direction-catalog" => Ok(crate::engine::direction_catalog::catalog_json(req)),
+        "output-availability" => Ok(crate::engine::direction_catalog::output_availability_json(
+            req,
+        )),
+        "import-scope-description" => {
+            let caps = req
+                .get("capabilities")
+                .map(crate::engine::direction_catalog::PlatformCapabilities::from_json)
+                .unwrap_or_else(crate::engine::direction_catalog::PlatformCapabilities::macos);
+            Ok(json!({
+                "description": import_scope_description(
+                    req["direction"].as_str().unwrap_or("to-apple"),
+                    caps,
+                )
+            }))
+        }
         _ => Err(Error::new(format!("Unknown workspace op: {op}"))),
     }
 }
@@ -1756,14 +1760,11 @@ fn append_sources_plan(req: &Value) -> Result<Value> {
     }))
 }
 
-fn import_scope_description(direction: &str) -> &'static str {
-    match direction {
-        "to-apple" => SCOPE_TO_APPLE,
-        "to-android" => SCOPE_TO_ANDROID,
-        "android-to-android" => SCOPE_ANDROID_TO_ANDROID,
-        "honor-to-google" => SCOPE_HONOR_TO_GOOGLE,
-        _ => SCOPE_TO_APPLE,
-    }
+fn import_scope_description(
+    direction: &str,
+    caps: crate::engine::direction_catalog::PlatformCapabilities,
+) -> &'static str {
+    crate::engine::direction_catalog::import_scope_description(direction, caps)
 }
 
 #[cfg(test)]

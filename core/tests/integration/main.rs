@@ -21,6 +21,7 @@ mod burst;
 mod convert_cli;
 mod cover;
 mod delivery_store;
+mod direction_catalog;
 mod engine;
 mod engine_hdr;
 mod engine_output;

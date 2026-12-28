@@ -31,30 +31,18 @@ enum AndroidVendor: String, SettingsChoice {
 // engine directions internal and retain their stored values for old tasks.
 enum MigrationTargetPreset: String, SettingsChoice {
     case apple, google, xiaomi, samsung, huawei, honor, oppo, vivo, googleToHonor, honorToGoogle
-    var title: String {
-        switch self {
-        case .apple: return "受支持照片 → Apple（实况 / HDR / 连拍）"
-        case .google: return "苹果实况 → Google / 通用"
-        case .xiaomi: return "苹果实况 → 小米"
-        case .samsung: return "苹果实况 → 三星"
-        case .huawei: return "苹果实况 → 华为"
-        case .honor: return "苹果实况 → 荣耀（备用）"
-        case .oppo: return "苹果实况 → OPPO"
-        case .vivo: return "苹果实况 → vivo V2"
-        case .googleToHonor: return "Google → 荣耀（JPEG）"
-        case .honorToGoogle: return "荣耀 → Google（JPEG）"
-        }
-    }
-    var direction: ConversionDirection { CoreConversionSettings.tables.preset(rawValue).direction }
-    var vendor: AndroidVendor { CoreConversionSettings.tables.preset(rawValue).vendor }
-    var detail: String {
-        switch self {
-        case .apple: return "受支持实况、静态 HDR 与荣耀/华为同格式 JPEG 连拍 → Apple；实验支持 Google 原始文件名及三星 SEF JPEG 连拍。"
-        case .googleToHonor: return "Google → 荣耀：仅支持已验证的 Google Motion Photo JPEG；不支持 HEIC。安卓互转仅此方向和荣耀 → Google。"
-        case .honorToGoogle: return "荣耀 → Google：仅支持已识别荣耀实况 JPEG；静态 HDR 独立输出单图，具体支持以照片检查结果为准；不支持 HEIC。"
-        default: return "\(title)；\(vendor.supportsHEIC ? "JPEG / HEIC" : "仅 JPEG")。本地静态 HDR 独立处理，具体支持以照片检查结果为准。"
-        }
-    }
+    var catalogEntry: CoreDirectionCatalog.Entry { CoreDirectionCatalog.entry(self) }
+    var title: String { catalogEntry.title }
+    var cardTitle: String { catalogEntry.cardTitle }
+    var cardNote: String { catalogEntry.cardNote }
+    var direction: ConversionDirection { catalogEntry.direction }
+    var vendor: AndroidVendor { catalogEntry.vendor }
+    var detail: String { catalogEntry.detail }
+    var isExperimental: Bool { catalogEntry.isExperimental }
+    var badges: [CoreDirectionCatalog.Badge] { catalogEntry.badges }
+    var allowsPhotosLibraryImport: Bool { catalogEntry.allowsPhotosLibraryImport }
+    var photosLibraryImportDisabledReason: String? { catalogEntry.photosLibraryImportDisabledReason }
+    var importScopeDescription: String { catalogEntry.importScopeDescription }
     static func current(_ settings: ConversionSettings) -> Self {
         CoreConversionSettings.tables.currentPreset(settings.direction, settings.vendor)
     }
@@ -324,6 +312,160 @@ enum CoreConversionSettings {
         return Decision(normalized: v["normalized"] as! [String:Any], options: v["options"] as! [String:Any],
             privateHDRAvailable: v["private_hdr_available"] as! Bool, privateHDREnabled: v["private_hdr_enabled"] as! Bool,
             destinations: (v["destinations"] as! [String]).map { choice($0) }, action: v["action"] as! String)
+    }
+}
+
+/// Bridge to the shared Rust `DirectionCatalog` + `PlatformCapabilities`
+/// (`core/src/engine/direction_catalog.rs`, exposed via `ms_workspace_call`).
+enum CoreDirectionCatalog {
+    static let macOSCapabilities: [String: Any] = [
+        "photos_library": true,
+        "system_share": true,
+    ]
+
+    struct Badge: Identifiable, Hashable {
+        let id: String
+        let title: String
+        let muted: Bool
+    }
+
+    struct Group: Identifiable {
+        let id: String
+        let title: String
+        let subtitle: String
+        let isExperimental: Bool
+        let presets: [MigrationTargetPreset]
+    }
+
+    struct OutputAvailability {
+        let allowsPhotos: Bool
+        let allowsFolder: Bool
+        let allowsFolderAndPhotos: Bool
+        let allowsShare: Bool
+        let allowsFolderAndShare: Bool
+        let photosUnavailableReason: String?
+    }
+
+    struct Entry {
+        let preset: MigrationTargetPreset
+        let direction: ConversionDirection
+        let vendor: AndroidVendor
+        let group: String
+        let routeFamily: String
+        let isExperimental: Bool
+        let title: String
+        let cardTitle: String
+        let cardNote: String
+        let detail: String
+        let importScopeDescription: String
+        let badges: [Badge]
+        let allowsPhotosLibraryImport: Bool
+        let photosLibraryImportDisabledReason: String?
+        let outputAvailability: OutputAvailability
+    }
+
+    struct Snapshot {
+        let groups: [Group]
+        let byPreset: [MigrationTargetPreset: Entry]
+    }
+
+    private static func parseAvailability(_ v: [String: Any]) -> OutputAvailability {
+        OutputAvailability(
+            allowsPhotos: v["allows_photos"] as? Bool ?? false,
+            allowsFolder: v["allows_folder"] as? Bool ?? true,
+            allowsFolderAndPhotos: v["allows_folder_and_photos"] as? Bool ?? false,
+            allowsShare: v["allows_share"] as? Bool ?? false,
+            allowsFolderAndShare: v["allows_folder_and_share"] as? Bool ?? false,
+            photosUnavailableReason: v["photos_unavailable_reason"] as? String
+        )
+    }
+
+    static let snapshot: Snapshot = {
+        let v: [String: Any]
+        do {
+            v = try RustCore.workspace([
+                "op": "direction-catalog",
+                "capabilities": macOSCapabilities,
+            ])
+        } catch {
+            fatalError("Rust core direction-catalog: \(error.localizedDescription)")
+        }
+        let groups = (v["groups"] as? [[String: Any]] ?? []).map { g in
+            Group(
+                id: g["id"] as? String ?? "",
+                title: g["title"] as? String ?? "",
+                subtitle: g["subtitle"] as? String ?? "",
+                isExperimental: g["is_experimental"] as? Bool ?? false,
+                presets: (g["direction_ids"] as? [String] ?? []).compactMap(MigrationTargetPreset.init(rawValue:))
+            )
+        }
+        var byPreset: [MigrationTargetPreset: Entry] = [:]
+        for d in v["directions"] as? [[String: Any]] ?? [] {
+            guard let id = d["id"] as? String,
+                  let preset = MigrationTargetPreset(rawValue: id),
+                  let directionRaw = d["direction"] as? String,
+                  let direction = ConversionDirection(rawValue: directionRaw),
+                  let vendorRaw = d["vendor"] as? String,
+                  let vendor = AndroidVendor(rawValue: vendorRaw) else { continue }
+            let badges = (d["badges"] as? [[String: Any]] ?? []).map { b in
+                Badge(
+                    id: b["id"] as? String ?? "",
+                    title: b["title"] as? String ?? "",
+                    muted: b["muted"] as? Bool ?? false
+                )
+            }
+            byPreset[preset] = Entry(
+                preset: preset,
+                direction: direction,
+                vendor: vendor,
+                group: d["group"] as? String ?? "",
+                routeFamily: d["route_family"] as? String ?? "",
+                isExperimental: d["is_experimental"] as? Bool ?? false,
+                title: d["title"] as? String ?? "",
+                cardTitle: d["card_title"] as? String ?? "",
+                cardNote: d["card_note"] as? String ?? "",
+                detail: d["detail"] as? String ?? "",
+                importScopeDescription: d["import_scope_description"] as? String ?? "",
+                badges: badges,
+                allowsPhotosLibraryImport: d["allows_photos_library_import"] as? Bool ?? false,
+                photosLibraryImportDisabledReason: d["photos_library_import_disabled_reason"] as? String,
+                outputAvailability: parseAvailability(d["output_availability"] as? [String: Any] ?? [:])
+            )
+        }
+        return Snapshot(groups: groups, byPreset: byPreset)
+    }()
+
+    static var commonGroups: [Group] { snapshot.groups.filter { !$0.isExperimental } }
+    static var experimentalGroups: [Group] { snapshot.groups.filter { $0.isExperimental } }
+    static func entry(_ preset: MigrationTargetPreset) -> Entry { snapshot.byPreset[preset]! }
+
+    private static let availabilityLock = NSLock()
+    private static var availabilityCache: [String: OutputAvailability] = [:]
+
+    static func outputAvailability(direction: ConversionDirection, exportMode: ExportMode) -> OutputAvailability {
+        let key = direction.rawValue + "|" + exportMode.rawValue
+        availabilityLock.lock()
+        if let cached = availabilityCache[key] {
+            availabilityLock.unlock()
+            return cached
+        }
+        availabilityLock.unlock()
+        let v: [String: Any]
+        do {
+            v = try RustCore.workspace([
+                "op": "output-availability",
+                "direction": direction.rawValue,
+                "export_mode": exportMode.rawValue,
+                "capabilities": macOSCapabilities,
+            ])
+        } catch {
+            fatalError("Rust core output-availability: \(error.localizedDescription)")
+        }
+        let parsed = parseAvailability(v)
+        availabilityLock.lock()
+        availabilityCache[key] = parsed
+        availabilityLock.unlock()
+        return parsed
     }
 }
 

@@ -79,9 +79,14 @@ pub fn core_field_opt(v: &Value, key: &str) -> Option<String> {
     }
 }
 
+/// A core text in the UI language (rendered via its catalog message code).
+pub fn core_text(text: &str) -> String {
+    core_message(&momentstays_core::messages::encode(text)).unwrap_or_else(|| text.to_string())
+}
+
 /// A core error text in the UI language (the core gives its code).
 pub fn core_error(text: &str) -> String {
-    core_message(&momentstays_core::messages::encode(text)).unwrap_or_else(|| text.to_string())
+    core_text(text)
 }
 
 /// Render a core message: `{name}` placeholders take plain text or nested

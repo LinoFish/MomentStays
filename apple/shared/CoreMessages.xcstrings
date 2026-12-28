@@ -217,6 +217,30 @@
         }
       }
     },
+    "Album": {
+      "comment": "core:direction.dest_photos",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相册"
+          }
+        }
+      }
+    },
+    "Album and Folder": {
+      "comment": "core:direction.dest_folder_and_photos",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相册和文件夹"
+          }
+        }
+      }
+    },
     "All Secondary JPEG DQT segments must precede SOF0": {
       "comment": "core:honor_ehdr.secondary_dqt_after_sof0",
       "extractionState": "manual",
@@ -361,6 +385,18 @@
         }
       }
     },
+    "Android Motion Photos, static HDR, and HONOR/Huawei JPEG bursts": {
+      "comment": "core:direction.card_apple_note",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安卓实况、静态 HDR 与荣耀/华为 JPEG 连拍"
+          }
+        }
+      }
+    },
     "Android container read-back failed: image or video data differ": {
       "comment": "core:live.android_container_read_back_failed_image",
       "extractionState": "manual",
@@ -381,6 +417,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "安卓封面时间校验失败"
+          }
+        }
+      }
+    },
+    "Android to Android": {
+      "comment": "core:direction.group_android_to_android",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安卓到安卓"
+          }
+        }
+      }
+    },
+    "Android → Apple": {
+      "comment": "core:direction.card_apple_title",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安卓 → Apple"
           }
         }
       }
@@ -441,6 +501,102 @@
           "stringUnit": {
             "state": "translated",
             "value": "Apple HEIC HDR 增益图/亮度参数不完整，未降为 SDR 或猜测 HDR"
+          }
+        }
+      }
+    },
+    "Apple Live Photos · Static HDR · No bursts": {
+      "comment": "core:direction.group_apple_to_android_subtitle",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple 实况 · 静态 HDR · 不支持连拍"
+          }
+        }
+      }
+    },
+    "Apple Live Photos → Google / General": {
+      "comment": "core:direction.preset_google_title",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "苹果实况 → Google / 通用"
+          }
+        }
+      }
+    },
+    "Apple Live Photos → HONOR (Fallback)": {
+      "comment": "core:direction.preset_honor_title",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "苹果实况 → 荣耀（备用）"
+          }
+        }
+      }
+    },
+    "Apple Live Photos → Huawei": {
+      "comment": "core:direction.preset_huawei_title",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "苹果实况 → 华为"
+          }
+        }
+      }
+    },
+    "Apple Live Photos → OPPO": {
+      "comment": "core:direction.preset_oppo_title",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "苹果实况 → OPPO"
+          }
+        }
+      }
+    },
+    "Apple Live Photos → Samsung": {
+      "comment": "core:direction.preset_samsung_title",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "苹果实况 → 三星"
+          }
+        }
+      }
+    },
+    "Apple Live Photos → Xiaomi": {
+      "comment": "core:direction.preset_xiaomi_title",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "苹果实况 → 小米"
+          }
+        }
+      }
+    },
+    "Apple Live Photos → vivo V2": {
+      "comment": "core:direction.preset_vivo_title",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "苹果实况 → vivo V2"
           }
         }
       }
@@ -513,6 +669,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Apple 原生音频解码失败，请重新转换后交付；未导入可能无声的旧结果"
+          }
+        }
+      }
+    },
+    "Apple to Android": {
+      "comment": "core:direction.group_apple_to_android",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "苹果到安卓"
           }
         }
       }
@@ -609,6 +777,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "依据 XMP、目录及实际媒体结构"
+          }
+        }
+      }
+    },
+    "Burst": {
+      "comment": "core:direction.badge_burst",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连拍"
           }
         }
       }
@@ -1861,6 +2041,18 @@
         }
       }
     },
+    "Directional JPEG route only": {
+      "comment": "core:direction.group_android_to_android_subtitle",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅支持定向 JPEG 路线"
+          }
+        }
+      }
+    },
     "Duplicate Google high-resolution candidate time descriptor": {
       "comment": "core:mp4.duplicate_google_high_resolution_candidate_time",
       "extractionState": "manual",
@@ -2149,6 +2341,18 @@
         }
       }
     },
+    "Exp. EHDR": {
+      "comment": "core:direction.badge_exp_ehdr",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实验 EHDR"
+          }
+        }
+      }
+    },
     "Expected 0xFF marker prefix at JPEG offset {pos} (got 0x{p1})": {
       "comment": "core:honor_ehdr.jpeg_missing_marker_prefix",
       "extractionState": "manual",
@@ -2241,6 +2445,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "预计时间：{formatted} · {origin} · {zone_id}"
+          }
+        }
+      }
+    },
+    "Experimental": {
+      "comment": "core:direction.badge_experimental",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实验"
           }
         }
       }
@@ -2557,6 +2773,30 @@
         }
       }
     },
+    "Folder": {
+      "comment": "core:direction.dest_folder",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件夹"
+          }
+        }
+      }
+    },
+    "Folder and Share Menu": {
+      "comment": "core:direction.dest_folder_and_share",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件夹和共享菜单"
+          }
+        }
+      }
+    },
     "Frame buffer is truncated": {
       "comment": "core:platform.frame_buffer_truncated",
       "extractionState": "manual",
@@ -2785,6 +3025,18 @@
         }
       }
     },
+    "Google / General": {
+      "comment": "core:direction.card_google_title",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google / 通用"
+          }
+        }
+      }
+    },
     "Google BurstID and CameraBurstID differ or are missing": {
       "comment": "core:burst.google_burstid_cameraburstid_differ_missing",
       "extractionState": "manual",
@@ -2953,6 +3205,30 @@
         }
       }
     },
+    "Google → HONOR": {
+      "comment": "core:direction.card_google_to_honor_title",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google → 荣耀"
+          }
+        }
+      }
+    },
+    "Google → HONOR (JPEG)": {
+      "comment": "core:direction.preset_google_to_honor_title",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google → 荣耀（JPEG）"
+          }
+        }
+      }
+    },
     "Google → HONOR result verified; repeated conversion skipped": {
       "comment": "core:transfer.google_honor_result_verified_repeated_conversion",
       "extractionState": "manual",
@@ -2961,6 +3237,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "已校验 Google → 荣耀结果，跳过重复转换"
+          }
+        }
+      }
+    },
+    "Google → HONOR supports the verified Google Motion Photo JPEG route only, not HEIC. The only Android transfer routes are this one and HONOR → Google.": {
+      "comment": "core:direction.detail_google_to_honor",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google → 荣耀：仅支持已验证的 Google Motion Photo JPEG；不支持 HEIC。安卓互转仅此方向和荣耀 → Google。"
           }
         }
       }
@@ -3589,6 +3877,18 @@
         }
       }
     },
+    "HONOR (Fallback)": {
+      "comment": "core:direction.card_honor_title",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "荣耀（备用）"
+          }
+        }
+      }
+    },
     "HONOR EHDR (experimental) disabled: only remux motion photo and preserve proprietary EHDR extension as-is": {
       "comment": "core:workspace_state.plan_honor_ehdr_off",
       "extractionState": "manual",
@@ -3769,6 +4069,30 @@
         }
       }
     },
+    "HONOR → Google": {
+      "comment": "core:direction.card_honor_to_google_title",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "荣耀 → Google"
+          }
+        }
+      }
+    },
+    "HONOR → Google (JPEG)": {
+      "comment": "core:direction.preset_honor_to_google_title",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "荣耀 → Google（JPEG）"
+          }
+        }
+      }
+    },
     "HONOR → Google Live Photo converted; {p1}": {
       "comment": "core:live.honor_google_live_photo_converted",
       "extractionState": "manual",
@@ -3813,6 +4137,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "荣耀 → Google 仅支持已识别的荣耀实况 JPEG，不支持 HEIC"
+          }
+        }
+      }
+    },
+    "HONOR → Google supports recognized HONOR Motion Photo JPEG only. Static HDR is handled as an independent image, subject to inspection. HEIC is unsupported.": {
+      "comment": "core:direction.detail_honor_to_google",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "荣耀 → Google：仅支持已识别荣耀实况 JPEG；静态 HDR 独立输出单图，具体支持以照片检查结果为准；不支持 HEIC。"
           }
         }
       }
@@ -4221,6 +4557,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "图像超过 256MiB 限制"
+          }
+        }
+      }
+    },
+    "Import complete Apple Live Photos (image and companion MOV); static HDR is handled according to supported capabilities.": {
+      "comment": "core:direction.scope_to_android_files",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入完整 Apple 实况照片（图片及同位置 MOV）；静态 HDR 按实际已支持能力处理。"
           }
         }
       }
@@ -6097,6 +6445,18 @@
         }
       }
     },
+    "JPEG only": {
+      "comment": "core:direction.badge_jpeg_only",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅 JPEG"
+          }
+        }
+      }
+    },
     "JPEG quality must be between 1 and 100%": {
       "comment": "core:hdr.jpeg_quality_must_between_1_100",
       "extractionState": "manual",
@@ -6253,6 +6613,18 @@
         }
       }
     },
+    "Live Photo": {
+      "comment": "core:direction.badge_live",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实况"
+          }
+        }
+      }
+    },
     "Live Photo content identifiers match; cover from the video's timed metadata": {
       "comment": "core:pairing.live_photo_content_identifiers_match_cover",
       "extractionState": "manual",
@@ -6373,6 +6745,18 @@
         }
       }
     },
+    "Local JPEG / HEIC Motion Photos, supported HDR, and bursts; regular still photos can have capture time repaired or be exported unchanged in the next step.": {
+      "comment": "core:direction.scope_to_apple_files",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地 JPEG / HEIC 实况、受支持的 HDR 与连拍；普通静态照片可在下一步仅处理时间或原样导出。"
+          }
+        }
+      }
+    },
     "Local JPEG / HEIC motion photos, supported HDR, and bursts; regular static photos can repair capture time or export as-is in the next step. Photos library sources are checked by available original resources.": {
       "comment": "core:workspace_state.scope_to_apple",
       "extractionState": "manual",
@@ -6381,6 +6765,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "本地 JPEG / HEIC 实况、受支持的 HDR 与连拍；普通静态照片可在下一步仅处理时间或原样导出。相册来源按可用原始资源检查。"
+          }
+        }
+      }
+    },
+    "Local files only; HEIC and bursts are unsupported": {
+      "comment": "core:direction.card_android_transfer_note_files",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅本地文件；不支持 HEIC 或连拍"
+          }
+        }
+      }
+    },
+    "Local files only; no HEIC, Photos library, or bursts": {
+      "comment": "core:direction.card_android_transfer_note_library",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅本地文件；不支持 HEIC、相册或连拍"
+          }
+        }
+      }
+    },
+    "Local files or folders": {
+      "comment": "core:direction.import_files",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地文件或文件夹"
           }
         }
       }
@@ -8137,6 +8557,30 @@
         }
       }
     },
+    "Photos library output is not supported for this direction or auxiliary-video-only mode.": {
+      "comment": "core:direction.dest_photos_unavailable",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前方向或仅辅助视频模式不支持输出到系统相册。"
+          }
+        }
+      }
+    },
+    "Photos library output is not supported on this platform.": {
+      "comment": "core:direction.dest_photos_unsupported_platform",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前平台不支持输出到系统相册。"
+          }
+        }
+      }
+    },
     "Pixel buffer is truncated": {
       "comment": "core:platform.pixel_buffer_truncated",
       "extractionState": "manual",
@@ -9457,6 +9901,18 @@
         }
       }
     },
+    "Share Menu": {
+      "comment": "core:direction.dest_share",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共享菜单"
+          }
+        }
+      }
+    },
     "Share copy verification failed": {
       "comment": "core:delivery_store.share_copy_verify_failed",
       "extractionState": "manual",
@@ -9537,6 +9993,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "本轮来源发生变化，请重新检查迁移计划"
+          }
+        }
+      }
+    },
+    "Standard Directions": {
+      "comment": "core:direction.group_common",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "常用方向"
+          }
+        }
+      }
+    },
+    "Static HDR": {
+      "comment": "core:direction.badge_static_hdr",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "静态 HDR"
           }
         }
       }
@@ -9781,6 +10261,54 @@
         }
       }
     },
+    "Supported motion photos, local static HDR, and same-format HONOR/Huawei JPEG bursts → Apple. Google original-filename and Samsung SEF JPEG bursts have experimental support.": {
+      "comment": "core:direction.detail_apple",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受支持实况、静态 HDR 与荣耀/华为同格式 JPEG 连拍 → Apple；实验支持 Google 原始文件名及三星 SEF JPEG 连拍。"
+          }
+        }
+      }
+    },
+    "Supported photos → Apple (Live / HDR / Burst)": {
+      "comment": "core:direction.preset_apple_title",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受支持照片 → Apple（实况 / HDR / 连拍）"
+          }
+        }
+      }
+    },
+    "Supports recognized HONOR Motion Photo and static HDR JPEG → Google only (HONOR EHDR to Ultra HDR is experimental and off by default); import from local files, HEIC is unsupported.": {
+      "comment": "core:direction.scope_honor_to_google_files",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅支持已识别的荣耀实况与静态 HDR JPEG → Google（荣耀 EHDR 转 Ultra HDR 为实验功能，默认关闭）；从本地文件导入，不支持 HEIC。"
+          }
+        }
+      }
+    },
+    "Supports verified Google Motion Photo JPEG → HONOR only; import from local files, HEIC is unsupported.": {
+      "comment": "core:direction.scope_android_to_android_files",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅支持已验证的 Google Motion Photo JPEG → 荣耀；从本地文件导入，不支持 HEIC。"
+          }
+        }
+      }
+    },
     "Synthetic time generated from frozen baseline and original filename order; not real capture time.": {
       "comment": "core:workspace_state.time_synthetic",
       "extractionState": "manual",
@@ -9789,6 +10317,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "按冻结基准与原文件名顺序生成合成时间，非真实拍摄时间。"
+          }
+        }
+      }
+    },
+    "System Photos library": {
+      "comment": "core:direction.import_photos_library",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统照片图库"
+          }
+        }
+      }
+    },
+    "System Photos library is not supported on this platform.": {
+      "comment": "core:direction.import_library_unsupported_platform",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前平台不支持系统照片图库。"
+          }
+        }
+      }
+    },
+    "System Share menu is not supported for this direction.": {
+      "comment": "core:direction.dest_share_unavailable",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前方向不支持系统共享菜单。"
+          }
+        }
+      }
+    },
+    "System Share menu is not supported on this platform.": {
+      "comment": "core:direction.dest_share_unsupported_platform",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前平台不支持系统共享菜单。"
           }
         }
       }
@@ -13069,6 +13645,18 @@
         }
       }
     },
+    "This direction supports local original JPEG files only": {
+      "comment": "core:direction.import_library_jpeg_only",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前方向只支持本地原始 JPEG"
+          }
+        }
+      }
+    },
     "This image format is not supported for writing.": {
       "comment": "core:photo_time.unsupported_write_format",
       "extractionState": "manual",
@@ -14089,6 +14677,18 @@
         }
       }
     },
+    "Verified primary transfer routes": {
+      "comment": "core:direction.group_common_subtitle",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已验证的主要迁移路线"
+          }
+        }
+      }
+    },
     "Verified result already exists; not treated as a new conversion": {
       "comment": "core:workspace_state.plan_already_converted",
       "extractionState": "manual",
@@ -14829,6 +15429,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "{title}：新增 {p1} · 复用 {p2} · 跳过 {p3} · 失败 {p4} · {state}"
+          }
+        }
+      }
+    },
+    "{title}; {formats}. Local static HDR is handled independently, subject to inspection.": {
+      "comment": "core:direction.detail_to_android",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{title}；{formats}。本地静态 HDR 独立处理，具体支持以照片检查结果为准。"
           }
         }
       }

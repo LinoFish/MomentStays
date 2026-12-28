@@ -26,6 +26,7 @@ pub mod contracts;
 pub mod decisions;
 mod delivery;
 pub mod delivery_store;
+pub mod direction_catalog;
 pub mod export;
 mod folder_export;
 pub mod hdr;

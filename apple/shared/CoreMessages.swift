@@ -1253,6 +1253,57 @@ delivery.unknown_action	Unknown delivery action	未知交付操作
 delivery_store.import_record_exists_retry_album	This photo already has a library import record; retry linking it to the album	此照片已有入库记录，可重试关联相册
 delivery_store.no_shareable_files	No files available to share	没有可共享的文件
 workspace_state.original_album_delivery	Original album import: {p1}	原片入册：{p1}
+direction.group_common	Standard Directions	常用方向
+direction.group_common_subtitle	Verified primary transfer routes	已验证的主要迁移路线
+direction.group_apple_to_android	Apple to Android	苹果到安卓
+direction.group_apple_to_android_subtitle	Apple Live Photos · Static HDR · No bursts	Apple 实况 · 静态 HDR · 不支持连拍
+direction.group_android_to_android	Android to Android	安卓到安卓
+direction.group_android_to_android_subtitle	Directional JPEG route only	仅支持定向 JPEG 路线
+direction.preset_apple_title	Supported photos → Apple (Live / HDR / Burst)	受支持照片 → Apple（实况 / HDR / 连拍）
+direction.preset_google_title	Apple Live Photos → Google / General	苹果实况 → Google / 通用
+direction.preset_xiaomi_title	Apple Live Photos → Xiaomi	苹果实况 → 小米
+direction.preset_samsung_title	Apple Live Photos → Samsung	苹果实况 → 三星
+direction.preset_huawei_title	Apple Live Photos → Huawei	苹果实况 → 华为
+direction.preset_honor_title	Apple Live Photos → HONOR (Fallback)	苹果实况 → 荣耀（备用）
+direction.preset_oppo_title	Apple Live Photos → OPPO	苹果实况 → OPPO
+direction.preset_vivo_title	Apple Live Photos → vivo V2	苹果实况 → vivo V2
+direction.preset_google_to_honor_title	Google → HONOR (JPEG)	Google → 荣耀（JPEG）
+direction.preset_honor_to_google_title	HONOR → Google (JPEG)	荣耀 → Google（JPEG）
+direction.card_apple_title	Android → Apple	安卓 → Apple
+direction.card_google_title	Google / General	Google / 通用
+direction.card_honor_title	HONOR (Fallback)	荣耀（备用）
+direction.card_google_to_honor_title	Google → HONOR	Google → 荣耀
+direction.card_honor_to_google_title	HONOR → Google	荣耀 → Google
+direction.card_apple_note	Android Motion Photos, static HDR, and HONOR/Huawei JPEG bursts	安卓实况、静态 HDR 与荣耀/华为 JPEG 连拍
+direction.card_android_transfer_note_library	Local files only; no HEIC, Photos library, or bursts	仅本地文件；不支持 HEIC、相册或连拍
+direction.card_android_transfer_note_files	Local files only; HEIC and bursts are unsupported	仅本地文件；不支持 HEIC 或连拍
+direction.detail_apple	Supported motion photos, local static HDR, and same-format HONOR/Huawei JPEG bursts → Apple. Google original-filename and Samsung SEF JPEG bursts have experimental support.	受支持实况、静态 HDR 与荣耀/华为同格式 JPEG 连拍 → Apple；实验支持 Google 原始文件名及三星 SEF JPEG 连拍。
+direction.detail_google_to_honor	Google → HONOR supports the verified Google Motion Photo JPEG route only, not HEIC. The only Android transfer routes are this one and HONOR → Google.	Google → 荣耀：仅支持已验证的 Google Motion Photo JPEG；不支持 HEIC。安卓互转仅此方向和荣耀 → Google。
+direction.detail_honor_to_google	HONOR → Google supports recognized HONOR Motion Photo JPEG only. Static HDR is handled as an independent image, subject to inspection. HEIC is unsupported.	荣耀 → Google：仅支持已识别荣耀实况 JPEG；静态 HDR 独立输出单图，具体支持以照片检查结果为准；不支持 HEIC。
+direction.detail_to_android	{title}; {formats}. Local static HDR is handled independently, subject to inspection.	{title}；{formats}。本地静态 HDR 独立处理，具体支持以照片检查结果为准。
+direction.badge_live	Live Photo	实况
+direction.badge_static_hdr	Static HDR	静态 HDR
+direction.badge_burst	Burst	连拍
+direction.badge_exp_ehdr	Exp. EHDR	实验 EHDR
+direction.badge_jpeg_only	JPEG only	仅 JPEG
+direction.badge_experimental	Experimental	实验
+direction.import_files	Local files or folders	本地文件或文件夹
+direction.import_photos_library	System Photos library	系统照片图库
+direction.import_library_unsupported_platform	System Photos library is not supported on this platform.	当前平台不支持系统照片图库。
+direction.import_library_jpeg_only	This direction supports local original JPEG files only	当前方向只支持本地原始 JPEG
+direction.dest_photos	Album	相册
+direction.dest_folder	Folder	文件夹
+direction.dest_folder_and_photos	Album and Folder	相册和文件夹
+direction.dest_share	Share Menu	共享菜单
+direction.dest_folder_and_share	Folder and Share Menu	文件夹和共享菜单
+direction.dest_photos_unsupported_platform	Photos library output is not supported on this platform.	当前平台不支持输出到系统相册。
+direction.dest_photos_unavailable	Photos library output is not supported for this direction or auxiliary-video-only mode.	当前方向或仅辅助视频模式不支持输出到系统相册。
+direction.dest_share_unsupported_platform	System Share menu is not supported on this platform.	当前平台不支持系统共享菜单。
+direction.dest_share_unavailable	System Share menu is not supported for this direction.	当前方向不支持系统共享菜单。
+direction.scope_to_apple_files	Local JPEG / HEIC Motion Photos, supported HDR, and bursts; regular still photos can have capture time repaired or be exported unchanged in the next step.	本地 JPEG / HEIC 实况、受支持的 HDR 与连拍；普通静态照片可在下一步仅处理时间或原样导出。
+direction.scope_to_android_files	Import complete Apple Live Photos (image and companion MOV); static HDR is handled according to supported capabilities.	导入完整 Apple 实况照片（图片及同位置 MOV）；静态 HDR 按实际已支持能力处理。
+direction.scope_android_to_android_files	Supports verified Google Motion Photo JPEG → HONOR only; import from local files, HEIC is unsupported.	仅支持已验证的 Google Motion Photo JPEG → 荣耀；从本地文件导入，不支持 HEIC。
+direction.scope_honor_to_google_files	Supports recognized HONOR Motion Photo and static HDR JPEG → Google only (HONOR EHDR to Ultra HDR is experimental and off by default); import from local files, HEIC is unsupported.	仅支持已识别的荣耀实况与静态 HDR JPEG → Google（荣耀 EHDR 转 Ultra HDR 为实验功能，默认关闭）；从本地文件导入，不支持 HEIC。
 join.newline	{first}\n{rest}	{first}\n{rest}
 join.semicolon	{first}; {rest}	{first}；{rest}
 join.middle_dot	{first} · {rest}	{first} · {rest}

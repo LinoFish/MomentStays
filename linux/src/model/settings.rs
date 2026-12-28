@@ -4,9 +4,19 @@
 //! `ConversionSettings.options`.
 
 use momentstays_core::engine::decisions::settings as core_settings;
+use momentstays_core::engine::direction_catalog::{
+    self as core_catalog, DirectionCatalog, PlatformCapabilities,
+};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+/// Shared `DirectionCatalog` pruned for Linux (`photos_library: false`, `system_share: false`).
+pub fn linux_direction_catalog() -> &'static DirectionCatalog {
+    static CATALOG: OnceLock<DirectionCatalog> = OnceLock::new();
+    CATALOG.get_or_init(|| DirectionCatalog::for_platform(PlatformCapabilities::linux()))
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Direction {
@@ -102,7 +112,9 @@ impl Preset {
         Preset::GoogleToHonor,
         Preset::HonorToGoogle,
     ];
+    #[cfg(test)]
     pub const COMMON: [Preset; 2] = [Preset::Apple, Preset::HonorToGoogle];
+    #[cfg(test)]
     pub const APPLE_TO_ANDROID: [Preset; 7] = [
         Preset::Android(Vendor::Google),
         Preset::Android(Vendor::Xiaomi),
@@ -113,7 +125,22 @@ impl Preset {
         Preset::Android(Vendor::Vivo),
     ];
     pub fn is_experimental(self) -> bool {
-        !matches!(self, Preset::Apple | Preset::HonorToGoogle)
+        core_catalog::is_experimental_preset(self.key())
+    }
+    pub fn from_key(key: &str) -> Option<Preset> {
+        match key {
+            "apple" => Some(Preset::Apple),
+            "google" => Some(Preset::Android(Vendor::Google)),
+            "xiaomi" => Some(Preset::Android(Vendor::Xiaomi)),
+            "samsung" => Some(Preset::Android(Vendor::Samsung)),
+            "huawei" => Some(Preset::Android(Vendor::Huawei)),
+            "honor" => Some(Preset::Android(Vendor::Honor)),
+            "oppo" => Some(Preset::Android(Vendor::Oppo)),
+            "vivo" => Some(Preset::Android(Vendor::Vivo)),
+            "googleToHonor" => Some(Preset::GoogleToHonor),
+            "honorToGoogle" => Some(Preset::HonorToGoogle),
+            _ => None,
+        }
     }
     pub fn direction(self) -> Direction {
         match self {

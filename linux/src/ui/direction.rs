@@ -3,10 +3,11 @@
 //! "Show experimental directions" section for Apple → Android & Google → HONOR.
 
 use super::Shared;
-use crate::i18n::gettext;
+use crate::i18n::{core_text, gettext};
 use crate::model::flow::Step;
-use crate::model::settings::{Preset, Vendor};
+use crate::model::settings::{linux_direction_catalog, Preset};
 use adw::prelude::*;
+use momentstays_core::engine::direction_catalog::DirectionEntry;
 
 pub struct DirectionCanvas {
     pub root: gtk::ScrolledWindow,
@@ -14,6 +15,12 @@ pub struct DirectionCanvas {
     experimental_hidden_note: gtk::Label,
     experimental_revealer: gtk::Revealer,
     cards: Vec<(Preset, gtk::Button, gtk::Image, gtk::Box)>,
+}
+
+fn catalog_entry(p: Preset) -> &'static DirectionEntry {
+    linux_direction_catalog()
+        .entry(p.key())
+        .expect("preset in core direction catalog")
 }
 
 pub fn direction_icon(p: Preset) -> &'static str {
@@ -25,78 +32,24 @@ pub fn direction_icon(p: Preset) -> &'static str {
 }
 
 pub fn card_title(p: Preset) -> String {
-    match p {
-        Preset::Apple => gettext("Android → Apple"),
-        Preset::Android(Vendor::Google) => gettext("Google / General"),
-        Preset::Android(v) => vendor_title(v),
-        Preset::GoogleToHonor => gettext("Google → HONOR"),
-        Preset::HonorToGoogle => gettext("HONOR → Google"),
-    }
-}
-
-pub fn vendor_title(v: Vendor) -> String {
-    match v {
-        Vendor::Google => gettext("Google / General"),
-        Vendor::Xiaomi => gettext("Xiaomi"),
-        Vendor::Samsung => gettext("Samsung"),
-        Vendor::Huawei => gettext("Huawei"),
-        Vendor::Honor => gettext("HONOR (Fallback)"),
-        Vendor::Oppo => "OPPO".into(),
-        Vendor::Vivo => "vivo V2".into(),
-    }
+    core_text(&catalog_entry(p).card_title)
 }
 
 /// macOS `MigrationTargetPreset.title`.
 pub fn preset_title(p: Preset) -> String {
-    match p {
-        Preset::Apple => gettext("Supported photos → Apple (Live / HDR / Burst)"),
-        Preset::Android(v) => format!("{}{}", gettext("Apple Live Photos → "), vendor_title(v)),
-        Preset::GoogleToHonor => gettext("Google → HONOR (JPEG)"),
-        Preset::HonorToGoogle => gettext("HONOR → Google (JPEG)"),
-    }
+    core_text(&catalog_entry(p).title)
 }
 
 fn card_badges(p: Preset) -> Vec<(String, bool)> {
-    match p {
-        Preset::Apple => vec![
-            (gettext("Live"), false),
-            (gettext("Static HDR"), false),
-            (gettext("Burst"), false),
-            (gettext("Exp. EHDR"), true),
-        ],
-        Preset::HonorToGoogle => vec![
-            (gettext("Live"), false),
-            (gettext("Static HDR"), false),
-            (gettext("JPEG Only"), false),
-            (gettext("Exp. EHDR"), true),
-        ],
-        Preset::GoogleToHonor => vec![
-            (gettext("Experimental"), true),
-            (gettext("Live"), false),
-            (gettext("JPEG Only"), false),
-        ],
-        Preset::Android(v) => vec![
-            (gettext("Experimental"), true),
-            (
-                if v.supports_heic() {
-                    "JPEG / HEIC".into()
-                } else {
-                    "JPEG".into()
-                },
-                false,
-            ),
-        ],
-    }
+    catalog_entry(p)
+        .badges
+        .iter()
+        .map(|b| (core_text(&b.title), b.muted))
+        .collect()
 }
 
 fn card_note(p: Preset) -> String {
-    match p {
-        Preset::Apple => gettext("Android Motion Photos, static HDR, and HONOR/Huawei JPEG bursts"),
-        Preset::HonorToGoogle | Preset::GoogleToHonor => {
-            gettext("Local files only; HEIC and bursts are unsupported")
-        }
-        Preset::Android(_) => gettext("Apple Live Photos · Static HDR · Bursts unsupported"),
-    }
+    core_text(&catalog_entry(p).card_note)
 }
 
 fn label(text: &str, classes: &[&str]) -> gtk::Label {
@@ -259,16 +212,24 @@ impl DirectionCanvas {
         content.append(&banner_card);
 
         let mut cards = Vec::new();
+        let catalog = linux_direction_catalog();
 
-        // Common Directions (Android → Apple, HONOR → Google).
-        let common_group = gtk::Box::new(gtk::Orientation::Vertical, 10);
-        common_group.append(&section_header(
-            &gettext("Common Directions"),
-            false,
-            &gettext("Verified primary migration routes"),
-        ));
-        common_group.append(&make_cards(&Preset::COMMON, &mut cards));
-        content.append(&common_group);
+        // Common Directions (driven by core DirectionCatalog).
+        for group in catalog.groups.iter().filter(|g| !g.is_experimental) {
+            let section = gtk::Box::new(gtk::Orientation::Vertical, 10);
+            section.append(&section_header(
+                &core_text(&group.title),
+                false,
+                &core_text(&group.subtitle),
+            ));
+            let presets: Vec<Preset> = group
+                .direction_ids
+                .iter()
+                .filter_map(|id| Preset::from_key(id))
+                .collect();
+            section.append(&make_cards(&presets, &mut cards));
+            content.append(&section);
+        }
 
         content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
 
@@ -302,23 +263,21 @@ impl DirectionCanvas {
         exp_group.append(&experimental_hidden_note);
 
         let exp_body = gtk::Box::new(gtk::Orientation::Vertical, 18);
-        let apple_to_android = gtk::Box::new(gtk::Orientation::Vertical, 10);
-        apple_to_android.append(&section_header(
-            &gettext("Apple to Android"),
-            true,
-            &gettext("Apple Live Photos · Static HDR · Bursts unsupported"),
-        ));
-        apple_to_android.append(&make_cards(&Preset::APPLE_TO_ANDROID, &mut cards));
-        exp_body.append(&apple_to_android);
-
-        let android_to_android = gtk::Box::new(gtk::Orientation::Vertical, 10);
-        android_to_android.append(&section_header(
-            &gettext("Android to Android"),
-            true,
-            &gettext("Targeted JPEG route only"),
-        ));
-        android_to_android.append(&make_cards(&[Preset::GoogleToHonor], &mut cards));
-        exp_body.append(&android_to_android);
+        for group in catalog.groups.iter().filter(|g| g.is_experimental) {
+            let section = gtk::Box::new(gtk::Orientation::Vertical, 10);
+            section.append(&section_header(
+                &core_text(&group.title),
+                true,
+                &core_text(&group.subtitle),
+            ));
+            let presets: Vec<Preset> = group
+                .direction_ids
+                .iter()
+                .filter_map(|id| Preset::from_key(id))
+                .collect();
+            section.append(&make_cards(&presets, &mut cards));
+            exp_body.append(&section);
+        }
 
         let experimental_revealer = gtk::Revealer::builder()
             .child(&exp_body)

@@ -549,14 +549,14 @@ pub fn launch_validate(target_ids: &[String], changed_ids: &[String]) -> Result<
     }
 }
 
-/// Linux-accurate local-file import scope description (omits Apple Photos library).
+/// Linux-accurate local-file import scope description from `core`'s
+/// `DirectionCatalog` with `PlatformCapabilities::linux()`.
 pub fn import_scope_description(direction: Direction) -> String {
-    match direction {
-        Direction::ToApple => gettext("Local JPEG/HEIC motion photos, supported HDR, and bursts. Ordinary stills can be processed for dates only or exported unchanged in the next step."),
-        Direction::ToAndroid => gettext("Import complete Apple Live Photos (image and adjacent MOV). Static HDR follows the supported processing path."),
-        Direction::AndroidToAndroid => gettext("Verified Google Motion Photo JPEG → HONOR only, from local files. HEIC is unsupported."),
-        Direction::HonorToGoogle => gettext("Recognized HONOR Motion Photo JPEG → Google only, from local files. HEIC is unsupported."),
-    }
+    let text = momentstays_core::engine::direction_catalog::import_scope_description(
+        direction.engine(),
+        momentstays_core::engine::direction_catalog::PlatformCapabilities::linux(),
+    );
+    crate::i18n::core_text(text)
 }
 
 #[cfg(test)]

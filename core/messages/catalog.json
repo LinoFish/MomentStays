@@ -6154,6 +6154,261 @@
    "code": "workspace_state.original_album_delivery",
    "zh": "原片入册：{p1}",
    "en": "Original album import: {p1}"
+  },
+  {
+   "code": "direction.group_common",
+   "zh": "常用方向",
+   "en": "Standard Directions"
+  },
+  {
+   "code": "direction.group_common_subtitle",
+   "zh": "已验证的主要迁移路线",
+   "en": "Verified primary transfer routes"
+  },
+  {
+   "code": "direction.group_apple_to_android",
+   "zh": "苹果到安卓",
+   "en": "Apple to Android"
+  },
+  {
+   "code": "direction.group_apple_to_android_subtitle",
+   "zh": "Apple 实况 · 静态 HDR · 不支持连拍",
+   "en": "Apple Live Photos · Static HDR · No bursts"
+  },
+  {
+   "code": "direction.group_android_to_android",
+   "zh": "安卓到安卓",
+   "en": "Android to Android"
+  },
+  {
+   "code": "direction.group_android_to_android_subtitle",
+   "zh": "仅支持定向 JPEG 路线",
+   "en": "Directional JPEG route only"
+  },
+  {
+   "code": "direction.preset_apple_title",
+   "zh": "受支持照片 → Apple（实况 / HDR / 连拍）",
+   "en": "Supported photos → Apple (Live / HDR / Burst)"
+  },
+  {
+   "code": "direction.preset_google_title",
+   "zh": "苹果实况 → Google / 通用",
+   "en": "Apple Live Photos → Google / General"
+  },
+  {
+   "code": "direction.preset_xiaomi_title",
+   "zh": "苹果实况 → 小米",
+   "en": "Apple Live Photos → Xiaomi"
+  },
+  {
+   "code": "direction.preset_samsung_title",
+   "zh": "苹果实况 → 三星",
+   "en": "Apple Live Photos → Samsung"
+  },
+  {
+   "code": "direction.preset_huawei_title",
+   "zh": "苹果实况 → 华为",
+   "en": "Apple Live Photos → Huawei"
+  },
+  {
+   "code": "direction.preset_honor_title",
+   "zh": "苹果实况 → 荣耀（备用）",
+   "en": "Apple Live Photos → HONOR (Fallback)"
+  },
+  {
+   "code": "direction.preset_oppo_title",
+   "zh": "苹果实况 → OPPO",
+   "en": "Apple Live Photos → OPPO"
+  },
+  {
+   "code": "direction.preset_vivo_title",
+   "zh": "苹果实况 → vivo V2",
+   "en": "Apple Live Photos → vivo V2"
+  },
+  {
+   "code": "direction.preset_google_to_honor_title",
+   "zh": "Google → 荣耀（JPEG）",
+   "en": "Google → HONOR (JPEG)"
+  },
+  {
+   "code": "direction.preset_honor_to_google_title",
+   "zh": "荣耀 → Google（JPEG）",
+   "en": "HONOR → Google (JPEG)"
+  },
+  {
+   "code": "direction.card_apple_title",
+   "zh": "安卓 → Apple",
+   "en": "Android → Apple"
+  },
+  {
+   "code": "direction.card_google_title",
+   "zh": "Google / 通用",
+   "en": "Google / General"
+  },
+  {
+   "code": "direction.card_honor_title",
+   "zh": "荣耀（备用）",
+   "en": "HONOR (Fallback)"
+  },
+  {
+   "code": "direction.card_google_to_honor_title",
+   "zh": "Google → 荣耀",
+   "en": "Google → HONOR"
+  },
+  {
+   "code": "direction.card_honor_to_google_title",
+   "zh": "荣耀 → Google",
+   "en": "HONOR → Google"
+  },
+  {
+   "code": "direction.card_apple_note",
+   "zh": "安卓实况、静态 HDR 与荣耀/华为 JPEG 连拍",
+   "en": "Android Motion Photos, static HDR, and HONOR/Huawei JPEG bursts"
+  },
+  {
+   "code": "direction.card_android_transfer_note_library",
+   "zh": "仅本地文件；不支持 HEIC、相册或连拍",
+   "en": "Local files only; no HEIC, Photos library, or bursts"
+  },
+  {
+   "code": "direction.card_android_transfer_note_files",
+   "zh": "仅本地文件；不支持 HEIC 或连拍",
+   "en": "Local files only; HEIC and bursts are unsupported"
+  },
+  {
+   "code": "direction.detail_apple",
+   "zh": "受支持实况、静态 HDR 与荣耀/华为同格式 JPEG 连拍 → Apple；实验支持 Google 原始文件名及三星 SEF JPEG 连拍。",
+   "en": "Supported motion photos, local static HDR, and same-format HONOR/Huawei JPEG bursts → Apple. Google original-filename and Samsung SEF JPEG bursts have experimental support."
+  },
+  {
+   "code": "direction.detail_google_to_honor",
+   "zh": "Google → 荣耀：仅支持已验证的 Google Motion Photo JPEG；不支持 HEIC。安卓互转仅此方向和荣耀 → Google。",
+   "en": "Google → HONOR supports the verified Google Motion Photo JPEG route only, not HEIC. The only Android transfer routes are this one and HONOR → Google."
+  },
+  {
+   "code": "direction.detail_honor_to_google",
+   "zh": "荣耀 → Google：仅支持已识别荣耀实况 JPEG；静态 HDR 独立输出单图，具体支持以照片检查结果为准；不支持 HEIC。",
+   "en": "HONOR → Google supports recognized HONOR Motion Photo JPEG only. Static HDR is handled as an independent image, subject to inspection. HEIC is unsupported."
+  },
+  {
+   "code": "direction.detail_to_android",
+   "zh": "{title}；{formats}。本地静态 HDR 独立处理，具体支持以照片检查结果为准。",
+   "en": "{title}; {formats}. Local static HDR is handled independently, subject to inspection."
+  },
+  {
+   "code": "direction.badge_live",
+   "zh": "实况",
+   "en": "Live Photo"
+  },
+  {
+   "code": "direction.badge_static_hdr",
+   "zh": "静态 HDR",
+   "en": "Static HDR"
+  },
+  {
+   "code": "direction.badge_burst",
+   "zh": "连拍",
+   "en": "Burst"
+  },
+  {
+   "code": "direction.badge_exp_ehdr",
+   "zh": "实验 EHDR",
+   "en": "Exp. EHDR"
+  },
+  {
+   "code": "direction.badge_jpeg_only",
+   "zh": "仅 JPEG",
+   "en": "JPEG only"
+  },
+  {
+   "code": "direction.badge_experimental",
+   "zh": "实验",
+   "en": "Experimental"
+  },
+  {
+   "code": "direction.import_files",
+   "zh": "本地文件或文件夹",
+   "en": "Local files or folders"
+  },
+  {
+   "code": "direction.import_photos_library",
+   "zh": "系统照片图库",
+   "en": "System Photos library"
+  },
+  {
+   "code": "direction.import_library_unsupported_platform",
+   "zh": "当前平台不支持系统照片图库。",
+   "en": "System Photos library is not supported on this platform."
+  },
+  {
+   "code": "direction.import_library_jpeg_only",
+   "zh": "当前方向只支持本地原始 JPEG",
+   "en": "This direction supports local original JPEG files only"
+  },
+  {
+   "code": "direction.dest_photos",
+   "zh": "相册",
+   "en": "Album"
+  },
+  {
+   "code": "direction.dest_folder",
+   "zh": "文件夹",
+   "en": "Folder"
+  },
+  {
+   "code": "direction.dest_folder_and_photos",
+   "zh": "相册和文件夹",
+   "en": "Album and Folder"
+  },
+  {
+   "code": "direction.dest_share",
+   "zh": "共享菜单",
+   "en": "Share Menu"
+  },
+  {
+   "code": "direction.dest_folder_and_share",
+   "zh": "文件夹和共享菜单",
+   "en": "Folder and Share Menu"
+  },
+  {
+   "code": "direction.dest_photos_unsupported_platform",
+   "zh": "当前平台不支持输出到系统相册。",
+   "en": "Photos library output is not supported on this platform."
+  },
+  {
+   "code": "direction.dest_photos_unavailable",
+   "zh": "当前方向或仅辅助视频模式不支持输出到系统相册。",
+   "en": "Photos library output is not supported for this direction or auxiliary-video-only mode."
+  },
+  {
+   "code": "direction.dest_share_unsupported_platform",
+   "zh": "当前平台不支持系统共享菜单。",
+   "en": "System Share menu is not supported on this platform."
+  },
+  {
+   "code": "direction.dest_share_unavailable",
+   "zh": "当前方向不支持系统共享菜单。",
+   "en": "System Share menu is not supported for this direction."
+  },
+  {
+   "code": "direction.scope_to_apple_files",
+   "zh": "本地 JPEG / HEIC 实况、受支持的 HDR 与连拍；普通静态照片可在下一步仅处理时间或原样导出。",
+   "en": "Local JPEG / HEIC Motion Photos, supported HDR, and bursts; regular still photos can have capture time repaired or be exported unchanged in the next step."
+  },
+  {
+   "code": "direction.scope_to_android_files",
+   "zh": "导入完整 Apple 实况照片（图片及同位置 MOV）；静态 HDR 按实际已支持能力处理。",
+   "en": "Import complete Apple Live Photos (image and companion MOV); static HDR is handled according to supported capabilities."
+  },
+  {
+   "code": "direction.scope_android_to_android_files",
+   "zh": "仅支持已验证的 Google Motion Photo JPEG → 荣耀；从本地文件导入，不支持 HEIC。",
+   "en": "Supports verified Google Motion Photo JPEG → HONOR only; import from local files, HEIC is unsupported."
+  },
+  {
+   "code": "direction.scope_honor_to_google_files",
+   "zh": "仅支持已识别的荣耀实况与静态 HDR JPEG → Google（荣耀 EHDR 转 Ultra HDR 为实验功能，默认关闭）；从本地文件导入，不支持 HEIC。",
+   "en": "Supports recognized HONOR Motion Photo and static HDR JPEG → Google only (HONOR EHDR to Ultra HDR is experimental and off by default); import from local files, HEIC is unsupported."
   }
  ],
  "joins": [
