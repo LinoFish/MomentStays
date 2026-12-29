@@ -324,6 +324,17 @@ pub fn sorted(v: &Value) -> Value {
 }
 
 fn write_atomic_bytes(text: &[u8], path: &Path) -> Result<()> {
+    write_atomic_bytes_observed(text, path, false).map(|_| ())
+}
+
+/// When requested, return the identity of the actual file we published, using
+/// its still-open descriptor so a concurrent replacement cannot stamp our data
+/// with the other writer's identity.
+fn write_atomic_bytes_observed(
+    text: &[u8],
+    path: &Path,
+    observe: bool,
+) -> Result<Option<identity::SourceVersion>> {
     static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
@@ -338,10 +349,15 @@ fn write_atomic_bytes(text: &[u8], path: &Path) -> Result<()> {
         std::process::id()
     ));
     write(&tmp, text)?;
+    let file = observe.then(|| std::fs::File::open(&tmp).ok()).flatten();
     std::fs::rename(&tmp, path).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
         io_error(path, e)
-    })
+    })?;
+    Ok(file
+        .and_then(|f| f.metadata().ok())
+        .as_ref()
+        .map(identity::SourceVersion::from_metadata))
 }
 
 /// Write pretty, key-sorted JSON atomically (Swift `NativeBatch.json`),
@@ -364,6 +380,14 @@ pub fn write_json(value: &Value, path: &Path) -> Result<()> {
 pub(crate) fn write_json_compact<T: serde::Serialize>(value: &T, path: &Path) -> Result<()> {
     let text = serde_json::to_vec(value).map_err(|e| Error::new(format!("JSON 编码失败：{e}")))?;
     write_atomic_bytes(&text, path)
+}
+
+pub(crate) fn write_json_compact_observed<T: serde::Serialize>(
+    value: &T,
+    path: &Path,
+) -> Result<Option<identity::SourceVersion>> {
+    let text = serde_json::to_vec(value).map_err(|e| Error::new(format!("JSON 编码失败：{e}")))?;
+    write_atomic_bytes_observed(&text, path, cfg!(unix))
 }
 
 /// Numeric-tolerant JSON equality, like `NSDictionary.isEqual`: numbers

@@ -18,16 +18,20 @@ impl SourceVersion {
         if (dir && !m.is_dir()) || (!dir && !m.is_file()) {
             return None;
         }
+        Some(Self::from_metadata(&m))
+    }
+
+    pub(crate) fn from_metadata(m: &std::fs::Metadata) -> Self {
         #[cfg(unix)]
         {
             use std::os::unix::fs::MetadataExt;
-            Some(SourceVersion {
+            SourceVersion {
                 device: m.dev(),
                 inode: m.ino(),
                 size: m.size(),
                 modified_ns: m.mtime() as i128 * 1_000_000_000 + m.mtime_nsec() as i128,
                 changed_ns: m.ctime() as i128 * 1_000_000_000 + m.ctime_nsec() as i128,
-            })
+            }
         }
         #[cfg(not(unix))]
         {
@@ -36,13 +40,13 @@ impl SourceVersion {
                     .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                     .map_or(0, |d| d.as_nanos() as i128)
             };
-            Some(SourceVersion {
+            SourceVersion {
                 device: 0,
                 inode: 0,
                 size: m.len(),
                 modified_ns: ns(m.modified()),
                 changed_ns: ns(m.created()),
-            })
+            }
         }
     }
     pub fn read(path: &Path) -> Option<Self> {

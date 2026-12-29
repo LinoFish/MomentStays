@@ -22,15 +22,22 @@ final class MacPlatformServices: NSObject {
     private var consumingMigration = false
     private var pendingSources: [URL] = []
     private var sessionTask: DeliveryTask?
+    private var historySelection: DeliveryTaskSummary?
     private var lastTask: DeliveryTask? {
         didSet {
             if let task = lastTask, task.recordHistory == false {
                 if let prior = sessionTask, prior.id != task.id { deliveryStore.removeTransientTask(prior) }
                 sessionTask = task
             }
-            model.recentOutput = lastTask.map { URL(fileURLWithPath:$0.output) }
-            model.resultExportAvailable = lastTask?.results.isEmpty == false || deliveryStore.tasks().contains { !$0.results.isEmpty }
+            refreshRecentAvailability()
         }
+    }
+
+    private func refreshRecentAvailability(_ summaries: [DeliveryTaskSummary]? = nil) {
+        let output = lastTask?.output ?? historySelection?.output
+        model.recentOutput = output.map { URL(fileURLWithPath: $0) }
+        model.resultExportAvailable = lastTask?.results.isEmpty == false || sessionTask?.results.isEmpty == false
+            || (summaries ?? deliveryStore.summaries()).contains { $0.hasResults }
     }
     private var origins: [String: LibraryOrigin] = [:]
     private var monitoredScope: LibraryScope?
@@ -86,12 +93,11 @@ final class MacPlatformServices: NSObject {
         }.store(in:&subscriptions)
         if loadRecentTasks {
             DispatchQueue.global(qos: .utility).async { [deliveryStore] in deliveryStore.reclaimExpiredScratch() }
-            let tasks = deliveryStore.tasks()
-            lastTask = tasks.first(where: { $0.hasRecord })
-            model.recentOutput = lastTask.map { URL(fileURLWithPath: $0.output) }
-            model.resultExportAvailable = tasks.contains { !$0.results.isEmpty }
-            model.recentTasksAvailable = lastTask != nil
-            model.shareReady = lastTask?.canShare == true
+            let summaries = deliveryStore.summaries()
+            historySelection = summaries.first { $0.hasRecord }
+            refreshRecentAvailability(summaries)
+            model.recentTasksAvailable = historySelection != nil
+            model.shareReady = historySelection?.canShare == true
         }
         model.presentExistingOutput = { [weak self] source, target, reply in
             guard let self = self else { reply(.cancel); return }
@@ -347,9 +353,17 @@ final class MacPlatformServices: NSObject {
         })
     }
 
+    private func latestExportableTask() -> DeliveryTask? {
+        if let task = lastTask, !task.results.isEmpty { return task }
+        for summary in recentTasks() where summary.hasResults {
+            if let task = taskDetail(summary.id), !task.results.isEmpty { return task }
+        }
+        return nil
+    }
+
     func exportResults(_ selected: DeliveryTask? = nil) {
         guard !model.isBusy, !model.sharing, let window = window, window.attachedSheet == nil,
-              let task = selected ?? (lastTask?.results.isEmpty == false ? lastTask : deliveryStore.tasks().first { !$0.results.isEmpty }), !task.results.isEmpty else { return }
+              let task = selected ?? latestExportableTask(), !task.results.isEmpty else { return }
         let panel = NSOpenPanel(); panel.title = AppText.text("导出完整转换结果"); panel.prompt = AppText.text("导出到此位置")
         panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.canCreateDirectories = true
         panel.beginSheetModal(for:window) { [weak self] response in
@@ -414,7 +428,7 @@ final class MacPlatformServices: NSObject {
     }
 
     func shareResults() {
-        guard let task = lastTask, task.canShare else { return }
+        guard let task = lastTask ?? historySelection.flatMap({ taskDetail($0.id) }), task.canShare else { return }
         shareTask(task, retry:true)
     }
 
@@ -657,10 +671,15 @@ final class MacPlatformServices: NSObject {
         model.endMonitoredBatch()
     }
 
-    private func recentTasks() -> [DeliveryTask] {
-        let stored = deliveryStore.tasks()
-        let tasks = stored + (sessionTask.map { [$0] } ?? [])
-        return tasks.filter { $0.hasRecord }.sorted { $0.created > $1.created }
+    private func recentTasks() -> [DeliveryTaskSummary] {
+        var summaries = deliveryStore.summaries()
+        if let task = sessionTask, let summary = DeliveryStore.summary(for: task) { summaries.append(summary) }
+        return summaries.filter { $0.hasRecord }.sorted { $0.created > $1.created }
+    }
+
+    private func taskDetail(_ id: String) -> DeliveryTask? {
+        if let task = sessionTask, task.id == id { return task }
+        return deliveryStore.task(id)
     }
 
     func showRecentTasks() {
@@ -677,6 +696,7 @@ final class MacPlatformServices: NSObject {
         var originalsTask: DeliveryTask?
         panel.contentView = NSHostingView(rootView: RecentTasksView(
             model: model, initialTasks: recentTasks(),
+            load: { [weak self] id in self?.taskDetail(id) },
             close: { window.endSheet(panel) },
             retry: { task in retryTask = task; window.endSheet(panel) },
             export: { task in exportTask = task; window.endSheet(panel) },
@@ -690,8 +710,9 @@ final class MacPlatformServices: NSObject {
                     try self.deliveryStore.removeTask(task, active: [])
                 }
                 let tasks = self.recentTasks()
-                self.lastTask = tasks.first
-                self.model.shareReady = self.lastTask?.canShare == true
+                self.historySelection = tasks.first
+                self.lastTask = nil
+                self.model.shareReady = tasks.first?.canShare == true
                 self.model.recentTasksAvailable = !tasks.isEmpty
                 return tasks
             }))
@@ -819,25 +840,34 @@ final class MacPlatformServices: NSObject {
 // Presentation only: retry and cache removal keep the existing delivery/store paths.
 struct RecentTasksView: View {
     @ObservedObject var model: WorkspaceModel
-    @State private var tasks: [DeliveryTask]
+    @State private var tasks: [DeliveryTaskSummary]
     @State private var selection: String?
+    @State private var detail: DeliveryTask?
     @State private var cleanupPresented = false
     @State private var cleanupError: String?
+    let load: (String) -> DeliveryTask?
     let close: () -> Void
     let retry: (DeliveryTask) -> Void
     let export: (DeliveryTask) -> Void
     let originals: (DeliveryTask) -> Void
-    let remove: (DeliveryTask) throws -> [DeliveryTask]
+    let remove: (DeliveryTask) throws -> [DeliveryTaskSummary]
 
-    init(model: WorkspaceModel, initialTasks: [DeliveryTask], close: @escaping () -> Void,
-         retry: @escaping (DeliveryTask) -> Void, export: @escaping (DeliveryTask) -> Void, originals: @escaping (DeliveryTask) -> Void, remove: @escaping (DeliveryTask) throws -> [DeliveryTask]) {
+    init(model: WorkspaceModel, initialTasks: [DeliveryTaskSummary], load: @escaping (String) -> DeliveryTask?, close: @escaping () -> Void,
+         retry: @escaping (DeliveryTask) -> Void, export: @escaping (DeliveryTask) -> Void, originals: @escaping (DeliveryTask) -> Void, remove: @escaping (DeliveryTask) throws -> [DeliveryTaskSummary]) {
         self.model = model
         _tasks = State(initialValue: initialTasks)
         _selection = State(initialValue: initialTasks.first?.id)
-        self.close = close; self.retry = retry; self.export = export; self.originals = originals; self.remove = remove
+        self.load = load; self.close = close; self.retry = retry; self.export = export; self.originals = originals; self.remove = remove
     }
 
-    private var selectedTask: DeliveryTask? { tasks.first { $0.id == selection } }
+    private var selectedTask: DeliveryTask? {
+        guard detail?.id == selection else { return nil }
+        return detail
+    }
+
+    private func loadSelection() {
+        detail = selection.flatMap(load)
+    }
     private func existingFiles(_ task: DeliveryTask) -> [URL] {
         let paths = (task.results + (task.originalResults ?? [])).flatMap(\.files) + (task.originalExport?.outputs ?? []) + (task.resultExport?.outputs ?? [])
         return paths.filter { FileManager.default.fileExists(atPath: $0) }
@@ -877,7 +907,7 @@ struct RecentTasksView: View {
                     Divider()
                     taskActions(task)
                 } else {
-                    Text(AppText.text("选择一条记录查看结果")).foregroundColor(.secondary)
+                    Text(AppText.text(selection == nil ? "选择一条记录查看结果" : "无法读取此任务")).foregroundColor(.secondary)
                         .frame(maxWidth:.infinity,maxHeight:.infinity)
                 }
             }
@@ -886,6 +916,8 @@ struct RecentTasksView: View {
         .tint(InterfaceStyle.accent).accentColor(InterfaceStyle.accent)
         .frame(minWidth:WindowSizing.recent.width,minHeight:WindowSizing.recent.height)
         .dismissOnEscape(close)
+        .onAppear(perform: loadSelection)
+        .onChange(of: selection) { _ in loadSelection() }
         .alert(AppText.text("移除记录与缓存？"),isPresented:$cleanupPresented) {
             Button(AppText.text("取消"),role:.cancel) {}
             Button(AppText.text("移除"),role:.destructive) {
@@ -907,13 +939,13 @@ struct RecentTasksView: View {
             .accessibilityLabel(AppText.text("转换历史"))
     }
 
-    private func historyRow(_ task: DeliveryTask) -> some View {
+    private func historyRow(_ task: DeliveryTaskSummary) -> some View {
         VStack(alignment:.leading,spacing:5) {
             HStack(spacing:8) {
                 Text(task.created,style:.date)
                 Text(task.created,style:.time).foregroundColor(.secondary)
             }
-            Text(AppText.text((task.results.isEmpty ? "原样导出任务" : task.resultSummary) + " · " + MigrationTargetPreset.current(task.settings).title))
+            Text(AppText.text((task.hasResults ? task.resultSummary : "原样导出任务") + " · " + task.target.title))
                 .font(.callout).foregroundColor(.secondary)
         }.padding(.vertical,6)
     }

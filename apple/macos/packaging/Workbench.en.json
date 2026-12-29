@@ -1,5 +1,6 @@
 {
   "strings": {
+    "无法读取此任务": "Could not read this task",
     "保存转换历史": "Save conversion history",
     "无法创建临时交付目录": "Could not create a temporary delivery folder",
     "导出附加数据文件": "Export Additional Data Files",

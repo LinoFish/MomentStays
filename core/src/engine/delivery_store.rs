@@ -344,6 +344,42 @@ impl DeliveryTask {
     }
 }
 
+/// The fields needed for startup and history rows. Full records are loaded on demand.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TaskSummary {
+    pub id: String,
+    pub created: f64,
+    pub output: String,
+    pub direction: Option<String>,
+    pub vendor: Option<String>,
+    pub has_results: bool,
+    pub has_record: bool,
+    pub can_share: bool,
+    pub result_summary: String,
+}
+
+impl From<&DeliveryTask> for TaskSummary {
+    fn from(task: &DeliveryTask) -> Self {
+        Self {
+            id: task.id.clone(),
+            created: task.created,
+            output: task.output.clone(),
+            direction: task.settings["direction"].as_str().map(str::to_owned),
+            vendor: task.settings["vendor"].as_str().map(str::to_owned),
+            has_results: !task.results.is_empty(),
+            has_record: task.has_record(),
+            can_share: task.can_share(),
+            result_summary: task.result_summary(),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct StoredTaskSummary {
+    version: SourceVersion,
+    summary: TaskSummary,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LibraryImportRecord {
     pub key: String,
@@ -468,33 +504,93 @@ impl DeliveryStore {
         let state_lock = state_for_root(&self.root);
         let _guard = state_lock.lock().unwrap_or_else(|p| p.into_inner());
         let folder = self.validated_task_folder(&task.id)?;
-        crate::engine::write_json_compact(task, &folder.join("task.json"))
+        let detail = folder.join("task.json");
+        if let Some(version) = crate::engine::write_json_compact_observed(task, &detail)? {
+            if SourceVersion::read(&detail) == Some(version) {
+                Self::cache_summary(&folder, version, &TaskSummary::from(task));
+            }
+        }
+        Ok(())
     }
 
-    pub fn tasks(&self) -> Vec<DeliveryTask> {
+    fn cache_summary(folder: &Path, version: SourceVersion, summary: &TaskSummary) {
+        // This cache is disposable. A failed write cannot invalidate the task.
+        let _ = crate::engine::write_json_compact(
+            &StoredTaskSummary {
+                version,
+                summary: summary.clone(),
+            },
+            &folder.join("task-summary.json"),
+        );
+    }
+
+    fn read_task(folder: &Path, id: &str) -> Option<DeliveryTask> {
+        let data = std::fs::read(folder.join("task.json")).ok()?;
+        let task: DeliveryTask = serde_json::from_slice(&data).ok()?;
+        (task.id == id).then_some(task)
+    }
+
+    pub fn task(&self, id: &str) -> Result<Option<DeliveryTask>> {
+        let state_lock = state_for_root(&self.root);
+        let _guard = state_lock.lock().unwrap_or_else(|p| p.into_inner());
+        Ok(Self::read_task(&self.validated_task_folder(id)?, id))
+    }
+
+    fn list_task_entries<T>(&self, read: impl Fn(&Path, &str) -> Option<T>) -> Vec<T> {
         let state_lock = state_for_root(&self.root);
         let _guard = state_lock.lock().unwrap_or_else(|p| p.into_inner());
         let Ok(entries) = std::fs::read_dir(self.tasks_dir()) else {
             return Vec::new();
         };
-        let mut tasks = Vec::new();
-        for entry in entries.flatten() {
-            let dir_path = entry.path();
-            let Some(dir_name) = dir_path.file_name().and_then(|n| n.to_str()) else {
-                continue;
-            };
-            let Ok(data) = std::fs::read(dir_path.join("task.json")) else {
-                continue;
-            };
-            let Ok(task) = serde_json::from_slice::<DeliveryTask>(&data) else {
-                continue;
-            };
-            if is_valid_uuid(&task.id) && task.id == dir_name {
-                tasks.push(task);
-            }
-        }
+        entries
+            .flatten()
+            .filter_map(|entry| {
+                let folder = entry.path();
+                let id = folder.file_name()?.to_str()?;
+                if !is_valid_uuid(id) {
+                    return None;
+                }
+                read(&folder, id)
+            })
+            .collect()
+    }
+
+    pub fn tasks(&self) -> Vec<DeliveryTask> {
+        let mut tasks = self.list_task_entries(Self::read_task);
         tasks.sort_by(|a, b| b.created.total_cmp(&a.created));
         tasks
+    }
+
+    pub fn task_summaries(&self) -> Vec<TaskSummary> {
+        let mut summaries = self.list_task_entries(|folder, id| {
+            let detail = folder.join("task.json");
+            let version = cfg!(unix).then(|| SourceVersion::read(&detail)).flatten();
+            if let Some(version) = version {
+                if let Ok(bytes) = std::fs::read(folder.join("task-summary.json")) {
+                    if let Ok(cached) = serde_json::from_slice::<StoredTaskSummary>(&bytes) {
+                        if cached.version == version
+                            && cached.summary.id == id
+                            && SourceVersion::read(&detail) == Some(version)
+                        {
+                            return Some(cached.summary);
+                        }
+                    }
+                }
+            }
+            let summary = TaskSummary::from(&Self::read_task(folder, id)?);
+            if let Some(version) = version {
+                // Only cache an old-format file if the exact file we loaded
+                // still occupies its path, and never write into an alias.
+                if SourceVersion::read(&detail) == Some(version)
+                    && SourceVersion::read_directory(folder).is_some()
+                {
+                    Self::cache_summary(folder, version, &summary);
+                }
+            }
+            Some(summary)
+        });
+        summaries.sort_by(|a, b| b.created.total_cmp(&a.created));
+        summaries
     }
 
     fn corrupt_imports_error() -> Error {
@@ -1427,6 +1523,19 @@ pub fn handle_request(token: &StopToken, req: &Value) -> Result<Value> {
             let tasks = store.tasks();
             Ok(json!({ "tasks": tasks }))
         }
+        "task-summary" => {
+            let task: DeliveryTask = serde_json::from_value(req["task"].clone())
+                .map_err(|e| Error::new(format!("任务记录无效：{e}")))?;
+            Ok(json!({"summary": TaskSummary::from(&task)}))
+        }
+        "task-summaries" => {
+            let store = DeliveryStore::new(require_str(req, "root")?);
+            Ok(json!({"tasks": store.task_summaries()}))
+        }
+        "task" => {
+            let store = DeliveryStore::new(require_str(req, "root")?);
+            Ok(json!({"task": store.task(require_str(req, "task_id")?)?}))
+        }
         "validate-imports" => {
             let store = DeliveryStore::new(require_str(req, "root")?);
             store.validate_imports()?;
@@ -1635,6 +1744,46 @@ mod tests {
             library_original_report: None,
             extra: BTreeMap::new(),
         }
+    }
+
+    #[test]
+    fn summaries_follow_legacy_replacement_updates_and_removal() {
+        let root = temp_root("task-summary");
+        let store = DeliveryStore::new(&root);
+        assert!(store.task_summaries().is_empty());
+        assert!(!root.exists());
+        let mut task = sample_task("/old", "to-android");
+        task.preparation_error = Some("Keep this detail for retry".into());
+        let folder = store.task_folder(&task.id);
+        let path = folder.join("task.json");
+        let summary_path = folder.join("task-summary.json");
+        crate::engine::write_json_compact(&task, &path).unwrap();
+
+        assert_eq!(store.task_summaries(), vec![TaskSummary::from(&task)]);
+        assert_eq!(store.task(&task.id).unwrap().unwrap(), task);
+        if cfg!(unix) {
+            let sidecar = std::fs::read_to_string(&summary_path).unwrap();
+            assert!(!sidecar.contains("Keep this detail for retry"));
+            assert_eq!(store.task_summaries(), vec![TaskSummary::from(&task)]);
+        }
+        task.output = "/new".into();
+        // Emulate an older client replacing the detail without updating the summary.
+        crate::engine::write_json_compact(&task, &path).unwrap();
+        assert_eq!(store.task_summaries()[0].output, "/new");
+        std::fs::write(&summary_path, b"broken cache").unwrap();
+        assert_eq!(store.task_summaries()[0].output, "/new");
+
+        task.share_state = "Retried".into();
+        store.save_task(&task).unwrap();
+        assert_eq!(
+            store.task(&task.id).unwrap().unwrap().share_state,
+            "Retried"
+        );
+        assert!(store.task("../task").is_err());
+        store.remove_task(&task.id, &HashSet::new()).unwrap();
+        assert!(store.task_summaries().is_empty());
+        assert!(store.task(&task.id).unwrap().is_none());
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

@@ -98,6 +98,30 @@ struct DeliveryTask: Codable, Identifiable {
     var hasRecord: Bool { view["has_record"] as! Bool }
 }
 
+struct DeliveryTaskSummary: Decodable, Identifiable {
+    let id: String
+    let created: Date
+    let output: String
+    let direction: String?
+    let vendor: String?
+    let hasResults: Bool
+    let hasRecord: Bool
+    let canShare: Bool
+    let resultSummary: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, created, output, direction, vendor
+        case hasResults = "has_results", hasRecord = "has_record", canShare = "can_share"
+        case resultSummary = "result_summary"
+    }
+
+    var target: MigrationTargetPreset {
+        let direction = direction.flatMap(ConversionDirection.init(rawValue:)) ?? .toApple
+        let vendor = vendor.flatMap(AndroidVendor.init(rawValue:)) ?? .google
+        return CoreConversionSettings.tables.currentPreset(direction, vendor)
+    }
+}
+
 // Plans and verification remain opaque. Swift stores them, Rust owns resource
 // discovery, source validation, stable names and atomic publication, and the
 // record's rules (decisions/file_export.rs): which originals remain, one item
@@ -232,6 +256,25 @@ final class DeliveryStore {
               let raw = reply["tasks"] else { return [] }
         return (try? decodeDeliveryJSON([DeliveryTask].self, from: raw)) ?? []
     }
+    func summaries() -> [DeliveryTaskSummary] {
+        guard let reply = try? RustCore.deliveryStore(["action":"task-summaries","root":root.path]),
+              let raw = reply["tasks"] else { return [] }
+        return (try? decodeDeliveryJSON([DeliveryTaskSummary].self, from: raw)) ?? []
+    }
+
+    func task(_ id: String) -> DeliveryTask? {
+        guard let reply = try? RustCore.deliveryStore(["action":"task","root":root.path,"task_id":id]),
+              let raw = reply["task"] as? [String:Any] else { return nil }
+        return try? decodeDeliveryJSON(DeliveryTask.self, from: raw)
+    }
+
+    static func summary(for task: DeliveryTask) -> DeliveryTaskSummary? {
+        guard let payload = try? encodeDeliveryJSON(task),
+              let reply = try? RustCore.deliveryStore(["action":"task-summary","task":payload]),
+              let raw = reply["summary"] else { return nil }
+        return try? decodeDeliveryJSON(DeliveryTaskSummary.self, from: raw)
+    }
+
     @discardableResult
     func deliver(_ task: inout DeliveryTask, action: String, fields: [String:Any] = [:], token: StopToken? = nil,
                  progress: ((BatchProgress) -> Void)? = nil, existing: ((URL, URL) -> ExistingOutputDecision)? = nil) throws -> [String:Any] {
