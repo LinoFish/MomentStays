@@ -36,30 +36,45 @@ pub fn prepare_export(
     path: &Path,
     options: &ExportOptions,
 ) -> Result<(Vec<u8>, Value)> {
-    let q_ok = |q: f64| q > 0.0 && q <= 1.0;
-    if !(q_ok(options.image_quality) && q_ok(options.gain_quality)) {
+    validate_quality(options)?;
+    prepare_export_bytes(native, path, &read(path)?, options)
+}
+
+pub(super) fn validate_quality(options: &ExportOptions) -> Result<()> {
+    if ![options.image_quality, options.gain_quality]
+        .iter()
+        .all(|q| q.is_finite() && *q > 0.0 && *q <= 1.0)
+    {
         return failure("JPEG 质量需在 1–100% 之间");
     }
-    let original = read(path)?;
-    let heic = heif::matches(&original);
+    Ok(())
+}
+
+pub(super) fn prepare_export_bytes(
+    native: &dyn Native,
+    path: &Path,
+    original: &[u8],
+    options: &ExportOptions,
+) -> Result<(Vec<u8>, Value)> {
+    let heic = heif::matches(original);
     if options.preserve_heic {
         if !heic {
             return failure("保留原编码的 HEIC 输出需要 HEIC 原图；未将 JPEG 再编码成 HEIC");
         }
-        heif::layout(&original)?;
+        heif::layout(original)?;
         return Ok((
-            original,
+            original.to_vec(),
             json!({"status": "preserved", "input": "heic", "reason": "HEIC 全部原始图像/增益图编码及属性保留；Apple 私有 HDR 的安卓渲染兼容性未保证"}),
         ));
     }
     let mut base = if !heic && options.preserve_jpeg {
-        jpeg::static_only(&original)?
+        jpeg::static_only(original)?
     } else {
         native.reencode_jpeg(path, options.image_quality)?
     };
     if !heic {
-        let maps = jpeg::auxiliary(&original)?;
-        let ultra = is_ultra(&original)?;
+        let maps = jpeg::auxiliary(original)?;
+        let ultra = is_ultra(original)?;
         if ultra && options.preserve_jpeg {
             return Ok((
                 base,
@@ -76,7 +91,7 @@ pub fn prepare_export(
                 json!({"status": "preserved-gainmap", "reason": "主图按指定质量重编码，已有 Ultra HDR 增益图与参数保留"}),
             ));
         }
-        if let (Some(legacy), _) = apple_hdr::legacy(&original)? {
+        if let (Some(legacy), _) = apple_hdr::legacy(original)? {
             let Some(image) = native.decode_gray_jpeg(&legacy.gain)? else {
                 return failure("Apple HDR 需要 8 位单通道增益图");
             };
@@ -93,8 +108,8 @@ pub fn prepare_export(
         return Ok((base, json!({"status": "sdr", "reason": "SDR 不生成增益图"})));
     }
     let Some(gain) = native.heic_gain_map(path)? else {
-        heif::layout_lenient(&original)?;
-        if apple_hdr::read(&original)?.status != apple_hdr::Status::None {
+        heif::layout_lenient(original)?;
+        if apple_hdr::read(original)?.status != apple_hdr::Status::None {
             return failure("此 HEIC HDR 不能在 macOS 12 安全提取；请保留 HEIC 原编码，或提供支持的 Apple HDR 增益图");
         }
         return Ok((
@@ -108,9 +123,9 @@ pub fn prepare_export(
     if gain.versions != ["65536"] && gain.versions != ["131072"] {
         return failure("此 HEIC 增益图不是支持的 Apple HDR；请保留 HEIC 原编码");
     }
-    let maker_stops = apple_hdr::stops(&original)?;
+    let maker_stops = apple_hdr::stops(original)?;
     if gain.versions == ["131072"] {
-        let report = apple_hdr::read(&original)?;
+        let report = apple_hdr::read(original)?;
         let tmap = report.heic.as_ref().is_some_and(|h| h.iso_tmap);
         let ok = gain.headrooms.len() == 1
             && gain.headrooms[0].is_finite()

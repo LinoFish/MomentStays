@@ -148,7 +148,8 @@ pub(crate) fn convert_package(
     if token.is_cancelled() {
         return failure("已停止");
     }
-    let processed = if let Some(ref source) = oppo {
+    let to_android = options.direction == "to-android";
+    let mut processed = if let Some(ref source) = oppo {
         let (image, mut report, warnings) = if options.legacy_hdr {
             let image = crate::oppo_uhdr::convert(native, source)?;
             let report = crate::oppo_uhdr::report(source);
@@ -163,14 +164,18 @@ pub(crate) fn convert_package(
             )
         };
         hdr::annotate(&mut report);
-        hdr::Processed {
+        Some(hdr::Processed {
             image,
             report: report.as_object().cloned().unwrap(),
             warnings,
             honor_extension: None,
-        }
+        })
+    } else if to_android && heif::matches(&original) {
+        // The HEIC policy validates the original coding and decodability itself.
+        // Generic HDR processing would only generate a discarded report for HEIC.
+        None
     } else {
-        hdr::process(
+        Some(hdr::process(
             native,
             original.to_vec(),
             hdr::Options {
@@ -179,14 +184,13 @@ pub(crate) fn convert_package(
                 already_ultra_hdr: kind == "Ultra HDR",
                 allow_legacy_conversion: true,
             },
-        )?
+        )?)
     };
-    let mut image = processed.image;
-    let mut report = Value::Object(processed.report);
-    // Reuse the existing HEIC/JPEG exporter when its actual encoding options apply.
-    // Private extensions stay on the independent HDR path, never a lossy generic re-encode.
-    if options.direction == "to-android" {
-        let (exported, exported_report) = hdr::prepare_with_hdr_policy(
+    let (warnings, honor_extension) = processed.as_mut().map_or((Vec::new(), None), |p| {
+        (std::mem::take(&mut p.warnings), p.honor_extension.take())
+    });
+    let (image, report) = if to_android {
+        hdr::prepare_with_hdr_policy_bytes(
             native,
             source,
             &hdr::ExportOptions {
@@ -197,24 +201,28 @@ pub(crate) fn convert_package(
             },
             options.legacy_hdr,
             options.honor_ehdr,
-        )?;
-        image = exported;
-        report = exported_report;
-    }
+            &original,
+            processed,
+        )?
+    } else {
+        let processed = processed.expect("non-Android static HDR is processed");
+        (processed.image, Value::Object(processed.report))
+    };
     // Existing standard gain maps need no empirical reconstruction. Deliver
     // their complete original bytes through the same verified transaction,
     // classified as a copy rather than a new HDR conversion.
-    let original_copy = image.as_slice() == &*original
+    let same_image = image.as_slice() == &*original;
+    let original_copy = same_image
         && kind == "Ultra HDR"
         && report["outcome"] == "preserved"
         && crate::hdr::known_ultra_version(&image)?;
-    if image.as_slice() == &*original && !original_copy && options.photo_time.is_none() {
+    if same_image && !original_copy && options.photo_time.is_none() {
         return Ok(output::ConversionOutput::skipped(
             json!({"source":paths::json(source),"hdr":report,
             "detail":format!("{}；没有可执行的静态转换，可按已选策略原样导出",hdr::summary(&report))}),
         ));
     }
-    if hdr::honor_private(&image)? != processed.honor_extension {
+    if hdr::honor_private(&image)? != honor_extension {
         return failure("静态私有 HDR 扩展未完整保留");
     }
     if native.image_decodes(&image) == Some(false) {
@@ -236,17 +244,22 @@ pub(crate) fn convert_package(
     let names = json!({"static":name});
     write(&stage.path().join(&name), &image)?;
     let _ = super::stamp_output_time(source, &stage.path().join(&name), options.exif_file_times);
-    let processing_kind = if image.as_slice() == &*original && options.photo_time.is_some() {
+    let processing_kind = if same_image && options.photo_time.is_some() {
         "time-metadata-repair"
     } else if original_copy {
         "original-copy"
     } else {
         "hdr-conversion"
     };
+    let image_hash = if same_image {
+        source_hash.clone()
+    } else {
+        sha256_hex(&image)
+    };
     let m = json!({"source_format":"static-hdr","implementation":"static-hdr-3","processing_kind":processing_kind,"source":paths::json(source),
         "source_sha256":source_hash,"options":opts,"output_files":names,
-        "output_sha256":{name.clone():sha256_hex(&image)},
-        "timing":{"applicable":false},"hdr":report,"warnings":processed.warnings});
+        "output_sha256":{name.clone():image_hash},
+        "timing":{"applicable":false},"hdr":report,"warnings":warnings});
     write_json(&m, &stage.path().join(output::MANIFEST))?;
     drop(original);
     let versions = SourceVersions {
@@ -267,7 +280,7 @@ pub(crate) fn convert_package(
     )?;
     Ok(output::ConversionOutput::published(
         json!({"source":paths::json(source),"output":paths::json(target),
-        "output_files":names,"processing_kind":processing_kind,"hdr":report,"warnings":processed.warnings,"detail":format!("{}；{}",if original_copy {"静态 HDR 原样输出，直接保留已有 gainmap，未重建 HDR"} else {"静态图片已处理"},hdr::summary(&report))}),
+        "output_files":names,"processing_kind":processing_kind,"hdr":report,"warnings":warnings,"detail":format!("{}；{}",if original_copy {"静态 HDR 原样输出，直接保留已有 gainmap，未重建 HDR"} else {"静态图片已处理"},hdr::summary(&report))}),
         package,
     ))
 }

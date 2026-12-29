@@ -325,6 +325,19 @@ impl VerifiedPackage {
     pub(super) fn files_in(&self, folder: &Path) -> Option<&BTreeMap<String, SourceVersion>> {
         (self.folder == folder && !self.files.is_empty()).then_some(&self.files)
     }
+
+    /// Reuse the publication pass only while the manifest and every verified
+    /// resource still describe the same files. A changed or legacy package
+    /// goes through the ordinary verifier.
+    pub(super) fn report_manifest(&self, folder: &Path) -> Option<&Value> {
+        let files = self.files_in(folder)?;
+        let manifest: Value = serde_json::from_slice(&read(&folder.join(MANIFEST)).ok()?).ok()?;
+        (manifest == self.manifest
+            && files
+                .iter()
+                .all(|(name, version)| SourceVersion::read(&folder.join(name)) == Some(*version)))
+        .then_some(&self.manifest)
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

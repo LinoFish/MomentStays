@@ -830,7 +830,7 @@ fn execute_indexed(
             } else {
                 options
             };
-            let retain_file_versions = namespace.is_some();
+            let retain_file_versions = true;
             let outcome = if let Some((bplan, indices)) = burst_jobs.get(&active[offset]) {
                 let id = bplan["id"].as_str().unwrap_or("");
                 let choice = options.burst_choices.get(id);
@@ -952,6 +952,13 @@ fn execute_indexed(
                         },
                     )?
                 } else {
+                    if let Some(manifest) = output
+                        .package
+                        .as_ref()
+                        .and_then(|p| p.report_manifest(target))
+                    {
+                        result["verification"] = manifest.clone();
+                    }
                     output.status
                 };
                 Ok((status, result))

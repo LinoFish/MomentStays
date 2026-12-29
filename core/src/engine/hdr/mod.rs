@@ -318,34 +318,51 @@ pub fn prepare_with_hdr_policy(
     enabled: bool,
     honor_ehdr: bool,
 ) -> Result<(Vec<u8>, Value)> {
-    if ![options.image_quality, options.gain_quality]
-        .iter()
-        .all(|q| q.is_finite() && *q > 0.0 && *q <= 1.0)
-    {
-        return super::failure("JPEG 质量需在 1–100% 之间");
-    }
+    export::validate_quality(options)?;
     let original = super::read(path)?;
-    if options.preserve_heic && !heif::matches(&original) {
+    prepare_with_hdr_policy_bytes(native, path, options, enabled, honor_ehdr, &original, None)
+}
+
+/// Uses one input buffer across the policy and generic exporter. Static JPEG
+/// callers can reuse their processing pass when export normalization changes
+/// none of the input bytes.
+pub(crate) fn prepare_with_hdr_policy_bytes(
+    native: &dyn Native,
+    path: &std::path::Path,
+    options: &ExportOptions,
+    enabled: bool,
+    honor_ehdr: bool,
+    original: &[u8],
+    processed_original: Option<Processed>,
+) -> Result<(Vec<u8>, Value)> {
+    export::validate_quality(options)?;
+    if options.preserve_heic && !heif::matches(original) {
         return super::failure("保留 HEIC 输出需要 HEIC 原图，不将 JPEG 伪装成 HEIC");
     }
-    if heif::matches(&original) {
-        let _ = heif::layout_lenient(&original)?;
+    if heif::matches(original) {
+        let _ = heif::layout_lenient(original)?;
     }
-    if native.image_decodes(&original) == Some(false) {
-        return super::failure("主图无法解码");
+    if processed_original.is_none() {
+        if native.image_decodes(original) == Some(false) {
+            return super::failure("主图无法解码");
+        }
+        let _ = crate::format::coding_hash(original)?;
     }
-    let _ = crate::format::coding_hash(&original)?;
-    if !heif::matches(&original) {
-        let processed = process(
-            native,
-            jpeg::static_only(&original)?,
-            Options {
-                try_private_hdr: enabled,
-                try_honor_ehdr: honor_ehdr,
-                already_ultra_hdr: is_ultra(&original)?,
-                allow_legacy_conversion: true,
-            },
-        )?;
+    if !heif::matches(original) {
+        let normalized = jpeg::static_only(original)?;
+        let processed = match processed_original {
+            Some(processed) if normalized == original => processed,
+            _ => process(
+                native,
+                normalized,
+                Options {
+                    try_private_hdr: enabled,
+                    try_honor_ehdr: honor_ehdr,
+                    already_ultra_hdr: is_ultra(original)?,
+                    allow_legacy_conversion: true,
+                },
+            )?,
+        };
         let report = Value::Object(processed.report);
         if report["outcome"] != "not-applicable" || options.preserve_jpeg {
             let mut report = report;
@@ -359,19 +376,19 @@ pub fn prepare_with_hdr_policy(
             return Ok((processed.image, report));
         }
         // SDR re-encoding is independent of the private-HDR switch.
-        let (image, mut report) = prepare_export(native, path, options)?;
+        let (image, mut report) = export::prepare_export_bytes(native, path, original, options)?;
         annotate(&mut report);
         return Ok((image, report));
     }
     if enabled || options.preserve_heic {
-        match prepare_export(native, path, options) {
+        match export::prepare_export_bytes(native, path, original, options) {
             Ok((image, mut report)) => {
                 annotate(&mut report);
                 return Ok((image, report));
             }
             Err(e) => {
                 let image = if options.preserve_heic {
-                    original
+                    original.to_vec()
                 } else {
                     native.reencode_jpeg(path, options.image_quality)?
                 };
@@ -382,8 +399,7 @@ pub fn prepare_with_hdr_policy(
         }
     }
     let image = native.reencode_jpeg(path, options.image_quality)?;
-    let mut report = if crate::apple_hdr::read(&original)?.status == crate::apple_hdr::Status::None
-    {
+    let mut report = if crate::apple_hdr::read(original)?.status == crate::apple_hdr::Status::None {
         json!({"status":"sdr","reason":"SDR 主图按所选容器输出，不生成增益图"})
     } else {
         json!({"status":"unsupported-preserved","reason":"私有 HDR 尝试转换已关闭；目标 JPEG 仅输出主图，来源原资源未改动"})

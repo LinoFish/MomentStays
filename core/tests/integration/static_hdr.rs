@@ -190,3 +190,43 @@ fn live_identifier_cannot_fall_back_to_standalone_hdr_when_pair_is_missing() {
     assert!(!d.0.join("out").exists());
     assert_eq!(std::fs::read(path).unwrap(), data);
 }
+
+#[test]
+fn standalone_android_reuses_the_identical_jpeg_hdr_pass() {
+    use momentstays_core::engine::Native;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    #[derive(Default)]
+    struct CountingNative(AtomicUsize);
+    impl Native for CountingNative {
+        fn image_decodes(&self, _: &[u8]) -> Option<bool> {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            Some(true)
+        }
+    }
+
+    let dir = Dir::new("static-android-single-hdr-pass");
+    let source = dir.0.join("hdr.jpg");
+    let target = dir.0.join("out");
+    let bytes = image();
+    std::fs::write(&source, &bytes).unwrap();
+    let native = CountingNative::default();
+    let result = static_hdr::convert(
+        &native,
+        &source,
+        &target,
+        &ConversionOptions {
+            direction: "to-android".into(),
+            ..Default::default()
+        },
+        &StopToken::new(),
+        false,
+        &Default::default(),
+    )
+    .unwrap();
+    assert_eq!(result["processing_kind"], "original-copy");
+    // Original admission, primary and gain-map validation, and output validation.
+    assert_eq!(native.0.load(Ordering::Relaxed), 4);
+    assert_eq!(std::fs::read(target.join("hdr.jpg")).unwrap(), bytes);
+    std::fs::write(target.join("hdr.jpg"), b"invalid").unwrap();
+    assert!(output::verify(&target).is_err());
+}
