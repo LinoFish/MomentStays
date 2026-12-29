@@ -90,17 +90,41 @@ pub fn read_facts(path: &Path) -> RawFacts {
 /// (Swift `SourcePhotoTimeFacts.missing(at:)`). Returns `None` when the file
 /// is not a readable single-frame image.
 pub fn capture_time_missing(path: &Path) -> Option<bool> {
+    capture_time_missing_with_bytes(path, None)
+}
+
+/// Like [`capture_time_missing`], reusing already-mapped file bytes when
+/// available: tries pure-Rust `exif_time::capture_time_from_bytes` first and
+/// only falls back to ImageIO / XMP when EXIF capture time is absent.
+pub fn capture_time_missing_with_bytes(path: &Path, bytes: Option<&[u8]>) -> Option<bool> {
+    if let Some(data) = bytes {
+        if has_positive_still_dimensions(data)
+            && crate::exif_time::capture_time_from_bytes(data).is_some()
+        {
+            return Some(false);
+        }
+    }
     #[cfg(target_vendor = "apple")]
     {
         crate::platform::apple_photo_time::capture_time_missing(path)
     }
     #[cfg(not(target_vendor = "apple"))]
     {
-        match read_facts_portable(path) {
-            RawFacts::Readable { dates, .. } => Some(!dates.iter().any(|s| !s.trim().is_empty())),
-            _ => None,
-        }
+        capture_time_missing_portable(path, bytes)
     }
+}
+
+fn has_positive_still_dimensions(data: &[u8]) -> bool {
+    if data.starts_with(&[0xFF, 0xD8]) {
+        return jpeg::segments(data)
+            .ok()
+            .and_then(|segs| jpeg_dimensions(data, &segs))
+            .is_some_and(|(w, h)| w > 0 && h > 0);
+    }
+    if crate::heif::matches(data) {
+        return true;
+    }
+    false
 }
 
 /// Format EXIF stamp (`YYYY:MM:DD HH:MM:SS`), XMP ISO-8601 stamp
@@ -595,35 +619,18 @@ fn tiff_u32_field(t: &Tiff, fields: &[tiff::Field], tag: usize) -> Option<usize>
 }
 
 #[allow(dead_code)]
-pub(crate) fn read_facts_portable(path: &Path) -> RawFacts {
-    let meta = match std::fs::symlink_metadata(path) {
-        Ok(m) => m,
-        Err(e) => return RawFacts::Error(e.to_string()),
-    };
-    if !meta.is_file() || meta.file_type().is_symlink() {
-        return RawFacts::NotPlain;
-    }
-    let data = match std::fs::read(path) {
-        Ok(b) => b,
-        Err(e) => return RawFacts::Error(e.to_string()),
-    };
-    let digest = hex(&Sha256::digest(&data));
-
+fn extract_dates_portable(data: &[u8]) -> Option<Vec<String>> {
     // JPEG
     if data.starts_with(&[0xFF, 0xD8]) {
-        let Ok(segs) = jpeg::segments(&data) else {
-            return RawFacts::NotImage;
-        };
-        let Some((w, h)) = jpeg_dimensions(&data, &segs) else {
-            return RawFacts::NotImage;
-        };
+        let segs = jpeg::segments(data).ok()?;
+        let (w, h) = jpeg_dimensions(data, &segs)?;
         if w == 0 || h == 0 {
-            return RawFacts::NotImage;
+            return None;
         }
         let mut dates = Vec::new();
         for s in &segs {
             if s.marker == 0xED {
-                let (c, d) = iptc_dates_from_photoshop(s.payload(&data));
+                let (c, d) = iptc_dates_from_photoshop(s.payload(data));
                 if let Some(v) = c {
                     dates.push(v);
                 }
@@ -634,31 +641,29 @@ pub(crate) fn read_facts_portable(path: &Path) -> RawFacts {
         }
         if let Some(exif_seg) = segs
             .iter()
-            .find(|s| s.marker == 0xE1 && s.payload(&data).starts_with(jpeg::EXIF))
+            .find(|s| s.marker == 0xE1 && s.payload(data).starts_with(jpeg::EXIF))
         {
-            let (dto, dtd, dt, _) = tiff_dates(&exif_seg.payload(&data)[jpeg::EXIF.len()..]);
+            let (dto, dtd, dt, _) = tiff_dates(&exif_seg.payload(data)[jpeg::EXIF.len()..]);
             for d in [dto, dtd, dt].into_iter().flatten() {
                 dates.push(d);
             }
         }
         if let Some(xmp_seg) = segs
             .iter()
-            .find(|s| s.marker == 0xE1 && s.payload(&data).starts_with(XMP_HEADER))
+            .find(|s| s.marker == 0xE1 && s.payload(data).starts_with(XMP_HEADER))
         {
-            if let Some(d) = xmp_datetime_original(&xmp_seg.payload(&data)[XMP_HEADER.len()..]) {
+            if let Some(d) = xmp_datetime_original(&xmp_seg.payload(data)[XMP_HEADER.len()..]) {
                 dates.push(d);
             }
         }
-        return RawFacts::Readable { dates, digest };
+        return Some(dates);
     }
 
     // HEIC / HEIF
-    if crate::heif::matches(&data) {
-        let Ok(layout) = crate::heif::layout(&data) else {
-            return RawFacts::NotImage;
-        };
+    if crate::heif::matches(data) {
+        let layout = crate::heif::layout(data).ok()?;
         let mut dates = Vec::new();
-        if let Ok(exif) = crate::heif::exif(&data) {
+        if let Ok(exif) = crate::heif::exif(data) {
             if let Some(tiff_bytes) = exif.strip_prefix(jpeg::EXIF) {
                 let (dto, dtd, dt, _) = tiff_dates(tiff_bytes);
                 for d in [dto, dtd, dt].into_iter().flatten() {
@@ -668,22 +673,22 @@ pub(crate) fn read_facts_portable(path: &Path) -> RawFacts {
         }
         for item in &layout.items {
             if item.ty == "mime" && item.mime == "application/rdf+xml" {
-                let bytes = crate::heif::item_bytes(&data, item);
+                let bytes = crate::heif::item_bytes(data, item);
                 if let Some(d) = xmp_datetime_original(&bytes) {
                     dates.push(d);
                 }
             }
         }
-        return RawFacts::Readable { dates, digest };
+        return Some(dates);
     }
 
     // PNG
-    if let Some(dates) = png_facts(&data) {
-        return RawFacts::Readable { dates, digest };
+    if let Some(dates) = png_facts(data) {
+        return Some(dates);
     }
 
     // TIFF (single-frame only)
-    if let Ok(t) = Tiff::new(&data) {
+    if let Ok(t) = Tiff::new(data) {
         if let Ok((root, next_ifd)) = t.root() {
             let w = tiff_u32_field(&t, &root, TAG_IMAGE_WIDTH).unwrap_or(0);
             let h = tiff_u32_field(&t, &root, TAG_IMAGE_LENGTH).unwrap_or(0);
@@ -702,7 +707,7 @@ pub(crate) fn read_facts_portable(path: &Path) -> RawFacts {
                         }
                     }
                 }
-                let (dto, dtd, dt, _) = tiff_dates(&data);
+                let (dto, dtd, dt, _) = tiff_dates(data);
                 for d in [dto, dtd, dt].into_iter().flatten() {
                     dates.push(d);
                 }
@@ -715,12 +720,50 @@ pub(crate) fn read_facts_portable(path: &Path) -> RawFacts {
                         }
                     }
                 }
-                return RawFacts::Readable { dates, digest };
+                return Some(dates);
             }
         }
     }
 
-    RawFacts::NotImage
+    None
+}
+
+#[allow(dead_code)]
+fn capture_time_missing_portable(path: &Path, bytes: Option<&[u8]>) -> Option<bool> {
+    let owned;
+    let data = match bytes {
+        Some(b) => b,
+        None => {
+            let meta = std::fs::symlink_metadata(path).ok()?;
+            if !meta.is_file() || meta.file_type().is_symlink() {
+                return None;
+            }
+            owned = std::fs::read(path).ok()?;
+            &owned
+        }
+    };
+    let dates = extract_dates_portable(data)?;
+    Some(!dates.iter().any(|s| !s.trim().is_empty()))
+}
+
+#[allow(dead_code)]
+pub(crate) fn read_facts_portable(path: &Path) -> RawFacts {
+    let meta = match std::fs::symlink_metadata(path) {
+        Ok(m) => m,
+        Err(e) => return RawFacts::Error(e.to_string()),
+    };
+    if !meta.is_file() || meta.file_type().is_symlink() {
+        return RawFacts::NotPlain;
+    }
+    let data = match std::fs::read(path) {
+        Ok(b) => b,
+        Err(e) => return RawFacts::Error(e.to_string()),
+    };
+    let Some(dates) = extract_dates_portable(&data) else {
+        return RawFacts::NotImage;
+    };
+    let digest = hex(&Sha256::digest(&data));
+    RawFacts::Readable { dates, digest }
 }
 
 /// Rewrite or create a JPEG EXIF APP1 payload with DateTime, DateTimeOriginal,

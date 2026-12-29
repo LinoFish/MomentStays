@@ -2,17 +2,18 @@
 //!
 //! Keeps, per normalized source path:
 //! * the `lstat` file version (`SourceVersion`) inspected,
-//! * one direction-independent neutral parse result (compact private temporary
-//!   JSON snapshot on disk, or the stored parse error),
+//! * one direction-independent neutral parse result (compact in-memory
+//!   `Snapshot` struct, or the stored parse error),
 //! * one cached `ScanRow` projection per conversion direction,
 //! * sibling movie stamps for Apple Live Photo pair invalidation (`to-android`),
 //! * cached directory inventories, directory listings, and Live Photo movie selections.
 //!
 //! All decision rules come directly from [`crate::engine::decisions::inspection_cache`].
 //! A single scan runs entirely in Rust with zero per-file FFI round-trips,
-//! streaming completed rows in batches via [`Events::rows_ready`].
+//! executing cache misses concurrently via [`crate::engine::batch::perform`]
+//! and streaming completed rows in deterministic order via [`Events::rows_ready`].
 
-use crate::engine::batch::Progress;
+use crate::engine::batch::{self, Progress};
 use crate::engine::burst;
 use crate::engine::decisions::hdr_kind::HdrKind;
 use crate::engine::decisions::inspection_cache::{
@@ -26,14 +27,12 @@ use crate::engine::request::Events;
 use crate::engine::scanrow::{self, ScanRow, SourceVersion};
 use crate::engine::{failure, hdr, paths, photo_time_io, read_mapped, uuid, Native, StopToken};
 use crate::{format, Error, Result};
-use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-const SNAPSHOT_SCHEMA: u32 = 1;
 const BATCH_FLUSH_COUNT: usize = 64;
 const BATCH_FLUSH_INTERVAL: Duration = Duration::from_millis(50);
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(50);
@@ -78,25 +77,32 @@ struct Stamp {
     version: Option<SourceVersion>,
 }
 
-/// Compact private temporary snapshot of a successful neutral parse.
-///
-/// Stored on disk (never retained in RAM for large folders). Unreadable,
-/// deleted, or incompatible snapshots are smoothly ignored and re-parsed.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+/// Compact in-memory snapshot of a successful neutral parse.
+#[derive(Clone, Debug)]
 struct Snapshot {
-    schema: u32,
     video_start: usize,
     video_end: usize,
+    #[allow(dead_code)]
     timestamp: Option<i64>,
+    #[allow(dead_code)]
     timestamp_tag: Option<String>,
+    #[allow(dead_code)]
     ultra: bool,
+    #[allow(dead_code)]
     cover_frame: Option<i64>,
+    #[allow(dead_code)]
     format: String,
+}
+
+impl Snapshot {
+    fn valid_for_len(&self, source_len: usize) -> bool {
+        self.video_start <= self.video_end && self.video_end <= source_len
+    }
 }
 
 struct Entry {
     version: SourceVersion,
-    payload: Option<PathBuf>,
+    snapshot: Option<Snapshot>,
     parse_error: Option<String>,
     neutral_ready: bool,
     time_checked: bool,
@@ -112,7 +118,7 @@ impl Entry {
     fn new(version: SourceVersion) -> Self {
         Self {
             version,
-            payload: None,
+            snapshot: None,
             parse_error: None,
             neutral_ready: false,
             time_checked: false,
@@ -163,12 +169,68 @@ struct CacheState {
 
 impl CacheState {
     fn evict(&mut self, key: &str) {
-        if let Some(entry) = self.entries.remove(key) {
-            if let Some(payload) = entry.payload {
-                let _ = std::fs::remove_file(payload);
-            }
-        }
+        self.entries.remove(key);
     }
+}
+
+enum SlotState {
+    Pending,
+    Missing,
+    Ready(Box<ScanRow>),
+}
+
+enum WorkKind {
+    Limited,
+    PairValidation,
+    Read {
+        neutral_use: NeutralUse,
+        row_from: RowFrom,
+        existing_snapshot: Option<Snapshot>,
+        existing_to_apple: Option<ScanRow>,
+    },
+    CachedFinish {
+        row: ScanRow,
+    },
+}
+
+struct WorkItem {
+    index: usize,
+    key: String,
+    path: PathBuf,
+    relative: String,
+    version: SourceVersion,
+    kind: WorkKind,
+    time_checked: bool,
+    capture_time_missing: Option<bool>,
+    hdr_checked: bool,
+    private_hdr_supported: Option<bool>,
+    private_hdr_reason: Option<String>,
+}
+
+struct NeutralUpdate {
+    snapshot: Option<Snapshot>,
+    parse_error: Option<String>,
+    to_apple_row: ScanRow,
+}
+
+struct WorkUpdate {
+    index: usize,
+    key: String,
+    version: SourceVersion,
+    row: ScanRow,
+    neutral_update: Option<NeutralUpdate>,
+    time_checked: bool,
+    capture_time_missing: Option<bool>,
+    hdr_checked: bool,
+    private_hdr_supported: Option<bool>,
+    private_hdr_reason: Option<String>,
+}
+
+enum WorkOutcome {
+    Ok(Box<WorkUpdate>),
+    Changed { key: String, err: Error },
+    Err(Error),
+    Skipped,
 }
 
 /// Thread-safe incremental source-inspection cache.
@@ -317,25 +379,30 @@ impl InspectionCache {
         if !DIRECTIONS.contains(&direction) {
             return failure("未知转换方向");
         }
-        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
-        let (base, selected) = self.selection(fs, &mut state, sources, token)?;
-        // A cancelled inventory is incomplete and must never evict valid entries.
-        let cancelled = token.is_cancelled();
-        if rules::evict_unselected(cancelled) {
-            let active: HashSet<&str> = selected.iter().map(|u| u.path.as_str()).collect();
-            let stale: Vec<String> = state
-                .entries
-                .keys()
-                .filter(|k| !active.contains(k.as_str()))
-                .cloned()
-                .collect();
-            for key in stale {
-                state.evict(&key);
+
+        // Phase 1: Lightweight enumeration & eviction under brief lock.
+        let (base, selected) = {
+            let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+            let (base, selected) = self.selection(fs, &mut state, sources, token)?;
+            // A cancelled inventory is incomplete and must never evict valid entries.
+            let cancelled = token.is_cancelled();
+            if rules::evict_unselected(cancelled) {
+                let active: HashSet<&str> = selected.iter().map(|u| u.path.as_str()).collect();
+                let stale: Vec<String> = state
+                    .entries
+                    .keys()
+                    .filter(|k| !active.contains(k.as_str()))
+                    .cloned()
+                    .collect();
+                for key in stale {
+                    state.evict(&key);
+                }
             }
-        }
-        if cancelled {
-            return Ok((Vec::new(), 0));
-        }
+            if cancelled {
+                return Ok((Vec::new(), 0));
+            }
+            (base, selected)
+        };
 
         let base_norm = fs.normalized(&base);
         let base_prefix = if base_norm.path.ends_with('/') {
@@ -344,7 +411,214 @@ impl InspectionCache {
             format!("{}/", base_norm.path)
         };
 
+        // Stat & compute relative paths lock-free (`selected` entries are already normalized).
         let total = selected.len();
+        let mut prepared: Vec<(String, Option<SourceVersion>)> = Vec::with_capacity(total);
+        for file_url in &selected {
+            if token.is_cancelled() {
+                return Ok((Vec::new(), 0));
+            }
+            let relative =
+                relative_under_normalized(fs, &file_url.path, &base_norm.path, &base_prefix)?;
+            let current = SourceVersion::read(Path::new(&file_url.path));
+            prepared.push((relative, current));
+        }
+
+        // Phase 2: Short lock lookup to classify hits vs misses.
+        let mut slots: Vec<SlotState> = (0..total).map(|_| SlotState::Pending).collect();
+        let mut jobs: Vec<WorkItem> = Vec::new();
+        let mut pair_snapshots: HashMap<PathBuf, Arc<Vec<Stamp>>> = HashMap::new();
+        let mut initial_completed = 0usize;
+
+        {
+            let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+            for (index, (file_url, (relative, current))) in
+                selected.iter().zip(prepared).enumerate()
+            {
+                if token.is_cancelled() {
+                    break;
+                }
+                let file_path = Path::new(&file_url.path);
+                let entry_matches = current.is_some()
+                    && state
+                        .entries
+                        .get(&file_url.path)
+                        .is_some_and(|e| Some(e.version) == current);
+                let over_limit = current.is_some_and(|v| v.size > burst::MAX_IMAGE);
+                let burst_candidate = current.is_some()
+                    && over_limit
+                    && burst::filename_candidate(&paths::file_name(file_path));
+
+                let plan = rules::entry(
+                    direction,
+                    EntryFacts {
+                        version_present: current.is_some(),
+                        entry_matches,
+                        over_limit,
+                        burst_candidate,
+                    },
+                );
+                let (Some(version), true) = (current, plan.action != EntryAction::Missing) else {
+                    state.evict(&file_url.path);
+                    slots[index] = SlotState::Missing;
+                    initial_completed += 1;
+                    continue;
+                };
+
+                if plan.replace || !state.entries.contains_key(&file_url.path) {
+                    state.evict(&file_url.path);
+                    state
+                        .entries
+                        .insert(file_url.path.clone(), Entry::new(version));
+                }
+
+                if plan.action == EntryAction::Limited {
+                    jobs.push(WorkItem {
+                        index,
+                        key: file_url.path.clone(),
+                        path: file_path.to_path_buf(),
+                        relative,
+                        version,
+                        kind: WorkKind::Limited,
+                        time_checked: true,
+                        capture_time_missing: None,
+                        hdr_checked: true,
+                        private_hdr_supported: None,
+                        private_hdr_reason: None,
+                    });
+                    continue;
+                }
+
+                let mut pair_versions: Option<Arc<Vec<Stamp>>> = None;
+                let mut pair_changed = false;
+                if plan.check_pair {
+                    let directory = file_path.parent().unwrap_or(Path::new("."));
+                    if !pair_snapshots.contains_key(directory) {
+                        let stamps = siblings(fs, &mut state, file_path, false)?;
+                        let snapshot = state
+                            .pair_snapshots
+                            .get(directory)
+                            .filter(|previous| previous.as_ref() == &stamps)
+                            .cloned()
+                            .unwrap_or_else(|| Arc::new(stamps));
+                        pair_snapshots.insert(directory.to_path_buf(), snapshot);
+                    }
+                    let versions = &pair_snapshots[directory];
+                    let recorded = state
+                        .entries
+                        .get(&file_url.path)
+                        .and_then(|e| e.pair_versions.as_ref());
+                    pair_changed =
+                        !recorded.is_some_and(|previous| Arc::ptr_eq(previous, versions));
+                    pair_versions = Some(versions.clone());
+                }
+
+                let proj_facts = {
+                    let entry = state
+                        .entries
+                        .get(&file_url.path)
+                        .ok_or_else(|| Error::new("检查缓存状态无效，请重新扫描"))?;
+                    ProjectionFacts {
+                        pair_changed,
+                        cached: entry.projections.contains_key(direction),
+                        neutral: entry.neutral(),
+                    }
+                };
+                if !rules::reachable(direction, plan.check_pair, proj_facts) {
+                    return failure("检查缓存状态无效，请重新扫描");
+                }
+                let proj = rules::projection(direction, plan.check_pair, proj_facts);
+
+                let entry = state
+                    .entries
+                    .get_mut(&file_url.path)
+                    .ok_or_else(|| Error::new("检查缓存状态无效，请重新扫描"))?;
+                if proj.reset_pair {
+                    entry.projections.remove("to-android");
+                    entry.pair_versions = pair_versions;
+                }
+
+                match proj.source {
+                    Source::Cached => {
+                        self.stats
+                            .projection_hit_count
+                            .fetch_add(1, Ordering::Relaxed);
+                        let cached = entry
+                            .projections
+                            .get(direction)
+                            .ok_or_else(|| Error::new("检查缓存状态无效，请重新扫描"))?;
+                        let mut row = rebase(cached, &relative, version);
+                        let is_honor_private =
+                            HdrKind::from_label(&row.hdr) == HdrKind::HonorPrivate;
+                        let fin = rules::finish(FinishFacts {
+                            time_checked: entry.time_checked,
+                            honor_private_hdr: is_honor_private,
+                            hdr_checked: entry.hdr_checked,
+                        });
+                        if !fin.check_time && !fin.preflight_hdr {
+                            row.private_hdr_supported = entry.private_hdr_supported;
+                            row.private_hdr_reason = entry.private_hdr_reason.clone();
+                            row.capture_time_missing = entry.capture_time_missing;
+                            entry.projections.insert(direction.to_string(), row.clone());
+                            slots[index] = SlotState::Ready(Box::new(row));
+                            initial_completed += 1;
+                        } else {
+                            jobs.push(WorkItem {
+                                index,
+                                key: file_url.path.clone(),
+                                path: file_path.to_path_buf(),
+                                relative,
+                                version,
+                                kind: WorkKind::CachedFinish { row },
+                                time_checked: entry.time_checked,
+                                capture_time_missing: entry.capture_time_missing,
+                                hdr_checked: entry.hdr_checked,
+                                private_hdr_supported: entry.private_hdr_supported,
+                                private_hdr_reason: entry.private_hdr_reason.clone(),
+                            });
+                        }
+                    }
+                    Source::PairValidation => {
+                        jobs.push(WorkItem {
+                            index,
+                            key: file_url.path.clone(),
+                            path: file_path.to_path_buf(),
+                            relative,
+                            version,
+                            kind: WorkKind::PairValidation,
+                            time_checked: entry.time_checked,
+                            capture_time_missing: entry.capture_time_missing,
+                            hdr_checked: entry.hdr_checked,
+                            private_hdr_supported: entry.private_hdr_supported,
+                            private_hdr_reason: entry.private_hdr_reason.clone(),
+                        });
+                    }
+                    Source::Read => {
+                        jobs.push(WorkItem {
+                            index,
+                            key: file_url.path.clone(),
+                            path: file_path.to_path_buf(),
+                            relative,
+                            version,
+                            kind: WorkKind::Read {
+                                neutral_use: proj.neutral.unwrap_or(NeutralUse::Parse),
+                                row_from: proj.row,
+                                existing_snapshot: entry.snapshot.clone(),
+                                existing_to_apple: entry.projections.get("to-apple").cloned(),
+                            },
+                            time_checked: entry.time_checked,
+                            capture_time_missing: entry.capture_time_missing,
+                            hdr_checked: entry.hdr_checked,
+                            private_hdr_supported: entry.private_hdr_supported,
+                            private_hdr_reason: entry.private_hdr_reason.clone(),
+                        });
+                    }
+                }
+            }
+        }
+
+        // Phase 3: Lock-free concurrent execution of misses via `batch::perform`,
+        // streaming rows in deterministic selection order.
         let mut produced = 0usize;
         let mut result = if stream_only {
             Vec::new()
@@ -353,310 +627,349 @@ impl InspectionCache {
         };
         let mut pending = PendingFlush::new(events);
         let mut last_progress = Instant::now() - PROGRESS_INTERVAL;
+        let mut next_emit = 0usize;
+        let mut completed = initial_completed;
 
-        let pair_index = pairing::PairIndex::default();
-        let mut pair_snapshots = HashMap::new();
-        for (index, file_url) in selected.iter().enumerate() {
-            if token.is_cancelled() {
-                break;
+        let advance_ready = |slots: &mut [SlotState],
+                             next_emit: &mut usize,
+                             produced: &mut usize,
+                             result: &mut Vec<ScanRow>,
+                             pending: &mut PendingFlush<'_>| {
+            while *next_emit < slots.len() {
+                match &slots[*next_emit] {
+                    SlotState::Pending => break,
+                    SlotState::Missing => {
+                        *next_emit += 1;
+                    }
+                    SlotState::Ready(row) => {
+                        if !stream_only {
+                            result.push((**row).clone());
+                        }
+                        *produced += 1;
+                        pending.push((**row).clone());
+                        *next_emit += 1;
+                    }
+                }
             }
-            let relative = relative_under(fs, file_url, &base_norm.path, &base_prefix)?;
-            let file_path = Path::new(&file_url.path);
-            let current = SourceVersion::read(file_path);
-            let entry_matches = current.is_some()
-                && state
-                    .entries
-                    .get(&file_url.path)
-                    .is_some_and(|e| Some(e.version) == current);
-            let over_limit = current.is_some_and(|v| v.size > burst::MAX_IMAGE);
-            let burst_candidate = current.is_some()
-                && over_limit
-                && burst::filename_candidate(&paths::file_name(file_path));
+        };
 
-            let plan = rules::entry(
-                direction,
-                EntryFacts {
-                    version_present: current.is_some(),
-                    entry_matches,
-                    over_limit,
-                    burst_candidate,
+        advance_ready(
+            &mut slots,
+            &mut next_emit,
+            &mut produced,
+            &mut result,
+            &mut pending,
+        );
+        if completed > 0 {
+            emit_progress(events, completed, total, &mut last_progress);
+        }
+
+        let mut updates: Vec<WorkUpdate> = Vec::with_capacity(jobs.len());
+        let mut changed_keys: Vec<String> = Vec::new();
+        let mut first_error: Option<Error> = None;
+
+        if !jobs.is_empty() && !token.is_cancelled() {
+            let pair_index = pairing::PairIndex::default();
+            let abort_error = AtomicBool::new(false);
+            let job_paths: Vec<PathBuf> = jobs.iter().map(|j| j.path.clone()).collect();
+            batch::perform(
+                &job_paths,
+                batch::worker_limit(true),
+                false,
+                token,
+                |job_idx| {
+                    if token.is_cancelled() || abort_error.load(Ordering::Relaxed) {
+                        return WorkOutcome::Skipped;
+                    }
+                    self.execute_work_item(native, direction, &jobs[job_idx], &pair_index, token)
+                },
+                |_job_idx, outcome| match outcome {
+                    WorkOutcome::Skipped => {}
+                    WorkOutcome::Changed { key, err } => {
+                        abort_error.store(true, Ordering::Relaxed);
+                        changed_keys.push(key);
+                        if first_error.is_none() {
+                            first_error = Some(err);
+                        }
+                    }
+                    WorkOutcome::Err(err) => {
+                        abort_error.store(true, Ordering::Relaxed);
+                        if first_error.is_none() {
+                            first_error = Some(err);
+                        }
+                    }
+                    WorkOutcome::Ok(update) => {
+                        let update = *update;
+                        if !token.is_cancelled() && first_error.is_none() {
+                            slots[update.index] = SlotState::Ready(Box::new(update.row.clone()));
+                            advance_ready(
+                                &mut slots,
+                                &mut next_emit,
+                                &mut produced,
+                                &mut result,
+                                &mut pending,
+                            );
+                            completed += 1;
+                            emit_progress(events, completed, total, &mut last_progress);
+                        }
+                        updates.push(update);
+                    }
                 },
             );
-            let (Some(version), true) = (current, plan.action != EntryAction::Missing) else {
-                state.evict(&file_url.path);
-                emit_progress(events, index + 1, total, &mut last_progress);
-                continue;
-            };
-
-            if plan.replace || !state.entries.contains_key(&file_url.path) {
-                state.evict(&file_url.path);
-                state
-                    .entries
-                    .insert(file_url.path.clone(), Entry::new(version));
-            }
-
-            if plan.action == EntryAction::Limited {
-                let limited = rebase(
-                    &scanrow::scan_file(native, file_path, &relative, None),
-                    &relative,
-                    version,
-                );
-                if let Some(entry) = state.entries.get_mut(&file_url.path) {
-                    entry
-                        .projections
-                        .insert(direction.to_string(), limited.clone());
-                }
-                if !stream_only {
-                    result.push(limited.clone());
-                }
-                produced += 1;
-                pending.push(limited);
-                emit_progress(events, index + 1, total, &mut last_progress);
-                continue;
-            }
-
-            let mut pair_versions: Option<Arc<Vec<Stamp>>> = None;
-            let mut pair_changed = false;
-            if plan.check_pair {
-                let directory = file_path.parent().unwrap_or(Path::new("."));
-                if !pair_snapshots.contains_key(directory) {
-                    let stamps = siblings(fs, &mut state, file_path, false)?;
-                    let snapshot = state
-                        .pair_snapshots
-                        .get(directory)
-                        .filter(|previous| previous.as_ref() == &stamps)
-                        .cloned()
-                        .unwrap_or_else(|| Arc::new(stamps));
-                    pair_snapshots.insert(directory.to_path_buf(), snapshot);
-                }
-                let versions = &pair_snapshots[directory];
-                let recorded = state
-                    .entries
-                    .get(&file_url.path)
-                    .and_then(|e| e.pair_versions.as_ref());
-                pair_changed = !recorded.is_some_and(|previous| Arc::ptr_eq(previous, versions));
-                pair_versions = Some(versions.clone());
-            }
-
-            let proj_facts = {
-                let entry = state
-                    .entries
-                    .get(&file_url.path)
-                    .ok_or_else(|| Error::new("检查缓存状态无效，请重新扫描"))?;
-                ProjectionFacts {
-                    pair_changed,
-                    cached: entry.projections.contains_key(direction),
-                    neutral: entry.neutral(),
-                }
-            };
-            if !rules::reachable(direction, plan.check_pair, proj_facts) {
-                return failure("检查缓存状态无效，请重新扫描");
-            }
-            let proj = rules::projection(direction, plan.check_pair, proj_facts);
-
-            let entry = state
-                .entries
-                .get_mut(&file_url.path)
-                .ok_or_else(|| Error::new("检查缓存状态无效，请重新扫描"))?;
-            if proj.reset_pair {
-                entry.projections.remove("to-android");
-                entry.pair_versions = pair_versions;
-            }
-
-            // Keep mapped bytes alive when `Source::Read` ran so `preflight_hdr`
-            // can inspect the same mapping without re-reading the file.
-            let mut mapped_bytes = None;
-            let mut row = match proj.source {
-                Source::Cached => {
-                    self.stats
-                        .projection_hit_count
-                        .fetch_add(1, Ordering::Relaxed);
-                    let cached = entry
-                        .projections
-                        .get(direction)
-                        .ok_or_else(|| Error::new("检查缓存状态无效，请重新扫描"))?;
-                    rebase(cached, &relative, version)
-                }
-                Source::PairValidation => {
-                    self.stats
-                        .pair_validation_count
-                        .fetch_add(1, Ordering::Relaxed);
-                    rebase(
-                        &pairing::scan_indexed(native, file_path, &relative, &pair_index, token),
-                        &relative,
-                        version,
-                    )
-                }
-                Source::Read => {
-                    self.stats.source_read_count.fetch_add(1, Ordering::Relaxed);
-                    let bytes = read_mapped(file_path)?;
-                    self.run_neutral(
-                        native,
-                        file_path,
-                        &relative,
-                        entry,
-                        &bytes,
-                        proj.neutral.unwrap_or(NeutralUse::Parse),
-                    )?;
-                    let built = if proj.row == RowFrom::NeutralRow {
-                        let neutral_row = entry
-                            .projections
-                            .get("to-apple")
-                            .ok_or_else(|| Error::new("检查缓存状态无效，请重新扫描"))?;
-                        rebase(neutral_row, &relative, version)
-                    } else {
-                        self.stats
-                            .transfer_validation_count
-                            .fetch_add(1, Ordering::Relaxed);
-                        let raw = match direction {
-                            "android-to-android" => {
-                                transfer::scan_file(native, file_path, &relative, Some(&bytes))
-                            }
-                            "honor-to-google" => honor_to_google::scan_file_with_bytes(
-                                native,
-                                file_path,
-                                &relative,
-                                Some(&bytes),
-                            ),
-                            _ => scanrow::scan_file(native, file_path, &relative, Some(&bytes)),
-                        };
-                        rebase(&raw, &relative, version)
-                    };
-                    mapped_bytes = Some(bytes);
-                    built
-                }
-            };
-
-            let is_honor_private = HdrKind::from_label(&row.hdr) == HdrKind::HonorPrivate;
-            let fin = rules::finish(FinishFacts {
-                time_checked: entry.time_checked,
-                honor_private_hdr: is_honor_private,
-                hdr_checked: entry.hdr_checked,
-            });
-            if fin.check_time {
-                entry.capture_time_missing = photo_time_io::capture_time_missing(file_path);
-                entry.time_checked = true;
-            }
-            if fin.preflight_hdr {
-                let preflight_bytes = |b: &[u8]| {
-                    crate::honor_ehdr::preflight(b)
-                        .or_else(|e| hdr::honor::preflight(b).map_err(|_| e))
-                };
-                let preflight_res = match mapped_bytes.as_deref() {
-                    Some(b) => Some(preflight_bytes(b)),
-                    None => read_mapped(file_path).ok().map(|b| preflight_bytes(&b)),
-                };
-                match preflight_res {
-                    Some(Ok(())) => {
-                        entry.private_hdr_supported = Some(true);
-                        entry.private_hdr_reason = None;
-                    }
-                    Some(Err(e)) => {
-                        entry.private_hdr_supported = Some(false);
-                        entry.private_hdr_reason = Some(e.0);
-                    }
-                    None => {
-                        entry.private_hdr_supported = Some(false);
-                        entry.private_hdr_reason = Some("无法验证荣耀私有 HDR 标定配置".into());
-                    }
-                }
-                entry.hdr_checked = true;
-            }
-
-            row.private_hdr_supported = entry.private_hdr_supported;
-            row.private_hdr_reason = entry.private_hdr_reason.clone();
-            row.capture_time_missing = entry.capture_time_missing;
-
-            drop(mapped_bytes);
-
-            if SourceVersion::read(file_path) != Some(version) {
-                state.evict(&file_url.path);
-                return failure("检查期间来源发生变化，请重试");
-            }
-            if token.is_cancelled() {
-                break;
-            }
-            if let Some(entry) = state.entries.get_mut(&file_url.path) {
-                entry.projections.insert(direction.to_string(), row.clone());
-            }
-            if !stream_only {
-                result.push(row.clone());
-            }
-            produced += 1;
-            pending.push(row);
-            emit_progress(events, index + 1, total, &mut last_progress);
         }
 
         pending.flush();
-        if token.is_cancelled() {
-            state.pair_snapshots.extend(pair_snapshots);
-        } else if direction == "to-android" {
-            state.pair_snapshots = pair_snapshots;
+
+        // Phase 4: Batch write-back to `self.state` under a single lock acquisition.
+        {
+            let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+            for key in changed_keys {
+                state.evict(&key);
+            }
+            for update in updates {
+                if let Some(entry) = state.entries.get_mut(&update.key) {
+                    if entry.version == update.version {
+                        if let Some(neutral) = update.neutral_update {
+                            entry.snapshot = neutral.snapshot;
+                            entry.parse_error = neutral.parse_error;
+                            entry.neutral_ready = true;
+                            entry
+                                .projections
+                                .insert("to-apple".to_string(), neutral.to_apple_row);
+                        }
+                        if update.time_checked {
+                            entry.time_checked = true;
+                            entry.capture_time_missing = update.capture_time_missing;
+                        }
+                        if update.hdr_checked {
+                            entry.hdr_checked = true;
+                            entry.private_hdr_supported = update.private_hdr_supported;
+                            entry.private_hdr_reason = update.private_hdr_reason;
+                        }
+                        entry.projections.insert(direction.to_string(), update.row);
+                    }
+                }
+            }
+            if token.is_cancelled() {
+                state.pair_snapshots.extend(pair_snapshots);
+            } else if direction == "to-android" {
+                state.pair_snapshots = pair_snapshots;
+            }
+        }
+
+        if let Some(err) = first_error {
+            return Err(err);
         }
         Ok((result, produced))
     }
 
-    fn run_neutral(
+    fn execute_work_item(
         &self,
         native: &dyn Native,
-        file: &Path,
-        relative: &str,
-        entry: &mut Entry,
-        bytes: &[u8],
-        use_plan: NeutralUse,
-    ) -> Result<()> {
-        match use_plan {
-            NeutralUse::StoredError => return Ok(()),
-            NeutralUse::SnapshotElseParse => {
-                if let Some(ref payload) = entry.payload {
-                    if read_snapshot(payload, bytes.len()).is_some() {
-                        return Ok(());
-                    }
-                }
-                // Externally removed or corrupt snapshot: fall through and re-parse.
-                entry.neutral_ready = false;
+        direction: &str,
+        job: &WorkItem,
+        pair_index: &pairing::PairIndex,
+        token: &StopToken,
+    ) -> WorkOutcome {
+        let file_path = job.path.as_path();
+        if matches!(job.kind, WorkKind::Limited) {
+            let limited = rebase(
+                &scanrow::scan_file(native, file_path, &job.relative, None),
+                &job.relative,
+                job.version,
+            );
+            return WorkOutcome::Ok(Box::new(WorkUpdate {
+                index: job.index,
+                key: job.key.clone(),
+                version: job.version,
+                row: limited,
+                neutral_update: None,
+                time_checked: false,
+                capture_time_missing: None,
+                hdr_checked: false,
+                private_hdr_supported: None,
+                private_hdr_reason: None,
+            }));
+        }
+
+        let mut mapped_bytes = None;
+        let mut neutral_update: Option<NeutralUpdate> = None;
+
+        let mut row = match &job.kind {
+            WorkKind::Limited => unreachable!(),
+            WorkKind::CachedFinish { row } => row.clone(),
+            WorkKind::PairValidation => {
+                self.stats
+                    .pair_validation_count
+                    .fetch_add(1, Ordering::Relaxed);
+                rebase(
+                    &pairing::scan_indexed(native, file_path, &job.relative, pair_index, token),
+                    &job.relative,
+                    job.version,
+                )
             }
-            NeutralUse::Parse => {}
-        }
-
-        self.stats.parse_count.fetch_add(1, Ordering::Relaxed);
-        let parsed = format::parse(bytes);
-        if SourceVersion::read(file) != Some(entry.version) {
-            return failure("检查期间来源发生变化，请重试");
-        }
-        let neutral_row = scanrow::scan_file(native, file, relative, Some(bytes));
-        entry
-            .projections
-            .insert("to-apple".to_string(), neutral_row);
-
-        match parsed {
-            Ok(photo) => {
-                let snapshot = Snapshot {
-                    schema: SNAPSHOT_SCHEMA,
-                    video_start: photo.video.start,
-                    video_end: photo.video.end,
-                    timestamp: photo.timestamp,
-                    timestamp_tag: photo.timestamp_tag,
-                    ultra: photo.ultra,
-                    cover_frame: photo.cover_frame,
-                    format: photo.format,
+            WorkKind::Read {
+                neutral_use,
+                row_from,
+                existing_snapshot,
+                existing_to_apple,
+            } => {
+                self.stats.source_read_count.fetch_add(1, Ordering::Relaxed);
+                let bytes = match read_mapped(file_path) {
+                    Ok(b) => b,
+                    Err(err) => return WorkOutcome::Err(err),
                 };
-                if let Some(old) = entry.payload.take() {
-                    let _ = std::fs::remove_file(old);
-                }
-                let path = write_snapshot(&self.folder, &snapshot)?;
-                entry.payload = Some(path);
-                entry.parse_error = None;
+
+                let need_parse = match neutral_use {
+                    NeutralUse::StoredError => false,
+                    NeutralUse::SnapshotElseParse => !existing_snapshot
+                        .as_ref()
+                        .is_some_and(|s| s.valid_for_len(bytes.len())),
+                    NeutralUse::Parse => true,
+                };
+
+                let neutral_to_apple = if need_parse {
+                    self.stats.parse_count.fetch_add(1, Ordering::Relaxed);
+                    let parsed = format::parse(&bytes);
+                    if SourceVersion::read(file_path) != Some(job.version) {
+                        return WorkOutcome::Changed {
+                            key: job.key.clone(),
+                            err: Error::new("检查期间来源发生变化，请重试"),
+                        };
+                    }
+                    // Reuse `parsed` inside `scanrow::scan_file_with_parsed` to avoid a second `format::parse`.
+                    let neutral_row = scanrow::scan_file_with_parsed(
+                        native,
+                        file_path,
+                        &job.relative,
+                        Some(&bytes),
+                        Some(&parsed),
+                    );
+                    let (snapshot, parse_error) = match parsed {
+                        Ok(photo) => (
+                            Some(Snapshot {
+                                video_start: photo.video.start,
+                                video_end: photo.video.end,
+                                timestamp: photo.timestamp,
+                                timestamp_tag: photo.timestamp_tag,
+                                ultra: photo.ultra,
+                                cover_frame: photo.cover_frame,
+                                format: photo.format,
+                            }),
+                            None,
+                        ),
+                        Err(err) => (None, Some(err.0)),
+                    };
+                    let row_for_neutral = neutral_row.clone();
+                    neutral_update = Some(NeutralUpdate {
+                        snapshot,
+                        parse_error,
+                        to_apple_row: neutral_row,
+                    });
+                    Some(row_for_neutral)
+                } else {
+                    existing_to_apple.clone()
+                };
+
+                let built = if *row_from == RowFrom::NeutralRow {
+                    let Some(neutral_row) = neutral_to_apple.as_ref() else {
+                        return WorkOutcome::Err(Error::new("检查缓存状态无效，请重新扫描"));
+                    };
+                    rebase(neutral_row, &job.relative, job.version)
+                } else {
+                    self.stats
+                        .transfer_validation_count
+                        .fetch_add(1, Ordering::Relaxed);
+                    let raw = match direction {
+                        "android-to-android" => {
+                            transfer::scan_file(native, file_path, &job.relative, Some(&bytes))
+                        }
+                        "honor-to-google" => honor_to_google::scan_file_with_bytes(
+                            native,
+                            file_path,
+                            &job.relative,
+                            Some(&bytes),
+                        ),
+                        _ => scanrow::scan_file(native, file_path, &job.relative, Some(&bytes)),
+                    };
+                    rebase(&raw, &job.relative, job.version)
+                };
+                mapped_bytes = Some(bytes);
+                built
             }
-            Err(err) => {
-                if let Some(old) = entry.payload.take() {
-                    let _ = std::fs::remove_file(old);
-                }
-                entry.parse_error = Some(err.0);
-            }
+        };
+
+        let is_honor_private = HdrKind::from_label(&row.hdr) == HdrKind::HonorPrivate;
+        let fin = rules::finish(FinishFacts {
+            time_checked: job.time_checked,
+            honor_private_hdr: is_honor_private,
+            hdr_checked: job.hdr_checked,
+        });
+
+        let mut time_checked = job.time_checked;
+        let mut capture_time_missing = job.capture_time_missing;
+        if fin.check_time {
+            capture_time_missing =
+                photo_time_io::capture_time_missing_with_bytes(file_path, mapped_bytes.as_deref());
+            time_checked = true;
         }
-        entry.neutral_ready = true;
-        Ok(())
+
+        let mut hdr_checked = job.hdr_checked;
+        let mut private_hdr_supported = job.private_hdr_supported;
+        let mut private_hdr_reason = job.private_hdr_reason.clone();
+        if fin.preflight_hdr {
+            let preflight_bytes = |b: &[u8]| {
+                crate::honor_ehdr::preflight(b).or_else(|e| hdr::honor::preflight(b).map_err(|_| e))
+            };
+            let preflight_res = match mapped_bytes.as_deref() {
+                Some(b) => Some(preflight_bytes(b)),
+                None => read_mapped(file_path).ok().map(|b| preflight_bytes(&b)),
+            };
+            match preflight_res {
+                Some(Ok(())) => {
+                    private_hdr_supported = Some(true);
+                    private_hdr_reason = None;
+                }
+                Some(Err(e)) => {
+                    private_hdr_supported = Some(false);
+                    private_hdr_reason = Some(e.0);
+                }
+                None => {
+                    private_hdr_supported = Some(false);
+                    private_hdr_reason = Some("无法验证荣耀私有 HDR 标定配置".into());
+                }
+            }
+            hdr_checked = true;
+        }
+
+        row.private_hdr_supported = private_hdr_supported;
+        row.private_hdr_reason = private_hdr_reason.clone();
+        row.capture_time_missing = capture_time_missing;
+
+        drop(mapped_bytes);
+
+        if SourceVersion::read(file_path) != Some(job.version) {
+            return WorkOutcome::Changed {
+                key: job.key.clone(),
+                err: Error::new("检查期间来源发生变化，请重试"),
+            };
+        }
+        if token.is_cancelled() {
+            return WorkOutcome::Skipped;
+        }
+
+        WorkOutcome::Ok(Box::new(WorkUpdate {
+            index: job.index,
+            key: job.key.clone(),
+            version: job.version,
+            row,
+            neutral_update,
+            time_checked,
+            capture_time_missing,
+            hdr_checked,
+            private_hdr_supported,
+            private_hdr_reason,
+        }))
     }
 
     fn source_files(
@@ -763,7 +1076,8 @@ impl InspectionCache {
                     Err(_) if token.is_cancelled() => break,
                     Err(error) => return Err(error),
                 };
-                let selected = vec![Url::new(image.to_string_lossy().into_owned(), false)];
+                let selected =
+                    vec![fs.normalized(&Url::new(image.to_string_lossy().into_owned(), false))];
                 state.movie_selections.insert(
                     source.path.clone(),
                     MovieSelection {
@@ -788,7 +1102,7 @@ impl InspectionCache {
                 .unwrap_or_else(|| Url::new(self.folder.to_string_lossy().into_owned(), true));
             return Ok((base, Vec::new()));
         }
-        selection::selection(fs, &images)
+        selection::selection_from_normalized_files(fs, &images)
     }
 }
 
@@ -914,12 +1228,16 @@ fn siblings(fs: &dyn Fs, state: &mut CacheState, file: &Path, images: bool) -> R
         .collect())
 }
 
-fn relative_under(fs: &dyn Fs, source: &Url, root_path: &str, root_prefix: &str) -> Result<String> {
-    let norm = fs.normalized(source);
-    if selection::has_prefix(fs, &norm.path, root_prefix) {
-        Ok(norm.path[root_prefix.len()..].to_string())
+fn relative_under_normalized(
+    fs: &dyn Fs,
+    norm_path: &str,
+    root_path: &str,
+    root_prefix: &str,
+) -> Result<String> {
+    if selection::has_prefix(fs, norm_path, root_prefix) {
+        Ok(norm_path[root_prefix.len()..].to_string())
     } else {
-        let path = &norm.path;
+        let path = norm_path;
         let root = root_path;
         failure(format!("输入文件位于所选目录之外：{path} / {root}"))
     }
@@ -942,51 +1260,4 @@ fn rebase(row: &ScanRow, relative: &str, version: SourceVersion) -> ScanRow {
         private_hdr_supported: row.private_hdr_supported,
         private_hdr_reason: row.private_hdr_reason.clone(),
     }
-}
-
-fn ensure_private_folder(folder: &Path) -> Result<()> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
-        if !folder.exists() {
-            std::fs::DirBuilder::new()
-                .recursive(true)
-                .mode(0o700)
-                .create(folder)
-                .map_err(|e| crate::engine::io_error(folder, e))?;
-            let _ = std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700));
-        }
-    }
-    #[cfg(not(unix))]
-    {
-        std::fs::create_dir_all(folder).map_err(|e| crate::engine::io_error(folder, e))?;
-    }
-    Ok(())
-}
-
-fn write_snapshot(folder: &Path, snapshot: &Snapshot) -> Result<PathBuf> {
-    ensure_private_folder(folder)?;
-    let id = uuid();
-    let final_path = folder.join(format!("{id}.json"));
-    let tmp_path = folder.join(format!(".{id}.tmp"));
-    let bytes =
-        serde_json::to_vec(snapshot).map_err(|e| Error::new(format!("JSON 编码失败：{e}")))?;
-    std::fs::write(&tmp_path, &bytes).map_err(|e| crate::engine::io_error(&tmp_path, e))?;
-    std::fs::rename(&tmp_path, &final_path).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp_path);
-        crate::engine::io_error(&final_path, e)
-    })?;
-    Ok(final_path)
-}
-
-fn read_snapshot(path: &Path, source_len: usize) -> Option<Snapshot> {
-    let data = std::fs::read(path).ok()?;
-    let snap: Snapshot = serde_json::from_slice(&data).ok()?;
-    if snap.schema != SNAPSHOT_SCHEMA
-        || snap.video_start > snap.video_end
-        || snap.video_end > source_len
-    {
-        return None;
-    }
-    Some(snap)
 }

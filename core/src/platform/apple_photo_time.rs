@@ -380,20 +380,23 @@ pub fn capture_time_missing(path: &Path) -> Option<bool> {
         let k_date_created = cf_string("DateCreated");
         let k_digital_created = cf_string("DigitalCreationDate");
 
-        let candidates = [
+        let has_prop_date = [
             dict_string(iptc, k_date_created.0),
             dict_string(iptc, k_digital_created.0),
             dict_string(exif, kCGImagePropertyExifDateTimeOriginal),
             dict_string(exif, kCGImagePropertyExifDateTimeDigitized),
             dict_string(tiff, kCGImagePropertyTIFFDateTime),
-            xmp_date(src.0),
-        ];
-        Some(
-            !candidates
-                .into_iter()
-                .flatten()
-                .any(|s| !s.trim().is_empty()),
-        )
+        ]
+        .into_iter()
+        .flatten()
+        .any(|s| !s.trim().is_empty());
+        if has_prop_date {
+            return Some(false);
+        }
+        // Lazy XMP fallback: only pay `CGImageSourceCopyMetadataAtIndex` when
+        // IPTC/EXIF/TIFF properties carried no non-empty capture date.
+        let has_xmp_date = xmp_date(src.0).is_some_and(|s| !s.trim().is_empty());
+        Some(!has_xmp_date)
     }
 }
 

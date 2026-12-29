@@ -1345,15 +1345,15 @@ struct WorkspaceModelTests {
         let enumerations = folderCache.enumerationCount
         _ = try folderCache.rows(sources:[folder],direction:.toApple,token:StopToken(),rowsReady:{_ in},progress:{_,_ in})
         check(folderCache.enumerationCount == enumerations && folderCache.parseCount == 2, "unchanged folders reuse their inventory without rescanning the directory tree")
-        check(FileManager.default.fileExists(atPath:folderCache.folder.path), "parsed source snapshots are cached in the private temporary folder")
+        check(!FileManager.default.fileExists(atPath:folderCache.folder.path), "parsed source snapshots stay in memory without writing per-photo temp files")
         folderCache.removeFolder()
-        check(!FileManager.default.fileExists(atPath:folderCache.folder.path), "temporary source snapshots can be purged on termination")
+        check(!FileManager.default.fileExists(atPath:folderCache.folder.path), "removeFolder remains safe on termination")
         let purgeService = ConversionService(); var purgeDone = false
         purgeService.scan(sources:[folder],direction:.toApple,token:StopToken(),rowsReady:{ _ in },progress:{ _,_ in }) { _ in purgeDone = true }
         pump(until:{ purgeDone })
-        check(FileManager.default.fileExists(atPath:purgeService.inspections.folder.path), "service scan writes private source snapshots")
+        check(!FileManager.default.fileExists(atPath:purgeService.inspections.folder.path), "service scan keeps source snapshots in memory")
         purgeService.purgeInspections()
-        check(!FileManager.default.fileExists(atPath:purgeService.inspections.folder.path), "service purge removes private source snapshots synchronously")
+        check(!FileManager.default.fileExists(atPath:purgeService.inspections.folder.path), "service purge remains safe synchronously")
         _ = try cache.rows(sources:[still],direction:.toAndroid,token:StopToken(),rowsReady:{_ in},progress:{_,_ in})
         let pairBefore = cache.pairValidationCount
         let movie = still.deletingPathExtension().appendingPathExtension("mov")

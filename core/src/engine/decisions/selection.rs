@@ -285,23 +285,7 @@ fn sorted(fs: &dyn Fs, mut v: Vec<Url>) -> Vec<Url> {
     v
 }
 
-/// Photos under a file or folder: hidden entries, symlinks and package
-/// contents skipped; an unreadable folder fails the whole selection
-/// instead of silently shrinking it.
-pub fn files(fs: &dyn Fs, source: &Url) -> Result<Vec<Url>> {
-    let facts = match fs.facts(&source.path) {
-        Ok(f) => f,
-        Err(e) => return failure(e),
-    };
-    if facts.is_regular {
-        if !PHOTO_EXTENSIONS.contains(&lower_extension(&source.path).as_str()) {
-            return failure("请选择 Android 动态照片 JPEG/HEIC 或照片文件夹");
-        }
-        return Ok(vec![source.clone()]);
-    }
-    if !facts.is_dir {
-        return failure("输入不是可读取的文件或文件夹");
-    }
+fn walk_dir_files(fs: &dyn Fs, source: &Url) -> Result<Vec<Url>> {
     let Some(walk) = fs.walk(source) else {
         return failure("无法读取照片文件夹");
     };
@@ -324,37 +308,106 @@ pub fn files(fs: &dyn Fs, source: &Url) -> Result<Vec<Url>> {
     Ok(sorted(fs, found))
 }
 
+/// Photos under a file or folder: hidden entries, symlinks and package
+/// contents skipped; an unreadable folder fails the whole selection
+/// instead of silently shrinking it.
+pub fn files(fs: &dyn Fs, source: &Url) -> Result<Vec<Url>> {
+    let facts = match fs.facts(&source.path) {
+        Ok(f) => f,
+        Err(e) => return failure(e),
+    };
+    if facts.is_regular {
+        if !PHOTO_EXTENSIONS.contains(&lower_extension(&source.path).as_str()) {
+            return failure("请选择 Android 动态照片 JPEG/HEIC 或照片文件夹");
+        }
+        return Ok(vec![source.clone()]);
+    }
+    if !facts.is_dir {
+        return failure("输入不是可读取的文件或文件夹");
+    }
+    walk_dir_files(fs, source)
+}
+
+fn ascend_base(fs: &dyn Fs, base: &mut Url, parent: &Url) {
+    loop {
+        let prefix = if base.path == "/" {
+            "/".to_string()
+        } else {
+            format!("{}/", base.path)
+        };
+        if parent == base || has_prefix(fs, &parent.path, &prefix) {
+            break;
+        }
+        let next = deleting_last_path_component(base);
+        if next == *base {
+            break;
+        }
+        *base = next;
+    }
+}
+
 /// The selected inputs expanded and deduplicated, with their common base
 /// folder.
 pub fn selection(fs: &dyn Fs, sources: &[Url]) -> Result<(Url, Vec<Url>)> {
-    let Some(first) = sources.first() else {
+    if sources.is_empty() {
+        return failure("请选择照片或文件夹");
+    }
+    let mut base: Option<Url> = None;
+    let mut seen = std::collections::HashSet::with_capacity(sources.len());
+    let mut selected = Vec::with_capacity(sources.len());
+    for raw in sources {
+        let source = fs.normalized(raw);
+        let facts = match fs.facts(&source.path) {
+            Ok(f) => f,
+            Err(e) => return failure(e),
+        };
+        let parent = if facts.is_dir {
+            source.clone()
+        } else {
+            deleting_last_path_component(&source)
+        };
+        match base.as_mut() {
+            None => base = Some(parent),
+            Some(b) => ascend_base(fs, b, &parent),
+        }
+        if facts.is_regular {
+            if !PHOTO_EXTENSIONS.contains(&lower_extension(&source.path).as_str()) {
+                return failure("请选择 Android 动态照片 JPEG/HEIC 或照片文件夹");
+            }
+            if seen.insert(source.clone()) {
+                selected.push(source);
+            }
+        } else if facts.is_dir {
+            for file in walk_dir_files(fs, &source)? {
+                let n = fs.normalized(&file);
+                if seen.insert(n.clone()) {
+                    selected.push(n);
+                }
+            }
+        } else {
+            return failure("输入不是可读取的文件或文件夹");
+        }
+    }
+    let base = base.expect("sources is non-empty");
+    Ok((base, sorted(fs, selected)))
+}
+
+/// Fast path for callers (such as `InspectionCache`) whose inputs are already
+/// normalized regular photo files: avoids redundant `fs.normalized` and
+/// `fs.facts` syscalls per file while producing the exact same base folder,
+/// deduplication, and Finder ordering as [`selection`].
+pub fn selection_from_normalized_files(fs: &dyn Fs, files: &[Url]) -> Result<(Url, Vec<Url>)> {
+    let Some(first) = files.first() else {
         return failure("请选择照片或文件夹");
     };
-    let mut base = root(fs, &fs.normalized(first));
-    let mut seen = std::collections::HashSet::new();
-    let mut selected = Vec::new();
-    for source in sources.iter().map(|s| fs.normalized(s)) {
-        let parent = root(fs, &source);
-        loop {
-            let prefix = if base.path == "/" {
-                "/".to_string()
-            } else {
-                format!("{}/", base.path)
-            };
-            if parent == base || has_prefix(fs, &parent.path, &prefix) {
-                break;
-            }
-            let next = deleting_last_path_component(&base);
-            if next == base {
-                break;
-            }
-            base = next;
-        }
-        for file in files(fs, &source)? {
-            let n = fs.normalized(&file);
-            if seen.insert(n.clone()) {
-                selected.push(n);
-            }
+    let mut base = deleting_last_path_component(first);
+    let mut seen = std::collections::HashSet::with_capacity(files.len());
+    let mut selected = Vec::with_capacity(files.len());
+    for file in files {
+        let parent = deleting_last_path_component(file);
+        ascend_base(fs, &mut base, &parent);
+        if seen.insert(file.clone()) {
+            selected.push(file.clone());
         }
     }
     Ok((base, sorted(fs, selected)))

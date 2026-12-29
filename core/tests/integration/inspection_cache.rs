@@ -81,13 +81,13 @@ fn cache_hits_direction_isolation_and_neutral_parse_sharing() {
     let token = StopToken::new();
     let src = [url_of(&photo)];
 
-    // First scan in to-apple parses once and writes a private snapshot.
+    // First scan in to-apple parses once and keeps its lightweight snapshot in memory (no `/tmp` snapshot files).
     let rows = cache
         .rows(&DummyNative, &NoEvents, &token, &src, "to-apple", false)
         .unwrap();
     assert_eq!(rows.len(), 1);
     assert!(rows[0].is_motion);
-    assert!(cache.folder().exists());
+    assert!(!cache.folder().exists());
     let s1 = cache.stats();
     assert_eq!(s1.parse_count, 1);
     assert_eq!(s1.source_read_count, 1);
@@ -246,8 +246,8 @@ fn directory_inventory_reuse_additions_deletions_and_missing_sources() {
 }
 
 #[test]
-fn snapshot_removal_and_corrupt_snapshot_smoothly_rebuild() {
-    let dir = TempDir::new("snapshot-recovery");
+fn in_memory_snapshot_reused_across_directions_and_cleared_cleanly() {
+    let dir = TempDir::new("snapshot-memory");
     let photo = dir.path().join("p.jpg");
     std::fs::write(&photo, google_motion_photo(0, 0)).unwrap();
 
@@ -259,14 +259,10 @@ fn snapshot_removal_and_corrupt_snapshot_smoothly_rebuild() {
         .rows(&DummyNative, &NoEvents, &token, &src, "to-apple", false)
         .unwrap();
     assert_eq!(cache.stats().parse_count, 1);
-    assert!(cache.folder().exists());
+    // No per-photo JSON snapshot files are created on disk.
+    assert!(!cache.folder().exists());
 
-    // Corrupt every snapshot file on disk (simulating legacy plist or partial write).
-    for entry in std::fs::read_dir(cache.folder()).unwrap() {
-        let p = entry.unwrap().path();
-        std::fs::write(&p, b"bplist00corrupt-legacy-format").unwrap();
-    }
-    // Switching to android-to-android detects incompatible snapshot and smoothly re-parses.
+    // Switching to android-to-android and honor-to-google reuses the in-memory snapshot without re-parsing.
     let rows = cache
         .rows(
             &DummyNative,
@@ -278,11 +274,10 @@ fn snapshot_removal_and_corrupt_snapshot_smoothly_rebuild() {
         )
         .unwrap();
     assert_eq!(rows.len(), 1);
-    assert_eq!(cache.stats().parse_count, 2);
+    assert_eq!(cache.stats().parse_count, 1);
 
-    // Remove the entire private snapshot folder externally, then switch to honor-to-google.
+    // `remove_folder` remains a safe no-op and does not disturb in-memory snapshots.
     cache.remove_folder();
-    assert!(!cache.folder().exists());
     let rows2 = cache
         .rows(
             &DummyNative,
@@ -294,12 +289,110 @@ fn snapshot_removal_and_corrupt_snapshot_smoothly_rebuild() {
         )
         .unwrap();
     assert_eq!(rows2.len(), 1);
-    assert_eq!(cache.stats().parse_count, 3);
-    assert!(cache.folder().exists());
+    assert_eq!(cache.stats().parse_count, 1);
 
-    // Clear removes folder and resets entries.
+    // Clear resets in-memory entries so the next scan re-parses.
     cache.clear();
-    assert!(!cache.folder().exists());
+    let rows3 = cache
+        .rows(&DummyNative, &NoEvents, &token, &src, "to-apple", false)
+        .unwrap();
+    assert_eq!(rows3.len(), 1);
+    assert_eq!(cache.stats().parse_count, 2);
+}
+
+#[test]
+fn parallel_scan_deterministic_order_mixed_hits_expiry_and_mid_scan_cancel() {
+    let dir = TempDir::new("parallel-determinism");
+    let sample = google_motion_photo(0, 0);
+    let count = 80usize;
+    let mut urls = Vec::with_capacity(count);
+    for i in 0..count {
+        let p = dir.path().join(format!("photo_{i:03}.jpg"));
+        std::fs::write(&p, &sample).unwrap();
+        urls.push(url_of(&p));
+    }
+
+    let cache = InspectionCache::new();
+    let events = CollectEvents::default();
+    let rows = cache
+        .rows(
+            &DummyNative,
+            &events,
+            &StopToken::new(),
+            &urls,
+            "to-apple",
+            false,
+        )
+        .unwrap();
+    assert_eq!(rows.len(), count);
+    // Returned rows and streamed batches must both preserve exact deterministic Finder order.
+    let expected_relatives: Vec<String> = (0..count).map(|i| format!("photo_{i:03}.jpg")).collect();
+    let returned_relatives: Vec<String> = rows.iter().map(|r| r.relative.clone()).collect();
+    assert_eq!(returned_relatives, expected_relatives);
+    let streamed_relatives: Vec<String> = events
+        .batches
+        .lock()
+        .unwrap()
+        .iter()
+        .flatten()
+        .map(|r| r.relative.clone())
+        .collect();
+    assert_eq!(streamed_relatives, expected_relatives);
+    assert_eq!(cache.stats().parse_count, count as u64);
+
+    // Mutate every 10th file -> mixed hit/miss parallel scan must re-parse only the 8 mutated files
+    // and still return all 80 rows in exact deterministic order.
+    let mut modified = sample.clone();
+    modified.push(0);
+    for i in (0..count).step_by(10) {
+        std::fs::write(dir.path().join(format!("photo_{i:03}.jpg")), &modified).unwrap();
+    }
+    let rows2 = cache
+        .rows(
+            &DummyNative,
+            &NoEvents,
+            &StopToken::new(),
+            &urls,
+            "to-apple",
+            false,
+        )
+        .unwrap();
+    assert_eq!(rows2.len(), count);
+    assert_eq!(
+        rows2.iter().map(|r| r.relative.clone()).collect::<Vec<_>>(),
+        expected_relatives
+    );
+    assert_eq!(cache.stats().parse_count, (count + 8) as u64);
+    assert_eq!(cache.stats().projection_hit_count, (count - 8) as u64);
+
+    // Mid-scan cancellation triggered from a progress/rows callback stops early without panic.
+    struct CancelOnFirstBatch {
+        token: Arc<StopToken>,
+    }
+    impl Events for CancelOnFirstBatch {
+        fn rows_ready(&self, rows: &[ScanRow]) {
+            if !rows.is_empty() {
+                self.token.cancel();
+            }
+        }
+    }
+    cache.clear();
+    let token = Arc::new(StopToken::new());
+    let cancel_events = CancelOnFirstBatch {
+        token: Arc::clone(&token),
+    };
+    let (partial, produced) = cache
+        .scan_rows(
+            &DummyNative,
+            &cancel_events,
+            &token,
+            &urls,
+            "to-apple",
+            false,
+        )
+        .unwrap();
+    assert_eq!(partial.len(), produced);
+    assert!(produced <= count);
 }
 
 #[test]
@@ -544,7 +637,7 @@ fn cabi_lifecycle_streaming_stats_and_error_guards() {
         assert!(reply.get("rows").is_none());
         assert_eq!(ctx.rows_seen.load(Ordering::SeqCst), 1);
         assert!(ctx.progress_seen.load(Ordering::SeqCst) >= 1);
-        assert!(folder_path.exists());
+        assert!(!folder_path.exists());
 
         // Check stats via C ABI.
         assert_eq!(ms_inspection_cache_stats(cache, &mut stats), MS_OK);

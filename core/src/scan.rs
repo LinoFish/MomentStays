@@ -453,7 +453,14 @@ fn error_row(data: &[u8], error: &crate::Error) -> ScanRow {
 }
 
 pub fn scan_row(data: &[u8]) -> ScanRow {
-    match format::parse(data) {
+    let parsed = format::parse(data);
+    scan_row_from_parsed(data, &parsed)
+}
+
+/// Build a [`ScanRow`] reusing an already-computed [`format::parse`] result,
+/// avoiding a redundant second container parse in callers like `InspectionCache`.
+pub fn scan_row_from_parsed(data: &[u8], parsed: &Result<format::MotionPhoto>) -> ScanRow {
+    match parsed {
         Ok(photo) => {
             // One shared segment walk for identify + classify (perf item 3).
             // If it fails (HEIC stills), fall back to the original paths,
@@ -484,7 +491,7 @@ pub fn scan_row(data: &[u8]) -> ScanRow {
                 Err(e) => error_row(data, &e),
             }
         }
-        Err(e) => error_row(data, &e),
+        Err(e) => error_row(data, e),
     }
 }
 

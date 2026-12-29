@@ -101,6 +101,18 @@ pub fn scan_file(
     relative: &str,
     bytes: Option<&[u8]>,
 ) -> ScanRow {
+    scan_file_with_parsed(native, file, relative, bytes, None)
+}
+
+/// Like [`scan_file`], reusing an already-computed [`format::parse`] result
+/// when available to avoid parsing the same buffer twice.
+pub fn scan_file_with_parsed(
+    native: &dyn Native,
+    file: &Path,
+    relative: &str,
+    bytes: Option<&[u8]>,
+    parsed: Option<&crate::Result<format::MotionPhoto>>,
+) -> ScanRow {
     let before = SourceVersion::read(file);
     if before.is_some_and(|v| v.size > super::burst::MAX_IMAGE)
         && super::burst::filename_candidate(&super::paths::file_name(file))
@@ -131,7 +143,10 @@ pub fn scan_file(
     };
     let mut row = match data {
         Ok(data) => {
-            let mut r = scan::scan_row(data);
+            let mut r = match parsed {
+                Some(p) => scan::scan_row_from_parsed(data, p),
+                None => scan::scan_row(data),
+            };
             if !r.is_motion {
                 if let Ok(photo) = crate::engine::manual::parse(data) {
                     if photo.format == crate::engine::manual::FORMAT
