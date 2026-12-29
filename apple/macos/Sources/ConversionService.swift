@@ -95,10 +95,27 @@ final class ConversionService: ConversionServing {
     func run(job: ConversionJob, token: StopToken, existingOutput: @escaping ExistingOutputPresenter,
              progress: @escaping (BatchProgress) -> Void, completion: @escaping (Result<BatchOutcome, Error>) -> Void) {
         worker.async {
+            // Coalesce high-frequency per-item progress callbacks onto the main
+            // queue (~100 ms frames) without dropping any terminal/per-file row.
+            let bufferLock = NSLock()
+            var pendingUpdates: [BatchProgress] = []
+            var flushScheduled = false
+            func drainToMain() {
+                bufferLock.lock()
+                let batch = pendingUpdates
+                pendingUpdates.removeAll(keepingCapacity: true)
+                flushScheduled = false
+                bufferLock.unlock()
+                guard !batch.isEmpty else { return }
+                DispatchQueue.main.async {
+                    for item in batch { progress(item) }
+                }
+            }
             let result = Result {
                 let outputTimes = try PhotoTimeOutputProcessor.make(options:job.options,sources:job.sources,token:token)
                 return try NativeBatch.run(sources: job.sources, output: job.output, options: job.options, token: token, scanRows: job.scanRows,
                     existingOutput: { source, target in
+                        drainToMain()
                         let latch = OutputDecisionLatch()
                         DispatchQueue.main.async {
                             guard !token.isCancelled else { latch.resolve(.cancel); return }
@@ -106,10 +123,22 @@ final class ConversionService: ConversionServing {
                         }
                         return latch.wait(token: token)
                     },outputTimes:outputTimes) { update in
-                        // Every per-file result matters; don't drop terminal rows when batching progress.
-                        DispatchQueue.main.async { progress(update) }
+                        let isTerminal = update.total > 0 && update.index >= update.total
+                        bufferLock.lock()
+                        pendingUpdates.append(update)
+                        let shouldSchedule = !flushScheduled
+                        if !isTerminal && shouldSchedule { flushScheduled = true }
+                        bufferLock.unlock()
+                        if isTerminal {
+                            drainToMain()
+                        } else if shouldSchedule {
+                            self.worker.asyncAfter(deadline: .now() + .milliseconds(100)) {
+                                drainToMain()
+                            }
+                        }
                     }
             }
+            drainToMain()
             DispatchQueue.main.async { completion(result) }
         }
     }

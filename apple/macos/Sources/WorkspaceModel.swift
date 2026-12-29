@@ -454,7 +454,12 @@ final class WorkspaceModel: ObservableObject {
     @Published private(set) var sources: [URL] = []
     @Published private(set) var sourceLabel = "尚未选择原片"
     @Published private(set) var output: URL? { didSet { derivedRevision &+= 1 } }
-    @Published private(set) var items: [PhotoQueueItem] = [] { didSet { itemsRevision &+= 1; derivedRevision &+= 1 } }
+    @Published private(set) var items: [PhotoQueueItem] = [] {
+        didSet {
+            if !suppressItemsRevision { itemsRevision &+= 1 }
+            derivedRevision &+= 1
+        }
+    }
     @Published private(set) var burstGroups: [BurstGroup] = [] {
         didSet { burstMembership = Self.membership(burstGroups); itemsRevision &+= 1; derivedRevision &+= 1 }
     }
@@ -502,6 +507,12 @@ final class WorkspaceModel: ObservableObject {
     private var derivedRevision = 0
     private var itemsRevision = 0
     private var syncedItemsRevision = -1
+    private var suppressItemsRevision = false
+    private(set) var workspaceSyncItemsCount = 0
+    private(set) var queueStateEvalCount = 0
+    private var pendingResultUpdates: [Int: (state: PhotoState, detail: String)] = [:]
+    private var resultFlushWorkItem: DispatchWorkItem?
+    private let resultFlushInterval: TimeInterval = 0.10 // 100 ms coalescing frame
     private let workspaceSession = RustCore.WorkspaceSession()
     private let corePlan = CoreWorkspacePlan()
     private var burstMembership: [String:Int] = [:]
@@ -564,27 +575,84 @@ final class WorkspaceModel: ObservableObject {
             anticipatedTime: r["anticipated_time"] as? String, planSummary: r["plan_summary"] as? String ?? "")
     }
 
+    private func itemPayload(_ item: PhotoQueueItem) -> [String: Any] {
+        let id = item.id
+        var v: [String: Any] = ["id": id, "name": item.name, "relative": item.relative, "manufacturer": item.manufacturer,
+            "detail": item.detail, "hdr": item.hdr, "motion": item.isMotion, "static": item.row.confirmedStatic,
+            "allows_static_hdr": item.allowsStaticHDR, "cover": item.cover, "extension": item.source.pathExtension.lowercased(),
+            "has_origin": sourceOrigins[id] != nil,
+            "original_stem": PhotoTimeRepair.stem(sourceOrigins[id]?.filename ?? item.name)]
+        if let k = item.row.hdrKind { v["hdr_kind"] = k }
+        if let b = item.row.burst { v["burst"] = ["supported": b.supported, "reason": b.reason] }
+        if let m = item.row.captureTimeMissing { v["capture_time_missing"] = m }
+        if let s = item.row.privateHDRSupported { v["private_hdr_supported"] = s }
+        if let r = item.row.privateHDRReason { v["private_hdr_reason"] = r }
+        if let st = item.resultState { v["result_state"] = st.rawValue }
+        return v
+    }
+
+    private func enqueueResultUpdate(index: Int, state: PhotoState, detail: String, immediate: Bool = false) {
+        pendingResultUpdates[index] = (state, detail)
+        if immediate {
+            flushPendingResultUpdates()
+            return
+        }
+        guard resultFlushWorkItem == nil else { return }
+        let work = DispatchWorkItem { [weak self] in self?.flushPendingResultUpdates() }
+        resultFlushWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + resultFlushInterval, execute: work)
+    }
+
+    private func flushPendingResultUpdates() {
+        resultFlushWorkItem?.cancel()
+        resultFlushWorkItem = nil
+        guard !pendingResultUpdates.isEmpty else { return }
+        let batch = pendingResultUpdates
+        pendingResultUpdates.removeAll(keepingCapacity: true)
+        var delta: [[String: Any]] = []
+        delta.reserveCapacity(batch.count)
+        suppressItemsRevision = true
+        for (index, update) in batch {
+            guard items.indices.contains(index) else { continue }
+            items[index].resultState = update.state
+            items[index].resultDetail = update.detail
+            delta.append(["index": index, "result_state": update.state.rawValue, "detail": update.detail])
+        }
+        suppressItemsRevision = false
+        if syncedItemsRevision == itemsRevision && !delta.isEmpty {
+            _ = try? workspaceSession.call(["op": "update_item_results", "updates": delta], annotateMessages: false)
+        }
+    }
+
+    private func clearItemResults(indices: [Int]? = nil) {
+        resultFlushWorkItem?.cancel()
+        resultFlushWorkItem = nil
+        pendingResultUpdates.removeAll(keepingCapacity: true)
+        let targets = indices ?? Array(items.indices)
+        guard !targets.isEmpty else { return }
+        suppressItemsRevision = true
+        for index in targets where items.indices.contains(index) {
+            items[index].resultState = nil
+            items[index].resultDetail = nil
+        }
+        suppressItemsRevision = false
+        if syncedItemsRevision == itemsRevision {
+            if let indices = indices {
+                _ = try? workspaceSession.call(["op": "update_item_results", "reset": true, "indices": indices], annotateMessages: false)
+            } else {
+                _ = try? workspaceSession.call(["op": "update_item_results", "reset": true], annotateMessages: false)
+            }
+        }
+    }
+
     private func rebuildCorePlan() {
         let needsItemSync = itemsRevision != syncedItemsRevision
         corePlan.reset(derivedRevision, clearItems: needsItemSync)
         if needsItemSync {
-            let itemsPayload: [[String: Any]] = items.map { item in
-                let id = item.id
-                var v: [String: Any] = ["id": id, "name": item.name, "relative": item.relative, "manufacturer": item.manufacturer,
-                    "detail": item.detail, "hdr": item.hdr, "motion": item.isMotion, "static": item.row.confirmedStatic,
-                    "allows_static_hdr": item.allowsStaticHDR, "cover": item.cover, "extension": item.source.pathExtension.lowercased(),
-                    "has_origin": sourceOrigins[id] != nil,
-                    "original_stem": PhotoTimeRepair.stem(sourceOrigins[id]?.filename ?? item.name)]
-                if let k = item.row.hdrKind { v["hdr_kind"] = k }
-                if let b = item.row.burst { v["burst"] = ["supported": b.supported, "reason": b.reason] }
-                if let m = item.row.captureTimeMissing { v["capture_time_missing"] = m }
-                if let s = item.row.privateHDRSupported { v["private_hdr_supported"] = s }
-                if let r = item.row.privateHDRReason { v["private_hdr_reason"] = r }
-                if let st = item.resultState { v["result_state"] = st.rawValue }
-                return v
-            }
+            let itemsPayload = items.map(itemPayload)
             guard (try? workspaceSession.call(["op": "sync_items", "items": itemsPayload,
                 "burst_groups": burstGroups.map(burstGroupJSON)], annotateMessages: false)) != nil else { return }
+            workspaceSyncItemsCount &+= 1
             syncedItemsRevision = itemsRevision
         }
         let customCoverIDs: [String]
@@ -983,7 +1051,7 @@ final class WorkspaceModel: ObservableObject {
         next.normalize()
         let changed = next.options.json as NSDictionary != settings.options.json as NSDictionary || next.coverSelections != settings.coverSelections || next.manualMidpoints != settings.manualMidpoints || next.manualCovers != settings.manualCovers || next.burstChoices != settings.burstChoices
         settings = next
-        if changed { report = nil; for index in items.indices { items[index].resultState = nil; items[index].resultDetail = nil } }
+        if changed { report = nil; clearItemResults() }
         if directionChanged && !sources.isEmpty && !isPreview { token.cancel(); refresh(projection:true,preservingResults:false) }
     }
 
@@ -996,6 +1064,7 @@ final class WorkspaceModel: ObservableObject {
         sourceLabel = label ?? (sources.count == 1 ? sources[0].lastPathComponent : "\(sources.count) 个文件／文件夹")
         let base = NativeBatch.root(NativeBatch.normalized(first))
         output = defaultOutput ?? base.deletingLastPathComponent().appendingPathComponent(base.lastPathComponent + (settings.direction.exportsAndroid ? " Motion Photos" : " Live Photos"))
+        resultFlushWorkItem?.cancel(); resultFlushWorkItem = nil; pendingResultUpdates.removeAll(keepingCapacity: true)
         items = []; resultScopeIDs = nil; burstGroups = []; burstReviewPresented = false; settings.burstChoices = nil
         selection = nil; report = nil; sourceOrigins = [:]; settings.coverSelections = nil
         clearCandidateCapabilities(); coverVersions = [:]; manualVersions = [:]; settings.manualMidpoints = nil; settings.manualCovers = nil; clearSelection()
@@ -1037,6 +1106,7 @@ final class WorkspaceModel: ObservableObject {
         guard !isBusy, !sharing else { return }
         operation = UUID(); token.cancel(); service.clearInspections()
         migrationSource = nil; migrationSearch = ""; migrationFeatureFilters = []; reviewedMigration = nil
+        resultFlushWorkItem?.cancel(); resultFlushWorkItem = nil; pendingResultUpdates.removeAll(keepingCapacity: true)
         sources = []; items = []; burstGroups = []; burstReviewPresented = false; settings.burstChoices = nil
         resultScopeIDs = nil; selection = nil; rowIndices = [:]; sourceOrigins = [:]; scanComplete = false
         sourceLabel = "尚未选择原片"; settings.coverSelections = nil
@@ -1052,7 +1122,7 @@ final class WorkspaceModel: ObservableObject {
             let destination = NativeBatch.normalized(url)
             try CoreInputSelection.validateOutput(sources: sources, output: destination)
             guard (try? destination.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { throw Failure("请选择一个输出文件夹") }
-            if output != destination { report = nil; for index in items.indices { items[index].resultState = nil; items[index].resultDetail = nil } }
+            if output != destination { report = nil; clearItemResults() }
             output = destination; notice = nil
             if settings.direction == .toApple && settings.destination == .ask { settings.destination = .folder }
             settings.outputConfirmed = true
@@ -1102,7 +1172,9 @@ final class WorkspaceModel: ObservableObject {
         }
         let retained = preservingResults ? Dictionary(items.map { ($0.id,$0) },uniquingKeysWith:{ first,_ in first }) : [:]
         func queueItems(_ rows: [ScanRow]) -> [PhotoQueueItem] {
-            PhotoQueueItem.make(rows.map { (row: $0, allowsStaticHDR: sourceOrigins[$0.source.path] == nil && ($0.hdr != "OPPO UHDR（实验）" || settings.direction == .toApple)) }).map { made in
+            guard !rows.isEmpty else { return [] }
+            self.queueStateEvalCount &+= rows.count
+            return PhotoQueueItem.make(rows.map { (row: $0, allowsStaticHDR: sourceOrigins[$0.source.path] == nil && ($0.hdr != "OPPO UHDR（实验）" || settings.direction == .toApple)) }).map { made in
                 var item = made
                 if let old = retained[item.id], old.row.version != nil, old.row.version == item.row.version {
                     item.resultState = old.resultState; item.resultDetail = old.resultDetail
@@ -1117,15 +1189,30 @@ final class WorkspaceModel: ObservableObject {
         if !preservingResults { items = [] }
         var streamed = Dictionary(items.map { ($0.id,$0) },uniquingKeysWith:{ first,_ in first })
         var streamedOrder = items.map(\.id)
+        var flushedStreamedCount = items.count
+        var streamedExistingDirty = false
         func merge(_ rows:[ScanRow]) {
             for item in queueItems(rows) {
                 if streamed.updateValue(item, forKey: item.id) == nil {
                     streamedOrder.append(item.id)
+                } else {
+                    streamedExistingDirty = true
                 }
             }
         }
         func sortedRows() -> [PhotoQueueItem] {
             return streamed.values.sorted { $0.relative.localizedStandardCompare($1.relative) == .orderedAscending }
+        }
+        func appendToItems(_ added: [PhotoQueueItem]) {
+            guard !added.isEmpty else { return }
+            if self.syncedItemsRevision == self.itemsRevision,
+               (try? self.workspaceSession.call(["op": "append_items", "items": added.map(self.itemPayload)], annotateMessages: false)) != nil {
+                self.suppressItemsRevision = true
+                self.items.append(contentsOf: added)
+                self.suppressItemsRevision = false
+            } else {
+                self.items.append(contentsOf: added)
+            }
         }
         var lastQueueUpdate: TimeInterval?
         let inspect = projection ? service.project : service.scan
@@ -1135,7 +1222,15 @@ final class WorkspaceModel: ObservableObject {
             merge(rows)
             let now = ProcessInfo.processInfo.systemUptime
             if lastQueueUpdate.map({ now - $0 >= 0.15 }) ?? true {
-                self.items = streamedOrder.compactMap { streamed[$0] }
+                if !streamedExistingDirty && streamedOrder.count > flushedStreamedCount {
+                    let added = streamedOrder[flushedStreamedCount...].compactMap { streamed[$0] }
+                    flushedStreamedCount = streamedOrder.count
+                    appendToItems(added)
+                } else if streamedExistingDirty {
+                    self.items = streamedOrder.compactMap { streamed[$0] }
+                    flushedStreamedCount = streamedOrder.count
+                    streamedExistingDirty = false
+                }
                 lastQueueUpdate = now
             }
         }, { [weak self] index, total in
@@ -1156,7 +1251,41 @@ final class WorkspaceModel: ObservableObject {
                     merge(rows)
                     self.items = sortedRows().filter { $0.row.version == nil || SourceVersion.read($0.source) == $0.row.version }
                 } else {
-                    self.items = queueItems(rows)
+                    // Reuse already-constructed `streamed` items instead of discarding
+                    // them and re-running `queue-state` over the full scan result.
+                    var resolved = [PhotoQueueItem?](repeating: nil, count: rows.count)
+                    var uncachedIndices: [Int] = []
+                    var uncachedRows: [ScanRow] = []
+                    for (idx, row) in rows.enumerated() {
+                        if let existing = streamed[row.source.path],
+                           existing.row.version == row.version,
+                           existing.relative == row.relative,
+                           existing.isMotion == row.isMotion,
+                           existing.hdr == row.hdr,
+                           existing.cover == row.cover,
+                           existing.scanDetail == row.detail {
+                            resolved[idx] = existing
+                        } else {
+                            uncachedIndices.append(idx)
+                            uncachedRows.append(row)
+                        }
+                    }
+                    if !uncachedRows.isEmpty {
+                        for (idx, made) in zip(uncachedIndices, queueItems(uncachedRows)) {
+                            resolved[idx] = made
+                        }
+                    }
+                    let finalItems = resolved.compactMap { $0 }
+                    let prefixMatches = finalItems.count >= self.items.count && zip(self.items, finalItems.prefix(self.items.count)).allSatisfy {
+                        $0.id == $1.id && $0.row.version == $1.row.version && $0.relative == $1.relative
+                    }
+                    if !streamedExistingDirty && prefixMatches {
+                        if finalItems.count > self.items.count {
+                            appendToItems(Array(finalItems.dropFirst(self.items.count)))
+                        }
+                    } else {
+                        self.items = finalItems
+                    }
                 }
                 self.rebuildBurstGroups()
                 let valid = Set(self.items.map(\.id))
@@ -1219,10 +1348,12 @@ final class WorkspaceModel: ObservableObject {
         if resultScopeIDs == nil { resultScopeIDs = Set(targets.map(\.id)) }
         let id = begin(.converting, message: "正在准备转换…"), currentToken = token
         let staticCount = items.filter { $0.state == .static }.count
+        let targetIndices = items.indices.filter { targetSet.contains(items[$0].id) }
         report = nil; progress = 0
-        for index in items.indices where targetSet.contains(items[index].id) { items[index].resultState = nil; items[index].resultDetail = nil }
+        clearItemResults(indices: targetIndices)
         service.run(job: job, token: currentToken, existingOutput: { [weak self] source, target, reply in
             guard let self = self, self.operation == id, !currentToken.isCancelled else { reply(.cancel); return }
+            self.flushPendingResultUpdates()
             self.phase = .awaitingDecision; self.status = "等待处理已有输出"
             self.presentExistingOutput(source, target) { [weak self] decision in
                 if let self = self, self.operation == id, self.phase == .awaitingDecision { self.phase = .converting; self.status = "正在转换…" }
@@ -1238,10 +1369,11 @@ final class WorkspaceModel: ObservableObject {
             } else if isTerminal { self.progressState.updateImmediate(progress: .some(value)) }
             else { self.progressState.updateThrottled(progress: .some(value)) }
             if let index = self.rowIndices[update.relative], self.items.indices.contains(index) {
-                self.items[index].resultState = PhotoState(rawValue: update.status) ?? .failed; self.items[index].resultDetail = update.detail
+                self.enqueueResultUpdate(index: index, state: PhotoState(rawValue: update.status) ?? .failed, detail: update.detail, immediate: isTerminal)
             }
         }, completion: { [weak self] result in
             guard let self = self, self.operation == id else { return }
+            self.flushPendingResultUpdates()
             self.cancelPlatformActivity(); self.currentFile = ""; self.progress = nil
             switch result {
             case .success(let outcome):
@@ -1249,8 +1381,15 @@ final class WorkspaceModel: ObservableObject {
                 let copied = Set(report.entries.filter { $0.state == .copied }.flatMap { entry in
                     [entry.source, NativeBatch.normalized(URL(fileURLWithPath: entry.source)).path]
                 })
+                var copiedDelta: [[String: Any]] = []
+                self.suppressItemsRevision = true
                 for index in self.items.indices where copied.contains(self.items[index].id) || copied.contains(NativeBatch.normalized(self.items[index].source).path) {
                     self.items[index].resultState = .copied
+                    copiedDelta.append(["index": index, "result_state": PhotoState.copied.rawValue])
+                }
+                self.suppressItemsRevision = false
+                if self.syncedItemsRevision == self.itemsRevision && !copiedDelta.isEmpty {
+                    _ = try? self.workspaceSession.call(["op": "update_item_results", "updates": copiedDelta], annotateMessages: false)
                 }
                 self.phase = outcome.cancelled ? .stopped : .completed; self.status = report.status
                 if !outcome.cancelled && !currentToken.isCancelled && self.followsConversionResults { self.queueScope = .completed }
@@ -1261,7 +1400,7 @@ final class WorkspaceModel: ObservableObject {
     }
 
     func purgeTemporaryFiles() { service.purgeInspections() }
-    func stop() { guard canStop else { return }; token.cancel(); phase = .stopping; status = "正在停止，等待资源清理…"; cancelPlatformActivity() }
+    func stop() { guard canStop else { return }; token.cancel(); flushPendingResultUpdates(); phase = .stopping; status = "正在停止，等待资源清理…"; cancelPlatformActivity() }
     // Serialize writes to the same destination while keeping manual inputs, choices
     // and results in this model. Only the child receives the monitored sources.
     func beginMonitoredBatch() -> WorkspaceModel? {
@@ -1411,9 +1550,11 @@ extension WorkspaceModel {
         guard canApproveMigration else { return }
         let ready = migrationReadyItems, originals = unconvertedExport == .none ? [] : migrationUnconvertedItems, tracked = ready + originals
         resultScopeIDs = Set(tracked.map(\.id))
+        suppressItemsRevision = true
         for index in items.indices where resultScopeIDs?.contains(items[index].id) == true {
             items[index].originalDelivery = nil; items[index].originalExportState = nil; items[index].originalExportOutput = nil
         }
+        suppressItemsRevision = false
         let versions = Dictionary(tracked.compactMap { item in item.row.version.map { (item.id,$0) } },uniquingKeysWith:{ first,_ in first })
         reviewedMigration = MigrationReviewSnapshot(settings:settings,readyIDs:Set(ready.map(\.id)),originalRows:originals.map(\.row),
             choice:unconvertedExport,originalsOutput:unconvertedOutput,versions:versions,followsResults:queueScope == .ready)
@@ -1444,9 +1585,11 @@ extension WorkspaceModel {
             let delivery = update["original_delivery"] as? String
             let state = (update["original_export_state"] as? String).flatMap(PhotoState.init(rawValue:))
             let output = update["original_export_output"] as? String
+            suppressItemsRevision = true
             for index in items.indices where sources.contains(items[index].id) {
                 items[index].originalDelivery = delivery; items[index].originalExportState = state; items[index].originalExportOutput = output
             }
+            suppressItemsRevision = false
         }
     }
     func awaitingExportDecision(_ waiting: Bool) {

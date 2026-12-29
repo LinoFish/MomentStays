@@ -535,6 +535,75 @@ impl WorkspaceSession {
                     "generation": generation,
                 }))
             }
+            "append_items" => {
+                let items_json = req["items"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+                let new_items: Vec<PlanItemInput> =
+                    items_json.iter().map(PlanItemInput::from_json).collect();
+                let new_haystacks: Vec<String> = new_items
+                    .iter()
+                    .map(|item| {
+                        format!("{} {} {}", item.name, item.relative, item.manufacturer)
+                            .to_lowercase()
+                    })
+                    .collect();
+                let mut inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+                inner.items.extend(new_items);
+                inner.search_haystacks.extend(new_haystacks);
+                inner.last_items.clear();
+                inner.items_generation = inner.items_generation.wrapping_add(1);
+                let items_count = inner.items.len();
+                let generation = inner.items_generation;
+                Ok(json!({
+                    "ok": true,
+                    "items_count": items_count,
+                    "generation": generation,
+                }))
+            }
+            "update_item_results" => {
+                let mut inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+                let mut updated = 0usize;
+                if req["reset"].as_bool() == Some(true) {
+                    if let Some(indices) = req["indices"].as_array() {
+                        for idx_val in indices {
+                            if let Some(idx) = idx_val.as_u64().map(|n| n as usize) {
+                                if let Some(item) = inner.items.get_mut(idx) {
+                                    item.queue_item.result_state = None;
+                                    updated += 1;
+                                }
+                            }
+                        }
+                    } else {
+                        for item in &mut inner.items {
+                            item.queue_item.result_state = None;
+                            updated += 1;
+                        }
+                    }
+                }
+                if let Some(updates) = req["updates"].as_array() {
+                    for u in updates {
+                        let Some(idx) = u["index"].as_u64().map(|n| n as usize) else {
+                            continue;
+                        };
+                        let Some(item) = inner.items.get_mut(idx) else {
+                            continue;
+                        };
+                        item.queue_item.result_state = u
+                            .get("result_state")
+                            .and_then(Value::as_str)
+                            .and_then(queue::State::from_code);
+                        if let Some(detail) = u.get("detail").and_then(Value::as_str) {
+                            if !detail.is_empty() {
+                                item.detail = detail.to_string();
+                            }
+                        }
+                        updated += 1;
+                    }
+                }
+                Ok(json!({
+                    "ok": true,
+                    "updated": updated,
+                }))
+            }
             "plan" => {
                 let mut inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
                 let diff_items = req["diff_items"].as_bool() == Some(true)
@@ -2546,5 +2615,89 @@ mod tests {
             .unwrap();
         assert_eq!(t_dir["step"], "import_photos");
         assert_eq!(t_dir["furthest_step"], "import_photos");
+    }
+
+    #[test]
+    fn session_append_items_and_update_item_results_emit_minimal_delta() {
+        let session = WorkspaceSession::new();
+        let make_item = |i: usize| {
+            json!({
+                "id": format!("/photos/p{i}.jpg"),
+                "name": format!("p{i}.jpg"),
+                "relative": format!("p{i}.jpg"),
+                "manufacturer": "Google",
+                "detail": "ok",
+                "hdr": "SDR",
+                "motion": true,
+                "static": false,
+                "allows_static_hdr": true,
+                "cover": "0.400000 秒",
+                "extension": "jpg",
+                "has_origin": false,
+                "original_stem": format!("p{i}"),
+            })
+        };
+
+        // Initial sync with 2 items, then incrementally append 2 more items.
+        session
+            .handle_request(&json!({
+                "op": "sync_items",
+                "items": [make_item(0), make_item(1)],
+                "burst_groups": [],
+            }))
+            .unwrap();
+        let appended = session
+            .handle_request(&json!({
+                "op": "append_items",
+                "items": [make_item(2), make_item(3)],
+            }))
+            .unwrap();
+        assert_eq!(appended["items_count"], 4);
+
+        let base_plan_req = json!({
+            "op": "plan",
+            "diff_items": true,
+            "settings": { "direction": "to-apple", "destination": "folder", "output_confirmed": true },
+            "selected_ids": [],
+            "has_explicit_selection": false,
+            "queue_scope": "ready",
+            "scan_complete": true,
+            "migration_target_confirmed": true,
+        });
+        let full = session.handle_request(&base_plan_req).unwrap();
+        assert_eq!(full["items"].as_array().unwrap().len(), 4);
+
+        // Update only item 1's result_state in-place; next delta plan must return ONLY index 1.
+        let upd = session
+            .handle_request(&json!({
+                "op": "update_item_results",
+                "updates": [
+                    { "index": 1, "result_state": "converted", "detail": "已转换" }
+                ]
+            }))
+            .unwrap();
+        assert_eq!(upd["updated"], 1);
+
+        let delta = session.handle_request(&base_plan_req).unwrap();
+        assert_eq!(delta["items_mode"], "delta");
+        let changed = delta["changed_items"].as_array().unwrap();
+        assert_eq!(changed.len(), 1);
+        assert_eq!(changed[0]["index"], 1);
+        assert_eq!(changed[0]["category"], "converted");
+
+        // Reset item results in-place; delta plan restores index 1 back to ready.
+        session
+            .handle_request(&json!({
+                "op": "update_item_results",
+                "reset": true,
+                "indices": [1]
+            }))
+            .unwrap();
+        let reset_delta = session.handle_request(&base_plan_req).unwrap();
+        assert_eq!(reset_delta["items_mode"], "delta");
+        let reset_changed = reset_delta["changed_items"].as_array().unwrap();
+        assert_eq!(reset_changed.len(), 1);
+        assert_eq!(reset_changed[0]["index"], 1);
+        assert_eq!(reset_changed[0]["category"], "ready");
     }
 }

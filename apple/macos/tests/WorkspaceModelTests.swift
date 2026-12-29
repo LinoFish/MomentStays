@@ -1361,7 +1361,75 @@ struct WorkspaceModelTests {
         _ = try cache.rows(sources:[still],direction:.toAndroid,token:StopToken(),rowsReady:{_ in},progress:{_,_ in})
         check(cache.pairValidationCount == pairBefore + 1, "paired video modifications invalidate only Apple pair validation")
         try burstChecks(root:root,still:URL(fileURLWithPath:CommandLine.arguments[1]).deletingLastPathComponent().appendingPathComponent("still.jpg"))
+        try p0BatchCoalescingAndProgressiveScanChecks(root: root)
         let finalHash = try NativeBatch.hashFile(source)
         check(finalHash == originalHash, "UI integration leaves original unchanged")
+    }
+
+    static func p0BatchCoalescingAndProgressiveScanChecks(root: URL) throws {
+        let dir = root.appendingPathComponent("p0-workspace-coalesce")
+        let outDir = root.appendingPathComponent("p0-workspace-out")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+        var urls: [URL] = []
+        var rows: [ScanRow] = []
+        for i in 0..<20 {
+            let file = dir.appendingPathComponent(String(format: "p0_%02d.jpg", i))
+            try Data([0xFF, 0xD8, 0xFF, 0xD9]).write(to: file)
+            urls.append(file)
+            rows.append(ScanRow(source: file, relative: file.lastPathComponent, isMotion: true, hdr: "SDR",
+                                cover: "0.400000 秒", detail: "google-compatible：等待转换",
+                                manufacturer: "Google", version: SourceVersion.read(file)))
+        }
+
+        let service = ControlledService()
+        let model = WorkspaceModel(service: service)
+        model.selectMigrationTarget(.apple)
+        model.chooseSources([dir], defaultOutput: outDir)
+        check(service.scans.count == 1, "progressive scan started")
+        let scan = service.scans[0]
+        // Stream in two batches; completion receives the same 20 rows and must reuse `streamed` items
+        // without discarding them and re-running `queue-state`.
+        scan.rowsReady(Array(rows[0..<10]))
+        scan.rowsReady(Array(rows[10..<20]))
+        scan.completion(.success(rows))
+        check(model.items.count == 20, "progressive scan produced all 20 items")
+        check(model.queueStateEvalCount == 20, "progressive scan completion reuses streamed items without re-running queue-state")
+
+        model.setOutput(outDir)
+        _ = model.visibleMigrationItems(in: .ready)
+        let syncsBeforeRun = model.workspaceSyncItemsCount
+        check(syncsBeforeRun >= 1, "initial plan synced items")
+
+        model.approveMigrationReview()
+        guard let review = model.reviewedMigration else {
+            check(false, "review snapshot must be created"); return
+        }
+        model.startReviewedMigration(review, outputOverride: outDir)
+        check(service.runs.count == 1, "conversion run started")
+        let run = service.runs[0]
+
+        // Emit 19 non-terminal per-item progress updates rapidly; updates must coalesce
+        // without triggering any full `sync_items` invalidation storm.
+        for i in 0..<19 {
+            let status = i % 3 == 0 ? "skipped" : "converted"
+            run.progress(BatchProgress(index: i + 1, total: 20, relative: rows[i].relative, status: status, detail: "detail-\(i)"))
+        }
+        // Trigger a derived plan read mid-run and verify `sync_items` count did NOT grow.
+        _ = model.visibleMigrationItems(in: .ready)
+        check(model.workspaceSyncItemsCount == syncsBeforeRun, "conversion progress updates do not trigger sync_items invalidation storm")
+
+        // Terminal update + completion must flush every buffered result update cleanly.
+        run.progress(BatchProgress(index: 20, total: 20, relative: rows[19].relative, status: "failed", detail: "detail-19"))
+        run.completion(.success(BatchOutcome(counts: ["converted": 12, "skipped": 7, "failed": 1], report: nil, reportData: ["files": []], cancelled: false)))
+        _ = model.visibleMigrationItems(in: .completed)
+        check(model.workspaceSyncItemsCount == syncsBeforeRun, "completion result flush keeps itemsRevision decoupled from sync_items")
+        for i in 0..<19 {
+            let expected: PhotoState = i % 3 == 0 ? .skipped : .converted
+            check(model.items[i].resultState == expected && model.items[i].resultDetail == "detail-\(i)",
+                  "item \(i) final result state and detail are 100% accurate after flush")
+        }
+        check(model.items[19].resultState == .failed && model.items[19].resultDetail == "detail-19",
+              "terminal item result state and detail are flushed accurately")
     }
 }
