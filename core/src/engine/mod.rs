@@ -158,6 +158,30 @@ pub(crate) fn write(path: &Path, data: &[u8]) -> Result<()> {
     std::fs::write(path, data).map_err(|e| io_error(path, e))
 }
 
+/// Returns `true` when every object in `v` already has keys in ascending order,
+/// letting [`write_json`] skip a full-tree [`sorted`] deep clone.
+fn is_sorted(v: &Value) -> bool {
+    match v {
+        Value::Object(m) => {
+            let mut prev: Option<&str> = None;
+            for (k, val) in m {
+                if let Some(p) = prev {
+                    if p > k.as_str() {
+                        return false;
+                    }
+                }
+                if !is_sorted(val) {
+                    return false;
+                }
+                prev = Some(k.as_str());
+            }
+            true
+        }
+        Value::Array(a) => a.iter().all(is_sorted),
+        _ => true,
+    }
+}
+
 /// Recursively sort object keys (Swift `JSONSerialization .sortedKeys`).
 pub fn sorted(v: &Value) -> Value {
     match v {
@@ -175,18 +199,13 @@ pub fn sorted(v: &Value) -> Value {
     }
 }
 
-/// Write pretty, key-sorted JSON atomically (Swift `NativeBatch.json`),
-/// creating parent directories if needed.
-pub fn write_json(value: &Value, path: &Path) -> Result<()> {
+fn write_atomic_bytes(text: &[u8], path: &Path) -> Result<()> {
     static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent).map_err(|e| io_error(parent, e))?;
         }
     }
-    let mut text = serde_json::to_vec_pretty(&sorted(value))
-        .map_err(|e| Error::new(format!("JSON 编码失败：{e}")))?;
-    text.push(b'\n');
     let dir = path.parent().unwrap_or(Path::new("."));
     let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp = dir.join(format!(
@@ -194,11 +213,33 @@ pub fn write_json(value: &Value, path: &Path) -> Result<()> {
         path.file_name().and_then(|n| n.to_str()).unwrap_or("json"),
         std::process::id()
     ));
-    write(&tmp, &text)?;
+    write(&tmp, text)?;
     std::fs::rename(&tmp, path).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
         io_error(path, e)
     })
+}
+
+/// Write pretty, key-sorted JSON atomically (Swift `NativeBatch.json`),
+/// creating parent directories if needed.
+pub fn write_json(value: &Value, path: &Path) -> Result<()> {
+    let mut text = if is_sorted(value) {
+        serde_json::to_vec_pretty(value)
+    } else {
+        serde_json::to_vec_pretty(&sorted(value))
+    }
+    .map_err(|e| Error::new(format!("JSON 编码失败：{e}")))?;
+    text.push(b'\n');
+    write_atomic_bytes(&text, path)
+}
+
+/// Write compact JSON atomically for internal state files (`imports.json`,
+/// `inspected.json`, `pending-inspections.json`, `task.json`), avoiding
+/// intermediate `serde_json::Value` trees and pretty-print whitespace while
+/// remaining 100% readable by `serde_json::from_slice`.
+pub(crate) fn write_json_compact<T: serde::Serialize>(value: &T, path: &Path) -> Result<()> {
+    let text = serde_json::to_vec(value).map_err(|e| Error::new(format!("JSON 编码失败：{e}")))?;
+    write_atomic_bytes(&text, path)
 }
 
 /// Numeric-tolerant JSON equality, like `NSDictionary.isEqual`: numbers

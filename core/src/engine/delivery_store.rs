@@ -7,14 +7,16 @@
 //! for existing `task.json`, `imports.json`, and `inspected.json` histories.
 
 use crate::engine::decisions::{batch_outcome, file_export, settings as settings_decisions};
+use crate::engine::identity::SourceVersion;
 use crate::engine::{batch, failure, hash_file, output, paths, sorted, uuid, StopToken};
 use crate::{Error, Result};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 pub const DEFAULT_SHARE_STATE: &str = "待共享";
 pub const DEFAULT_EXPORT_STATE: &str = "待处理";
@@ -25,6 +27,10 @@ pub const IMPORT_STATE_CREATED: &str = "created";
 pub const IMPORT_STATE_COMPLETED: &str = "completed";
 pub const IMPORT_STATE_NEEDS_REVIEW: &str = "needs-review";
 
+/// Compact `imports.wal.jsonl` back into `imports.json` after this many
+/// appended WAL records.
+const WAL_COMPACT_THRESHOLD: usize = 256;
+
 fn default_share_state() -> String {
     DEFAULT_SHARE_STATE.to_string()
 }
@@ -33,14 +39,27 @@ fn default_export_state() -> String {
     DEFAULT_EXPORT_STATE.to_string()
 }
 
-static STORE_LOCKS: OnceLock<Mutex<HashMap<PathBuf, std::sync::Arc<Mutex<()>>>>> = OnceLock::new();
+struct ImportsCache {
+    records: BTreeMap<String, LibraryImportRecord>,
+    base_stamp: Option<SourceVersion>,
+    wal_stamp: Option<SourceVersion>,
+    wal_entries: usize,
+}
 
-fn lock_for_root(root: &Path) -> std::sync::Arc<Mutex<()>> {
+#[derive(Default)]
+struct RootStoreState {
+    imports: Option<ImportsCache>,
+}
+
+static STORE_STATES: OnceLock<Mutex<HashMap<PathBuf, Arc<Mutex<RootStoreState>>>>> =
+    OnceLock::new();
+
+fn state_for_root(root: &Path) -> Arc<Mutex<RootStoreState>> {
     let key = paths::normalized(root);
-    let table = STORE_LOCKS.get_or_init(|| Mutex::new(HashMap::new()));
+    let table = STORE_STATES.get_or_init(|| Mutex::new(HashMap::new()));
     let mut map = table.lock().unwrap_or_else(|p| p.into_inner());
     map.entry(key)
-        .or_insert_with(|| std::sync::Arc::new(Mutex::new(())))
+        .or_insert_with(|| Arc::new(Mutex::new(RootStoreState::default())))
         .clone()
 }
 
@@ -384,6 +403,10 @@ impl DeliveryStore {
         self.root.join("imports.json")
     }
 
+    fn imports_wal_path(&self) -> PathBuf {
+        self.root.join("imports.wal.jsonl")
+    }
+
     fn inspected_path(&self) -> PathBuf {
         self.root.join("inspected.json")
     }
@@ -405,11 +428,11 @@ impl DeliveryStore {
         if versions.is_empty() {
             return Ok(());
         }
-        let mutex = lock_for_root(&self.root);
-        let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
+        let state_lock = state_for_root(&self.root);
+        let _guard = state_lock.lock().unwrap_or_else(|p| p.into_inner());
         let mut pending = self.load_pending()?;
         pending.entry(scope.into()).or_default().extend(versions);
-        crate::engine::write_json(&json!(pending), &self.pending_path())
+        crate::engine::write_json_compact(&pending, &self.pending_path())
     }
 
     pub(super) fn validated_task_folder(&self, id: &str) -> Result<PathBuf> {
@@ -427,17 +450,15 @@ impl DeliveryStore {
     }
 
     pub fn save_task(&self, task: &DeliveryTask) -> Result<()> {
-        let mutex = lock_for_root(&self.root);
-        let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
+        let state_lock = state_for_root(&self.root);
+        let _guard = state_lock.lock().unwrap_or_else(|p| p.into_inner());
         let folder = self.validated_task_folder(&task.id)?;
-        let value =
-            serde_json::to_value(task).map_err(|e| Error::new(format!("JSON 编码失败：{e}")))?;
-        crate::engine::write_json(&value, &folder.join("task.json"))
+        crate::engine::write_json_compact(task, &folder.join("task.json"))
     }
 
     pub fn tasks(&self) -> Vec<DeliveryTask> {
-        let mutex = lock_for_root(&self.root);
-        let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
+        let state_lock = state_for_root(&self.root);
+        let _guard = state_lock.lock().unwrap_or_else(|p| p.into_inner());
         let Ok(entries) = std::fs::read_dir(self.tasks_dir()) else {
             return Vec::new();
         };
@@ -461,29 +482,179 @@ impl DeliveryStore {
         tasks
     }
 
-    fn load_records(&self) -> Result<BTreeMap<String, LibraryImportRecord>> {
-        let path = self.imports_path();
-        let error =
-            || Error::new("图库去重记录不可读，已停止写入以避免重复导入；请保留记录并检查。");
-        match std::fs::read(path) {
-            Ok(data) => serde_json::from_slice(&data).map_err(|_| error()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
-            Err(_) => Err(error()),
+    fn corrupt_imports_error() -> Error {
+        Error::new("图库去重记录不可读，已停止写入以避免重复导入；请保留记录并检查。")
+    }
+
+    /// Ensures the in-memory `imports` index matches on-disk `imports.json` +
+    /// `imports.wal.jsonl` (verified via `SourceVersion` = size + mtime + ino).
+    /// Replays any uncompacted WAL entries on cold load or external change.
+    fn ensure_imports_loaded<'a>(
+        &self,
+        state: &'a mut RootStoreState,
+    ) -> Result<&'a mut ImportsCache> {
+        let base_path = self.imports_path();
+        let wal_path = self.imports_wal_path();
+        let cur_base = SourceVersion::read(&base_path);
+        let cur_wal = SourceVersion::read(&wal_path);
+
+        let is_fresh = state
+            .imports
+            .as_ref()
+            .is_some_and(|c| c.base_stamp == cur_base && c.wal_stamp == cur_wal);
+        if is_fresh {
+            return Ok(state.imports.as_mut().expect("checked fresh"));
         }
+
+        // Invalidate stale cache before reloading so a corrupt file never falls
+        // back to stale in-memory state.
+        state.imports = None;
+
+        let mut records: BTreeMap<String, LibraryImportRecord> = match std::fs::read(&base_path) {
+            Ok(data) => serde_json::from_slice(&data).map_err(|_| Self::corrupt_imports_error())?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => BTreeMap::new(),
+            Err(_) => return Err(Self::corrupt_imports_error()),
+        };
+
+        let mut wal_entries = 0usize;
+        match std::fs::read(&wal_path) {
+            Ok(data) => {
+                let ends_with_newline = data.ends_with(b"\n");
+                let mut lines = data.split(|&b| b == b'\n').peekable();
+                while let Some(raw_line) = lines.next() {
+                    let is_last = lines.peek().is_none();
+                    let trimmed = raw_line.strip_suffix(b"\r").unwrap_or(raw_line);
+                    if trimmed.is_empty() {
+                        continue;
+                    }
+                    match serde_json::from_slice::<LibraryImportRecord>(trimmed) {
+                        Ok(record) => {
+                            records.insert(record.key.clone(), record);
+                            wal_entries += 1;
+                        }
+                        Err(_) if is_last && !ends_with_newline => {
+                            // Tolerate a truncated trailing WAL line from a crash mid-append.
+                            break;
+                        }
+                        Err(_) => return Err(Self::corrupt_imports_error()),
+                    }
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return Err(Self::corrupt_imports_error()),
+        }
+
+        state.imports = Some(ImportsCache {
+            records,
+            base_stamp: cur_base,
+            wal_stamp: cur_wal,
+            wal_entries,
+        });
+        Ok(state.imports.as_mut().expect("just inserted"))
+    }
+
+    fn append_wal_and_update(
+        &self,
+        cache: &mut ImportsCache,
+        records: &[LibraryImportRecord],
+    ) -> Result<()> {
+        if records.is_empty() {
+            return Ok(());
+        }
+        let wal_path = self.imports_wal_path();
+        if let Some(parent) = wal_path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent).map_err(|e| crate::engine::io_error(parent, e))?;
+            }
+        }
+        let mut buf = Vec::with_capacity(records.len() * 160);
+        for record in records {
+            serde_json::to_writer(&mut buf, record)
+                .map_err(|e| Error::new(format!("JSON 编码失败：{e}")))?;
+            buf.push(b'\n');
+        }
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&wal_path)
+            .map_err(|e| crate::engine::io_error(&wal_path, e))?;
+        file.write_all(&buf)
+            .and_then(|()| file.flush())
+            .map_err(|e| crate::engine::io_error(&wal_path, e))?;
+
+        for record in records {
+            cache.records.insert(record.key.clone(), record.clone());
+        }
+        cache.wal_entries += records.len();
+        cache.wal_stamp = SourceVersion::read(&wal_path);
+
+        if cache.wal_entries >= WAL_COMPACT_THRESHOLD {
+            self.compact_imports_cache(cache)?;
+        }
+        Ok(())
+    }
+
+    fn compact_imports_cache(&self, cache: &mut ImportsCache) -> Result<()> {
+        let base_path = self.imports_path();
+        let wal_path = self.imports_wal_path();
+        crate::engine::write_json_compact(&cache.records, &base_path)?;
+        match std::fs::remove_file(&wal_path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(crate::engine::io_error(&wal_path, e)),
+        }
+        cache.base_stamp = SourceVersion::read(&base_path);
+        cache.wal_stamp = None;
+        cache.wal_entries = 0;
+        Ok(())
+    }
+
+    /// Compacts any pending `imports.wal.jsonl` entries into `imports.json`.
+    pub fn compact_imports(&self) -> Result<()> {
+        let state_lock = state_for_root(&self.root);
+        let mut state = state_lock.lock().unwrap_or_else(|p| p.into_inner());
+        let cache = self.ensure_imports_loaded(&mut state)?;
+        if cache.wal_entries > 0 || self.imports_wal_path().exists() {
+            self.compact_imports_cache(cache)?;
+        }
+        Ok(())
     }
 
     pub fn validate_imports(&self) -> Result<()> {
-        self.load_records().map(|_| ())
+        let state_lock = state_for_root(&self.root);
+        let mut state = state_lock.lock().unwrap_or_else(|p| p.into_inner());
+        self.ensure_imports_loaded(&mut state).map(|_| ())
     }
 
     pub fn records(&self) -> BTreeMap<String, LibraryImportRecord> {
-        let mutex = lock_for_root(&self.root);
-        let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
-        self.read_records_unlocked()
+        let state_lock = state_for_root(&self.root);
+        let mut state = state_lock.lock().unwrap_or_else(|p| p.into_inner());
+        self.ensure_imports_loaded(&mut state)
+            .map(|c| c.records.clone())
+            .unwrap_or_default()
     }
 
-    fn read_records_unlocked(&self) -> BTreeMap<String, LibraryImportRecord> {
-        self.load_records().unwrap_or_default()
+    pub fn record(&self, key: &str) -> Result<Option<LibraryImportRecord>> {
+        let state_lock = state_for_root(&self.root);
+        let mut state = state_lock.lock().unwrap_or_else(|p| p.into_inner());
+        let cache = self.ensure_imports_loaded(&mut state)?;
+        Ok(cache.records.get(key).cloned())
+    }
+
+    pub fn records_for_keys(
+        &self,
+        keys: &[String],
+    ) -> Result<BTreeMap<String, LibraryImportRecord>> {
+        let state_lock = state_for_root(&self.root);
+        let mut state = state_lock.lock().unwrap_or_else(|p| p.into_inner());
+        let cache = self.ensure_imports_loaded(&mut state)?;
+        let mut out = BTreeMap::new();
+        for key in keys {
+            if let Some(rec) = cache.records.get(key) {
+                out.insert(key.clone(), rec.clone());
+            }
+        }
+        Ok(out)
     }
 
     pub fn save_record(&self, record: &LibraryImportRecord) -> Result<()> {
@@ -492,13 +663,13 @@ impl DeliveryStore {
 
     /// Claims a delivery key before the host attaches resources to its native
     /// transaction. A competing window cannot overwrite a submitted record.
-    fn claim_import(&self, record: LibraryImportRecord) -> Result<()> {
-        let mutex = lock_for_root(&self.root);
-        let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
-        let mut values = self.load_records()?;
+    pub fn claim_import(&self, record: LibraryImportRecord) -> Result<()> {
+        let state_lock = state_for_root(&self.root);
+        let mut state = state_lock.lock().unwrap_or_else(|p| p.into_inner());
+        let cache = self.ensure_imports_loaded(&mut state)?;
         if record.state != IMPORT_STATE_SUBMITTING
             || (record.asset_id.is_none() && record.asset_ids.as_ref().is_none_or(Vec::is_empty))
-            || values.get(&record.key).is_some_and(|old| {
+            || cache.records.get(&record.key).is_some_and(|old| {
                 old.state != IMPORT_STATE_PENDING
                     || old.asset_id.is_some()
                     || old.asset_ids.is_some()
@@ -506,35 +677,35 @@ impl DeliveryStore {
         {
             return failure("此照片已有入库记录，可重试关联相册");
         }
-        values.insert(record.key.clone(), record);
-        crate::engine::write_json(&json!(values), &self.imports_path())
+        self.append_wal_and_update(cache, std::slice::from_ref(&record))
     }
 
     pub fn save_records_batch(&self, records: &[LibraryImportRecord]) -> Result<()> {
         if records.is_empty() {
             return Ok(());
         }
-        let mutex = lock_for_root(&self.root);
-        let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
-        let mut values = self.load_records()?;
-        for record in records {
-            values.insert(record.key.clone(), record.clone());
-        }
-        let json_val =
-            serde_json::to_value(&values).map_err(|e| Error::new(format!("JSON 编码失败：{e}")))?;
-        crate::engine::write_json(&json_val, &self.imports_path())
+        let state_lock = state_for_root(&self.root);
+        let mut state = state_lock.lock().unwrap_or_else(|p| p.into_inner());
+        let cache = self.ensure_imports_loaded(&mut state)?;
+        self.append_wal_and_update(cache, records)
     }
 
     pub fn generated_asset_ids(&self) -> BTreeSet<String> {
-        self.records()
-            .into_values()
-            .filter_map(|r| r.asset_id)
-            .collect()
+        let state_lock = state_for_root(&self.root);
+        let mut state = state_lock.lock().unwrap_or_else(|p| p.into_inner());
+        self.ensure_imports_loaded(&mut state)
+            .map(|c| {
+                c.records
+                    .values()
+                    .filter_map(|r| r.asset_id.clone())
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     fn inspection_history(&self) -> Option<BTreeMap<String, String>> {
-        let mutex = lock_for_root(&self.root);
-        let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
+        let state_lock = state_for_root(&self.root);
+        let _guard = state_lock.lock().unwrap_or_else(|p| p.into_inner());
         let data = std::fs::read(self.inspected_path()).ok()?;
         serde_json::from_slice(&data).ok()
     }
@@ -557,8 +728,8 @@ impl DeliveryStore {
         if entries.is_empty() {
             return Ok(());
         }
-        let mutex = lock_for_root(&self.root);
-        let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
+        let state_lock = state_for_root(&self.root);
+        let _guard = state_lock.lock().unwrap_or_else(|p| p.into_inner());
         let path = self.inspected_path();
         let mut map: BTreeMap<String, String> = std::fs::read(&path)
             .ok()
@@ -570,9 +741,7 @@ impl DeliveryStore {
                 version.as_ref().to_string(),
             );
         }
-        let json_val =
-            serde_json::to_value(&map).map_err(|e| Error::new(format!("JSON 编码失败：{e}")))?;
-        crate::engine::write_json(&json_val, &path)?;
+        crate::engine::write_json_compact(&map, &path)?;
         let mut pending = self.load_pending()?;
         if let Some(versions) = pending.get_mut(scope) {
             for (id, version) in entries {
@@ -583,7 +752,7 @@ impl DeliveryStore {
             if versions.is_empty() {
                 pending.remove(scope);
             }
-            crate::engine::write_json(&json!(pending), &self.pending_path())?;
+            crate::engine::write_json_compact(&pending, &self.pending_path())?;
         }
         Ok(())
     }
@@ -591,8 +760,8 @@ impl DeliveryStore {
     /// Removes only the app-owned task cache directory (`Tasks/{task_id}`).
     /// Never removes active tasks, invalid/traversal task IDs, or user-selected output paths.
     pub fn remove_task(&self, task_id: &str, active: &HashSet<String>) -> Result<()> {
-        let mutex = lock_for_root(&self.root);
-        let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
+        let state_lock = state_for_root(&self.root);
+        let _guard = state_lock.lock().unwrap_or_else(|p| p.into_inner());
         let folder = self.validated_task_folder(task_id)?;
         if active.contains(task_id) {
             return failure("任务仍在读取或共享，暂不能清理");
@@ -1223,10 +1392,20 @@ pub fn handle_request(token: &StopToken, req: &Value) -> Result<Value> {
         "record" => {
             let store = DeliveryStore::new(require_str(req, "root")?);
             let key = require_str(req, "key")?;
-            let mutex = lock_for_root(&store.root);
-            let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
-            let record = store.load_records()?.remove(key);
+            let record = store.record(key)?;
             Ok(json!({ "record": record }))
+        }
+        "records-for-keys" => {
+            let store = DeliveryStore::new(require_str(req, "root")?);
+            let keys: Vec<String> = serde_json::from_value(req["keys"].clone())
+                .map_err(|_| Error::new("invalid record keys"))?;
+            let records = store.records_for_keys(&keys)?;
+            Ok(json!({ "records": records }))
+        }
+        "compact-imports" => {
+            let store = DeliveryStore::new(require_str(req, "root")?);
+            store.compact_imports()?;
+            Ok(json!({ "ok": true }))
         }
         "claim-import" => {
             let store = DeliveryStore::new(require_str(req, "root")?);
@@ -1265,8 +1444,8 @@ pub fn handle_request(token: &StopToken, req: &Value) -> Result<Value> {
         "pending-inspections" => {
             let store = DeliveryStore::new(require_str(req, "root")?);
             let scope = require_str(req, "scope")?;
-            let mutex = lock_for_root(&store.root);
-            let _guard = mutex.lock().unwrap_or_else(|p| p.into_inner());
+            let state_lock = state_for_root(&store.root);
+            let _guard = state_lock.lock().unwrap_or_else(|p| p.into_inner());
             let ids: Vec<_> = store
                 .load_pending()?
                 .remove(scope)
@@ -1760,5 +1939,110 @@ mod tests {
         assert_eq!(keys[0], keys[1]);
         assert_eq!(keys[2], keys[3]);
         assert_ne!(keys[0], keys[2]);
+    }
+
+    #[test]
+    fn wal_replay_compaction_idempotency_and_external_modification_detection() {
+        let root = temp_root("wal");
+        let _cleanup = TempDirGuard(root.clone());
+        let store = DeliveryStore::new(&root);
+
+        // Seed a legacy pretty-printed imports.json on disk.
+        std::fs::create_dir_all(&root).unwrap();
+        let legacy = BTreeMap::from([(
+            "legacy-key".to_string(),
+            LibraryImportRecord {
+                key: "legacy-key".to_string(),
+                asset_id: Some("legacy-asset".to_string()),
+                album_id: Some("album-0".to_string()),
+                state: IMPORT_STATE_COMPLETED.to_string(),
+                message: String::new(),
+                asset_ids: None,
+                burst_identifier: None,
+                representative_asset_id: None,
+                extra: BTreeMap::new(),
+            },
+        )]);
+        std::fs::write(
+            root.join("imports.json"),
+            serde_json::to_vec_pretty(&legacy).unwrap(),
+        )
+        .unwrap();
+
+        // Claim and update via WAL (below compaction threshold -> WAL file exists).
+        let mut rec = LibraryImportRecord::pending("wal-key-1");
+        rec.asset_id = Some("asset-wal-1".to_string());
+        rec.state = IMPORT_STATE_SUBMITTING.to_string();
+        store.claim_import(rec.clone()).unwrap();
+        // Competing claim on the same key must fail.
+        assert!(store.claim_import(rec.clone()).is_err());
+        assert!(root.join("imports.wal.jsonl").exists());
+
+        rec.state = IMPORT_STATE_CREATED.to_string();
+        store.save_record(&rec).unwrap();
+
+        // Simulate a cold restart by clearing the in-memory cache for this root.
+        {
+            let lock = state_for_root(&root);
+            lock.lock().unwrap().imports = None;
+        }
+        assert_eq!(
+            store
+                .record("legacy-key")
+                .unwrap()
+                .unwrap()
+                .asset_id
+                .as_deref(),
+            Some("legacy-asset")
+        );
+        assert_eq!(
+            store.record("wal-key-1").unwrap().unwrap().state,
+            IMPORT_STATE_CREATED
+        );
+
+        // Simulate crash mid-append: a truncated trailing line without newline is tolerated.
+        {
+            let mut f = std::fs::OpenOptions::new()
+                .append(true)
+                .open(root.join("imports.wal.jsonl"))
+                .unwrap();
+            f.write_all(b"{\"key\":\"partial-crash").unwrap();
+        }
+        let fetched = store
+            .records_for_keys(&["legacy-key".to_string(), "wal-key-1".to_string()])
+            .unwrap();
+        assert_eq!(fetched.len(), 2);
+        assert_eq!(fetched["wal-key-1"].state, IMPORT_STATE_CREATED);
+
+        // Explicit compaction writes compact imports.json and removes WAL.
+        store.compact_imports().unwrap();
+        assert!(!root.join("imports.wal.jsonl").exists());
+        assert!(root.join("imports.json").exists());
+        // Calling compact_imports again is idempotent.
+        store.compact_imports().unwrap();
+
+        // Threshold auto-compaction: writing >= WAL_COMPACT_THRESHOLD entries compacts automatically.
+        let batch: Vec<LibraryImportRecord> = (0..WAL_COMPACT_THRESHOLD)
+            .map(|i| {
+                let mut r = LibraryImportRecord::pending(format!("auto-{i}"));
+                r.asset_id = Some(format!("aid-{i}"));
+                r.state = IMPORT_STATE_COMPLETED.to_string();
+                r
+            })
+            .collect();
+        store.save_records_batch(&batch).unwrap();
+        assert!(!root.join("imports.wal.jsonl").exists());
+        assert_eq!(store.records().len(), WAL_COMPACT_THRESHOLD + 2);
+
+        // External valid modification to imports.json invalidates the in-memory index.
+        let mut ext = store.records();
+        let mut ext_rec = LibraryImportRecord::pending("external-key");
+        ext_rec.state = IMPORT_STATE_COMPLETED.to_string();
+        ext.insert("external-key".to_string(), ext_rec);
+        std::fs::write(root.join("imports.json"), serde_json::to_vec(&ext).unwrap()).unwrap();
+        assert_eq!(
+            store.record("external-key").unwrap().unwrap().state,
+            IMPORT_STATE_COMPLETED
+        );
     }
 }

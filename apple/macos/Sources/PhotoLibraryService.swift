@@ -336,6 +336,11 @@ final class PhotoLibraryService {
         }
         let collection = try album(task.settings)
         var albumMemberIDs = fetchAlbumMemberIDs(collection)
+        // Prefetch existing import records for this batch in one FFI call,
+        // avoiding per-item synchronous round-trips while keeping per-asset
+        // crash-safe claim/create checkpoints.
+        var prefetchedRecords = try store.records(keys: files.map(\.key))
+        defer { try? store.compactImports() }
         struct PendingAlbumEntry {
             let file: DeliveredFile
             let asset: PHAsset
@@ -392,6 +397,7 @@ final class PhotoLibraryService {
             if !completedRecords.isEmpty {
                 do {
                     try store.saveBatch(completedRecords)
+                    for rec in completedRecords { prefetchedRecords[rec.key] = rec }
                     for entry in confirmedEntries {
                         if entry.created { imported.insert(entry.file.key) } else { existing.insert(entry.file.key) }
                     }
@@ -408,12 +414,13 @@ final class PhotoLibraryService {
             progress("导入相册 \(index + 1) / \(files.count)")
             do {
                 if file.burst != nil {
-                    let hadAssets = try store.record(file.key)?.assetIDs != nil
+                    let existingBurstRecord = try prefetchedRecords[file.key] ?? store.record(file.key)
+                    let hadAssets = existingBurstRecord?.assetIDs != nil
                     try importBurst(file,collection:collection,store:store,token:token)
                     if hadAssets { existing.insert(file.key) } else { imported.insert(file.key) }
                     continue
                 }
-                var record = try store.record(file.key)
+                var record = prefetchedRecords[file.key]
                 var asset: PHAsset?
                 if let id = record?.assetID { asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject }
                 let shouldCreate = try LibraryImportPolicy.shouldCreate(record, assetExists: asset != nil)
@@ -453,14 +460,15 @@ final class PhotoLibraryService {
                         if claimed {
                             pending.state = "pending"; pending.assetID = nil; pending.message = error.localizedDescription
                             try store.save(pending)
+                            prefetchedRecords[file.key] = pending
                         }
                         throw persistenceError ?? error
                     }
                     if let error = persistenceError { throw error }
                     guard let id = pending.assetID, let created = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else {
-                        pending.state = "needs-review"; try store.save(pending); throw Failure("入库完成但新资产不可读，需核对")
+                        pending.state = "needs-review"; try store.save(pending); prefetchedRecords[file.key] = pending; throw Failure("入库完成但新资产不可读，需核对")
                     }
-                    asset = created; pending.state = "created"; try store.save(pending); record = pending
+                    asset = created; pending.state = "created"; try store.save(pending); record = pending; prefetchedRecords[file.key] = pending
                 }
                 guard let asset = asset, standalone || asset.mediaSubtypes.contains(.photoLive) else { throw Failure("入库结果未识别为 Live Photo") }
                 let resources = PHAssetResource.assetResources(for: asset)

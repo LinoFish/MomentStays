@@ -222,6 +222,15 @@ final class DeliveryStore {
         if raw is NSNull { return nil }
         return try decodeDeliveryJSON(LibraryImportRecord.self, from: raw)
     }
+    func records(keys: [String]) throws -> [String: LibraryImportRecord] {
+        guard !keys.isEmpty else { return [:] }
+        let reply = try RustCore.deliveryStore(["action":"records-for-keys","root":root.path,"keys":keys])
+        guard let raw = reply["records"] else { throw Failure("无法读取图库去重记录") }
+        return try decodeDeliveryJSON([String: LibraryImportRecord].self, from: raw)
+    }
+    func compactImports() throws {
+        _ = try RustCore.deliveryStore(["action":"compact-imports","root":root.path])
+    }
     func save(_ record: LibraryImportRecord) throws {
         _ = try RustCore.deliveryStore(["action":"save-record","root":root.path,"record":try encodeDeliveryJSON(record)])
     }
