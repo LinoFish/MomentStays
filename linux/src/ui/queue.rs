@@ -562,13 +562,12 @@ fn show_context_menu(
     let q = &app.w.queue;
     let step = app.flow.get().step();
     let is_results = step == Step::Results;
-    let sig = item.manual_signature();
     let has_burst = item.burst.is_some();
     let can_cover = !is_results
         && item.is_motion
         && !app.busy()
         && app.settings.borrow().export_mode != ExportMode::AuxiliaryOnly
-        && (item.requires_manual_frame || app.has_cover_candidates(&item.id, &sig));
+        && (item.requires_manual_frame || app.has_cover_candidates_for(item));
 
     q.context_target.set(Some(index));
 
@@ -974,7 +973,12 @@ pub fn stop_scan(app: &Shared) {
 }
 
 /// Lazily check if a `to-apple` motion photo has HD cover candidates.
+/// Skips `preview-cover` file reads when the shared scan row already computed
+/// `has_cover_candidates`; only legacy/unpopulated rows fall back to async probing.
 fn request_cover_caps(app: &Shared, item: &PhotoItem) {
+    if item.has_cover_candidates.is_some() {
+        return;
+    }
     if !NATIVE_CODECS
         || !item.is_motion
         || item.requires_manual_frame
@@ -1861,7 +1865,7 @@ impl Cell_ {
             && item.is_motion
             && app.settings.borrow().direction == crate::model::settings::Direction::ToApple
             && app.settings.borrow().export_mode != ExportMode::AuxiliaryOnly
-            && (item.requires_manual_frame || app.has_cover_candidates(&item.id, &sig));
+            && (item.requires_manual_frame || app.has_cover_candidates_for(item));
         self.cover.set_visible(show_cover);
         self.cover
             .set_label(&gettext(if item.requires_manual_frame {

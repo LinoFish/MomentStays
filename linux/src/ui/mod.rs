@@ -226,6 +226,16 @@ impl App {
                 .get(id)
                 .is_some_and(|(sig, avail)| sig == signature && *avail == Some(true))
     }
+
+    pub fn has_cover_candidates_for(&self, item: &crate::model::queue::PhotoItem) -> bool {
+        if self.settings.borrow().direction != Direction::ToApple {
+            return false;
+        }
+        if let Some(available) = item.has_cover_candidates {
+            return available;
+        }
+        self.has_cover_candidates(&item.id, &item.manual_signature())
+    }
 }
 
 pub(crate) type Shared = Rc<App>;

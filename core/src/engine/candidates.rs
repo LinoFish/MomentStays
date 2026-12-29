@@ -65,13 +65,7 @@ fn presented_us(
     Ok(hits[0] as i64)
 }
 
-/// Swift `CoverCandidateSession.prepare`: None when the video has no
-/// secondary track.
-pub fn prepare(video: &[u8], folder: &Path) -> Result<Option<Session>> {
-    let repaired = movie::repair_auxiliary_duration(video)?;
-    let decode: &[u8] = repaired.as_ref().map_or(video, |r| &r.0);
-    let path = folder.join("candidate-source.mp4");
-    write(&path, decode)?;
+fn parse_candidates(video: &[u8], decode: &[u8]) -> Result<Option<Vec<Candidate>>> {
     let parsed = Movie::parse(decode)?;
     let videos: Vec<&mp4::Track> = parsed
         .tracks
@@ -125,6 +119,42 @@ pub fn prepare(video: &[u8], folder: &Path) -> Result<Option<Session>> {
             media_seconds: *point as f64 / ts.max(1) as f64,
         });
     }
+    Ok(Some(candidates))
+}
+
+/// Pure in-memory check whether `video` carries valid high-resolution cover
+/// candidates (secondary video track with uniquely addressable frames).
+/// Matches [`prepare`] with zero temp files or disk I/O so scan rows can
+/// report cover capability without per-cell `preview-cover` reads on scroll.
+pub fn has_candidates(video: &[u8]) -> bool {
+    let Ok(raw) = Movie::parse(video) else {
+        return false;
+    };
+    let video_tracks = raw
+        .tracks
+        .iter()
+        .filter(|t| t.samples.handler == "vide")
+        .count();
+    if video_tracks != 2 {
+        return false;
+    }
+    let Ok(repaired) = movie::repair_auxiliary_duration(video) else {
+        return false;
+    };
+    let decode: &[u8] = repaired.as_ref().map_or(video, |r| &r.0);
+    matches!(parse_candidates(video, decode), Ok(Some(list)) if !list.is_empty())
+}
+
+/// Swift `CoverCandidateSession.prepare`: None when the video has no
+/// secondary track.
+pub fn prepare(video: &[u8], folder: &Path) -> Result<Option<Session>> {
+    let repaired = movie::repair_auxiliary_duration(video)?;
+    let decode: &[u8] = repaired.as_ref().map_or(video, |r| &r.0);
+    let Some(candidates) = parse_candidates(video, decode)? else {
+        return Ok(None);
+    };
+    let path = folder.join("candidate-source.mp4");
+    write(&path, decode)?;
     Ok(Some(Session {
         candidates,
         duration_repair: repaired.map(|r| r.1),

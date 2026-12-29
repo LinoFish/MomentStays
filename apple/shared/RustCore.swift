@@ -214,6 +214,7 @@ extension RustCore {
         row.captureTimeMissing = v["capture_time_missing"] as? Bool
         row.privateHDRSupported = v["private_hdr_supported"] as? Bool
         row.privateHDRReason = v["private_hdr_reason"] as? String
+        row.hasCoverCandidates = v["has_cover_candidates"] as? Bool
         if let burst = v["burst"] as? [String:Any], let data = try? JSONSerialization.data(withJSONObject:burst) { row.burst = try? JSONDecoder().decode(BurstFrame.self,from:data) }
         if let ver = v["version"] as? [String:Any], let modified = (ver["modified_ns"] as? String).flatMap(Int64.init),
            let changed = (ver["changed_ns"] as? String).flatMap(Int64.init), let dev = ver["device"] as? NSNumber,
@@ -231,6 +232,7 @@ extension RustCore {
         if let missing = r.captureTimeMissing { v["capture_time_missing"] = missing }
         if let supported = r.privateHDRSupported { v["private_hdr_supported"] = supported }
         if let reason = r.privateHDRReason { v["private_hdr_reason"] = reason }
+        if let hasCover = r.hasCoverCandidates { v["has_cover_candidates"] = hasCover }
         if let burst = r.burst { v["burst"] = transportJSON(burst) }
         if let ver = r.version {
             v["version"] = ["device":UInt32(bitPattern:ver.device),"inode":ver.inode,"size":ver.size,

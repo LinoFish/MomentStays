@@ -570,13 +570,12 @@ pub fn show(app: &Shared) {
         ins.manual_box.set_visible(false);
     }
 
-    let sig = item.manual_signature();
     let can_cover = !reviews
         && item.is_motion
         && !item.requires_manual_frame
         && s.direction == Direction::ToApple
         && s.export_mode != ExportMode::AuxiliaryOnly
-        && app.has_cover_candidates(&item.id, &sig);
+        && app.has_cover_candidates_for(item);
     ins.cover.set_visible(can_cover);
     ins.cover.set_sensitive(!app.busy());
     let selected_cover = s.cover_selections.get(&item.id).copied();

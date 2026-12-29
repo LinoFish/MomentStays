@@ -171,6 +171,8 @@ pub struct PhotoItem {
     pub private_hdr_reason_raw: String,
     #[allow(dead_code)]
     pub private_hdr_reason: String,
+    /// Shared scan-time HD cover-candidate availability (`None` for legacy/unpopulated rows).
+    pub has_cover_candidates: Option<bool>,
     // Per-run results (populated in-place without dropping scan facts).
     pub result_state: Option<ResultState>,
     pub result_detail: Option<String>,
@@ -278,6 +280,7 @@ impl PhotoItem {
             private_hdr_supported: row["private_hdr_supported"].as_bool(),
             private_hdr_reason_raw: text(&row, "private_hdr_reason"),
             private_hdr_reason: core_field(&row, "private_hdr_reason"),
+            has_cover_candidates: row["has_cover_candidates"].as_bool(),
             result_state: None,
             result_detail: None,
             result_output: None,
@@ -856,6 +859,30 @@ mod tests {
             Some("帧序号重复")
         );
         assert_eq!(q.get(4).and_then(|i| i.capture_time_missing), Some(true));
+    }
+
+    #[test]
+    fn photo_item_reads_has_cover_candidates_and_handles_legacy_rows() {
+        let with_caps = PhotoItem::from_row(
+            json!({"source":"/p/dual.jpg","relative":"dual.jpg","motion":true,"has_cover_candidates":true}),
+            Direction::ToApple,
+        )
+        .unwrap();
+        assert_eq!(with_caps.has_cover_candidates, Some(true));
+
+        let without_caps = PhotoItem::from_row(
+            json!({"source":"/p/single.jpg","relative":"single.jpg","motion":true,"has_cover_candidates":false}),
+            Direction::ToApple,
+        )
+        .unwrap();
+        assert_eq!(without_caps.has_cover_candidates, Some(false));
+
+        let legacy = PhotoItem::from_row(
+            json!({"source":"/p/legacy.jpg","relative":"legacy.jpg","motion":true}),
+            Direction::ToApple,
+        )
+        .unwrap();
+        assert_eq!(legacy.has_cover_candidates, None);
     }
 
     #[test]

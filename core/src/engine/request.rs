@@ -91,6 +91,9 @@ pub fn row_json(row: &ScanRow) -> Value {
     if let Some(reason) = &row.private_hdr_reason {
         v["private_hdr_reason"] = json!(reason);
     }
+    if let Some(has_cover) = row.has_cover_candidates {
+        v["has_cover_candidates"] = json!(has_cover);
+    }
     v
 }
 
@@ -122,6 +125,7 @@ pub(crate) fn row_from_json(v: &Value) -> Option<ScanRow> {
             .get("private_hdr_reason")
             .and_then(Value::as_str)
             .map(str::to_string),
+        has_cover_candidates: v.get("has_cover_candidates").and_then(Value::as_bool),
     })
 }
 

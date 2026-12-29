@@ -23,6 +23,7 @@ pub struct ScanRow {
     pub capture_time_missing: Option<bool>,
     pub private_hdr_supported: Option<bool>,
     pub private_hdr_reason: Option<String>,
+    pub has_cover_candidates: Option<bool>,
 }
 
 impl Default for ScanRow {
@@ -42,6 +43,7 @@ impl Default for ScanRow {
             capture_time_missing: None,
             private_hdr_supported: None,
             private_hdr_reason: None,
+            has_cover_candidates: None,
         }
     }
 }
@@ -240,6 +242,23 @@ pub fn scan_file_with_parsed(
                     }
                 }
             }
+            // Compute cover-candidate availability during scan reusing the already-parsed
+            // motion photo so macOS/Linux scrolling never needs per-cell `preview-cover` reads.
+            row.has_cover_candidates = Some(
+                if row.is_motion && row.cover != crate::engine::manual::COVER {
+                    match parsed {
+                        Some(Ok(photo)) => {
+                            crate::engine::candidates::has_candidates(photo.video(data))
+                        }
+                        Some(Err(_)) => false,
+                        None => format::parse(data).ok().is_some_and(|photo| {
+                            crate::engine::candidates::has_candidates(photo.video(data))
+                        }),
+                    }
+                } else {
+                    false
+                },
+            );
             row
         }
         Err(message) => {

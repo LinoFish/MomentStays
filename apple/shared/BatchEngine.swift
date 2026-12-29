@@ -134,6 +134,7 @@ struct ScanRow {
     var captureTimeMissing: Bool? = nil
     var privateHDRSupported: Bool? = nil
     var privateHDRReason: String? = nil
+    var hasCoverCandidates: Bool? = nil
     // Stable HDR code from the Rust row (`hdr_kind`, core/src/engine/decisions/hdr_kind.rs);
     // `hdr` stays display text. Rows built in Swift (placeholders, errors) have no code and
     // fall back to the label, so both paths give the same answer.

@@ -880,11 +880,15 @@ final class WorkspaceModel: ObservableObject {
     func hasCoverCandidates(_ item: PhotoQueueItem) -> Bool {
         guard settings.direction == .toApple, !item.requiresManualFrame,
               let version = item.row.version else { return false }
+        if let scanned = item.row.hasCoverCandidates { return scanned }
         return availableCoverCandidateVersions[item.id] == version
     }
     func requestCoverCandidates(_ item: PhotoQueueItem) {
         guard !isPreview, settings.direction == .toApple, item.isMotion, !item.requiresManualFrame,
               let version = item.row.version else { return }
+        // Shared scan rows already compute cover-candidate availability in Rust;
+        // skip per-cell `preview-cover` file reads during scrolling.
+        if item.row.hasCoverCandidates != nil { return }
         if candidateCapabilityCache[item.id]?.version == version { return }
         guard SourceVersion.read(item.source) == version else { return }
         let request = UUID()

@@ -1362,8 +1362,57 @@ struct WorkspaceModelTests {
         check(cache.pairValidationCount == pairBefore + 1, "paired video modifications invalidate only Apple pair validation")
         try burstChecks(root:root,still:URL(fileURLWithPath:CommandLine.arguments[1]).deletingLastPathComponent().appendingPathComponent("still.jpg"))
         try p0BatchCoalescingAndProgressiveScanChecks(root: root)
+        try p0CoverCapabilityChecks(root: root)
         let finalHash = try NativeBatch.hashFile(source)
         check(finalHash == originalHash, "UI integration leaves original unchanged")
+    }
+
+    static func p0CoverCapabilityChecks(root: URL) throws {
+        let dir = root.appendingPathComponent("p0-cover-cap")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let withCandidates = dir.appendingPathComponent("dual.jpg")
+        let withoutCandidates = dir.appendingPathComponent("single.jpg")
+        let legacyRow = dir.appendingPathComponent("legacy.jpg")
+        for u in [withCandidates, withoutCandidates, legacyRow] {
+            try Data([0xFF, 0xD8, 0xFF, 0xD9]).write(to: u)
+        }
+        var rowDual = ScanRow(source: withCandidates, relative: "dual.jpg", isMotion: true, hdr: "SDR",
+                              cover: "0.400000 秒", detail: "ok", manufacturer: "Google", version: SourceVersion.read(withCandidates))
+        rowDual.hasCoverCandidates = true
+        var rowSingle = ScanRow(source: withoutCandidates, relative: "single.jpg", isMotion: true, hdr: "SDR",
+                                cover: "0.400000 秒", detail: "ok", manufacturer: "Google", version: SourceVersion.read(withoutCandidates))
+        rowSingle.hasCoverCandidates = false
+        let rowLegacy = ScanRow(source: legacyRow, relative: "legacy.jpg", isMotion: true, hdr: "SDR",
+                                cover: "0.400000 秒", detail: "ok", manufacturer: "Google", version: SourceVersion.read(legacyRow))
+
+        let service = ControlledService()
+        let model = WorkspaceModel(service: service)
+        var probeCalls: [URL] = []
+        model.inspectCoverCandidates = { url, reply in
+            probeCalls.append(url)
+            reply(true)
+        }
+        model.selectMigrationTarget(.apple)
+        model.chooseSources([dir])
+        service.scans[0].completion(.success([rowDual, rowSingle, rowLegacy]))
+
+        // Scanned rows with populated `hasCoverCandidates` never trigger `preview-cover` probes on scroll.
+        let dualItem = model.items[0]
+        let singleItem = model.items[1]
+        let legacyItem = model.items[2]
+        model.requestCoverCandidates(dualItem)
+        model.requestCoverCandidates(singleItem)
+        check(probeCalls.isEmpty, "scanned rows with hasCoverCandidates never trigger preview-cover file reads on scroll")
+        check(model.hasCoverCandidates(dualItem), "scanned row with hasCoverCandidates=true exposes cover action immediately")
+        check(!model.hasCoverCandidates(singleItem), "scanned row with hasCoverCandidates=false hides cover action")
+
+        // Legacy/unpopulated row (`hasCoverCandidates == nil`) still falls back to on-demand probing.
+        model.requestCoverCandidates(legacyItem)
+        check(probeCalls == [legacyRow] && model.hasCoverCandidates(legacyItem), "legacy row without hasCoverCandidates falls back to on-demand probe")
+
+        // Direction change invalidates cover action even for scanned rows.
+        model.updateSettings { $0.direction = .androidToAndroid }
+        check(!model.hasCoverCandidates(dualItem), "non-to-apple direction hides cover action even when scanned row had candidates")
     }
 
     static func p0BatchCoalescingAndProgressiveScanChecks(root: URL) throws {

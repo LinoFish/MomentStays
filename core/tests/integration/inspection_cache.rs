@@ -687,3 +687,161 @@ fn cabi_lifecycle_streaming_stats_and_error_guards() {
         ms_inspection_cache_free(cache);
     }
 }
+
+/// Build a valid Google Motion Photo whose embedded MP4 has two `vide` tracks
+/// (primary + auxiliary HD cover track), matching `candidates::prepare`.
+fn two_track_google_motion_photo() -> Vec<u8> {
+    let bx = |kind: &[u8; 4], body: &[u8]| -> Vec<u8> {
+        let mut out = ((body.len() + 8) as u32).to_be_bytes().to_vec();
+        out.extend_from_slice(kind);
+        out.extend_from_slice(body);
+        out
+    };
+    let full = |kind: &[u8; 4], body: &[u8]| -> Vec<u8> {
+        let mut v = vec![0u8; 4];
+        v.extend_from_slice(body);
+        bx(kind, &v)
+    };
+    let ftyp = bx(b"ftyp", b"isom\0\0\x02\0isommp41");
+    let mdat_offset = (ftyp.len() + 8) as u32;
+    let mdat = bx(b"mdat", &[0x00, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84, 0x21]);
+
+    // mvhd (v0): creation(4), mod(4), timescale(4)=1000, duration(4)=1000, rest(80)
+    let mut mvhd_body = vec![0u8; 96];
+    mvhd_body[8..12].copy_from_slice(&1000u32.to_be_bytes());
+    mvhd_body[12..16].copy_from_slice(&1000u32.to_be_bytes());
+    mvhd_body[92..96].copy_from_slice(&3u32.to_be_bytes());
+    let mvhd = full(b"mvhd", &mvhd_body);
+
+    let make_vide_trak = |track_id: u32| -> Vec<u8> {
+        let mut tkhd_body = vec![0u8; 80];
+        tkhd_body[8..12].copy_from_slice(&track_id.to_be_bytes());
+        tkhd_body[16..20].copy_from_slice(&1000u32.to_be_bytes());
+        let tkhd = full(b"tkhd", &tkhd_body);
+
+        let mut mdhd_body = vec![0u8; 20];
+        mdhd_body[8..12].copy_from_slice(&1000u32.to_be_bytes());
+        mdhd_body[12..16].copy_from_slice(&1000u32.to_be_bytes());
+        let mdhd = full(b"mdhd", &mdhd_body);
+
+        let mut hdlr_body = vec![0u8; 21];
+        hdlr_body[4..8].copy_from_slice(b"vide");
+        let hdlr = full(b"hdlr", &hdlr_body);
+
+        let mut stsd_body = 1u32.to_be_bytes().to_vec();
+        stsd_body.extend_from_slice(&bx(b"avc1", &[0u8; 78]));
+        let stsd = full(b"stsd", &stsd_body);
+
+        let mut stts_body = 1u32.to_be_bytes().to_vec();
+        stts_body.extend_from_slice(&1u32.to_be_bytes());
+        stts_body.extend_from_slice(&1000u32.to_be_bytes());
+        let stts = full(b"stts", &stts_body);
+
+        let mut stsc_body = 1u32.to_be_bytes().to_vec();
+        for v in [1u32, 1, 1] {
+            stsc_body.extend_from_slice(&v.to_be_bytes());
+        }
+        let stsc = full(b"stsc", &stsc_body);
+
+        let mut stsz_body = 0u32.to_be_bytes().to_vec();
+        stsz_body.extend_from_slice(&1u32.to_be_bytes());
+        stsz_body.extend_from_slice(&8u32.to_be_bytes());
+        let stsz = full(b"stsz", &stsz_body);
+
+        let mut stco_body = 1u32.to_be_bytes().to_vec();
+        stco_body.extend_from_slice(&mdat_offset.to_be_bytes());
+        let stco = full(b"stco", &stco_body);
+
+        let stbl = bx(b"stbl", &[stsd, stts, stsc, stsz, stco].concat());
+        let minf = bx(b"minf", &stbl);
+        let mdia = bx(b"mdia", &[mdhd, hdlr, minf].concat());
+        bx(b"trak", &[tkhd, mdia].concat())
+    };
+
+    let moov = bx(
+        b"moov",
+        &[mvhd, make_vide_trak(1), make_vide_trak(2)].concat(),
+    );
+    let new_video = [ftyp, mdat, moov].concat();
+
+    let xmp = format!(
+        "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description xmlns:GCamera=\"http://ns.google.com/photos/1.0/camera/\" xmlns:Container=\"http://ns.google.com/photos/1.0/container/\" xmlns:Item=\"http://ns.google.com/photos/1.0/container/item/\" GCamera:MotionPhoto=\"1\" GCamera:MotionPhotoPresentationTimestampUs=\"0\"><Container:Directory><rdf:Seq><rdf:li><Container:Item Item:Semantic=\"Primary\" Item:Length=\"0\"/></rdf:li><rdf:li><Container:Item Item:Semantic=\"MotionPhoto\" Item:Length=\"{}\"/></rdf:li></rdf:Seq></Container:Directory></rdf:Description></rdf:RDF></x:xmpmeta>",
+        new_video.len()
+    );
+    let mut payload = b"http://ns.adobe.com/xap/1.0/\0".to_vec();
+    payload.extend_from_slice(xmp.as_bytes());
+    let mut out = vec![0xFF, 0xD8];
+    out.extend_from_slice(&momentstays_core::jpeg::app(0xE1, &payload).unwrap());
+    out.extend_from_slice(&momentstays_core::jpeg::app(0xDB, &[0; 65]).unwrap());
+    out.extend_from_slice(
+        &momentstays_core::jpeg::app(0xC0, b"\x08\x10\0\x10\0\x01\x01\x11\0").unwrap(),
+    );
+    out.extend_from_slice(&momentstays_core::jpeg::app(0xDA, b"\x01\x01\0\0\0\0").unwrap());
+    out.extend_from_slice(&[0xFF, 0xD9]);
+    out.extend_from_slice(&new_video);
+    out
+}
+
+#[test]
+fn scan_rows_expose_cover_candidate_capability_and_refresh_on_source_change() {
+    let dir = TempDir::new("cover-cap");
+    let single = dir.path().join("single.jpg");
+    let dual = dir.path().join("dual.jpg");
+    let plain = dir.path().join("plain.jpg");
+    let one_track = google_motion_photo(0, 0);
+    let two_track = two_track_google_motion_photo();
+    std::fs::write(&single, &one_track).unwrap();
+    std::fs::write(&dual, &two_track).unwrap();
+    std::fs::write(&plain, static_jpeg()).unwrap();
+
+    let cache = InspectionCache::new();
+    let token = StopToken::new();
+    let rows = cache
+        .rows(
+            &DummyNative,
+            &NoEvents,
+            &token,
+            &[url_of(&dual), url_of(&plain), url_of(&single)],
+            "to-apple",
+            false,
+        )
+        .unwrap();
+    assert_eq!(rows.len(), 3);
+    let by_name: std::collections::HashMap<_, _> = rows
+        .iter()
+        .map(|r| (r.relative.as_str(), r.has_cover_candidates))
+        .collect();
+    assert_eq!(by_name["dual.jpg"], Some(true));
+    assert_eq!(by_name["single.jpg"], Some(false));
+    assert_eq!(by_name["plain.jpg"], Some(false));
+
+    // Warm cache hit preserves `has_cover_candidates` without re-parsing.
+    let parses = cache.stats().parse_count;
+    let warm = cache
+        .rows(
+            &DummyNative,
+            &NoEvents,
+            &token,
+            &[url_of(&dual)],
+            "to-apple",
+            false,
+        )
+        .unwrap();
+    assert_eq!(warm[0].has_cover_candidates, Some(true));
+    assert_eq!(cache.stats().parse_count, parses);
+
+    // Source modification from 2-track to 1-track invalidates cache and updates capability to false.
+    std::fs::write(&dual, &one_track).unwrap();
+    let updated = cache
+        .rows(
+            &DummyNative,
+            &NoEvents,
+            &token,
+            &[url_of(&dual)],
+            "to-apple",
+            false,
+        )
+        .unwrap();
+    assert_eq!(updated[0].has_cover_candidates, Some(false));
+    assert_eq!(cache.stats().parse_count, parses + 1);
+}

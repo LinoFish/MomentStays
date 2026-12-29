@@ -1259,5 +1259,6 @@ fn rebase(row: &ScanRow, relative: &str, version: SourceVersion) -> ScanRow {
         capture_time_missing: row.capture_time_missing,
         private_hdr_supported: row.private_hdr_supported,
         private_hdr_reason: row.private_hdr_reason.clone(),
+        has_cover_candidates: row.has_cover_candidates,
     }
 }
