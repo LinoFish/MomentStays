@@ -21,8 +21,13 @@ final class MacPlatformServices: NSObject {
     private var pendingDelivery: [String:Any]?
     private var consumingMigration = false
     private var pendingSources: [URL] = []
+    private var sessionTask: DeliveryTask?
     private var lastTask: DeliveryTask? {
         didSet {
+            if let task = lastTask, task.recordHistory == false {
+                if let prior = sessionTask, prior.id != task.id { deliveryStore.removeTransientTask(prior) }
+                sessionTask = task
+            }
             model.recentOutput = lastTask.map { URL(fileURLWithPath:$0.output) }
             model.resultExportAvailable = lastTask?.results.isEmpty == false || deliveryStore.tasks().contains { !$0.results.isEmpty }
         }
@@ -45,7 +50,8 @@ final class MacPlatformServices: NSObject {
         model.prepareConversion = { [weak self] settings, output in
             guard let self = self else { throw Failure("窗口已关闭") }
             var task = DeliveryTask(settings:settings,output:output.path)
-            let fields = self.pendingDelivery ?? [:]
+            var fields = self.pendingDelivery ?? [:]
+            fields["record_history"] = DeliveryStore.recordsNewTasks
             self.pendingDelivery = nil
             try self.deliveryStore.deliver(&task,action:"initialize",fields:fields)
             self.activeTask = task; self.model.deliverySummary = ""; self.model.shareReady = false
@@ -53,7 +59,14 @@ final class MacPlatformServices: NSObject {
         }
         model.onConversionFinished = { [weak self] outcome, settings in self?.converted(outcome, settings: settings) }
         model.$phase.receive(on: DispatchQueue.main).sink { [weak self] phase in
-            if !phase.isBusy { self?.drainLibraryUpdates() }
+            if !phase.isBusy {
+                if let self = self, self.model.phase == phase, phase == .failed || phase == .stopped,
+                   let abandoned = self.activeTask {
+                    self.activeTask = nil
+                    self.deliveryStore.removeTransientTask(abandoned)
+                }
+                self?.drainLibraryUpdates()
+            }
         }.store(in: &subscriptions)
         NotificationCenter.default.publisher(for: NSWindow.didEndSheetNotification).receive(on: DispatchQueue.main).sink { [weak self] notification in
             guard let self = self, let window = notification.object as? NSWindow, window === self.window else { return }
@@ -72,6 +85,7 @@ final class MacPlatformServices: NSObject {
             self.openSources(urls)
         }.store(in:&subscriptions)
         if loadRecentTasks {
+            DispatchQueue.global(qos: .utility).async { [deliveryStore] in deliveryStore.reclaimExpiredScratch() }
             let tasks = deliveryStore.tasks()
             lastTask = tasks.first(where: { $0.hasRecord })
             model.recentOutput = lastTask.map { URL(fileURLWithPath: $0.output) }
@@ -131,7 +145,8 @@ final class MacPlatformServices: NSObject {
     // that can still be continued from Recent Results in this session.
     private func purgeUnreferencedPhotoCopies() {
         guard !ownedPhotoCopies.isEmpty else { return }
-        let requests = deliveryStore.tasks().flatMap { task in
+        let tasks = deliveryStore.tasks() + (sessionTask.map { [$0] } ?? [])
+        let requests = tasks.flatMap { task in
             [task.originalExport?.request, task.originalStaging?.request].compactMap { $0 }.map {
                 String(decoding:$0,as:UTF8.self).replacingOccurrences(of:"\\/",with:"/")
             }
@@ -233,7 +248,8 @@ final class MacPlatformServices: NSObject {
         guard model.validateReviewedMigration(review) else { model.recoverFromUnstartedReview(); return }
         batchDecision = nil
         do {
-            var fields: [String:Any] = ["choice":review.choice.rawValue,"originals_only":review.readyIDs.isEmpty]
+            var fields: [String:Any] = ["choice":review.choice.rawValue,"originals_only":review.readyIDs.isEmpty,
+                                       "record_history":DeliveryStore.recordsNewTasks]
             if review.choice != .none {
                 let candidates = model.items.filter { review.readyIDs.contains($0.id) }.map(\.row) + review.originalRows
                 fields["originals"] = FileExportRequest.originals(candidates,direction:review.settings.direction,
@@ -404,23 +420,33 @@ final class MacPlatformServices: NSObject {
 
     private func shareTask(_ initial: DeliveryTask, retry: Bool = false) {
         guard !model.isBusy, !model.sharing, let window = window, window.attachedSheet == nil else { return }
+        let staging: URL
+        do { staging = try deliveryStore.newShareDirectory() }
+        catch { model.errorMessage = error.localizedDescription; return }
         let token = model.beginDelivery("正在准备完整文件共享…")
         DispatchQueue.global(qos: .userInitiated).async {
             var task = initial
             let result = Result {
                 if retry { try self.runDelivery(&task,action:"retry-staging",token:token) }
-                return try self.deliveryStore.stageShare(&task, token: token)
+                return try self.deliveryStore.stageShare(&task, token: token, scratch: staging)
             }
             DispatchQueue.main.async {
                 self.lastTask = task
-                if token.isCancelled { self.model.finishDelivery("共享准备已停止；文件保留"); return }
+                if token.isCancelled {
+                    try? FileManager.default.removeItem(at: staging)
+                    self.model.finishDelivery("共享准备已停止；文件保留")
+                    return
+                }
                 switch result {
-                case .failure(let error): self.model.finishDelivery("未共享；文件保留",error:error)
+                case .failure(let error):
+                    try? FileManager.default.removeItem(at: staging)
+                    self.model.finishDelivery("未共享；文件保留",error:error)
                 case .success(let urls):
                     self.model.finishDelivery("文件已就绪；请在系统菜单中选择共享应用",
                         error:task.preparationError.map { Failure($0) },deliveryFailures:task.deliveryView["failed"] as? Int ?? 0)
                     self.model.sharing = true
                     self.sharingService.present(urls, window: window) { [weak self] message, active in
+                        if !active { try? FileManager.default.removeItem(at: staging) }
                         guard let self = self else { return }
                         self.model.sharing = active; self.model.deliverySummary = message
                         if var task = self.lastTask { task.shareState = message; self.lastTask = task; try? self.deliveryStore.save(task) }
@@ -620,10 +646,21 @@ final class MacPlatformServices: NSObject {
                 ownedPhotoCopies.append(contentsOf: batch.ownedPhotoCopies)
                 batch.ownedPhotoCopies.removeAll()
             }
+            if let task = batch.sessionTask {
+                lastTask = task
+                model.shareReady = task.canShare
+                batch.sessionTask = nil
+            }
             batch.cleanup()
         }
         monitoredBatch = nil
         model.endMonitoredBatch()
+    }
+
+    private func recentTasks() -> [DeliveryTask] {
+        let stored = deliveryStore.tasks()
+        let tasks = stored + (sessionTask.map { [$0] } ?? [])
+        return tasks.filter { $0.hasRecord }.sorted { $0.created > $1.created }
     }
 
     func showRecentTasks() {
@@ -639,15 +676,20 @@ final class MacPlatformServices: NSObject {
         var exportTask: DeliveryTask?
         var originalsTask: DeliveryTask?
         panel.contentView = NSHostingView(rootView: RecentTasksView(
-            model: model, initialTasks: deliveryStore.tasks().filter { $0.hasRecord },
+            model: model, initialTasks: recentTasks(),
             close: { window.endSheet(panel) },
             retry: { task in retryTask = task; window.endSheet(panel) },
             export: { task in exportTask = task; window.endSheet(panel) },
             originals: { task in originalsTask = task; window.endSheet(panel) },
             remove: { [weak self] task in
                 guard let self = self, !self.model.isBusy, !self.model.sharing else { throw Failure("请先完成当前任务或共享") }
-                try self.deliveryStore.removeTask(task, active: [])
-                let tasks = self.deliveryStore.tasks().filter { $0.hasRecord }
+                if task.recordHistory == false {
+                    self.deliveryStore.removeTransientTask(task)
+                    if self.sessionTask?.id == task.id { self.sessionTask = nil }
+                } else {
+                    try self.deliveryStore.removeTask(task, active: [])
+                }
+                let tasks = self.recentTasks()
                 self.lastTask = tasks.first
                 self.model.shareReady = self.lastTask?.canShare == true
                 self.model.recentTasksAvailable = !tasks.isEmpty
@@ -767,6 +809,10 @@ final class MacPlatformServices: NSObject {
         model.purgeTemporaryFiles()
         for root in ownedPhotoCopies { try? FileManager.default.removeItem(at: root) }
         ownedPhotoCopies.removeAll()
+        if !model.isBusy, !model.sharing, let task = sessionTask {
+            deliveryStore.removeTransientTask(task)
+            sessionTask = nil
+        }
     }
 }
 

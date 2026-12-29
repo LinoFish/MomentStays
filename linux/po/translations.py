@@ -2633,6 +2633,10 @@ T = {
  ("按本轮就绪范围执行，预估不代表实际成功", "按本輪就緒範圍執行，預估不代表實際成功"),
 "Keep this run's results and return to photos":
  ("保留本轮结果，可返回查看照片", "保留本輪結果，可返回檢視照片"),
+"A valid temporary delivery folder is required":
+ ("缺少有效的临时交付目录", "缺少有效的临時交付目錄"),
+"Invalid temporary sharing folder":
+ ("共享暂存目录无效", "共享暂存目錄無效"),
 "{first}\\n{rest}":
  ("{first}\\n{rest}", "{first}\\n{rest}"),
 "{first}; {rest}":

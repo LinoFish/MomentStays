@@ -223,6 +223,12 @@ pub struct DeliveryTask {
     #[serde(default)]
     pub cancelled: bool,
     #[serde(
+        rename = "recordHistory",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub record_history: Option<bool>,
+    #[serde(
         rename = "processingCounts",
         default,
         skip_serializing_if = "Option::is_none"
@@ -315,11 +321,17 @@ impl DeliveryTask {
             || self.results.iter().any(|r| r.burst.is_some())
     }
 
+    pub fn keeps_history(&self) -> bool {
+        // Legacy records predate this option and remain readable and updatable.
+        self.record_history != Some(false)
+    }
+
     pub fn has_record(&self) -> bool {
         !self.results.is_empty()
             || self.original_export.is_some()
             || self.original_staging.is_some()
             || self.preparation_error.is_some()
+            || self.library_original_report.is_some()
     }
 
     pub fn view_json(&self) -> Value {
@@ -450,6 +462,9 @@ impl DeliveryStore {
     }
 
     pub fn save_task(&self, task: &DeliveryTask) -> Result<()> {
+        if !task.keeps_history() {
+            return Ok(());
+        }
         let state_lock = state_for_root(&self.root);
         let _guard = state_lock.lock().unwrap_or_else(|p| p.into_inner());
         let folder = self.validated_task_folder(&task.id)?;
@@ -777,8 +792,27 @@ impl DeliveryStore {
     /// collision-safe names; normal items preserve the `.MP` Motion Photo suffix
     /// on collision and reuse hash-verified cached copies on retry.
     pub fn stage_share(&self, task: &mut DeliveryTask, token: &StopToken) -> Result<Vec<String>> {
-        let task_dir = self.validated_task_folder(&task.id)?;
+        self.stage_share_at(task, token, None)
+    }
+
+    fn stage_share_at(
+        &self,
+        task: &mut DeliveryTask,
+        token: &StopToken,
+        scratch: Option<&Path>,
+    ) -> Result<Vec<String>> {
+        if !task.keeps_history() && scratch.is_none() {
+            return failure("缺少有效的临时交付目录");
+        }
+        let staging = scratch.map(DeliveryStore::new);
+        let task_dir = staging
+            .as_ref()
+            .unwrap_or(self)
+            .validated_task_folder(&task.id)?;
         let shared_dir = task_dir.join("Shared Files");
+        // A native share uses a fresh temporary root for every invocation.
+        // Clean partial preparation on all failures, including cancellation.
+        let mut cleanup = scratch.map(|_| TempDirGuard(task_dir.clone()));
         std::fs::create_dir_all(&shared_dir)
             .map_err(|e| crate::engine::io_error(&shared_dir, e))?;
 
@@ -931,16 +965,31 @@ impl DeliveryStore {
             }
         }
 
-        task.share_files = staged.clone();
+        if scratch.is_some() {
+            task.share_files.clear();
+        } else {
+            task.share_files.clone_from(&staged);
+        }
         self.save_task(task)?;
+        if let Some(guard) = cleanup.take() {
+            guard.keep();
+        }
         Ok(staged)
     }
 }
 
 struct TempDirGuard(PathBuf);
+impl TempDirGuard {
+    fn keep(mut self) {
+        self.0.clear();
+    }
+}
+
 impl Drop for TempDirGuard {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        if !self.0.as_os_str().is_empty() {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
     }
 }
 
@@ -1527,7 +1576,15 @@ pub fn handle_request(token: &StopToken, req: &Value) -> Result<Value> {
             let store = DeliveryStore::new(require_str(req, "root")?);
             let mut task: DeliveryTask = serde_json::from_value(req["task"].clone())
                 .map_err(|e| Error::new(format!("任务记录无效：{e}")))?;
-            let files = store.stage_share(&mut task, token)?;
+            let scratch = req["scratch_root"].as_str().map(Path::new);
+            if let Some(path) = scratch {
+                if !path.is_absolute()
+                    || paths::normalized(path).starts_with(paths::normalized(store.root()))
+                {
+                    return failure("共享暂存目录无效");
+                }
+            }
+            let files = store.stage_share_at(&mut task, token, scratch)?;
             Ok(json!({ "files": files, "task": task }))
         }
         _ => failure(format!("未知交付存储操作：{action}")),
@@ -1568,6 +1625,7 @@ mod tests {
             share_state: DEFAULT_SHARE_STATE.to_string(),
             import_summary: String::new(),
             cancelled: false,
+            record_history: None,
             processing_counts: None,
             original_export: None,
             result_export: None,

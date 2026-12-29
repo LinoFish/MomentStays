@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 private func encodeDeliveryJSON<T: Encodable>(_ value: T) throws -> Any {
     try encodeJSONObject(value)
@@ -75,6 +76,7 @@ struct DeliveryTask: Codable, Identifiable {
     var shareState = "待共享"
     var importSummary = ""
     var cancelled = false
+    var recordHistory: Bool? = nil
     var processingCounts: [String:Int]? = nil
     var originalExport: FileExportRecord? = nil
     var resultExport: FileExportRecord? = nil
@@ -168,10 +170,54 @@ enum LibraryImportPolicy {
     }
 }
 
+// One temporary directory per running process. A stale directory is eligible
+// only after the grace period and after its owner has released the OS lock.
+private final class DeliveryScratch {
+    static let shared = Result { try DeliveryScratch() }
+    let root: URL
+    private let lock: Int32
+
+    private init() throws {
+        let fm = FileManager.default
+        let parent = fm.temporaryDirectory.appendingPathComponent("MomentStays-delivery", isDirectory: true)
+        let attributes: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
+        try fm.createDirectory(at: parent, withIntermediateDirectories: true, attributes: attributes)
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .contentModificationDateKey]
+        let cutoff = Date().addingTimeInterval(-24 * 60 * 60)
+        for dir in (try? fm.contentsOfDirectory(at: parent, includingPropertiesForKeys: Array(keys))) ?? [] {
+            guard UUID(uuidString: dir.lastPathComponent) != nil,
+                  let facts = try? dir.resourceValues(forKeys: keys), facts.isDirectory == true,
+                  facts.isSymbolicLink != true, let modified = facts.contentModificationDate, modified < cutoff else { continue }
+            let fd = open(dir.appendingPathComponent(".lease").path, O_RDWR | O_CREAT | O_NOFOLLOW, 0o600)
+            guard fd >= 0 else { continue }
+            if flock(fd, LOCK_EX | LOCK_NB) == 0 { try? fm.removeItem(at: dir) }
+            Darwin.close(fd)
+        }
+        root = parent.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: false, attributes: attributes)
+        let fd = open(root.appendingPathComponent(".lease").path, O_CREAT | O_EXCL | O_RDWR | O_NOFOLLOW, 0o600)
+        guard fd >= 0 else {
+            try? fm.removeItem(at: root)
+            throw Failure("无法创建临时交付目录")
+        }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+            Darwin.close(fd)
+            try? fm.removeItem(at: root)
+            throw Failure("无法创建临时交付目录")
+        }
+        lock = fd
+    }
+
+    deinit { Darwin.close(lock) }
+}
+
 // Thin Swift bridge over the shared Rust `delivery_store` (`ms_delivery_store_call`).
 // Persistence, atomic writes, legacy JSON compatibility, dedup hashing, collection,
 // share staging and safe cache cleanup all live in `core/src/engine/delivery_store.rs`.
 final class DeliveryStore {
+    static let historyPreferenceKey = "SaveConversionHistory"
+    static var recordsNewTasks: Bool { UserDefaults.standard.bool(forKey: historyPreferenceKey) }
+
     let root: URL
     init(root: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         .appendingPathComponent("Motion-Live", isDirectory: true)) { self.root = root }
@@ -192,6 +238,13 @@ final class DeliveryStore {
         var request = fields
         request["mode"] = "delivery"; request["action"] = action
         request["root"] = root.path; request["task"] = try encodeDeliveryJSON(task)
+        if action == "initialize" && request["record_history"] as? Bool != true {
+            if task.settings.destination.usesCache || request["choice"] as? String == "sameLocation" {
+                request["scratch_root"] = try DeliveryScratch.shared.get().root.path
+            }
+        } else if action == "photos-report", task.recordHistory == false {
+            request["scratch_root"] = try? DeliveryScratch.shared.get().root.path
+        }
         let reply = try RustCore.engine(request,token:token,progress:progress,existing:existing)
         if let updated = reply["task"] { task = try decodeDeliveryJSON(DeliveryTask.self, from:updated) }
         return reply
@@ -311,12 +364,25 @@ final class DeliveryStore {
             "origins": try encodeDeliveryJSON(origins),
         ]
     }
-    func stageShare(_ task: inout DeliveryTask, token: StopToken? = nil) throws -> [URL] {
-        let reply = try RustCore.deliveryStore([
+    func newShareDirectory() throws -> URL {
+        try DeliveryScratch.shared.get().root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    }
+
+    func reclaimExpiredScratch() { _ = DeliveryScratch.shared }
+
+    func removeTransientTask(_ task: DeliveryTask) {
+        guard task.recordHistory == false, let scratch = try? DeliveryScratch.shared.get().root else { return }
+        try? DeliveryStore(root: scratch).removeTask(task, active: [])
+    }
+
+    func stageShare(_ task: inout DeliveryTask, token: StopToken? = nil, scratch: URL? = nil) throws -> [URL] {
+        var request: [String:Any] = [
             "action": "stage-share",
             "root": root.path,
             "task": try encodeDeliveryJSON(task),
-        ], token: token)
+        ]
+        if let scratch = scratch { request["scratch_root"] = scratch.path }
+        let reply = try RustCore.deliveryStore(request, token: token)
         guard let files = reply["files"] as? [String] else { throw Failure("Rust delivery store: missing staged share files") }
         if let updated = reply["task"], let decoded = try? decodeDeliveryJSON(DeliveryTask.self, from: updated) {
             task = decoded

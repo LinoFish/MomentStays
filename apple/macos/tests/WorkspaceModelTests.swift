@@ -490,7 +490,7 @@ struct WorkspaceModelTests {
         var photosTask = DeliveryTask(settings:settings,output:"")
         let frozenRows = try NativeBatch.scan(sources:[motion,selected],token:StopToken(),progress:{_,_ in})
         try photosStore.deliver(&photosTask,action:"initialize",fields:[
-            "choice":"sameLocation","originals":FileExportRequest.originals(frozenRows,direction:.toApple,photos:[])
+            "record_history":true, "choice":"sameLocation","originals":FileExportRequest.originals(frozenRows,direction:.toApple,photos:[])
         ])
         try photosStore.deliver(&photosTask,action:"finish-batch",fields:DeliveryStore.outcomeFields(outcome,settings:settings,origins:[:]))
         let stopped = StopToken(); stopped.cancel()

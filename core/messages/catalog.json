@@ -6579,6 +6579,16 @@
    "code": "workflow.hint_results_return",
    "zh": "保留本轮结果，可返回查看照片",
    "en": "Keep this run's results and return to photos"
+  },
+  {
+   "code": "delivery.invalid_scratch_root",
+   "zh": "缺少有效的临时交付目录",
+   "en": "A valid temporary delivery folder is required"
+  },
+  {
+   "code": "delivery_store.invalid_share_scratch_root",
+   "zh": "共享暂存目录无效",
+   "en": "Invalid temporary sharing folder"
   }
  ],
  "joins": [

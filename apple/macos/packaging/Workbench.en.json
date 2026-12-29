@@ -1,5 +1,7 @@
 {
   "strings": {
+    "保存转换历史": "Save conversion history",
+    "无法创建临时交付目录": "Could not create a temporary delivery folder",
     "导出附加数据文件": "Export Additional Data Files",
     "媒体直接写入所选文件夹，Apple Live Photo 保留配对目录。": "Media files go directly into the selected folder. Apple Live Photos keep their paired folders.",
     "使用本次转换的输出位置。原样导出单独计数。": "Use this conversion’s output location. Unchanged exports are counted separately.",

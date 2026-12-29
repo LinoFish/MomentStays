@@ -519,6 +519,7 @@ fn macos_golden_journey_end_to_end() {
         share_state: "none".into(),
         import_summary: "入库新增 2 · 已有 0 · 未完成 1".into(),
         cancelled: false,
+        record_history: None,
         processing_counts: Some(proc_counts),
         original_export: None,
         result_export: None,

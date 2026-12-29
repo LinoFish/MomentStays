@@ -1348,6 +1348,8 @@ workflow.hint_choose_output	Choose this run's output location	请选择本轮输
 workflow.hint_choose_unchanged_folder	Choose an unchanged-export folder	请选择原样导出目录
 workflow.hint_ready_to_run	Run the ready scope. Estimates do not guarantee success	按本轮就绪范围执行，预估不代表实际成功
 workflow.hint_results_return	Keep this run's results and return to photos	保留本轮结果，可返回查看照片
+delivery.invalid_scratch_root	A valid temporary delivery folder is required	缺少有效的临时交付目录
+delivery_store.invalid_share_scratch_root	Invalid temporary sharing folder	共享暂存目录无效
 join.newline	{first}\n{rest}	{first}\n{rest}
 join.semicolon	{first}; {rest}	{first}；{rest}
 join.middle_dot	{first} · {rest}	{first} · {rest}

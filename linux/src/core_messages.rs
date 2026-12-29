@@ -1324,6 +1324,8 @@ pub fn msgid(code: &str) -> Option<&'static str> {
         "workflow.hint_choose_unchanged_folder" => N_("Choose an unchanged-export folder"),
         "workflow.hint_ready_to_run" => N_("Run the ready scope. Estimates do not guarantee success"),
         "workflow.hint_results_return" => N_("Keep this run's results and return to photos"),
+        "delivery.invalid_scratch_root" => N_("A valid temporary delivery folder is required"),
+        "delivery_store.invalid_share_scratch_root" => N_("Invalid temporary sharing folder"),
         "join.newline" => N_("{first}\n{rest}"),
         "join.semicolon" => N_("{first}; {rest}"),
         "join.middle_dot" => N_("{first} · {rest}"),

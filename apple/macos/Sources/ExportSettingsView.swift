@@ -3,6 +3,7 @@ import SwiftUI
 struct ExportSettingsView: View {
     enum Section { case all, conversion, delivery }
     @ObservedObject var model: WorkspaceModel
+    @AppStorage(DeliveryStore.historyPreferenceKey) private var saveConversionHistory = false
     var actions = WorkspaceActions()
     var section: Section = .all
 
@@ -50,6 +51,9 @@ struct ExportSettingsView: View {
                     Toggle(AppText.text("导出附加数据文件"),isOn:binding(\.exportDataFiles))
                         .toggleStyle(.checkbox)
                         .accessibilityIdentifier("export-data-files-toggle")
+                    Toggle(AppText.text("保存转换历史"), isOn: $saveConversionHistory)
+                        .toggleStyle(.checkbox)
+                        .accessibilityIdentifier("save-conversion-history-toggle")
                 }
                 Divider()
                 }

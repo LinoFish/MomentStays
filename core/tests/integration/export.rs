@@ -821,7 +821,7 @@ fn same_location_photos_delivers_converted_and_unmodified_with_safe_retry() {
     }));
     let history = dir.0.join("history");
     let task = call(json!({
-        "mode":"delivery", "action":"initialize", "root":history,
+        "mode":"delivery", "action":"initialize", "root":history, "scratch_root":dir.0.join("scratch"),
         "task":{"settings":{"direction":"to-apple","destination":"photos"},"output":""},
         "choice":"sameLocation","originals":{
             "kind":"originals","items":[original(Path::new(source.as_str().unwrap())),
@@ -927,7 +927,7 @@ fn folder_and_photos_same_location_keeps_flat_stills_and_live_pairs() {
     let history = dir.0.join("history");
     let output = dir.0.join("public");
     let task = call(json!({
-        "mode":"delivery","action":"initialize","root":history,
+        "mode":"delivery","action":"initialize","root":history,"scratch_root":dir.0.join("scratch"),
         "task":{"settings":{"direction":"to-apple","destination":"folderAndPhotos"},"output":output},
         "choice":"sameLocation","originals":{
             "kind":"originals","folder_export":true,"items":[original(&static_file),original(&still)],
@@ -970,7 +970,7 @@ fn folder_and_photos_same_location_keeps_flat_stills_and_live_pairs() {
     }
     let other = dir.0.join("separate");
     let task = call(json!({
-        "mode":"delivery","action":"initialize","root":history,
+        "mode":"delivery","action":"initialize","root":history,"scratch_root":dir.0.join("scratch"),
         "task":{"settings":{"direction":"to-apple","destination":"photos"},"output":""},
         "choice":"separateLocation","original_output":other,"originals_only":true,
         "originals":{"kind":"originals","items":[]}
@@ -999,7 +999,7 @@ fn cache_share_keeps_completed_originals_after_mid_delivery_cancellation() {
     .unwrap();
     let history = dir.0.join("history");
     let task = call(json!({
-        "mode":"delivery","action":"initialize","root":history,
+        "mode":"delivery","action":"initialize","root":history,"scratch_root":dir.0.join("scratch"),
         "task":{"settings":{"direction":"android-to-android","destination":"share"},"output":""},
         "choice":"sameLocation","originals_only":true,
         "originals":{"kind":"originals","direction":"android-to-android","items":[original(&still),original(&motion)]}
@@ -1027,7 +1027,7 @@ fn cache_share_keeps_completed_originals_after_mid_delivery_cancellation() {
     let share = engine::delivery_store::handle_request(
         &StopToken::new(),
         &json!({
-            "action":"stage-share","root":history,"task":task
+            "action":"stage-share","root":history,"task":task,"scratch_root":dir.0.join("share")
         }),
     )
     .unwrap();
@@ -1039,4 +1039,97 @@ fn cache_share_keeps_completed_originals_after_mid_delivery_cancellation() {
             std::fs::read(source).unwrap()
         );
     }
+}
+
+#[test]
+fn conversion_history_is_opt_in_and_transient_delivery_survives_retry() {
+    let dir = Dir::new("transient-delivery");
+    let history = dir.0.join("history");
+    let scratch = dir.0.join("scratch");
+    let source = photo(&dir.0.join("sources"), "keep.jpg");
+    let request = |record_history: Option<bool>| {
+        let mut request = json!({
+            "mode":"delivery","action":"initialize","root":history,"scratch_root":scratch,
+            "task":{"settings":{"direction":"to-apple","destination":"photos"},"output":""},
+            "choice":"sameLocation","originals_only":true,
+            "originals":{"kind":"originals","items":[original(&source)]},
+        });
+        if let Some(enabled) = record_history {
+            request["record_history"] = json!(enabled);
+        }
+        call(request)["task"].clone()
+    };
+    let task = request(None);
+    let durable = request(Some(true));
+    let store = engine::delivery_store::DeliveryStore::new(&history);
+    assert_eq!(task["recordHistory"], false);
+    assert_eq!(durable["recordHistory"], true);
+    assert!(Path::new(task["output"].as_str().unwrap()).starts_with(&scratch));
+    assert!(Path::new(durable["output"].as_str().unwrap()).starts_with(&history));
+    assert_eq!(store.tasks().len(), 1);
+    assert_eq!(store.tasks()[0].id, durable["id"].as_str().unwrap());
+
+    let run = |action: &str, task: &Value| {
+        json!({
+            "mode":"delivery","action":action,"root":history,"task":task,"scratch_root":scratch,
+        })
+    };
+    let staged = call(run("deliver", &task))["task"].clone();
+    let file = Path::new(staged["originalResults"][0]["files"][0].as_str().unwrap());
+    assert!(file.is_file() && file.starts_with(&scratch));
+    let key = staged["originalResults"][0]["key"].as_str().unwrap();
+    let mut report = run("photos-report", &staged);
+    report["imported"] = json!([]);
+    report["existing"] = json!([]);
+    report["failures"] = json!({(key):"Retry required"});
+    let failed = call(report.clone())["task"].clone();
+    assert!(file.is_file());
+    let retried = call(run("retry-staging", &failed))["task"].clone();
+    assert_eq!(retried["originalResults"], failed["originalResults"]);
+    report["task"] = retried;
+    report["failures"] = json!({});
+    report["existing"] = json!([key]);
+    let completed = call(report)["task"].clone();
+    assert!(completed["originalStaging"].is_null());
+    assert!(completed["libraryOriginalReport"].is_string());
+    assert!(!file.exists());
+    assert!(source.exists());
+    assert_eq!(store.tasks().len(), 1);
+}
+
+#[test]
+fn temporary_share_cleans_partial_files_on_failure_or_stop() {
+    let dir = Dir::new("transient-share");
+    let history = dir.0.join("history");
+    let scratch = dir.0.join("share");
+    let source = photo(&dir.0.join("sources"), "keep.jpg");
+    let hash = engine::hash_file(&source).unwrap();
+    let id = "00000000-0000-4000-8000-123456789123";
+    let task = json!({
+        "id":id,"settings":{"direction":"to-android"},"output":dir.0,
+        "recordHistory": false,
+        "results":[{
+            "source": source,"folder":source.parent(),"files":[source],"key":"a",
+            "hashes":{(source.to_str().unwrap()):hash}
+        }],
+    });
+    let req = json!({"action":"stage-share","root":history,"scratch_root":scratch,"task":task});
+    let stopped = StopToken::new();
+    stopped.cancel();
+    assert!(engine::delivery_store::handle_request(&stopped, &req).is_err());
+    assert!(!scratch.join("Tasks").join(id).exists());
+    let mut broken = req.clone();
+    broken["task"]["results"][0]["hashes"][source.to_str().unwrap()] = json!("invalid");
+    assert!(engine::delivery_store::handle_request(&StopToken::new(), &broken).is_err());
+    assert!(!scratch.join("Tasks").join(id).exists());
+    let ready = engine::delivery_store::handle_request(&StopToken::new(), &req).unwrap();
+    let shared = Path::new(ready["files"][0].as_str().unwrap());
+    assert!(shared.starts_with(&scratch) && shared.is_file());
+    assert_eq!(ready["task"]["shareFiles"], json!([]));
+    assert!(!history.exists());
+    engine::delivery_store::DeliveryStore::new(&scratch)
+        .remove_task(id, &Default::default())
+        .unwrap();
+    assert!(!shared.exists());
+    assert!(source.is_file());
 }

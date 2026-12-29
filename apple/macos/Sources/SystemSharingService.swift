@@ -4,10 +4,16 @@ import AppKit
 final class SystemSharingService: NSObject, NSSharingServicePickerDelegate, NSSharingServiceDelegate {
     private var picker: NSSharingServicePicker?
     private var service: NSSharingService?
+    private var activeOwner: SystemSharingService?
     private var completion: ((String, Bool) -> Void)?
     var isActive: Bool { picker != nil || service != nil }
     func present(_ urls: [URL], window: NSWindow, update: @escaping (String, Bool) -> Void) {
-        guard !isActive, let view = window.contentView, !urls.isEmpty else { return }
+        guard !isActive, let view = window.contentView, !urls.isEmpty else {
+            update("未共享；文件保留", false)
+            return
+        }
+        // AppKit can finish after the originating window has closed.
+        activeOwner = self
         completion = update
         let picker = NSSharingServicePicker(items: urls); self.picker = picker; picker.delegate = self
         update("已打开系统共享菜单", true)
@@ -24,6 +30,7 @@ final class SystemSharingService: NSObject, NSSharingServicePickerDelegate, NSSh
     func sharingService(_ sharingService: NSSharingService, didFailToShareItems items: [Any], error: Error) { finish("共享调用失败：\(error.localizedDescription)；文件保留，可重试") }
     private func finish(_ state: String) {
         service = nil; picker = nil
-        let callback = completion; completion = nil; callback?(state, false)
+        let callback = completion; completion = nil; activeOwner = nil
+        callback?(state, false)
     }
 }

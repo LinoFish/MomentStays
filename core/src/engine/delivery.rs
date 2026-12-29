@@ -60,11 +60,17 @@ fn destination(task: &DeliveryTask) -> &str {
 }
 
 fn initialize(store: &DeliveryStore, task: &mut DeliveryTask, req: &Value) -> Result<()> {
-    let task_dir = store.validated_task_folder(&task.id)?;
-    if settings::uses_cache(destination(task)) {
+    task.record_history = Some(req["record_history"].as_bool().unwrap_or(false));
+    let route = original_route(destination(task), req["choice"].as_str().unwrap_or("none"));
+    let uses_cache = settings::uses_cache(destination(task));
+    let task_dir = if !task.keeps_history() && (uses_cache || route.stage) {
+        scratch_task_folder(store, task, req)?
+    } else {
+        store.validated_task_folder(&task.id)?
+    };
+    if uses_cache {
         task.output = task_dir.join("Converted").to_string_lossy().into_owned();
     }
-    let route = original_route(destination(task), req["choice"].as_str().unwrap_or("none"));
     let originals = &req["originals"];
     if route.folder {
         let output = if route.needs_folder {
@@ -93,6 +99,21 @@ fn initialize(store: &DeliveryStore, task: &mut DeliveryTask, req: &Value) -> Re
         )?);
     }
     store.save_task(task)
+}
+
+fn scratch_task_folder(
+    store: &DeliveryStore,
+    task: &DeliveryTask,
+    req: &Value,
+) -> Result<std::path::PathBuf> {
+    let scratch = req["scratch_root"]
+        .as_str()
+        .map(Path::new)
+        .filter(|p| {
+            p.is_absolute() && !paths::normalized(p).starts_with(paths::normalized(store.root()))
+        })
+        .ok_or_else(|| Error::new("缺少有效的临时交付目录"))?;
+    DeliveryStore::new(scratch).validated_task_folder(&task.id)
 }
 
 fn finish_batch(store: &DeliveryStore, task: &mut DeliveryTask, req: &Value) -> Result<()> {
@@ -548,6 +569,36 @@ fn photos_report(
     }
     task.import_summary = summary;
     task.library_original_report = Some(encode(&json!({"files":files,"target":"photos"}))?);
+    if task.record_history.is_some()
+        && !token.is_cancelled()
+        && staging_failures == 0
+        && task
+            .original_staging
+            .as_ref()
+            .is_some_and(|r| r.state == file_export::STATE_DONE)
+        && task
+            .original_results
+            .iter()
+            .all(|f| imported.contains(&f.key) || existing.contains(&f.key))
+    {
+        let folder = if task.keeps_history() {
+            store.validated_task_folder(&task.id)
+        } else {
+            scratch_task_folder(store, task, req)
+        };
+        if let Ok(folder) = folder {
+            let staging = folder.join("Unmodified");
+            if task
+                .original_staging
+                .as_ref()
+                .is_some_and(|r| Path::new(&r.output) == staging)
+                && std::fs::remove_dir_all(&staging).is_ok()
+            {
+                task.original_staging = None;
+                task.original_results.clear();
+            }
+        }
+    }
     store.save_task(task)
 }
 

@@ -157,6 +157,18 @@
         }
       }
     },
+    "A valid temporary delivery folder is required": {
+      "comment": "core:delivery.invalid_scratch_root",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少有效的临时交付目录"
+          }
+        }
+      }
+    },
     "AAC lacks a decoder configuration": {
       "comment": "core:remux.aac_lacks_decoder_configuration",
       "extractionState": "manual",
@@ -6537,6 +6549,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "任务记录无效：{e}"
+          }
+        }
+      }
+    },
+    "Invalid temporary sharing folder": {
+      "comment": "core:delivery_store.invalid_share_scratch_root",
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共享暂存目录无效"
           }
         }
       }

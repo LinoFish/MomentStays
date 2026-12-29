@@ -5388,6 +5388,14 @@ msgid "Keep this run's results and return to photos"
 msgstr ""
 
 #: src/core_messages.rs:1327
+msgid "A valid temporary delivery folder is required"
+msgstr ""
+
+#: src/core_messages.rs:1328
+msgid "Invalid temporary sharing folder"
+msgstr ""
+
+#: src/core_messages.rs:1327
 #, python-brace-format
 msgid "{first}\n{rest}"
 msgstr ""
