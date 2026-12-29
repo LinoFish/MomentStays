@@ -550,6 +550,127 @@ pub fn plan(native: &dyn Native, token: &StopToken, req: &Value) -> Result<Value
     Ok(json!({"kind":kind,"plans":plans,"files":failures,"cancelled":token.is_cancelled()}))
 }
 
+fn stage_resource(resource: &Value, staged: &Path, token: &StopToken) -> Result<()> {
+    stage_resource_with_reflink(resource, staged, token, super::try_reflink)
+}
+
+fn stage_resource_with_reflink(
+    resource: &Value,
+    staged: &Path,
+    token: &StopToken,
+    reflink: impl FnOnce(&Path, &Path) -> std::io::Result<bool>,
+) -> Result<()> {
+    check(token)?;
+    let input = Path::new(text(resource, "path")?);
+    let expected_hash = text(resource, "sha256")?;
+    let expected_ver = &resource["version"];
+    let expected_size = expected_ver["size"].as_u64();
+
+    if SourceVersion::read(input).map(version).as_ref() != Some(expected_ver) {
+        return failure("复制期间来源变化，未发布导出");
+    }
+
+    match reflink(input, staged) {
+        Ok(true) => {
+            check(token)?;
+            let src_unchanged =
+                SourceVersion::read(input).map(version).as_ref() == Some(expected_ver);
+            let dst_ok = SourceVersion::read(staged).is_some_and(|v| Some(v.size) == expected_size);
+            if !src_unchanged || !dst_ok {
+                return failure("复制期间来源变化，未发布导出");
+            }
+            Ok(())
+        }
+        Ok(false) => {
+            if stream(input, Some(staged), token)? != expected_hash {
+                return failure("复制期间来源变化，未发布导出");
+            }
+            if SourceVersion::read(input).map(version).as_ref() != Some(expected_ver) {
+                return failure("复制期间来源变化，未发布导出");
+            }
+            Ok(())
+        }
+        Err(e) => Err(io_error(staged, e)),
+    }
+}
+
+/// Lightweight post-staging check: verifies all source `SourceVersion`s and
+/// directory versions are unchanged without redundantly re-hashing every
+/// already-verified source file.
+fn validate_versions_unchanged(plan: &Value, token: &StopToken) -> Result<()> {
+    if plan["kind"] == "originals" {
+        for c in plan["original_checks"]
+            .as_array()
+            .ok_or_else(|| Error::new("缺少原片资源范围记录"))?
+        {
+            if SourceVersion::read_directory(Path::new(text(c, "directory")?))
+                .map(version)
+                .as_ref()
+                != Some(&c["directory_version"])
+            {
+                return failure("来源成员范围发生变化，请重新检查");
+            }
+        }
+    }
+    for r in resources(plan)? {
+        check(token)?;
+        let p = Path::new(text(r, "path")?);
+        if SourceVersion::read(p).map(version).as_ref() != Some(&r["version"]) {
+            return failure("来源已变化或资源缺失，导出确认已失效");
+        }
+    }
+    if plan["kind"] == "results" {
+        let folder = Path::new(text(plan, "source")?);
+        let current: HashSet<_> = result_files(
+            folder,
+            &plan["verification"],
+            plan["folder_export"] == true,
+            plan["export_data_files"] == true,
+        )?
+        .into_iter()
+        .map(|p| paths::normalized(&p))
+        .collect();
+        let expected: HashSet<_> = resources(plan)?
+            .iter()
+            .map(|r| PathBuf::from(r["path"].as_str().unwrap_or("")))
+            .collect();
+        if current != expected {
+            return failure("结果资源范围已变化，请重新检查");
+        }
+    }
+    Ok(())
+}
+
+/// Lightweight staged-folder inventory check for freshly staged copies:
+/// verifies every expected file is present as a regular file with matching
+/// size without re-reading and re-hashing files that were just verified.
+fn verify_staged_inventory(folder: &Path, plan: &Value) -> Result<()> {
+    let actual: HashSet<_> = inventory(folder)?
+        .iter()
+        .map(|p| paths::file_name(p))
+        .collect();
+    let expected: HashSet<_> = resources(plan)?
+        .iter()
+        .filter_map(|r| r["name"].as_str().map(str::to_owned))
+        .collect();
+    let matches = if plan["folder_export"] == true && plan["export_data_files"] == false {
+        actual.is_superset(&expected)
+    } else {
+        actual == expected
+    };
+    if !matches {
+        return failure("导出副本资源范围改变或附件缺失");
+    }
+    for r in resources(plan)? {
+        let p = folder.join(text(r, "name")?);
+        let expected_size = r["version"]["size"].as_u64();
+        if SourceVersion::read(&p).is_none_or(|v| Some(v.size) != expected_size) {
+            return failure("导出副本校验失败或附件缺失");
+        }
+    }
+    Ok(())
+}
+
 fn verify_copy(folder: &Path, plan: &Value, token: &StopToken) -> Result<()> {
     let actual: HashSet<_> = inventory(folder)?
         .iter()
@@ -629,11 +750,7 @@ fn execute(
                 .filter(|s| safe_name(s))
                 .ok_or_else(|| Error::new("导出文件名无效"))?;
             let staged = stage.path().join(name);
-            if stream(Path::new(text(resource, "path")?), Some(&staged), token)?
-                != text(resource, "sha256")?
-            {
-                return failure("复制期间来源变化，未发布导出");
-            }
+            stage_resource(resource, &staged, token)?;
             let published = root.join(name);
             if paths::normalized(&published)
                 == paths::normalized(Path::new(text(resource, "path")?))
@@ -660,7 +777,7 @@ fn execute(
             }
             files.push((staged, root.join(name)));
         }
-        validate_resources(plan, token, false)?;
+        validate_versions_unchanged(plan, token)?;
         let status = folder_export::publish(&files, token, decide)?;
         let outputs: Vec<_> = files
             .iter()
@@ -716,14 +833,11 @@ fn execute(
     }
     let stage = output::Stage::new(&target)?;
     for r in resources(plan)? {
-        let input = Path::new(text(r, "path")?);
         let output = stage.path().join(text(r, "name")?);
-        if stream(input, Some(&output), token)? != text(r, "sha256")? {
-            return failure("复制期间来源变化，未发布导出");
-        }
+        stage_resource(r, &output, token)?;
     }
-    verify_copy(stage.path(), plan, token)?;
-    validate_resources(plan, token, false)?;
+    verify_staged_inventory(stage.path(), plan)?;
+    validate_versions_unchanged(plan, token)?;
     if plan["export_data_files"] == true {
         super::write_json(plan, &stage.path().join(RECEIPT))?;
     }
@@ -799,4 +913,232 @@ pub fn run(events: &dyn Events, token: &StopToken, req: &Value) -> Result<Value>
     Ok(
         json!({"counts":counts,"cancelled":token.is_cancelled(),"report_data":{"export_kind":req["kind"],"counts":counts,"files":files,"cancelled":token.is_cancelled()}}),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::request::NoEvents;
+
+    #[test]
+    fn reflink_errno_classification_separates_fallback_from_real_io_errors() {
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "linux"))]
+        {
+            assert!(super::super::is_reflink_fallback_errno(libc::EXDEV));
+            assert!(super::super::is_reflink_fallback_errno(libc::ENOTSUP));
+            assert!(super::super::is_reflink_fallback_errno(libc::EOPNOTSUPP));
+            assert!(super::super::is_reflink_fallback_errno(libc::EINVAL));
+            assert!(super::super::is_reflink_fallback_errno(libc::ENOSYS));
+
+            assert!(!super::super::is_reflink_fallback_errno(libc::ENOSPC));
+            assert!(!super::super::is_reflink_fallback_errno(libc::EIO));
+            assert!(!super::super::is_reflink_fallback_errno(libc::EACCES));
+            assert!(!super::super::is_reflink_fallback_errno(libc::ENOENT));
+            assert!(!super::super::is_reflink_fallback_errno(libc::EEXIST));
+            assert!(!super::super::is_reflink_fallback_errno(libc::EROFS));
+        }
+    }
+
+    #[test]
+    fn try_reflink_preserves_cow_isolation_and_propagates_real_errors() {
+        let dir = output::WorkDir::new().unwrap();
+        let src = dir.path().join("source.bin");
+        let dst = dir.path().join("cloned.bin");
+        let payload = vec![0x42u8; 64 * 1024];
+        std::fs::write(&src, &payload).unwrap();
+
+        let cloned = super::super::try_reflink(&src, &dst).unwrap();
+        if cloned {
+            assert_eq!(std::fs::read(&dst).unwrap(), payload);
+            // Existing destination must fail with a real error (never overwrite).
+            assert!(super::super::try_reflink(&src, &dst).is_err());
+            // CoW write isolation: mutating source does not affect clone and vice versa.
+            std::fs::write(&src, b"mutated-source").unwrap();
+            assert_eq!(std::fs::read(&dst).unwrap(), payload);
+            std::fs::write(&dst, b"mutated-clone").unwrap();
+            assert_eq!(std::fs::read(&src).unwrap(), b"mutated-source");
+        }
+
+        // Missing source must propagate Err, never silently return Ok(false).
+        let missing = dir.path().join("does-not-exist.bin");
+        assert!(super::super::try_reflink(&missing, &dir.path().join("out.bin")).is_err());
+    }
+
+    #[test]
+    fn stage_resource_handles_reflink_fallback_source_change_and_cancellation() {
+        let dir = output::WorkDir::new().unwrap();
+        let src = dir.path().join("photo.jpg");
+        let data = b"verified-export-bytes".to_vec();
+        std::fs::write(&src, &data).unwrap();
+        let token = StopToken::new();
+        let res = snapshot(&src, &token).unwrap();
+
+        // Fallback path (`Ok(false)`) streams, hashes, and writes identical bytes.
+        let dst_fallback = dir.path().join("fallback.jpg");
+        stage_resource_with_reflink(&res, &dst_fallback, &token, |_, _| Ok(false)).unwrap();
+        assert_eq!(std::fs::read(&dst_fallback).unwrap(), data);
+
+        // Real I/O error from reflink propagates instead of falling back.
+        let dst_io_err = dir.path().join("io_err.jpg");
+        let err = stage_resource_with_reflink(&res, &dst_io_err, &token, |_, _| {
+            Err(std::io::Error::from_raw_os_error(libc::ENOSPC))
+        })
+        .unwrap_err();
+        assert!(err.0.contains("io_err.jpg"));
+
+        // Source mutation during clone is detected and rejected.
+        let dst_changed = dir.path().join("changed.jpg");
+        let mut mutated_src = data.clone();
+        mutated_src.push(0x99);
+        let err_changed = stage_resource_with_reflink(&res, &dst_changed, &token, |from, to| {
+            std::fs::copy(from, to)?;
+            std::fs::write(from, &mutated_src)?;
+            Ok(true)
+        })
+        .unwrap_err();
+        assert!(err_changed.0.contains("复制期间来源变化"));
+
+        // Cancelled token refuses to stage.
+        let cancelled = StopToken::new();
+        cancelled.cancel();
+        let err_cancel = stage_resource_with_reflink(
+            &res,
+            &dir.path().join("cancelled.jpg"),
+            &cancelled,
+            |_, _| Ok(true),
+        )
+        .unwrap_err();
+        assert!(err_cancel.0.contains("已停止"));
+    }
+
+    #[test]
+    fn export_run_preserves_overwrite_skip_resume_and_cancel_semantics() {
+        struct DummyNative;
+        impl Native for DummyNative {
+            fn image_decodes(&self, _data: &[u8]) -> Option<bool> {
+                Some(true)
+            }
+        }
+        let dir = output::WorkDir::new().unwrap();
+        let src_dir = dir.path().join("src");
+        let out_dir = dir.path().join("out");
+        std::fs::create_dir_all(&src_dir).unwrap();
+        std::fs::create_dir_all(&out_dir).unwrap();
+        let photo = src_dir.join("sample.jpg");
+        let bytes = crate::bench::google_motion_photo(0, 0);
+        std::fs::write(&photo, &bytes).unwrap();
+        let row = super::super::scanrow::scan_file(&DummyNative, &photo, "sample.jpg", None);
+
+        let token = StopToken::new();
+        let planned = plan(
+            &DummyNative,
+            &token,
+            &json!({
+                "kind": "originals",
+                "direction": "to-apple",
+                "folder_export": false,
+                "export_data_files": true,
+                "items": [{
+                    "source": paths::json(&photo),
+                    "source_kind": "local",
+                    "scan_row": {
+                        "source": paths::json(&photo),
+                        "relative": row.relative,
+                        "motion": row.is_motion,
+                        "hdr": row.hdr,
+                        "cover": row.cover,
+                        "detail": row.detail,
+                        "manufacturer": row.manufacturer,
+                        "manufacturer_detail": row.manufacturer_detail,
+                        "static": row.confirmed_static,
+                        "version": row.version.map(version),
+                    }
+                }]
+            }),
+        )
+        .unwrap();
+        assert_eq!(planned["plans"].as_array().unwrap().len(), 1);
+
+        // Initial export -> copied.
+        let first = run(
+            &NoEvents,
+            &token,
+            &json!({
+                "kind": "originals",
+                "output": paths::json(&out_dir),
+                "existing_output": "cancel",
+                "plans": planned["plans"],
+            }),
+        )
+        .unwrap();
+        assert_eq!(first["counts"]["copied"], 1);
+        let target_folder =
+            PathBuf::from(first["report_data"]["files"][0]["output"].as_str().unwrap());
+        assert_eq!(
+            std::fs::read(target_folder.join("sample.jpg")).unwrap(),
+            bytes
+        );
+
+        // Existing output with Skip -> skipped.
+        let skipped = run(
+            &NoEvents,
+            &token,
+            &json!({
+                "kind": "originals",
+                "output": paths::json(&out_dir),
+                "existing_output": "skip",
+                "plans": planned["plans"],
+            }),
+        )
+        .unwrap();
+        assert_eq!(skipped["counts"]["skipped"], 1);
+
+        // Existing output with Resume -> resumed (verified).
+        let resumed = run(
+            &NoEvents,
+            &token,
+            &json!({
+                "kind": "originals",
+                "output": paths::json(&out_dir),
+                "existing_output": "resume",
+                "plans": planned["plans"],
+            }),
+        )
+        .unwrap();
+        assert_eq!(resumed["counts"]["resumed"], 1);
+
+        // Existing output with Overwrite -> copied cleanly.
+        let overwritten = run(
+            &NoEvents,
+            &token,
+            &json!({
+                "kind": "originals",
+                "output": paths::json(&out_dir),
+                "existing_output": "overwrite",
+                "plans": planned["plans"],
+            }),
+        )
+        .unwrap();
+        assert_eq!(overwritten["counts"]["copied"], 1);
+        assert_eq!(
+            std::fs::read(target_folder.join("sample.jpg")).unwrap(),
+            bytes
+        );
+
+        // Existing output with Cancel -> cancels token and reports cancelled.
+        let cancel_tok = StopToken::new();
+        let cancelled = run(
+            &NoEvents,
+            &cancel_tok,
+            &json!({
+                "kind": "originals",
+                "output": paths::json(&out_dir),
+                "existing_output": "cancel",
+                "plans": planned["plans"],
+            }),
+        )
+        .unwrap();
+        assert_eq!(cancelled["cancelled"], true);
+        assert!(cancel_tok.is_cancelled());
+    }
 }

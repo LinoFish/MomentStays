@@ -850,7 +850,7 @@ impl DeliveryStore {
                     return failure("附属数据路径无效");
                 };
                 let target = bundle.join(file_name);
-                std::fs::copy(source, &target).map_err(|e| crate::engine::io_error(&target, e))?;
+                crate::engine::copy_file_reflink_or_copy(source, &target)?;
                 if hash_file(&target)? != *expected_hash {
                     return failure("附属数据共享副本校验失败");
                 }
@@ -922,8 +922,7 @@ impl DeliveryStore {
                         return failure("共享缓存与输出不一致，请创建新任务");
                     }
                 } else {
-                    std::fs::copy(source, &target)
-                        .map_err(|e| crate::engine::io_error(&target, e))?;
+                    crate::engine::copy_file_reflink_or_copy(source, &target)?;
                 }
                 if hash_file(&target)? != expected {
                     return failure("共享副本校验失败");

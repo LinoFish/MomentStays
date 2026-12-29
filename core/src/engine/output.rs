@@ -695,7 +695,7 @@ fn copy_dir(from: &Path, to: &Path) -> Result<()> {
         if e.file_type().map_err(|x| io_error(&e.path(), x))?.is_dir() {
             copy_dir(&e.path(), &dest)?;
         } else {
-            std::fs::copy(e.path(), &dest).map_err(|x| io_error(&dest, x))?;
+            crate::engine::copy_file_reflink_or_copy(&e.path(), &dest)?;
         }
     }
     Ok(())

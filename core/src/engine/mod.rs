@@ -158,6 +158,130 @@ pub(crate) fn write(path: &Path, data: &[u8]) -> Result<()> {
     std::fs::write(path, data).map_err(|e| io_error(path, e))
 }
 
+/// Whether a `clonefile` / `FICLONE` `errno` means the filesystem or volume
+/// pair does not support reflink (so callers should fall back to streaming
+/// copy) rather than a real I/O error (`ENOSPC`, `EIO`, `EACCES`, `EEXIST`, …).
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "linux", test))]
+pub(crate) fn is_reflink_fallback_errno(errno: i32) -> bool {
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    {
+        matches!(
+            errno,
+            libc::EXDEV | libc::ENOTSUP | libc::EOPNOTSUPP | libc::EINVAL | libc::ENOSYS
+        )
+    }
+    #[cfg(target_os = "linux")]
+    {
+        matches!(
+            errno,
+            libc::EXDEV
+                | libc::EOPNOTSUPP
+                | libc::ENOTSUP
+                | libc::EINVAL
+                | libc::ENOSYS
+                | libc::EBADF
+                | libc::EPERM
+                | libc::ETXTBSY
+        )
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "linux")))]
+    {
+        let _ = errno;
+        true
+    }
+}
+
+/// Attempt a same-volume copy-on-write clone (`clonefile` on Apple APFS,
+/// `ioctl(FICLONE)` on Linux Btrfs/XFS).
+///
+/// * Returns `Ok(true)` when the clone succeeded and was flushed via `sync_all`.
+///   The destination is guaranteed to be newly created (never overwrites an
+///   existing file) and write-isolated from `src`.
+/// * Returns `Ok(false)` when the OS or filesystem does not support reflink
+///   (e.g. cross-volume `EXDEV`, non-CoW filesystem `ENOTSUP`/`EOPNOTSUPP`),
+///   leaving no partial destination file behind so the caller can fall back to
+///   regular streaming copy.
+/// * Returns `Err(e)` for real I/O errors (`ENOSPC`, `EIO`, `EACCES`,
+///   `ENOENT`, `EEXIST`, `EROFS`, etc.).
+pub fn try_reflink(src: &Path, dst: &Path) -> std::io::Result<bool> {
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+        extern "C" {
+            fn clonefile(
+                src: *const libc::c_char,
+                dst: *const libc::c_char,
+                flags: u32,
+            ) -> libc::c_int;
+        }
+        let src_c = CString::new(src.as_os_str().as_bytes())
+            .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "NUL in path"))?;
+        let dst_c = CString::new(dst.as_os_str().as_bytes())
+            .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "NUL in path"))?;
+        // SAFETY: both arguments are valid NUL-terminated C strings; flags=0
+        // never overwrites an existing destination (`EEXIST`).
+        let rc = unsafe { clonefile(src_c.as_ptr(), dst_c.as_ptr(), 0) };
+        if rc == 0 {
+            std::fs::File::open(dst)?.sync_all()?;
+            return Ok(true);
+        }
+        let err = std::io::Error::last_os_error();
+        if err.raw_os_error().is_some_and(is_reflink_fallback_errno) {
+            return Ok(false);
+        }
+        Err(err)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::io::AsRawFd;
+        const FICLONE: libc::c_ulong = 0x4004_9409;
+        let src_file = std::fs::File::open(src)?;
+        let dst_file = std::fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(dst)?;
+        // SAFETY: `dst_file` and `src_file` are valid open file descriptors;
+        // `FICLONE` takes the source fd as its `int` argument.
+        let rc = unsafe {
+            libc::ioctl(
+                dst_file.as_raw_fd(),
+                FICLONE as libc::Ioctl,
+                src_file.as_raw_fd(),
+            )
+        };
+        if rc == 0 {
+            dst_file.sync_all()?;
+            return Ok(true);
+        }
+        let err = std::io::Error::last_os_error();
+        drop(dst_file);
+        let _ = std::fs::remove_file(dst);
+        if err.raw_os_error().is_some_and(is_reflink_fallback_errno) {
+            return Ok(false);
+        }
+        Err(err)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "linux")))]
+    {
+        let _ = (src, dst);
+        Ok(false)
+    }
+}
+
+/// Copy a file to a new destination, preferring [`try_reflink`] and falling
+/// back to [`std::fs::copy`] when reflink is unsupported.
+pub(crate) fn copy_file_reflink_or_copy(src: &Path, dst: &Path) -> Result<()> {
+    match try_reflink(src, dst) {
+        Ok(true) => Ok(()),
+        Ok(false) => {
+            std::fs::copy(src, dst).map_err(|e| io_error(dst, e))?;
+            Ok(())
+        }
+        Err(e) => Err(io_error(dst, e)),
+    }
+}
+
 /// Returns `true` when every object in `v` already has keys in ascending order,
 /// letting [`write_json`] skip a full-tree [`sorted`] deep clone.
 fn is_sorted(v: &Value) -> bool {
