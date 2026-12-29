@@ -676,7 +676,6 @@ final class WorkspaceModel: ObservableObject {
         var req: [String: Any] = ["op": "plan", "diff_items": true, "settings": sp,
             "burst_choices": burstChoiceJSON(settings.burstChoices),
             "manual_cover_ids": manualCoverIDs, "custom_cover_ids": customCoverIDs, "manual_midpoint_ids": manualMidpointIDs,
-            "selected_ids": Array(selectedIDs), "has_explicit_selection": hasExplicitSelection,
             "queue_scope": queueScope.rawValue, "feature_filters": migrationFeatureFilters.map(\.rawValue), "search": migrationSearch,
             "unconverted_export": unconvertedExport.rawValue, "unconverted_output_set": unconvertedOutput != nil,
             "migration_target_confirmed": migrationTargetConfirmed, "scan_complete": scanComplete, "is_busy": isBusy, "sharing": sharing,
@@ -913,21 +912,30 @@ final class WorkspaceModel: ObservableObject {
         if !availableCoverCandidateVersions.isEmpty { availableCoverCandidateVersions = [:] }
     }
 
+    private func updateSessionSelection(_ payload: [String: Any]) -> [String] {
+        var request = payload
+        request["op"] = "selection-transition"
+        guard let reply = try? workspaceSession.call(request, annotateMessages: false),
+              let explicit = reply["has_explicit_selection"] as? Bool,
+              let removed = reply["removed_ids"] as? [String],
+              let added = reply["added_ids"] as? [String] else { return [] }
+        for id in removed { selectionVersions[id] = nil }
+        if !removed.isEmpty { selectedIDs.subtract(removed) }
+        if !added.isEmpty { selectedIDs.formUnion(added) }
+        if hasExplicitSelection != explicit { hasExplicitSelection = explicit }
+        return added
+    }
+
     private func applySelectionTransition(_ payload: [String: Any], preferDiskVersion: Set<String> = [], readDiskForAllAdded: Bool = false) {
         guard !isBusy, !sharing else { return }
-        var req = payload; req["op"] = "selection-transition"; req["selected_ids"] = Array(selectedIDs); req["has_explicit_selection"] = hasExplicitSelection
-        guard let reply = try? RustCore.workspace(req), let nextSelected = reply["selected_ids"] as? [String], let nextExplicit = reply["has_explicit_selection"] as? Bool else { return }
-        for id in reply["removed_ids"] as? [String] ?? [] { selectionVersions[id] = nil }
-        let added = reply["added_ids"] as? [String] ?? []
-        if !added.isEmpty {
-            let itemByID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            for id in added {
-                selectionVersions[id] = (readDiskForAllAdded || preferDiskVersion.contains(id))
-                    ? SourceVersion.read(URL(fileURLWithPath: id))
-                    : (itemByID[id]?.row.version ?? SourceVersion.read(URL(fileURLWithPath: id)))
-            }
+        let added = updateSessionSelection(payload)
+        guard !added.isEmpty else { return }
+        let itemByID = readDiskForAllAdded ? [:] : Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for id in added {
+            selectionVersions[id] = (readDiskForAllAdded || preferDiskVersion.contains(id))
+                ? SourceVersion.read(URL(fileURLWithPath: id))
+                : (itemByID[id]?.row.version ?? SourceVersion.read(URL(fileURLWithPath: id)))
         }
-        hasExplicitSelection = nextExplicit; selectedIDs = Set(nextSelected)
     }
 
     func toggleSelection(_ item: PhotoQueueItem) { applySelectionTransition(["action": "toggle", "id": item.id], readDiskForAllAdded: true) }
@@ -1157,12 +1165,13 @@ final class WorkspaceModel: ObservableObject {
 
     func rescan(preservingResults: Bool = false) { guard canRescan else { return }; refresh(projection:false,preservingResults:preservingResults) }
     private func invalidateCoverSelections(_ sources:Set<String>) {
+        if !sources.isEmpty { _ = updateSessionSelection(["action": "remove", "ids": Array(sources)]) }
         for source in sources {
             candidateCapabilityCache[source] = nil
             if availableCoverCandidateVersions[source] != nil { availableCoverCandidateVersions[source] = nil }
             coverVersions.removeValue(forKey:source); manualVersions[source] = nil
             settings.manualMidpoints?[source] = nil; settings.manualCovers?[source] = nil
-            selectedIDs.remove(source); selectionVersions[source] = nil
+            selectionVersions[source] = nil
         }
         guard var choices = settings.coverSelections else { return }
         let count = choices.count
@@ -1293,7 +1302,10 @@ final class WorkspaceModel: ObservableObject {
                 }
                 self.rebuildBurstGroups()
                 let valid = Set(self.items.map(\.id))
-                self.selectedIDs.formIntersection(valid)
+                let removedSelection = self.selectedIDs.subtracting(valid)
+                if !removedSelection.isEmpty {
+                    _ = self.updateSessionSelection(["action": "remove", "ids": Array(removedSelection)])
+                }
                 self.invalidateCoverSelections(Set(self.manualVersions.keys).union(self.coverVersions.keys).union(self.selectionVersions.keys).subtracting(valid))
                 self.rowIndices = Dictionary(self.items.enumerated().map { ($0.element.relative, $0.offset) }, uniquingKeysWith: { first, _ in first })
                 if !self.items.contains(where: { $0.id == self.selection }) { self.selection = nil }

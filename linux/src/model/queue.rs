@@ -455,6 +455,7 @@ pub struct Queue {
     pub tab: Tab,
     search: String,
     source: Option<PathBuf>,
+    pub(super) workspace: engine::WorkspaceEngine,
     explicit: bool,
     selected: HashSet<String>,
     result_scope: Option<HashSet<String>>,
@@ -493,7 +494,14 @@ impl Queue {
             })
             .collect();
         let present: HashSet<&String> = self.items.iter().map(|i| &i.id).collect();
-        self.selected.retain(|p| present.contains(p));
+        let removed: Vec<_> = self
+            .selected
+            .iter()
+            .filter(|p| !present.contains(p))
+            .collect();
+        if !removed.is_empty() {
+            self.apply_transition(json!({"action": "remove", "ids": removed}));
+        }
         self.bump();
     }
 
@@ -516,8 +524,7 @@ impl Queue {
     /// Forget every photo and the selection (sources cleared).
     pub fn clear(&mut self) {
         self.items.clear();
-        self.selected.clear();
-        self.explicit = false;
+        self.clear_selection();
         self.result_scope = None;
         self.bump();
     }
@@ -556,11 +563,6 @@ impl Queue {
     pub fn selected_count(&self) -> usize {
         self.selected.len()
     }
-    pub fn selected_ids(&self) -> Vec<String> {
-        let mut out: Vec<String> = self.selected.iter().cloned().collect();
-        out.sort();
-        out
-    }
     pub fn in_scope(&self, item: &PhotoItem) -> bool {
         !self.explicit || self.selected.contains(&item.id)
     }
@@ -570,19 +572,18 @@ impl Queue {
 
     fn apply_transition(&mut self, mut req: Value) {
         req["op"] = json!("selection-transition");
-        req["selected_ids"] = json!(self.selected_ids());
-        req["has_explicit_selection"] = json!(self.explicit);
-        if let Ok(reply) = engine::workspace_call(&req) {
-            if let (Some(ids), Some(exp)) = (
-                reply["selected_ids"].as_array(),
+        if let Ok(reply) = self.workspace.call(&req) {
+            if let (Some(added), Some(removed), Some(explicit)) = (
+                reply["added_ids"].as_array(),
+                reply["removed_ids"].as_array(),
                 reply["has_explicit_selection"].as_bool(),
             ) {
-                self.selected = ids
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .map(String::from)
-                    .collect();
-                self.explicit = exp;
+                for id in removed.iter().filter_map(Value::as_str) {
+                    self.selected.remove(id);
+                }
+                self.selected
+                    .extend(added.iter().filter_map(Value::as_str).map(String::from));
+                self.explicit = explicit;
             }
         }
     }

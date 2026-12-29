@@ -5,7 +5,7 @@
 use super::claims::N_;
 use super::queue::{PhotoItem, PhotoState, Queue};
 use super::settings::{Direction, ExportSettings, Unconverted};
-use crate::engine::{self, WorkspaceEngine};
+use crate::engine;
 use crate::i18n::{core_field, core_field_opt};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
@@ -216,7 +216,6 @@ pub struct PlanInputs<'a> {
 
 /// Stateful cache holding the latest derived plan from `WorkspaceSession`.
 pub struct WorkspacePlan {
-    engine: WorkspaceEngine,
     synced_key: Option<(u64, u64)>,
     items_by_id: HashMap<String, PlannedItem>,
     bursts_by_id: HashMap<String, PlannedBurst>,
@@ -248,7 +247,6 @@ impl Default for WorkspacePlan {
 impl WorkspacePlan {
     pub fn new() -> Self {
         Self {
-            engine: WorkspaceEngine::new(),
             synced_key: None,
             items_by_id: HashMap::new(),
             bursts_by_id: HashMap::new(),
@@ -282,8 +280,9 @@ impl WorkspacePlan {
                 .iter()
                 .map(BurstGroup::workspace_json)
                 .collect();
-            if self
-                .engine
+            if input
+                .queue
+                .workspace
                 .call(&json!({
                     "op": "sync_items",
                     "items": items_json,
@@ -331,8 +330,6 @@ impl WorkspacePlan {
             "manual_cover_ids": manual_cover_ids,
             "custom_cover_ids": custom_cover_ids,
             "manual_midpoint_ids": manual_midpoint_ids,
-            "selected_ids": input.queue.selected_ids(),
-            "has_explicit_selection": input.queue.has_explicit_selection(),
             "queue_scope": "all",
             "feature_filters": feature_filters,
             "search": input.queue.search(),
@@ -351,7 +348,7 @@ impl WorkspacePlan {
         if let Some(src) = input.queue.source() {
             req["source_filter"] = json!(src.to_string_lossy());
         }
-        let Ok(reply) = self.engine.call(&req) else {
+        let Ok(reply) = input.queue.workspace.call(&req) else {
             return;
         };
 

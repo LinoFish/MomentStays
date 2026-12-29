@@ -133,15 +133,14 @@ fn contains_ci(haystack: &str, needle: &str) -> bool {
     haystack.to_lowercase().contains(&needle.to_lowercase())
 }
 
-fn scope_includes(scope: &str, category: queue::State) -> bool {
-    match scope {
-        "all" => true,
-        "manual" => category == queue::State::Manual,
-        "ready" => category == queue::State::Ready,
-        "still" => category == queue::State::Static,
-        "completed" => category == queue::State::Converted,
-        "attention" => category == queue::State::Inspect,
-        _ => false,
+fn category_scope(category: &str) -> Option<&'static str> {
+    match category {
+        "manual" => Some("manual"),
+        "ready" => Some("ready"),
+        "static" => Some("still"),
+        "converted" => Some("completed"),
+        "inspect" => Some("attention"),
+        _ => None,
     }
 }
 
@@ -459,6 +458,11 @@ struct WorkspaceSessionInner {
     burst_membership: HashMap<String, usize>,
     search_haystacks: Vec<String>,
     last_items: Vec<ComputedItem>,
+    // The unfiltered reply and its request key. Selection, item and workflow
+    // mutations invalidate it, so filtering can reuse the entire item plan.
+    plan_cache: Option<(Value, Value)>,
+    selected_ids: HashSet<String>,
+    explicit_selection: bool,
     items_generation: u64,
     workflow: WorkflowState,
 }
@@ -486,6 +490,9 @@ impl WorkspaceSession {
                 burst_membership: HashMap::new(),
                 search_haystacks: Vec::new(),
                 last_items: Vec::new(),
+                plan_cache: None,
+                selected_ids: HashSet::new(),
+                explicit_selection: false,
                 items_generation: 0,
                 workflow: WorkflowState::default(),
             }),
@@ -526,6 +533,7 @@ impl WorkspaceSession {
                 inner.burst_membership = burst_membership;
                 inner.search_haystacks = search_haystacks;
                 inner.last_items.clear();
+                inner.plan_cache = None;
                 inner.items_generation = inner.items_generation.wrapping_add(1);
                 let generation = inner.items_generation;
                 Ok(json!({
@@ -550,6 +558,7 @@ impl WorkspaceSession {
                 inner.items.extend(new_items);
                 inner.search_haystacks.extend(new_haystacks);
                 inner.last_items.clear();
+                inner.plan_cache = None;
                 inner.items_generation = inner.items_generation.wrapping_add(1);
                 let items_count = inner.items.len();
                 let generation = inner.items_generation;
@@ -599,36 +608,102 @@ impl WorkspaceSession {
                         updated += 1;
                     }
                 }
+                if updated > 0 {
+                    inner.plan_cache = None;
+                }
                 Ok(json!({
                     "ok": true,
                     "updated": updated,
                 }))
             }
+            "selection-transition" => {
+                let mut inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+                // Explicit snapshots keep the original stateless contract.
+                if req.get("selected_ids").is_some() || req.get("has_explicit_selection").is_some()
+                {
+                    return selection_transition(req);
+                }
+                let inner = &mut *inner;
+                let before = inner.explicit_selection;
+                let (added, removed) =
+                    apply_selection(req, &mut inner.selected_ids, &mut inner.explicit_selection)?;
+                if before != inner.explicit_selection || !added.is_empty() || !removed.is_empty() {
+                    inner.plan_cache = None;
+                }
+                Ok(json!({
+                    "has_explicit_selection": inner.explicit_selection,
+                    "added_ids": added,
+                    "removed_ids": removed,
+                }))
+            }
             "plan" => {
                 let mut inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
-                let diff_items = req["diff_items"].as_bool() == Some(true)
+                let mut key = req.clone();
+                if let Some(fields) = key.as_object_mut() {
+                    for field in [
+                        "search",
+                        "feature_filters",
+                        "source_filter",
+                        "queue_scope",
+                        "diff_items",
+                    ] {
+                        fields.remove(field);
+                    }
+                }
+                let inner = &mut *inner;
+                let legacy_selection = (req.get("selected_ids").is_some()
+                    || req.get("has_explicit_selection").is_some())
+                .then(|| parse_string_set(&req["selected_ids"]));
+                let (selected, explicit) = if let Some(ids) = &legacy_selection {
+                    (
+                        ids,
+                        req["has_explicit_selection"].as_bool().unwrap_or(false),
+                    )
+                } else {
+                    (&inner.selected_ids, inner.explicit_selection)
+                };
+                let diff = req["diff_items"].as_bool() == Some(true)
                     && inner.last_items.len() == inner.items.len();
-                let mut workflow = inner.workflow;
-                let (reply, computed) = compute_plan_core(
+                let mut reply;
+                if let Some((_, cached)) = inner.plan_cache.as_ref().filter(|(k, _)| *k == key) {
+                    reply = cached.clone();
+                    encode_plan_items(
+                        &mut reply,
+                        &inner.last_items,
+                        diff.then_some(&inner.last_items),
+                    );
+                } else {
+                    let (base, computed) = compute_plan_core(
+                        &inner.items,
+                        &inner.burst_groups,
+                        &inner.burst_membership,
+                        req,
+                        selected,
+                        explicit,
+                        &mut inner.workflow,
+                    );
+                    reply = base.clone();
+                    encode_plan_items(&mut reply, &computed, diff.then_some(&inner.last_items));
+                    inner.last_items = computed;
+                    inner.plan_cache = Some((key, base));
+                }
+                apply_plan_filters(
+                    &mut reply,
                     &inner.items,
-                    &inner.burst_groups,
-                    &inner.burst_membership,
+                    &inner.last_items,
                     Some(&inner.search_haystacks),
+                    selected,
                     req,
-                    if diff_items {
-                        Some(&inner.last_items)
-                    } else {
-                        None
-                    },
-                    &mut workflow,
-                )?;
-                inner.workflow = workflow;
-                inner.last_items = computed;
+                );
                 Ok(reply)
             }
             "workflow" => {
                 let mut inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+                let before = inner.workflow;
                 sync_workflow_from_req(&mut inner.workflow, req);
+                if inner.workflow != before {
+                    inner.plan_cache = None;
+                }
                 let facts_val = req.get("facts").unwrap_or(req);
                 let mut facts = WorkflowFacts::from_json(facts_val);
                 if facts_val.get("items_count").is_none() {
@@ -642,6 +717,7 @@ impl WorkspaceSession {
                     .ok_or_else(|| Error::new("Missing workflow action"))?;
                 let target_step = req.get("target_step").and_then(WorkflowStep::from_json);
                 let mut inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
+                inner.plan_cache = None;
                 sync_workflow_from_req(&mut inner.workflow, req);
                 let facts_val = req.get("facts").unwrap_or(req);
                 let mut facts = WorkflowFacts::from_json(facts_val);
@@ -683,15 +759,18 @@ fn compute_plan(req: &Value) -> Result<Value> {
         }
     }
     let mut workflow = WorkflowState::default();
-    let (reply, _) = compute_plan_core(
+    let selected_ids = parse_string_set(&req["selected_ids"]);
+    let (mut reply, computed) = compute_plan_core(
         &items,
         &burst_groups,
         &burst_membership,
-        None,
         req,
-        None,
+        &selected_ids,
+        req["has_explicit_selection"].as_bool().unwrap_or(false),
         &mut workflow,
-    )?;
+    );
+    apply_plan_filters(&mut reply, &items, &computed, None, &selected_ids, req);
+    encode_plan_items(&mut reply, &computed, None);
     Ok(reply)
 }
 
@@ -699,11 +778,11 @@ fn compute_plan_core(
     items: &[PlanItemInput],
     burst_groups: &[BurstGroupInput],
     burst_membership: &HashMap<String, usize>,
-    search_haystacks: Option<&[String]>,
     req: &Value,
-    prev_items: Option<&[ComputedItem]>,
+    selected_ids: &HashSet<String>,
+    has_explicit_selection: bool,
     workflow: &mut WorkflowState,
-) -> Result<(Value, Vec<ComputedItem>)> {
+) -> (Value, Vec<ComputedItem>) {
     let s = &req["settings"];
     let queue_settings = queue::Settings::from_json(s);
     let direction = s["direction"].as_str().unwrap_or("to-apple");
@@ -723,15 +802,6 @@ fn compute_plan_core(
     let photo_time_zone = s["photo_time_zone"].as_str();
     let default_time_zone = req["default_time_zone"].as_str().unwrap_or("UTC");
 
-    let has_explicit_selection = req["has_explicit_selection"].as_bool().unwrap_or(false);
-    let selected_ids = parse_string_set(&req["selected_ids"]);
-    let queue_scope = req["queue_scope"].as_str().unwrap_or("ready");
-    let feature_filters: Vec<&str> = req["feature_filters"]
-        .as_array()
-        .map(|a| a.iter().filter_map(Value::as_str).collect())
-        .unwrap_or_default();
-    let search = req["search"].as_str().unwrap_or("");
-    let source_filter = req["source_filter"].as_str().filter(|p| !p.is_empty());
     let unconverted_export = req["unconverted_export"].as_str().unwrap_or("none");
     let unconverted_output_set = req["unconverted_output_set"].as_bool().unwrap_or(false);
     let migration_target_confirmed = req["migration_target_confirmed"].as_bool().unwrap_or(false);
@@ -850,7 +920,7 @@ fn compute_plan_core(
         .iter()
         .map(|g| {
             let choice = effective_burst_choice(g, &burst_choices);
-            let selected_count = burst_selected_count(g, has_explicit_selection, &selected_ids);
+            let selected_count = burst_selected_count(g, has_explicit_selection, selected_ids);
             let reason = burst_blocking_reason(g, &choice, selected_count, direction);
             let is_selected = selected_count > 0 && g.supported;
             BurstComputed {
@@ -937,12 +1007,11 @@ fn compute_plan_core(
         .copied()
         .filter(|&idx| migration_ready[idx])
         .collect();
-    let ready_set: HashSet<usize> = migration_ready_indices.iter().copied().collect();
     let migration_unconverted_indices: Vec<usize> = migration_scope_indices
         .iter()
         .copied()
         .filter(|&idx| {
-            !ready_set.contains(&idx) && queue_decisions[idx].category != queue::State::Converted
+            !migration_ready[idx] && queue_decisions[idx].category != queue::State::Converted
         })
         .collect();
     let manual_item_indices: Vec<usize> = queue_decisions
@@ -1038,72 +1107,7 @@ fn compute_plan_core(
         && output_is_chosen
         && (!conversion_item_indices.is_empty() || !manual_item_indices.is_empty());
 
-    // 12. Per-scope visible indices and hidden selection count.
-    let source_prefix = source_filter.map(|p| {
-        if p.ends_with('/') {
-            p.to_string()
-        } else {
-            format!("{p}/")
-        }
-    });
-    let search_lower = if search.is_empty() {
-        String::new()
-    } else {
-        search.to_lowercase()
-    };
-    let base_filter_match: Vec<bool> = items
-        .iter()
-        .enumerate()
-        .map(|(idx, item)| {
-            if !feature_filters.iter().all(|f| feature_matches(f, item)) {
-                return false;
-            }
-            if !search_lower.is_empty() {
-                if let Some(haystacks) = search_haystacks {
-                    if !haystacks[idx].contains(&search_lower) {
-                        return false;
-                    }
-                } else {
-                    let hay = format!("{} {} {}", item.name, item.relative, item.manufacturer)
-                        .to_lowercase();
-                    if !hay.contains(&search_lower) {
-                        return false;
-                    }
-                }
-            }
-            if let (Some(exact), Some(prefix)) = (source_filter, source_prefix.as_deref()) {
-                if item.id != exact && !item.id.starts_with(prefix) {
-                    return false;
-                }
-            }
-            true
-        })
-        .collect();
-
-    let mut visible_by_scope = Map::new();
-    let mut active_scope_visible_ids: HashSet<&str> = HashSet::new();
-    for scope in SCOPES {
-        let indices: Vec<usize> = items
-            .iter()
-            .enumerate()
-            .filter(|(idx, _)| {
-                base_filter_match[*idx] && scope_includes(scope, queue_decisions[*idx].category)
-            })
-            .map(|(idx, _)| idx)
-            .collect();
-        if scope == queue_scope {
-            for &idx in &indices {
-                active_scope_visible_ids.insert(items[idx].id.as_str());
-            }
-        }
-        visible_by_scope.insert(scope.to_string(), json!(indices));
-    }
-    let hidden_selection_count = selected_ids
-        .iter()
-        .filter(|id| !active_scope_visible_ids.contains(id.as_str()))
-        .count();
-
-    // 13. Per-item preview / plan summaries.
+    // 12. Per-item preview / plan summaries.
     let computed_items: Vec<ComputedItem> = items
         .iter()
         .enumerate()
@@ -1267,7 +1271,7 @@ fn compute_plan_core(
     };
     let workflow_decision = workflow.evaluate(&workflow_facts);
 
-    let mut reply = json!({
+    let reply = json!({
         "bursts": burst_results,
         "selected_burst_indices": selected_burst_indices,
         "migration_scope_indices": migration_scope_indices,
@@ -1275,8 +1279,6 @@ fn compute_plan_core(
         "migration_unconverted_indices": migration_unconverted_indices,
         "manual_item_indices": manual_item_indices,
         "conversion_item_indices": conversion_item_indices,
-        "visible_indices": visible_by_scope,
-        "hidden_selection_count": hidden_selection_count,
         "motion_count": motion_count,
         "issue_count": issue_count,
         "available_live": available_live,
@@ -1293,13 +1295,92 @@ fn compute_plan_core(
         "workflow": workflow_decision.to_json(),
     });
 
+    (reply, computed_items)
+}
+
+fn apply_plan_filters(
+    reply: &mut Value,
+    items: &[PlanItemInput],
+    computed: &[ComputedItem],
+    search_haystacks: Option<&[String]>,
+    selected_ids: &HashSet<String>,
+    req: &Value,
+) {
+    let queue_scope = req["queue_scope"].as_str().unwrap_or("ready");
+    let feature_filters: Vec<&str> = req["feature_filters"]
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    let search = req["search"].as_str().unwrap_or("");
+    let source_filter = req["source_filter"].as_str().filter(|p| !p.is_empty());
+    // 12. Per-scope visible indices and hidden selection count.
+    let source_prefix = source_filter.map(|p| {
+        if p.ends_with('/') {
+            p.to_string()
+        } else {
+            format!("{p}/")
+        }
+    });
+    let search_lower = if search.is_empty() {
+        String::new()
+    } else {
+        search.to_lowercase()
+    };
+    let mut scopes: HashMap<&str, Vec<usize>> = SCOPES
+        .into_iter()
+        .map(|scope| (scope, Vec::new()))
+        .collect();
+    let mut visible_selected = HashSet::new();
+    for (idx, (item, row)) in items.iter().zip(computed).enumerate() {
+        if !feature_filters.iter().all(|f| feature_matches(f, item)) {
+            continue;
+        }
+        if let (Some(exact), Some(prefix)) = (source_filter, source_prefix.as_deref()) {
+            if item.id != exact && !item.id.starts_with(prefix) {
+                continue;
+            }
+        }
+        if !search_lower.is_empty() {
+            let matches = if let Some(haystacks) = search_haystacks {
+                haystacks[idx].contains(&search_lower)
+            } else {
+                format!("{} {} {}", item.name, item.relative, item.manufacturer)
+                    .to_lowercase()
+                    .contains(&search_lower)
+            };
+            if !matches {
+                continue;
+            }
+        }
+        scopes.get_mut("all").unwrap().push(idx);
+        let scope = category_scope(row.category);
+        if let Some(scope) = scope {
+            scopes.get_mut(scope).unwrap().push(idx);
+        }
+        if (queue_scope == "all" || scope == Some(queue_scope)) && selected_ids.contains(&item.id) {
+            visible_selected.insert(item.id.as_str());
+        }
+    }
+    reply["visible_indices"] = json!(scopes);
+    reply["hidden_selection_count"] = json!(selected_ids.len() - visible_selected.len());
+}
+
+fn encode_plan_items(
+    reply: &mut Value,
+    computed_items: &[ComputedItem],
+    prev_items: Option<&[ComputedItem]>,
+) {
     if let Some(prev) = prev_items {
-        let changed: Vec<Value> = computed_items
-            .iter()
-            .enumerate()
-            .filter(|(idx, cur)| *cur != &prev[*idx])
-            .map(|(idx, cur)| cur.to_json(Some(idx)))
-            .collect();
+        let changed: Vec<Value> = if std::ptr::eq(computed_items, prev) {
+            Vec::new()
+        } else {
+            computed_items
+                .iter()
+                .enumerate()
+                .filter(|(idx, cur)| *cur != &prev[*idx])
+                .map(|(idx, cur)| cur.to_json(Some(idx)))
+                .collect()
+        };
         reply["items_mode"] = json!("delta");
         reply["changed_items"] = Value::Array(changed);
     } else {
@@ -1307,8 +1388,6 @@ fn compute_plan_core(
         reply["items_mode"] = json!("full");
         reply["items"] = Value::Array(full);
     }
-
-    Ok((reply, computed_items))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1472,39 +1551,64 @@ fn burst_choices_prune(req: &Value) -> Result<Value> {
 }
 
 fn selection_transition(req: &Value) -> Result<Value> {
+    let mut selected = parse_string_set(&req["selected_ids"]);
+    let mut explicit = req["has_explicit_selection"].as_bool().unwrap_or(false);
+    let (added, removed) = apply_selection(req, &mut selected, &mut explicit)?;
+    let mut selected_sorted: Vec<_> = selected.into_iter().collect();
+    selected_sorted.sort();
+    Ok(json!({
+        "selected_ids": selected_sorted,
+        "has_explicit_selection": explicit,
+        "added_ids": added,
+        "removed_ids": removed,
+    }))
+}
+
+fn apply_selection(
+    req: &Value,
+    selected: &mut HashSet<String>,
+    has_explicit: &mut bool,
+) -> Result<(Vec<String>, Vec<String>)> {
     let action = req["action"]
         .as_str()
         .ok_or_else(|| Error::new("Missing selection action"))?;
-    let mut selected = parse_string_set(&req["selected_ids"]);
-    let had_explicit = req["has_explicit_selection"].as_bool().unwrap_or(false);
-    let before = selected.clone();
-    let mut has_explicit = had_explicit;
-
-    match action {
-        "toggle" => {
-            let id = req["id"]
-                .as_str()
-                .ok_or_else(|| Error::new("Missing item id"))?;
-            has_explicit = true;
-            if !selected.remove(id) {
-                selected.insert(id.to_string());
-            }
+    if action == "toggle" {
+        let id = req["id"]
+            .as_str()
+            .ok_or_else(|| Error::new("Missing item id"))?;
+        *has_explicit = true;
+        if selected.remove(id) {
+            return Ok((Vec::new(), vec![id.to_string()]));
         }
+        selected.insert(id.to_string());
+        return Ok((vec![id.to_string()], Vec::new()));
+    }
+    if action == "remove" {
+        let mut removed: Vec<_> = parse_string_set(&req["ids"])
+            .into_iter()
+            .filter(|id| selected.remove(id))
+            .collect();
+        removed.sort();
+        return Ok((Vec::new(), removed));
+    }
+
+    let before = selected.clone();
+    match action {
         "set_explicit" => {
             let valid = parse_string_set(&req["valid_ids"]);
             let incoming = parse_string_set(&req["ids"]);
-            selected = incoming.intersection(&valid).cloned().collect();
-            has_explicit = true;
+            *selected = incoming.intersection(&valid).cloned().collect();
+            *has_explicit = true;
         }
         "select_burst" => {
             let members = parse_string_set(&req["member_ids"]);
             let flag = req["selected"].as_bool().unwrap_or(false);
-            if !has_explicit {
+            if !*has_explicit {
                 for id in parse_string_set(&req["migration_scope_ids"]) {
                     selected.insert(id);
                 }
             }
-            has_explicit = true;
+            *has_explicit = true;
             for m in members {
                 if flag {
                     selected.insert(m);
@@ -1518,12 +1622,12 @@ fn selection_transition(req: &Value) -> Result<Value> {
                 .as_str()
                 .ok_or_else(|| Error::new("Missing member_id"))?;
             let flag = req["selected"].as_bool().unwrap_or(false);
-            if !has_explicit {
+            if !*has_explicit {
                 for id in parse_string_set(&req["migration_scope_ids"]) {
                     selected.insert(id);
                 }
             }
-            has_explicit = true;
+            *has_explicit = true;
             if flag {
                 selected.insert(member.to_string());
             } else {
@@ -1534,29 +1638,22 @@ fn selection_transition(req: &Value) -> Result<Value> {
             let valid = parse_string_set(&req["valid_ids"]);
             let visible = parse_string_set(&req["visible_ids"]);
             let merged: HashSet<String> = selected.union(&visible).cloned().collect();
-            selected = merged.intersection(&valid).cloned().collect();
-            has_explicit = true;
+            *selected = merged.intersection(&valid).cloned().collect();
+            *has_explicit = true;
         }
         "clear" => {
             selected.clear();
-            has_explicit = false;
+            *has_explicit = false;
         }
         _ => return Err(Error::new(format!("Unknown selection action: {action}"))),
     }
 
-    let mut selected_sorted: Vec<String> = selected.iter().cloned().collect();
-    selected_sorted.sort();
     let mut added: Vec<String> = selected.difference(&before).cloned().collect();
     added.sort();
     let mut removed: Vec<String> = before.difference(&selected).cloned().collect();
     removed.sort();
 
-    Ok(json!({
-        "selected_ids": selected_sorted,
-        "has_explicit_selection": has_explicit,
-        "added_ids": added,
-        "removed_ids": removed,
-    }))
+    Ok((added, removed))
 }
 
 fn settings_transition(req: &Value) -> Result<Value> {
@@ -2355,6 +2452,98 @@ mod tests {
         assert_eq!(changed.len(), 1);
         assert_eq!(changed[0]["index"], 1);
         assert_eq!(changed[0]["category"], "ready");
+    }
+
+    #[test]
+    fn session_selection_and_filters_match_snapshot_after_cancel_and_updates() {
+        let session = WorkspaceSession::new();
+        let ids: Vec<_> = (0..10_000)
+            .map(|i| format!("/album/IMG_{i:05}.jpg"))
+            .collect();
+        let mut items: Vec<_> = ids
+            .iter()
+            .map(|id| {
+                json!({
+                    "id": id, "name": id, "motion": true, "cover": "0.4s", "extension": "jpg"
+                })
+            })
+            .collect();
+        session
+            .handle_request(&json!({"op":"sync_items", "items": items}))
+            .unwrap();
+        let selected = session.handle_request(&json!({
+            "op":"selection-transition", "action":"select_all_visible", "valid_ids": ids, "visible_ids": ids
+        })).unwrap();
+        assert_eq!(selected["added_ids"].as_array().unwrap().len(), ids.len());
+        assert!(selected.get("selected_ids").is_none());
+        let mut req = json!({"op":"plan", "diff_items":true, "queue_scope":"ready"});
+        session.handle_request(&req).unwrap();
+
+        let cancelled = session
+            .handle_request(&json!({
+                "op":"selection-transition", "action":"toggle", "id":ids[1],
+            }))
+            .unwrap();
+        assert_eq!(
+            cancelled,
+            json!({
+                "added_ids": [], "removed_ids": [ids[1]], "has_explicit_selection": true
+            })
+        );
+        let scope = session.handle_request(&req).unwrap();
+        assert_eq!(
+            scope["migration_scope_indices"].as_array().unwrap().len(),
+            ids.len() - 1
+        );
+        assert_eq!(scope["migration_scope_indices"][1], 2);
+
+        req["search"] = json!("IMG_0000");
+        req["feature_filters"] = json!(["live"]);
+        req["source_filter"] = json!("/album");
+        let filtered = session.handle_request(&req).unwrap();
+        assert_eq!(filtered["changed_items"], json!([]));
+        assert_eq!(
+            filtered["visible_indices"]["ready"],
+            json!([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+        );
+        assert_eq!(filtered["hidden_selection_count"], 9_990);
+        let mut snapshot = req.clone();
+        snapshot["items"] = json!(items);
+        snapshot["has_explicit_selection"] = json!(true);
+        snapshot["selected_ids"] = json!(ids
+            .iter()
+            .enumerate()
+            .filter_map(|(i, id)| (i != 1).then_some(id))
+            .collect::<Vec<_>>());
+        let expected = handle_request(&snapshot).unwrap();
+        for (key, value) in expected.as_object().unwrap() {
+            if key != "items_mode" && key != "items" {
+                assert_eq!(&filtered[key], value, "{key}");
+            }
+        }
+
+        session
+            .handle_request(&json!({
+                "op":"update_item_results", "updates":[{"index":0,"result_state":"converted"}]
+            }))
+            .unwrap();
+        let updated = session.handle_request(&req).unwrap();
+        assert_eq!(updated["changed_items"][0]["index"], 0);
+        assert_eq!(updated["visible_indices"]["completed"], json!([0]));
+        assert_eq!(updated["hidden_selection_count"], 9_991);
+
+        items.truncate(2);
+        session
+            .handle_request(&json!({"op":"sync_items", "items": items}))
+            .unwrap();
+        session
+            .handle_request(&json!({
+                "op":"selection-transition", "action":"remove", "ids":&ids[2..],
+            }))
+            .unwrap();
+        let synced = session.handle_request(&req).unwrap();
+        assert_eq!(synced["migration_scope_indices"], json!([0]));
+        assert_eq!(synced["hidden_selection_count"], 0);
     }
 
     #[test]

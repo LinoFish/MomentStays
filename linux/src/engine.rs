@@ -134,10 +134,6 @@ impl Default for WorkspaceEngine {
 }
 
 impl WorkspaceEngine {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
     pub fn call(&self, req: &Value) -> Result<Value, String> {
         let mut reply = self
             .0
