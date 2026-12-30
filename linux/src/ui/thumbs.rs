@@ -12,6 +12,7 @@ use std::rc::{Rc, Weak};
 
 const SIZE: i32 = 320;
 const PARALLEL: usize = 3;
+const CACHE_LIMIT: usize = 192;
 
 /// Called with each finished thumbnail.
 pub type ThumbCallback = dyn Fn(&Path, &str, &gdk::Texture);
@@ -20,12 +21,12 @@ type CacheKey = (PathBuf, String);
 
 #[derive(Default)]
 pub struct Thumbnails {
-    cache: RefCell<HashMap<CacheKey, gdk::Texture>>,
-    failed: RefCell<HashSet<CacheKey>>,
+    cache: RefCell<HashMap<CacheKey, Option<gdk::Texture>>>,
+    cache_order: RefCell<VecDeque<CacheKey>>,
     queued: RefCell<VecDeque<CacheKey>>,
     pending: RefCell<HashSet<CacheKey>>,
     running: Cell<usize>,
-    listeners: RefCell<Vec<Listener>>,
+    listeners: RefCell<HashMap<CacheKey, Vec<Listener>>>,
 }
 
 struct Decoded {
@@ -91,30 +92,39 @@ pub fn jpeg_bytes_to_texture(bytes: Vec<u8>) -> Option<gdk::Texture> {
 }
 
 impl Thumbnails {
-    pub fn cached(&self, path: &Path, revision: &str) -> Option<gdk::Texture> {
-        self.cache
-            .borrow()
-            .get(&(path.to_path_buf(), revision.to_string()))
-            .cloned()
-    }
-
-    /// Called with each finished thumbnail while `listener` is alive.
-    pub fn listen(&self, listener: &Rc<ThumbCallback>) {
-        let mut listeners = self.listeners.borrow_mut();
-        listeners.retain(|l| l.strong_count() > 0);
-        listeners.push(Rc::downgrade(listener));
-    }
-
-    /// Ask for a thumbnail; listeners hear about it when it is ready.
-    pub fn request(self: &Rc<Self>, path: &Path, revision: &str) {
+    pub fn watch(self: &Rc<Self>, path: &Path, revision: &str, listener: &Rc<ThumbCallback>) {
         let key = (path.to_path_buf(), revision.to_string());
-        if self.cache.borrow().contains_key(&key)
-            || self.failed.borrow().contains(&key)
-            || !self.pending.borrow_mut().insert(key.clone())
-        {
+        if let Some(result) = self.cache.borrow().get(&key) {
+            if let Some(texture) = result {
+                listener(path, revision, texture);
+            }
             return;
         }
-        self.queued.borrow_mut().push_back(key);
+        // Release queued requests when their last bound widget has gone away,
+        // even if all decoder workers are still occupied.
+        {
+            let mut listeners = self.listeners.borrow_mut();
+            let mut pending = self.pending.borrow_mut();
+            self.queued.borrow_mut().retain(|queued| {
+                let live = listeners.get_mut(queued).is_some_and(|items| {
+                    items.retain(|listener| listener.strong_count() > 0);
+                    !items.is_empty()
+                });
+                if !live {
+                    listeners.remove(queued);
+                    pending.remove(queued);
+                }
+                live
+            });
+        }
+        self.listeners
+            .borrow_mut()
+            .entry(key.clone())
+            .or_default()
+            .push(Rc::downgrade(listener));
+        if self.pending.borrow_mut().insert(key.clone()) {
+            self.queued.borrow_mut().push_back(key);
+        }
         self.pump();
     }
 
@@ -123,6 +133,16 @@ impl Thumbnails {
             let Some(key) = self.queued.borrow_mut().pop_front() else {
                 return;
             };
+            if !self
+                .listeners
+                .borrow()
+                .get(&key)
+                .is_some_and(|items| items.iter().any(|l| l.strong_count() > 0))
+            {
+                self.listeners.borrow_mut().remove(&key);
+                self.pending.borrow_mut().remove(&key);
+                continue;
+            }
             self.running.set(self.running.get() + 1);
             let this = self.clone();
             glib::spawn_future_local(async move {
@@ -133,22 +153,22 @@ impl Thumbnails {
                     .flatten();
                 this.running.set(this.running.get() - 1);
                 this.pending.borrow_mut().remove(&key);
-                match decoded {
-                    Some(d) => {
-                        let tex = texture(d);
-                        this.cache.borrow_mut().insert(key.clone(), tex.clone());
-                        let listeners: Vec<_> = this
-                            .listeners
-                            .borrow()
-                            .iter()
-                            .filter_map(Weak::upgrade)
-                            .collect();
-                        for l in listeners {
-                            l(&key.0, &key.1, &tex);
+                let listeners = this.listeners.borrow_mut().remove(&key).unwrap_or_default();
+                let image = decoded.map(texture);
+                {
+                    let mut cache = this.cache.borrow_mut();
+                    let mut order = this.cache_order.borrow_mut();
+                    if order.len() == CACHE_LIMIT {
+                        if let Some(old) = order.pop_front() {
+                            cache.remove(&old);
                         }
                     }
-                    None => {
-                        this.failed.borrow_mut().insert(key);
+                    cache.insert(key.clone(), image.clone());
+                    order.push_back(key.clone());
+                }
+                if let Some(image) = image {
+                    for listener in listeners.into_iter().filter_map(|l| l.upgrade()) {
+                        listener(&key.0, &key.1, &image);
                     }
                 }
                 this.pump();

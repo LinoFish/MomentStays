@@ -357,11 +357,17 @@ fn rebuild_burst_strip(app: &Shared, item: &PhotoItem) {
             .height_request(44)
             .build();
         let sig = mem_item.manual_signature();
-        if let Some(tex) = app.thumbs.cached(&mem_item.source, &sig) {
-            pic.set_paintable(Some(&tex));
-        } else {
-            app.thumbs.request(&mem_item.source, &sig);
-        }
+        let weak = pic.downgrade();
+        let listener: std::rc::Rc<super::thumbs::ThumbCallback> =
+            std::rc::Rc::new(move |_, _, tex| {
+                if let Some(pic) = weak.upgrade() {
+                    pic.set_paintable(Some(tex));
+                }
+            });
+        app.thumbs.watch(&mem_item.source, &sig, &listener);
+        pic.connect_destroy(move |_| {
+            let _keep = &listener;
+        });
         let btn = gtk::Button::builder()
             .child(&pic)
             .tooltip_text(&mem_item.name)

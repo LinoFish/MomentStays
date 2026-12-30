@@ -28,6 +28,11 @@ use std::sync::Arc;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DisplayEntry {
     Photo(usize),
+    Section {
+        bucket: Bucket,
+        title: String,
+        count: usize,
+    },
     BurstCard {
         group_id: String,
         member_indices: Vec<usize>,
@@ -105,24 +110,34 @@ impl QueueModel {
         glib::Object::new()
     }
 
-    fn set_data(&self, entries: Vec<DisplayEntry>, spans: Vec<SectionSpan>) {
-        let old_len = self.imp().items.borrow().len() as u32;
-        let new_len = entries.len() as u32;
-        *self.imp().items.borrow_mut() =
-            entries.into_iter().map(glib::BoxedAnyObject::new).collect();
+    fn set_data(&self, entries: &[DisplayEntry], spans: Vec<SectionSpan>) {
+        let (start, removed, added) = {
+            let mut items = self.imp().items.borrow_mut();
+            let same = |item: &glib::BoxedAnyObject, entry: &DisplayEntry| {
+                *item.borrow::<DisplayEntry>() == *entry
+            };
+            let (start, old_end, new_end) =
+                super::queue_delta::changed_middle(&items, entries, same);
+            items.splice(
+                start..old_end,
+                entries[start..new_end]
+                    .iter()
+                    .cloned()
+                    .map(glib::BoxedAnyObject::new),
+            );
+            (
+                start as u32,
+                (old_end - start) as u32,
+                (new_end - start) as u32,
+            )
+        };
+        let sections_changed = *self.imp().spans.borrow() != spans;
         *self.imp().spans.borrow_mut() = spans;
-        self.items_changed(0, old_len, new_len);
-        if new_len > 0 {
-            self.sections_changed(0, new_len);
+        if removed != 0 || added != 0 {
+            self.items_changed(start, removed, added);
         }
-    }
-
-    fn refresh_in_place(&self, spans: Vec<SectionSpan>) {
-        let len = self.imp().items.borrow().len() as u32;
-        *self.imp().spans.borrow_mut() = spans;
-        if len > 0 {
-            self.items_changed(0, len, len);
-            self.sections_changed(0, len);
+        if sections_changed && !entries.is_empty() {
+            self.sections_changed(0, entries.len() as u32);
         }
     }
 
@@ -165,7 +180,7 @@ pub struct QueueView {
     browser: gtk::Stack,
     list_headings: gtk::Box,
     grid: gtk::GridView,
-    preview_grid_box: gtk::Box,
+    cells: RefCell<Vec<std::rc::Weak<Cell_>>>,
     list: gtk::ListView,
     back: gtk::Button,
     empty_page: adw::StatusPage,
@@ -456,12 +471,6 @@ impl QueueView {
             .child(&clear_filters_btn)
             .build();
 
-        let preview_grid_box = gtk::Box::new(gtk::Orientation::Vertical, 14);
-        preview_grid_box.set_margin_start(18);
-        preview_grid_box.set_margin_end(18);
-        preview_grid_box.set_margin_top(16);
-        preview_grid_box.set_margin_bottom(16);
-
         let browser = gtk::Stack::new();
         browser.set_transition_type(gtk::StackTransitionType::Crossfade);
         browser.add_named(&empty_page, Some("empty"));
@@ -469,7 +478,6 @@ impl QueueView {
         browser.add_named(&scanning, Some("scanning"));
         browser.add_named(&no_match_page, Some("no-match"));
         browser.add_named(&scroll(grid.upcast_ref()), Some("grid"));
-        browser.add_named(&scroll(preview_grid_box.upcast_ref()), Some("preview-grid"));
         browser.add_named(&list_page, Some("list"));
 
         let back = gtk::Button::with_label(&gettext("Back to Photo List"));
@@ -522,7 +530,7 @@ impl QueueView {
             browser,
             list_headings,
             grid,
-            preview_grid_box,
+            cells: RefCell::default(),
             list,
             back,
             empty_page,
@@ -796,6 +804,7 @@ pub fn connect(app: &Shared) {
             .flatten()
             .and_then(|e| match e {
                 DisplayEntry::Photo(i) => Some(i),
+                DisplayEntry::Section { .. } => None,
                 DisplayEntry::BurstCard { rep_index, .. } => Some(rep_index),
                 DisplayEntry::BurstHeader { member_indices, .. } => member_indices.first().copied(),
             });
@@ -1206,6 +1215,15 @@ pub fn refresh(app: &Shared) {
                 continue;
             }
             let start = all_entries.len() as u32;
+            if grid {
+                // GtkGridView only gained full-width section headers in 4.26.
+                // Keep bucket markers in the virtual model on supported GTK.
+                all_entries.push(DisplayEntry::Section {
+                    bucket,
+                    title: gettext(bucket.heading()),
+                    count: subset.len(),
+                });
+            }
             let built = build_entries(app, &subset, grid);
             all_entries.extend(built);
             let end = all_entries.len() as u32;
@@ -1238,18 +1256,13 @@ pub fn refresh(app: &Shared) {
     };
 
     app.binding.set(true);
-    let same = *q.entries_cache.borrow() == entries;
-    if !same {
-        *q.entries_cache.borrow_mut() = entries.clone();
-        q.model.set_data(entries, spans);
-    } else {
-        q.model.refresh_in_place(spans);
-    }
+    q.model.set_data(&entries, spans);
+    *q.entries_cache.borrow_mut() = entries;
     if let Some(fi) = q.focused_index.get() {
         let pos = q.entries_cache.borrow().iter().position(|e| match e {
             DisplayEntry::Photo(i) => *i == fi,
             DisplayEntry::BurstCard { rep_index, .. } => *rep_index == fi,
-            DisplayEntry::BurstHeader { .. } => false,
+            DisplayEntry::BurstHeader { .. } | DisplayEntry::Section { .. } => false,
         });
         q.selection
             .set_selected(pos.map_or(gtk::INVALID_LIST_POSITION, |p| p as u32));
@@ -1259,75 +1272,6 @@ pub fn refresh(app: &Shared) {
     app.binding.set(false);
 
     let queue_empty = total_items == 0;
-    let is_preview_grid = step == Step::Preview && grid && !visible.is_empty() && !queue_empty;
-    if is_preview_grid {
-        while let Some(c) = q.preview_grid_box.first_child() {
-            q.preview_grid_box.remove(&c);
-        }
-        let spans = q.model.imp().spans.borrow().clone();
-        let all_entries = q.entries_cache.borrow().clone();
-        for span in spans {
-            if let Some(title) = span.title {
-                q.preview_grid_box
-                    .append(&make_bucket_header(span.bucket, &title, span.count));
-            }
-            let wrap = adw::WrapBox::builder()
-                .child_spacing(12)
-                .line_spacing(12)
-                .line_homogeneous(true)
-                .build();
-            let slice = all_entries
-                .get(span.start as usize..span.end as usize)
-                .unwrap_or(&[]);
-            for entry in slice {
-                let cell = Cell_::new(true);
-                cell.show(app, Some(entry.clone()), true);
-                let a = app.clone();
-                let focus_idx = match entry {
-                    DisplayEntry::Photo(i) => Some(*i),
-                    DisplayEntry::BurstCard { rep_index, .. } => Some(*rep_index),
-                    DisplayEntry::BurstHeader { member_indices, .. } => {
-                        member_indices.first().copied()
-                    }
-                };
-                let click = gtk::GestureClick::new();
-                click.connect_pressed(move |_, _, _, _| {
-                    if let Some(i) = focus_idx {
-                        focus_index(&a, i);
-                    }
-                });
-                cell.root.add_controller(click);
-                let rclick = gtk::GestureClick::builder().button(3).build();
-                let a = app.clone();
-                let root = cell.root.clone();
-                rclick.connect_pressed(move |_, _, x, y| {
-                    if let Some(idx) = focus_idx {
-                        if let Some(it) = a.queue.borrow().get(idx).cloned() {
-                            show_context_menu(&a, &it, idx, x, y, root.upcast_ref());
-                        }
-                    }
-                });
-                cell.root.add_controller(rclick);
-                let c = Rc::downgrade(&cell);
-                let listener: Rc<ThumbCallback> = Rc::new(move |path, sig, tex| {
-                    if let Some(cell) = c.upgrade() {
-                        let ps = cell.path_sig.borrow();
-                        if ps.0 == path && ps.1 == sig {
-                            cell.picture.set_paintable(Some(tex));
-                        }
-                    }
-                });
-                app.thumbs.listen(&listener);
-                // Keep listener alive while widget lives.
-                let holder = Rc::new(RefCell::new(Some(listener)));
-                cell.root.connect_destroy(move |_| {
-                    holder.borrow_mut().take();
-                });
-                wrap.append(&cell.root);
-            }
-            q.preview_grid_box.append(&wrap);
-        }
-    }
     let page = if app.scanning.get() && queue_empty {
         "scanning"
     } else if reviews && base_count == 0 {
@@ -1336,14 +1280,23 @@ pub fn refresh(app: &Shared) {
         "empty"
     } else if visible.is_empty() {
         "no-match"
-    } else if is_preview_grid {
-        "preview-grid"
     } else if grid {
         "grid"
     } else {
         "list"
     };
     q.browser.set_visible_child_name(page);
+    let cells: Vec<_> = {
+        let mut cells = q.cells.borrow_mut();
+        cells.retain(|cell| cell.strong_count() > 0);
+        cells.iter().filter_map(std::rc::Weak::upgrade).collect()
+    };
+    for cell in cells {
+        if cell.root.is_mapped() {
+            let entry = cell.entry.borrow().clone();
+            cell.show(app, entry, cell.grid);
+        }
+    }
     q.list_headings
         .set_visible(!grid && !visible.is_empty() && !queue_empty);
     if queue_empty {
@@ -1570,6 +1523,25 @@ struct Cell_ {
     entry: RefCell<Option<DisplayEntry>>,
     path_sig: RefCell<(PathBuf, String)>,
     updating: Cell<bool>,
+    grid: bool,
+    visual: RefCell<Option<CellVisual>>,
+    listener: RefCell<Option<Rc<ThumbCallback>>>,
+}
+
+#[derive(PartialEq)]
+struct CellVisual {
+    entry: DisplayEntry,
+    photo: Option<PhotoItem>,
+    step: Step,
+    busy: bool,
+    focused: bool,
+    checked: bool,
+    status: Option<(String, &'static str, bool)>,
+    states: Option<(PhotoState, PhotoState)>,
+    cover_available: bool,
+    cover_route: bool,
+    burst_selection: Option<(usize, usize, bool)>,
+    group_review: Option<String>,
 }
 
 fn badge(text: Option<&str>, icon: Option<&str>, tooltip: &str) -> gtk::Widget {
@@ -1745,16 +1717,14 @@ impl Cell_ {
             entry: RefCell::new(None),
             path_sig: RefCell::default(),
             updating: Cell::new(false),
+            grid,
+            visual: RefCell::default(),
+            listener: RefCell::default(),
         })
     }
 
     fn show_photo(&self, app: &Shared, index: usize, item: &PhotoItem, grid: bool) {
-        let sig = item.manual_signature();
-        *self.path_sig.borrow_mut() = (item.source.clone(), sig.clone());
-        let thumb = app.thumbs.cached(&item.source, &sig);
-        if thumb.is_none() {
-            app.thumbs.request(&item.source, &sig);
-        }
+        self.show_thumbnail(app, item);
         self.frame.set_visible(true);
         self.expand_btn.set_visible(false);
         self.name.set_label(&item.name);
@@ -1874,19 +1844,13 @@ impl Cell_ {
                 "Choose Cover…"
             }));
         self.cover.set_sensitive(!app.busy());
-        self.picture.set_paintable(thumb.as_ref());
     }
 
     fn show_burst_card(&self, app: &Shared, group_id: &str, members: &[usize], rep_index: usize) {
         let Some(rep) = app.queue.borrow().get(rep_index).cloned() else {
             return;
         };
-        let sig = rep.manual_signature();
-        *self.path_sig.borrow_mut() = (rep.source.clone(), sig.clone());
-        let thumb = app.thumbs.cached(&rep.source, &sig);
-        if thumb.is_none() {
-            app.thumbs.request(&rep.source, &sig);
-        }
+        self.show_thumbnail(app, &rep);
         self.frame.set_visible(true);
         self.expand_btn.set_visible(false);
         self.cover.set_visible(false);
@@ -1932,7 +1896,6 @@ impl Cell_ {
             self.root.remove_css_class("photo-selected");
         }
         self.root.remove_css_class("photo-focused");
-        self.picture.set_paintable(thumb.as_ref());
     }
 
     fn show_burst_header(&self, app: &Shared, group_id: &str, members: &[usize]) {
@@ -1983,9 +1946,106 @@ impl Cell_ {
         });
     }
 
+    fn show_thumbnail(&self, app: &Shared, item: &PhotoItem) {
+        let key = (item.source.clone(), item.manual_signature());
+        if *self.path_sig.borrow() == key && self.listener.borrow().is_some() {
+            return;
+        }
+        self.picture.set_paintable(None::<&gdk::Paintable>);
+        *self.path_sig.borrow_mut() = key.clone();
+        let picture = self.picture.downgrade();
+        let listener: Rc<ThumbCallback> = Rc::new(move |_, _, texture| {
+            if let Some(picture) = picture.upgrade() {
+                picture.set_paintable(Some(texture));
+            }
+        });
+        *self.listener.borrow_mut() = Some(listener.clone());
+        app.thumbs.watch(&key.0, &key.1, &listener);
+    }
+
+    fn visual(&self, app: &Shared, entry: DisplayEntry) -> CellVisual {
+        let step = app.flow.get().step();
+        let reviews = matches!(step, Step::Preview | Step::Results);
+        let (index, group) = match &entry {
+            DisplayEntry::Photo(i) => (Some(*i), None),
+            DisplayEntry::BurstCard {
+                rep_index,
+                group_id,
+                member_indices,
+            } => (Some(*rep_index), Some((group_id, member_indices))),
+            DisplayEntry::BurstHeader {
+                group_id,
+                member_indices,
+            } => (None, Some((group_id, member_indices))),
+            DisplayEntry::Section { .. } => (None, None),
+        };
+        let photo = index.and_then(|i| app.queue.borrow().get(i).cloned());
+        let checked = index.is_some_and(|i| app.queue.borrow().is_checked(i));
+        let focused = index.is_some() && index == app.w.queue.focused_index.get();
+        let status = photo
+            .as_ref()
+            .filter(|_| reviews)
+            .map(|item| review_text(app, item));
+        let states = photo
+            .as_ref()
+            .map(|item| app.with_plan(|p| (p.category(&item.id), p.display_state(&item.id))));
+        let cover_available = photo
+            .as_ref()
+            .is_some_and(|item| app.has_cover_candidates_for(item));
+        let cover_route = app.settings.borrow().direction
+            == crate::model::settings::Direction::ToApple
+            && app.settings.borrow().export_mode != ExportMode::AuxiliaryOnly;
+        let burst_selection = group.map(|(id, members)| {
+            let count = app
+                .groups
+                .borrow()
+                .iter()
+                .find(|g| g.id == *id)
+                .map_or(members.len(), |g| g.members.len());
+            let selected = app.with_plan(|p| p.burst(id).map_or(0, |b| b.selected_count));
+            (
+                selected,
+                count,
+                app.expanded_burst_groups.borrow().contains(id),
+            )
+        });
+        let group_review = group
+            .filter(|_| reviews)
+            .map(|(_, members)| group_review_text(app, members));
+        CellVisual {
+            entry,
+            photo,
+            step,
+            busy: app.busy(),
+            focused,
+            checked,
+            status,
+            states,
+            cover_available,
+            cover_route,
+            burst_selection,
+            group_review,
+        }
+    }
+
     fn show(&self, app: &Shared, entry: Option<DisplayEntry>, grid: bool) {
-        self.updating.set(true);
         *self.entry.borrow_mut() = entry.clone();
+        if entry.is_some() && !self.root.is_mapped() {
+            return;
+        }
+        let visual = entry.clone().map(|entry| self.visual(app, entry));
+        if visual.is_some() && *self.visual.borrow() == visual {
+            return;
+        }
+        *self.visual.borrow_mut() = visual;
+        self.updating.set(true);
+        if !matches!(
+            entry,
+            Some(DisplayEntry::Photo(_) | DisplayEntry::BurstCard { .. })
+        ) {
+            self.listener.borrow_mut().take();
+            self.picture.set_paintable(None::<&gdk::Paintable>);
+        }
         match entry {
             Some(DisplayEntry::Photo(index)) => {
                 if let Some(item) = app.queue.borrow().get(index).cloned() {
@@ -2005,9 +2065,25 @@ impl Cell_ {
             }) => {
                 self.show_burst_header(app, &group_id, &member_indices);
             }
-            None => {
-                self.picture.set_paintable(None::<&gdk::Paintable>);
+            Some(DisplayEntry::Section {
+                bucket,
+                title,
+                count,
+            }) => {
+                self.frame.set_visible(false);
+                self.expand_btn.set_visible(false);
+                self.cover.set_visible(false);
+                self.check.set_visible(false);
+                self.status_icon.set_visible(true);
+                self.status_icon
+                    .set_icon_name(Some(status_icon(None, Some(bucket))));
+                self.root.remove_css_class("photo-selected");
+                self.root.remove_css_class("photo-focused");
+                self.name.set_label(&title);
+                self.caption.set_label(&count.to_string());
+                self.caption.remove_css_class("error");
             }
+            None => {}
         }
         self.updating.set(false);
     }
@@ -2022,6 +2098,7 @@ fn item_factory(app: &Shared, grid: bool) -> gtk::SignalListItemFactory {
         };
         let cell = Cell_::new(grid);
         list_item.set_child(Some(&cell.root));
+        a.w.queue.cells.borrow_mut().push(Rc::downgrade(&cell));
 
         let app = a.clone();
         let c = Rc::downgrade(&cell);
@@ -2064,7 +2141,7 @@ fn item_factory(app: &Shared, grid: bool) -> gtk::SignalListItemFactory {
                         super::sync(&app);
                     }
                 }
-                None => {}
+                Some(DisplayEntry::Section { .. }) | None => {}
             }
         });
 
@@ -2119,7 +2196,7 @@ fn item_factory(app: &Shared, grid: bool) -> gtk::SignalListItemFactory {
                 Some(DisplayEntry::BurstHeader { member_indices, .. }) => {
                     member_indices.first().copied()
                 }
-                None => None,
+                Some(DisplayEntry::Section { .. }) | None => None,
             };
             if let Some(idx) = index {
                 if let Some(it) = app.queue.borrow().get(idx).cloned() {
@@ -2139,24 +2216,30 @@ fn item_factory(app: &Shared, grid: bool) -> gtk::SignalListItemFactory {
             }
         });
 
-        let c = Rc::downgrade(&cell);
-        let listener: Rc<ThumbCallback> = Rc::new(move |path, sig, tex| {
-            if let Some(cell) = c.upgrade() {
-                let ps = cell.path_sig.borrow();
-                if ps.0 == path && ps.1 == sig {
-                    cell.picture.set_paintable(Some(tex));
-                }
+        let app = a.clone();
+        let weak = Rc::downgrade(&cell);
+        cell.root.connect_map(move |_| {
+            if let Some(cell) = weak.upgrade() {
+                let entry = cell.entry.borrow().clone();
+                cell.show(&app, entry, grid);
             }
         });
-        a.thumbs.listen(&listener);
-
+        let weak = Rc::downgrade(&cell);
+        cell.root.connect_unmap(move |_| {
+            if let Some(cell) = weak.upgrade() {
+                cell.listener.borrow_mut().take();
+                cell.visual.borrow_mut().take();
+            }
+        });
         let app = a.clone();
         list_item.connect_item_notify(move |li| {
-            let _keep = &listener;
             let entry = li
                 .item()
                 .and_downcast::<glib::BoxedAnyObject>()
                 .map(|o| o.borrow::<DisplayEntry>().clone());
+            let selectable = !matches!(entry, Some(DisplayEntry::Section { .. }));
+            li.set_selectable(selectable);
+            li.set_activatable(selectable);
             cell.show(&app, entry, grid);
         });
     });

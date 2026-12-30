@@ -122,7 +122,7 @@ impl Feature {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct BurstFacts {
     /// Original frame index within the group.
     pub index: Option<u64>,
@@ -134,7 +134,7 @@ pub struct BurstFacts {
 
 pub const MANUAL_COVER_LABEL: &str = "未确定（需选帧）";
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PhotoItem {
     /// The full scan row (passed back to the core unchanged).
     pub row: Value,

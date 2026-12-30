@@ -12,6 +12,7 @@ mod flow;
 mod inspector;
 mod motion_preview;
 mod queue;
+mod queue_delta;
 mod report;
 mod run;
 mod sources;
