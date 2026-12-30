@@ -123,6 +123,8 @@ final class MotionPreviewSession {
     private let candidateSession: CoverCandidateSession?
     private let generator: AVAssetImageGenerator
     private let temporaryFolder: URL?
+    private var versions: [URL: SourceVersion] = [:]
+    private var token: StopToken?
 
     private init(composition: AVComposition, duration: Double, cover: Double?, issue: String?,
                  frames: [Double], temporaryFolder: URL?, candidates: [PreviewCoverCandidate],
@@ -144,27 +146,24 @@ final class MotionPreviewSession {
     static func prepare(source: URL, direction: String, timeDomain: String = "auto",
                         token: StopToken) throws -> MotionPreviewSession {
         try check(token)
+        let sourceVersion = SourceVersion.read(source)
         var folder: URL?
         var ownsFolder = true
         defer { if ownsFolder, let folder = folder { try? FileManager.default.removeItem(at: folder) } }
-        let movie: URL
-        if direction == "to-android" {
-            let pair = try AndroidExport.pair(source, domain: timeDomain)
-            movie = pair.movie
-        } else {
-            try check(token)
+        var request: [String:Any] = ["mode":"prepare-motion-preview","input":source.path,
+                                     "direction":direction,"time_domain":timeDomain]
+        if direction != "to-android" {
             let cache = FileManager.default.temporaryDirectory.appendingPathComponent("MomentStays-preview-" + UUID().uuidString)
             try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: false)
-            folder = cache; movie = cache.appendingPathComponent("source.mp4")
-            if direction == "to-apple" {
-                _ = try RustCore.engine(["mode":"extract-to-apple","input":source.path,"output":movie.path],token:token)
-            } else {
-                let photo = try PhotoFormat.parse(Array(Data(contentsOf:source)))
-                try Data(photo.video).write(to:movie,options:.atomic)
-            }
+            folder = cache
+            request["output"] = cache.appendingPathComponent("source.mp4").path
         }
+        let resolved = try RustCore.engine(request, token: token)
         try check(token)
-        let tracks = try RustCore.trackInfo(movie, token: token)
+        guard let path = resolved["movie"] as? String else { throw Failure("没有可预览的视频轨") }
+        let movie = URL(fileURLWithPath:path)
+        let movieVersion = SourceVersion.read(movie)
+        let tracks = try RustCore.decodeTracks(resolved)
         guard let videoInfo = tracks.first(where: { $0.handler == "vide" }) else { throw Failure("没有可预览的视频轨") }
         let asset = AVURLAsset(url: movie)
         guard let track = asset.tracks(withMediaType: .video).first else { throw Failure("没有可预览的视频轨") }
@@ -200,7 +199,6 @@ final class MotionPreviewSession {
         guard !frames.isEmpty else { throw Failure("视频没有可预览的画面") }
         var cover: Double?, issue: String?
         var candidateSession: CoverCandidateSession?, choices: [PreviewCoverCandidate] = [], candidateIssue: String?
-        let resolved = try RustCore.engine(["mode":"preview-cover","input":source.path,"direction":direction,"time_domain":timeDomain],token:token)
         if let value = resolved["cover"] as? [String:Any] {
             issue = value["issue"] as? String
             if let us = value["presented_us"] as? Double { cover = max(0,us / 1e6 - seconds(range.start)) }
@@ -214,23 +212,31 @@ final class MotionPreviewSession {
             }
         }
         if !choices.isEmpty, let folder = folder {
-            candidateSession = try CoverCandidateSession.prepare(video:Array(Data(contentsOf:movie)),folder:folder)
+            candidateSession = CoverCandidateSession.preview(source:movie,folder:folder,value:resolved)
         }
         try check(token)
         let session = MotionPreviewSession(composition: composition, duration: duration, cover: cover,
             issue: issue, frames: frames, temporaryFolder: folder,candidates:choices,
             candidateSession:candidateSession,candidateIssue:candidateIssue)
+        guard SourceVersion.read(source) == sourceVersion, SourceVersion.read(movie) == movieVersion else {
+            throw Failure("来源发生变化，请重新扫描")
+        }
+        session.versions[source] = sourceVersion
+        session.versions[movie] = movieVersion
+        session.token = token
         ownsFolder = false
         return session
     }
 
     func candidateFrame(_ index: Int) throws -> CGImage {
+        try validateSource()
         guard let session = candidateSession else { throw Failure("原片没有辅助高清候选") }
         return try session.image(index,maximumSize:640)
     }
 
     // Snap to a real source sample, including the last frame when the pointer reaches 100%.
     func frame(at fraction: Double) throws -> (image: CGImage, time: Double) {
+        try validateSource()
         let time = frameTimes[Self.frameIndex(fraction: fraction, duration: duration, times: frameTimes)]
         var actual = CMTime.invalid
         let image = try generator.copyCGImage(at: CMTime(seconds: time, preferredTimescale: 1_000_000), actualTime: &actual)
@@ -246,6 +252,13 @@ final class MotionPreviewSession {
             if times[middle] <= target { lower = middle + 1 } else { upper = middle }
         }
         return max(0, lower - 1)
+    }
+
+    private func validateSource() throws {
+        if let token = token { try Self.check(token) }
+        guard versions.allSatisfy({ SourceVersion.read($0.key) == $0.value }) else {
+            throw Failure("来源发生变化，请重新扫描")
+        }
     }
 
     private static func check(_ token: StopToken) throws {

@@ -66,7 +66,14 @@ fn presented_us(
 }
 
 fn parse_candidates(video: &[u8], decode: &[u8]) -> Result<Option<Vec<Candidate>>> {
-    let parsed = Movie::parse(decode)?;
+    candidates_from_movie(video, decode, &Movie::parse(decode)?)
+}
+
+fn candidates_from_movie(
+    video: &[u8],
+    decode: &[u8],
+    parsed: &Movie,
+) -> Result<Option<Vec<Candidate>>> {
     let videos: Vec<&mp4::Track> = parsed
         .tracks
         .iter()
@@ -145,16 +152,41 @@ pub fn has_candidates(video: &[u8]) -> bool {
     matches!(parse_candidates(video, decode), Ok(Some(list)) if !list.is_empty())
 }
 
+/// Inspect candidates without creating a decode copy on disk.
+pub(crate) fn inspect(video: &[u8], parsed: &Movie) -> Result<Option<Vec<Candidate>>> {
+    if let Some((repaired, _)) = movie::repair_auxiliary_duration(video)? {
+        // The repair changes sample timing, so only this special case
+        // needs a second movie structure.
+        parse_candidates(video, &repaired)
+    } else {
+        candidates_from_movie(video, video, parsed)
+    }
+}
+
 /// Swift `CoverCandidateSession.prepare`: None when the video has no
 /// secondary track.
 pub fn prepare(video: &[u8], folder: &Path) -> Result<Option<Session>> {
+    prepare_with_source(video, folder, None)
+}
+
+pub(crate) fn prepare_with_source(
+    video: &[u8],
+    folder: &Path,
+    source: Option<&Path>,
+) -> Result<Option<Session>> {
     let repaired = movie::repair_auxiliary_duration(video)?;
     let decode: &[u8] = repaired.as_ref().map_or(video, |r| &r.0);
     let Some(candidates) = parse_candidates(video, decode)? else {
         return Ok(None);
     };
-    let path = folder.join("candidate-source.mp4");
-    write(&path, decode)?;
+    let path = match (source, repaired.as_ref()) {
+        (Some(source), None) => source.to_path_buf(),
+        _ => {
+            let path = folder.join("candidate-source.mp4");
+            write(&path, decode)?;
+            path
+        }
+    };
     Ok(Some(Session {
         candidates,
         duration_repair: repaired.map(|r| r.1),

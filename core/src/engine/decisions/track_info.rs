@@ -132,7 +132,10 @@ pub fn present(t: i64, edits: Option<&[(i64, i64)]>, track_ts: u32, movie_ts: u3
 }
 
 pub fn track_info(d: &[u8]) -> Result<Vec<TrackInfo>> {
-    let movie = Movie::parse(d)?;
+    from_movie(d, &Movie::parse(d)?)
+}
+
+pub(crate) fn from_movie(d: &[u8], movie: &Movie) -> Result<Vec<TrackInfo>> {
     let mut out = Vec::new();
     for t in &movie.tracks {
         let edits = mp4::edit_list(d, &t.trak)?;

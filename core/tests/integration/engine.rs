@@ -394,6 +394,18 @@ fn ui_helper_modes_cover_preview_pairing_and_import_guard() {
     let v = call(json!({"mode": "preview-cover", "input": src.0.join("samsung.jpg")})).unwrap();
     assert_eq!(v["cover"]["frame"], 1);
     assert_eq!(v["frames"], 5);
+    let output = out.0.join("preview.mp4");
+    let prepared = call(
+        json!({"mode":"prepare-motion-preview","input":src.0.join("samsung.jpg"),"output":output}),
+    )
+    .unwrap();
+    assert_eq!(prepared["cover"], v["cover"]);
+    assert_eq!(
+        prepared["tracks"],
+        call(json!({"mode":"track-info","input":output})).unwrap()["tracks"]
+    );
+    std::fs::remove_file(output).unwrap();
+
     assert!(call(json!({"mode": "still-check", "input": src.0.join("google.jpg")})).is_err());
     run(
         std::slice::from_ref(&src.0),

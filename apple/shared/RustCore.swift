@@ -304,7 +304,10 @@ extension RustCore {
     }
 
     static func trackInfo(_ url: URL, token: StopToken? = nil) throws -> [TrackInfo] {
-        let v = try engine(["mode": "track-info", "input": url.path], token: token)
+        try decodeTracks(engine(["mode": "track-info", "input": url.path], token: token))
+    }
+
+    static func decodeTracks(_ v: [String:Any]) throws -> [TrackInfo] {
         guard let tracks = v["tracks"] as? [[String: Any]] else {
             throw Failure("Rust engine: invalid track info")
         }

@@ -450,7 +450,10 @@ fn respond(
         "candidates-video" => {
             let folder = path(req, "output")?;
             std::fs::create_dir_all(&folder).map_err(|e| crate::engine::io_error(&folder, e))?;
-            let session = candidates::prepare(&read(&first()?)?, &folder)?;
+            let input = first()?;
+            let video = crate::engine::read_mapped(&input)?;
+            let reuse = (req["reuse_input"] == true).then_some(input.as_path());
+            let session = candidates::prepare_with_source(&video, &folder, reuse)?;
             let list: Vec<Value> = session
                 .as_ref()
                 .map(|s| s.candidates.iter().map(|c| c.json()).collect())
@@ -578,7 +581,7 @@ fn respond(
             write(&path(req, "output")?, photo.video(&data))?;
             Ok(json!({"format":photo.format}))
         }
-        "preview-cover" => preview_cover(req, &first()?),
+        "preview-cover" | "prepare-motion-preview" => preview_cover(req, &first()?, token),
         "fixture" => needs_native("生成测试素材（H.264 编码）"),
         _ => Err(Error::new("Unknown mode")),
     }
@@ -589,7 +592,7 @@ fn respond(
 /// track and, for Motion Photos with a secondary track, each
 /// high-resolution candidate. Times are microseconds on the movie
 /// (presentation) timeline; a cover that cannot be placed gives `issue`.
-fn preview_cover(req: &Value, source: &Path) -> Result<Value> {
+fn preview_cover(req: &Value, source: &Path, token: &StopToken) -> Result<Value> {
     use crate::live::{resolve_cover_in, TimeDomain};
     use crate::model::Cover;
     use crate::mp4::Movie;
@@ -599,32 +602,57 @@ fn preview_cover(req: &Value, source: &Path) -> Result<Value> {
         _ => TimeDomain::Auto,
     };
     let direction = req["direction"].as_str().unwrap_or("to-apple");
-    let (video, cover, movie_path): (Vec<u8>, Option<Cover>, Option<PathBuf>) =
-        if direction == "to-android" {
-            let p = crate::engine::live::pairing::pair(
-                source,
-                req["time_domain"].as_str().unwrap_or("auto"),
-            )?;
-            (
-                read(&p.movie)?,
-                Some(Cover::Frame(p.frame as i64)),
-                Some(p.movie),
-            )
+    let prepare = req["mode"] == "prepare-motion-preview";
+    let check = || {
+        if token.is_cancelled() {
+            Err(Error::new("已停止"))
         } else {
-            let data = read(source)?;
-            let photo = if direction == "to-apple" {
-                crate::engine::manual::parse(&data)?
-            } else {
-                format::parse(&data)?
-            };
-            let cover = match (photo.cover_frame, photo.timestamp) {
-                (Some(f), _) => Some(Cover::Frame(f)),
-                (None, Some(t)) => Some(Cover::Time(t)),
-                _ => None,
-            };
-            (photo.video(&data).to_vec(), cover, None)
+            Ok(())
+        }
+    };
+    check()?;
+    let source_version = crate::engine::identity::SourceVersion::read(source);
+    let still = crate::engine::read_mapped(source)?;
+    let pair = if direction == "to-android" {
+        use crate::engine::live::pairing::{pair_media_with_movie, PairIndex};
+        Some(pair_media_with_movie(
+            source,
+            &still,
+            req["time_domain"].as_str().unwrap_or("auto"),
+            &PairIndex::default(),
+            token,
+        )?)
+    } else {
+        None
+    };
+    let (video, cover, parsed) = if let Some((pair, input, _, parsed)) = &pair {
+        (
+            &input[..],
+            Some(Cover::Frame(pair.frame as i64)),
+            Some(parsed),
+        )
+    } else {
+        let photo = if direction == "to-apple" {
+            crate::engine::manual::parse(&still)?
+        } else {
+            format::parse(&still)?
         };
-    let movie = Movie::parse(&video)?;
+        let cover = match (photo.cover_frame, photo.timestamp) {
+            (Some(f), _) => Some(Cover::Frame(f)),
+            (None, Some(t)) => Some(Cover::Time(t)),
+            _ => None,
+        };
+        (photo.video(&still), cover, None)
+    };
+    check()?;
+    let embedded;
+    let movie = match parsed {
+        Some(parsed) => parsed,
+        None => {
+            embedded = Movie::parse(video)?;
+            &embedded
+        }
+    };
     let track = movie
         .video(0)
         .map_err(|_| Error::new("没有可预览的视频轨"))?;
@@ -633,7 +661,7 @@ fn preview_cover(req: &Value, source: &Path) -> Result<Value> {
         return Err(Error::new("视频没有可预览的画面"));
     }
     let place = |c: Cover, d: TimeDomain| -> Value {
-        match resolve_cover_in(&video, &movie, c, d, 0) {
+        match resolve_cover_in(video, movie, c, d, 0) {
             Ok(m) => {
                 json!({"frame": m.frame, "presented_us": m.marker_us, "media_us": m.frame_time_us})
             }
@@ -647,8 +675,17 @@ fn preview_cover(req: &Value, source: &Path) -> Result<Value> {
         }
     };
     let mut result = json!({"frames": frames, "cover": cover_json});
-    if let Some(m) = movie_path {
-        result["movie"] = json!(m.to_string_lossy());
+    if let Some((pair, _, _, _)) = &pair {
+        result["movie"] = json!(pair.movie.to_string_lossy());
+    } else if prepare {
+        let output = path(req, "output")?;
+        check()?;
+        write(&output, video)?;
+        result["movie"] = json!(output.to_string_lossy());
+    }
+    if prepare {
+        use crate::engine::decisions::track_info;
+        result["tracks"] = json!(track_info::json(&track_info::from_movie(video, movie)?));
     }
     if direction != "to-android"
         && movie
@@ -658,16 +695,15 @@ fn preview_cover(req: &Value, source: &Path) -> Result<Value> {
             .count()
             > 1
     {
-        let work = crate::engine::batch::WorkDir::new()?;
-        match candidates::prepare(&video, work.path()) {
-            Ok(Some(s)) => {
-                let list: Vec<Value> = s
-                    .candidates
+        match candidates::inspect(video, movie) {
+            Ok(Some(items)) => {
+                let list: Vec<Value> = items
                     .iter()
                     .map(|c| {
                         let mut v = place(Cover::Time(c.timestamp_us), TimeDomain::Presentation);
                         v["index"] = json!(c.index);
                         v["timestamp_us"] = json!(c.timestamp_us);
+                        v["time_source"] = json!(c.time_source);
                         v
                     })
                     .collect();
@@ -676,6 +712,15 @@ fn preview_cover(req: &Value, source: &Path) -> Result<Value> {
             Ok(None) => {}
             Err(e) => result["candidate_issue"] = json!(e.0),
         }
+    }
+    check()?;
+    if prepare
+        && (crate::engine::identity::SourceVersion::read(source) != source_version
+            || pair.as_ref().is_some_and(|(pair, _, version, _)| {
+                crate::engine::identity::SourceVersion::read(&pair.movie) != *version
+            }))
+    {
+        return Err(Error::new("所选来源发生变化，请重新扫描并确认选择"));
     }
     Ok(result)
 }

@@ -424,8 +424,9 @@ final class CoverCandidateSession {
     let candidates: [CoverCandidate]
     private let source: URL
     private let folder: URL
-    private init(source: URL, folder: URL, value: [String:Any]) {
-        self.source = source; self.folder = folder
+    private let reuseInput: Bool
+    private init(source: URL, folder: URL, value: [String:Any], reuseInput: Bool = false) {
+        self.source = source; self.folder = folder; self.reuseInput = reuseInput
         candidates = (value["candidates"] as? [[String:Any]] ?? []).compactMap { v in
             guard let i = v["index"] as? Int, let us = v["timestamp_us"] as? Int, let ts = v["time_source"] as? String else { return nil }
             return CoverCandidate(index:i,timestampUs:us,timeSource:ts)
@@ -438,6 +439,9 @@ final class CoverCandidateSession {
         guard value["present"] as? Bool == true else { return nil }
         return CoverCandidateSession(source:source,folder:folder,value:value)
     }
+    static func preview(source: URL, folder: URL, value: [String:Any]) -> CoverCandidateSession {
+        CoverCandidateSession(source:source,folder:folder,value:value,reuseInput:true)
+    }
     func candidate(_ index: Int) throws -> CoverCandidate {
         guard let value = candidates.first(where: { $0.index == index }) else { throw Failure("所选高清候选不存在；请重新选择封面") }
         return value
@@ -447,7 +451,7 @@ final class CoverCandidateSession {
     func writeJPEG(_ index: Int, to url: URL) throws -> [String:Any] {
         lock.lock(); defer { lock.unlock() }
         _ = try candidate(index)
-        let value = try RustCore.engine(["mode":"candidates-video","input":source.path,"output":folder.path,"index":index])
+        let value = try RustCore.engine(["mode":"candidates-video","input":source.path,"output":folder.path,"index":index,"reuse_input":reuseInput])
         let encoded = folder.appendingPathComponent("candidate.jpg")
         if encoded.standardizedFileURL != url.standardizedFileURL { try Data(contentsOf:encoded).write(to:url,options:.atomic) }
         guard let result = value["image"] as? [String:Any] else { throw Failure("Rust engine: candidate image missing") }

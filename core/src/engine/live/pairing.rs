@@ -135,6 +135,17 @@ pub(crate) fn pair_media(
     index: &PairIndex,
     token: &StopToken,
 ) -> Result<(Pair, InputBytes, Option<SourceVersion>)> {
+    pair_media_with_movie(still_path, still, domain, index, token)
+        .map(|(pair, data, version, _)| (pair, data, version))
+}
+
+pub(crate) fn pair_media_with_movie(
+    still_path: &Path,
+    still: &[u8],
+    domain: &str,
+    index: &PairIndex,
+    token: &StopToken,
+) -> Result<(Pair, InputBytes, Option<SourceVersion>, Movie)> {
     if token.is_cancelled() {
         return failure("已停止配对");
     }
@@ -206,7 +217,7 @@ pub(crate) fn pair_media(
         cover_seconds: pts as f64 / ts,
         frame: cover.frame,
     };
-    Ok((pair, mov, *version))
+    Ok((pair, mov, *version, parsed))
 }
 
 #[derive(Default)]

@@ -101,6 +101,16 @@ struct MotionPreviewTests {
         check(session?.duration != nil, "owned preview cache created")
         let created = try cacheFolders().subtracting(before)
         check(created.count == 1, "one private cache per motion-photo session")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(created.first!)
+        let copies = try FileManager.default.contentsOfDirectory(atPath:folder.path).filter { $0.hasSuffix(".mp4") }
+        check(copies == ["source.mp4"], "timeline owns just one embedded video")
+        try Data([1, 2, 3]).write(to:regularSource!, options:.atomic)
+        do {
+            _ = try session!.frame(at:0)
+            check(false, "a changed original invalidates a previously prepared preview")
+        } catch {
+            check(true, "changed original invalidated the preview")
+        }
         session = nil
         let remaining = try cacheFolders().intersection(created)
         check(remaining.isEmpty, "preview cache cleaned when session released")
