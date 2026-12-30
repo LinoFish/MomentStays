@@ -2,7 +2,7 @@ import AppKit
 import Photos
 
 // macOS 12 picker. Original bytes are read only on user action; cloud downloads opt in.
-final class PhotosLibraryPicker: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSCollectionViewDataSource, NSCollectionViewDelegateFlowLayout {
+final class PhotosLibraryPicker: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSCollectionViewDataSource, NSCollectionViewDelegateFlowLayout, NSCollectionViewPrefetching {
     private var sheet: NSWindow!
     private let table = NSTableView()
     private let listScroll = NSScrollView()
@@ -12,7 +12,7 @@ final class PhotosLibraryPicker: NSObject, NSTableViewDataSource, NSTableViewDel
     private var selectedIndexes = IndexSet()
     private var syncingSelection = false
     private var thumbnailMode: Bool { viewMode.selectedSegment == 0 }
-    private var assetCount: Int { previewCount ?? assets?.count ?? 0 }
+    private var assetCount: Int { previewCount ?? assets.count }
     private let message = NSTextField(wrappingLabelWithString: AppText.text("选择相册和照片，原片保持不变。"))
     private let libraryInfo = NSTextField(wrappingLabelWithString: AppText.text(""))
     private let importButton = NSButton(title: AppText.text("读取所选"), target: nil, action: nil)
@@ -23,8 +23,18 @@ final class PhotosLibraryPicker: NSObject, NSTableViewDataSource, NSTableViewDel
     private let network = NSButton(checkboxWithTitle: AppText.text("允许下载 iCloud 原件"), target: nil, action: nil)
     private let monitor = NSButton(checkboxWithTitle: AppText.text("自动转换新增或编辑照片（运行期间）"), target: nil, action: nil)
     private var albums: [PHAssetCollection] = []
-    private var assets: PHFetchResult<PHAsset>!
+    private var assets: [PHAsset] = []
+    private var scopeWork: Operation?
+    private let scopeQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 1; queue.qualityOfService = .userInitiated
+        return queue
+    }()
     private let images = PHCachingImageManager()
+    private let names = LibraryPhotoNames()
+    private var prefetched: [IndexPath: PHAsset] = [:]
+    private static let thumbSize = NSSize(width:320,height:240)
+    private let gridOptions = libraryThumbnailOptions()
     private let readProgress = NSProgressIndicator()
     private let photoBrowser = NSView()
     private let emptyMessage = NSTextField(wrappingLabelWithString:AppText.text("此相册没有可读取的照片\n试试其他相册或转换方向"))
@@ -126,7 +136,7 @@ final class PhotosLibraryPicker: NSObject, NSTableViewDataSource, NSTableViewDel
         collection.autoresizingMask = [.width]
         collection.collectionViewLayout = flow
         collection.isSelectable = true; collection.allowsMultipleSelection = true
-        collection.dataSource = self; collection.delegate = self
+        collection.dataSource = self; collection.delegate = self; collection.prefetchDataSource = self
         collection.backgroundColors = [.controlBackgroundColor]
         collection.setAccessibilityLabel(AppText.text("图库缩略图，可按住 Command 多选"))
         collection.register(LibraryThumbnailItem.self,forItemWithIdentifier:NSUserInterfaceItemIdentifier("thumbnail"))
@@ -210,6 +220,7 @@ final class PhotosLibraryPicker: NSObject, NSTableViewDataSource, NSTableViewDel
     }
     @objc private func changeScope() {
         guard !importing else { return }
+        stopPrefetching()
         setSelection([])
         if let count = previewCount {
             reloadBrowsers(); allButton.isEnabled = count > 0
@@ -219,41 +230,78 @@ final class PhotosLibraryPicker: NSObject, NSTableViewDataSource, NSTableViewDel
         }
         selectedScope.albumID = albumPopup.indexOfSelectedItem > 0 ? albums[albumPopup.indexOfSelectedItem - 1].localIdentifier : nil
         selectedScope.version = versionPopup.indexOfSelectedItem == 1 ? .edited : .original
-        assets = PhotoLibraryService.fetch(selectedScope); reloadBrowsers()
-        scrollToFirstPhoto()
-        allButton.isEnabled = assets.count > 0
-        var allImagesScope = selectedScope; allImagesScope.albumID = nil; allImagesScope.direction = .toApple
-        let imageCount = selectedScope.albumID == nil && direction == .toApple ? assets.count : PhotoLibraryService.fetch(allImagesScope).count
-        let permission = PHPhotoLibrary.authorizationStatus(for: .readWrite) == .limited ? "部分访问" : "完全访问"
-        updateSummary(imageCount:imageCount,count:assets.count,permission:permission)
-    }
-    func numberOfRows(in tableView: NSTableView) -> Int { previewCount ?? assets?.count ?? 0 }
-    func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
-        guard let column = column else { return nil }
-        if let count = previewCount {
-            guard row < count else { return nil }
-            if column.identifier.rawValue == "image" {
-                let view = NSImageView(); view.image = NSImage(systemSymbolName:"photo",accessibilityDescription:nil)
-                return view
+        scopeWork?.cancel()
+        assets.removeAll(); reloadBrowsers()
+        allButton.isEnabled = false
+        emptyMessage.isHidden = true
+        libraryInfo.stringValue = ""
+        let scope = selectedScope
+        let work = BlockOperation()
+        work.addExecutionBlock { [weak self, weak work] in
+            guard work?.isCancelled == false else { return }
+            let fetched = PhotoLibraryService.fetch(scope)
+            var rows: [PHAsset] = []
+            rows.reserveCapacity(fetched.count)
+            fetched.enumerateObjects { asset, _, stop in
+                if work?.isCancelled != false { stop.pointee = true; return }
+                rows.append(asset)
             }
-            let field = NSTextField(labelWithString:"图库照片_\(row + 1).heic\n2026年10月27日 · 4032 × 3024")
-            field.font = .systemFont(ofSize:12); field.maximumNumberOfLines = 2
-            return field
+            guard work?.isCancelled == false else { return }
+            var allImages = scope; allImages.albumID = nil; allImages.direction = .toApple
+            let imageCount = scope.albumID == nil && scope.direction == .toApple ? rows.count : PhotoLibraryService.fetch(allImages).count
+            let permission = PHPhotoLibrary.authorizationStatus(for:.readWrite) == .limited ? "部分访问" : "完全访问"
+            DispatchQueue.main.async { [weak self, weak work] in
+                guard let self = self, let work = work, self.scopeWork === work, !work.isCancelled, !self.finished else { return }
+                self.assets = rows; self.reloadBrowsers()
+                self.scrollToFirstPhoto()
+                self.allButton.isEnabled = !rows.isEmpty
+                self.updateSummary(imageCount:imageCount,count:rows.count,permission:permission)
+            }
         }
-        guard row < assets.count else { return nil }; let asset = assets.object(at:row)
-        if column.identifier.rawValue == "image" {
-            let view = NSImageView(); view.imageScaling = .scaleProportionallyUpOrDown
-            let options = PHImageRequestOptions(); options.isNetworkAccessAllowed = false
-            images.requestImage(for: asset, targetSize: NSSize(width: 88, height: 88), contentMode: .aspectFit, options: options) { [weak view] image, _ in DispatchQueue.main.async { view?.image = image } }
-            return view
-        }
-        let resources = PHAssetResource.assetResources(for: asset)
-        let name = resources.first(where: { $0.type == .photo })?.originalFilename ?? AppText.text("照片")
-        let date = asset.creationDate.map { DateFormatter.localizedString(from: $0, dateStyle: .medium, timeStyle: .short) } ?? AppText.text("未知时间")
-        let field = NSTextField(labelWithString: name + "\n" + date + " · \(asset.pixelWidth) × \(asset.pixelHeight)")
-        field.maximumNumberOfLines = 2; field.font = .systemFont(ofSize: 12); field.lineBreakMode = .byTruncatingMiddle; field.toolTip = field.stringValue
-        return field
+        scopeWork = work
+        scopeQueue.addOperation(work)
     }
+    func numberOfRows(in tableView: NSTableView) -> Int { previewCount ?? assets.count }
+    func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
+        guard let column = column, row < assetCount else { return nil }
+        let cell = tableView.makeView(withIdentifier:column.identifier,owner:nil) as? LibraryListCell
+            ?? LibraryListCell(identifier:column.identifier, thumbnail:column.identifier.rawValue == "image")
+        cell.stop()
+        if previewCount != nil {
+            cell.label.stringValue = "图库照片_\(row + 1).heic\n2026年10月27日 · 4032 × 3024"
+        } else {
+            if !thumbnailMode { cell.configure(assets[row], manager:images, names:names) }
+        }
+        return cell
+    }
+
+    func tableView(_ tableView: NSTableView, didRemove rowView: NSTableRowView, forRow row: Int) {
+        for column in 0..<rowView.numberOfColumns { (rowView.view(atColumn:column) as? LibraryListCell)?.stop() }
+    }
+
+    private func stopPrefetching() {
+        images.stopCachingImagesForAllAssets()
+        prefetched.removeAll()
+    }
+
+    func collectionView(_ collectionView: NSCollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
+        guard previewCount == nil, thumbnailMode, !finished else { return }
+        let next = indexPaths.prefix(max(0, 48 - prefetched.count))
+        let additions = next.filter { $0.item < assetCount && prefetched[$0] == nil }
+        for path in additions { prefetched[path] = assets[path.item] }
+        images.startCachingImages(for:additions.compactMap { prefetched[$0] },
+            targetSize:Self.thumbSize,contentMode:.aspectFit,options:gridOptions)
+    }
+
+    func collectionView(_ collectionView: NSCollectionView, cancelPrefetchingForItemsAt indexPaths: [IndexPath]) {
+        let removed = indexPaths.compactMap { prefetched.removeValue(forKey:$0) }
+        images.stopCachingImages(for:removed,targetSize:Self.thumbSize,contentMode:.aspectFit,options:gridOptions)
+    }
+
+    func collectionView(_ collectionView: NSCollectionView, didEndDisplaying item: NSCollectionViewItem, forRepresentedObjectAt indexPath: IndexPath) {
+        (item as? LibraryThumbnailItem)?.reset()
+    }
+
     private func reloadBrowsers() {
         syncingSelection = true
         table.reloadData(); collection.reloadData()
@@ -267,7 +315,10 @@ final class PhotosLibraryPicker: NSObject, NSTableViewDataSource, NSTableViewDel
     }
     @objc private func changeViewMode() {
         guard !importing else { return }
+        stopPrefetching()
+        if !thumbnailMode { collection.visibleItems().forEach { ($0 as? LibraryThumbnailItem)?.reset() } }
         listScroll.isHidden = thumbnailMode; gridScroll.isHidden = !thumbnailMode
+        reloadBrowsers()
         sheet.contentView?.layoutSubtreeIfNeeded()
         collection.collectionViewLayout?.invalidateLayout()
         setSelection(selectedIndexes)
@@ -312,8 +363,9 @@ final class PhotosLibraryPicker: NSObject, NSTableViewDataSource, NSTableViewDel
         let item = collectionView.makeItem(withIdentifier:NSUserInterfaceItemIdentifier("thumbnail"),for:indexPath) as! LibraryThumbnailItem
         if previewCount != nil {
             item.configurePreview(indexPath.item)
-        } else {
-            item.configure(assets.object(at:indexPath.item),manager:images)
+        } else if thumbnailMode, assets.indices.contains(indexPath.item) {
+            item.configure(assets[indexPath.item],manager:images,names:names,options:gridOptions,size:Self.thumbSize)
+            self.collectionView(collection, cancelPrefetchingForItemsAt:[indexPath])
         }
         return item
     }
@@ -325,6 +377,17 @@ final class PhotosLibraryPicker: NSObject, NSTableViewDataSource, NSTableViewDel
     }
     private func finish(_ urls: [URL], _ error: Error?) {
         guard !finished else { return }; finished = true
+        scopeWork?.cancel(); scopeWork = nil
+        stopPrefetching()
+        collection.visibleItems().forEach { ($0 as? LibraryThumbnailItem)?.reset() }
+        let rows = table.rows(in:table.visibleRect)
+        if rows.location != NSNotFound {
+            for row in rows.location..<(rows.location + rows.length) {
+                for col in 0..<table.numberOfColumns {
+                    (table.view(atColumn:col,row:row,makeIfNecessary:false) as? LibraryListCell)?.stop()
+                }
+            }
+        }
         if let sheet = sheet { parent?.endSheet(sheet); sheet.orderOut(nil) }
         completion(urls, error)
     }
@@ -334,9 +397,10 @@ final class PhotosLibraryPicker: NSObject, NSTableViewDataSource, NSTableViewDel
         importing = true; importButton.isEnabled = false; allButton.isEnabled = false; table.isEnabled = false; viewMode.isEnabled = false
         albumPopup.isEnabled = false; versionPopup.isEnabled = false; network.isEnabled = false; monitor.isEnabled = false
         selectedScope.networkAllowed = network.state == .on; wantsMonitoring = monitor.state == .on
-        let selected = selectedIndexes.map { assets.object(at: $0) }, scope = selectedScope
+        let indexes = selectedIndexes, snapshot = assets, scope = selectedScope
         DispatchQueue.global(qos: .userInitiated).async {
             do {
+                let selected = indexes.map { snapshot[$0] }
                 let result = try self.service.export(selected, scope: scope, store: self.store, token: self.token) { current, total, text in
                     DispatchQueue.main.async {
                         self.message.stringValue = AppText.text(text); self.onProgress(text)
@@ -362,7 +426,8 @@ private final class LibraryThumbnailItem: NSCollectionViewItem {
     private let check = NSImageView()
     private var manager: PHImageManager?
     private var request: PHImageRequestID = PHInvalidImageRequestID
-    private var assetID: String?
+    private var generation = UUID()
+    private var nameWork: Operation?
     override var isSelected: Bool { didSet { updateSelection() } }
     override var highlightState: NSCollectionViewItem.HighlightState { didSet { updateSelection() } }
 
@@ -390,10 +455,10 @@ private final class LibraryThumbnailItem: NSCollectionViewItem {
         ])
         updateSelection()
     }
-    private func reset() {
+    func reset() {
         _ = view
         if request != PHInvalidImageRequestID { manager?.cancelImageRequest(request) }
-        request = PHInvalidImageRequestID; assetID = nil
+        request = PHInvalidImageRequestID; generation = UUID(); nameWork?.cancel(); nameWork = nil
         photo.image = NSImage(systemSymbolName:"photo",accessibilityDescription:nil)
     }
     func configurePreview(_ index: Int) {
@@ -401,17 +466,18 @@ private final class LibraryThumbnailItem: NSCollectionViewItem {
         view.toolTip = caption.stringValue + "（示意照片）"
         photo.setAccessibilityLabel(AppText.text("示意照片"))
     }
-    func configure(_ asset: PHAsset, manager: PHImageManager) {
-        reset(); self.manager = manager; assetID = asset.localIdentifier
-        caption.stringValue = PHAssetResource.assetResources(for:asset).first(where: { $0.type == .photo })?.originalFilename ?? AppText.text("照片")
-        view.toolTip = caption.stringValue
-        photo.setAccessibilityLabel(caption.stringValue)
-        let options = PHImageRequestOptions(); options.isNetworkAccessAllowed = false
-        options.resizeMode = .fast; options.deliveryMode = .opportunistic
-        request = manager.requestImage(for:asset,targetSize:NSSize(width:320,height:240),contentMode:.aspectFit,options:options) { [weak self] image, _ in
+    func configure(_ asset: PHAsset, manager: PHImageManager, names: LibraryPhotoNames, options: PHImageRequestOptions, size: NSSize) {
+        reset(); self.manager = manager
+        let id = generation
+        caption.stringValue = AppText.text("照片"); view.toolTip = nil
+        nameWork = names.request(asset) { [weak self] name in
+            guard let self = self, self.generation == id else { return }
+            self.caption.stringValue = name; self.view.toolTip = name; self.photo.setAccessibilityLabel(name)
+        }
+        request = manager.requestImage(for:asset,targetSize:size,contentMode:.aspectFit,options:options) { [weak self] image, _ in
             DispatchQueue.main.async {
-                guard let self = self, self.assetID == asset.localIdentifier else { return }
-                if let image = image { self.photo.image = image }
+                guard let self = self, self.generation == id, let image = image else { return }
+                self.photo.image = image
             }
         }
     }
@@ -423,5 +489,88 @@ private final class LibraryThumbnailItem: NSCollectionViewItem {
         view.layer?.borderColor = InterfaceStyle.nativeAccent.cgColor
         view.layer?.backgroundColor = (selected ? InterfaceStyle.nativeAccent.withAlphaComponent(0.12) : NSColor.clear).cgColor
         check.isHidden = !isSelected
+    }
+}
+
+private func libraryThumbnailOptions() -> PHImageRequestOptions {
+    let options = PHImageRequestOptions()
+    options.isNetworkAccessAllowed = false
+    options.resizeMode = .fast; options.deliveryMode = .opportunistic
+    return options
+}
+
+private final class LibraryPhotoNames {
+    private let cache = NSCache<NSString, NSString>()
+    private let queue = OperationQueue()
+    init() { cache.countLimit = 512; queue.maxConcurrentOperationCount = 2; queue.qualityOfService = .utility }
+
+    func request(_ asset: PHAsset, completion: @escaping (String) -> Void) -> Operation? {
+        let key = "\(asset.localIdentifier)|\(asset.modificationDate?.timeIntervalSince1970 ?? 0)" as NSString
+        if let name = cache.object(forKey:key) { completion(name as String); return nil }
+        let work = BlockOperation()
+        work.addExecutionBlock { [weak work, cache] in
+            guard work?.isCancelled == false else { return }
+            let resources = PHAssetResource.assetResources(for:asset)
+            let name = resources.first { $0.type == .photo }?.originalFilename ?? AppText.text("照片")
+            cache.setObject(name as NSString,forKey:key)
+            DispatchQueue.main.async { if work?.isCancelled == false { completion(name) } }
+        }
+        queue.addOperation(work)
+        return work
+    }
+}
+
+private final class LibraryListCell: NSTableCellView {
+    let label = NSTextField(labelWithString:"")
+    private let photo = NSImageView()
+    private let thumbnail: Bool
+    private var manager: PHImageManager?
+    private var request = PHInvalidImageRequestID
+    private var nameWork: Operation?
+    private var generation = UUID()
+
+    init(identifier: NSUserInterfaceItemIdentifier, thumbnail: Bool) {
+        self.thumbnail = thumbnail
+        super.init(frame:.zero)
+        self.identifier = identifier
+        label.font = .systemFont(ofSize:12); label.maximumNumberOfLines = 2; label.lineBreakMode = .byTruncatingMiddle
+        photo.imageScaling = .scaleProportionallyUpOrDown
+        let child: NSView = thumbnail ? photo : label
+        addSubview(child); child.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([child.leadingAnchor.constraint(equalTo:leadingAnchor),
+            child.trailingAnchor.constraint(equalTo:trailingAnchor), child.centerYAnchor.constraint(equalTo:centerYAnchor),
+            child.heightAnchor.constraint(lessThanOrEqualTo:heightAnchor)])
+        if thumbnail { photo.heightAnchor.constraint(equalToConstant:48).isActive = true }
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func stop() {
+        if request != PHInvalidImageRequestID { manager?.cancelImageRequest(request) }
+        request = PHInvalidImageRequestID; generation = UUID(); nameWork?.cancel(); nameWork = nil
+        photo.image = NSImage(systemSymbolName:"photo",accessibilityDescription:nil)
+        label.stringValue = ""; toolTip = nil
+    }
+
+    func configure(_ asset: PHAsset, manager: PHImageManager, names: LibraryPhotoNames) {
+        let id = generation
+        if thumbnail {
+            self.manager = manager
+            request = manager.requestImage(for:asset,targetSize:NSSize(width:88,height:88),
+                contentMode:.aspectFit,options:libraryThumbnailOptions()) { [weak self] image, _ in
+                DispatchQueue.main.async {
+                    guard let self = self, self.generation == id, let image = image else { return }
+                    self.photo.image = image
+                }
+            }
+        } else {
+            let date = asset.creationDate.map { DateFormatter.localizedString(from:$0,dateStyle:.medium,timeStyle:.short) } ?? AppText.text("未知时间")
+            let details = "\n\(date) · \(asset.pixelWidth) × \(asset.pixelHeight)"
+            label.stringValue = AppText.text("照片") + details
+            nameWork = names.request(asset) { [weak self] name in
+                guard let self = self, self.generation == id else { return }
+                self.label.stringValue = name + details; self.toolTip = self.label.stringValue
+            }
+        }
     }
 }

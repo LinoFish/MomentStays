@@ -68,7 +68,10 @@ final class PhotoLibraryService {
         return PHAsset.fetchAssets(with: options)
     }
     static func version(_ asset: PHAsset, edited: Bool) -> String {
-        let resources = PHAssetResource.assetResources(for: asset).map { "\($0.type.rawValue):\($0.originalFilename)" }.sorted().joined(separator: "|")
+        version(asset, edited: edited, resources: PHAssetResource.assetResources(for: asset))
+    }
+    private static func version(_ asset: PHAsset, edited: Bool, resources: [PHAssetResource]) -> String {
+        let resources = resources.map { "\($0.type.rawValue):\($0.originalFilename)" }.sorted().joined(separator: "|")
         return "\(asset.modificationDate?.timeIntervalSince1970 ?? asset.creationDate?.timeIntervalSince1970 ?? 0)|\(edited)|\(resources)"
     }
     static func origin(_ asset: PHAsset, edited: Bool, filename: String) -> LibraryOrigin {
@@ -119,24 +122,27 @@ final class PhotoLibraryService {
             }
         }
         defer { try? flushInspected() }
-        for (index, asset) in assets.enumerated() {
-            if token.isCancelled { break }
+        enum Read {
+            case ready(URL, LibraryOrigin), skipped(String?), deferred(String), stopped
+        }
+        let root = result.root
+        func materialize(_ index: Int) -> Read {
+            guard !token.isCancelled else { return .stopped }
+            let asset = assets[index]
             let resources = PHAssetResource.assetResources(for: asset)
-            progress(index, assets.count, "读取原件 \(index + 1) / \(assets.count)")
-            if excluded.contains(asset.localIdentifier) { result.skipped += 1; continue }
+            if excluded.contains(asset.localIdentifier) { return .skipped(nil) }
             let edited = scope.version == .edited
+            let version = Self.version(asset, edited: edited, resources: resources)
             let photo = resources.first { $0.type == (edited ? .fullSizePhoto : .photo) }
             let movie = resources.first { $0.type == (edited ? .fullSizePairedVideo : .pairedVideo) }
-            let folder = result.root.appendingPathComponent(String(index))
+            let folder = root.appendingPathComponent(String(index))
             do {
                 guard let photo = photo, scope.direction != .toAndroid || movie != nil else {
                     throw Failure(edited ? "缺少完整编辑版配对；未混用原片" : "缺少完整原片资源")
                 }
                 let filename = URL(fileURLWithPath: photo.originalFilename).lastPathComponent
                 guard ["jpg", "jpeg", "heic", "heif"].contains(URL(fileURLWithPath: filename).pathExtension.lowercased()) else {
-                    result.skipped += 1
-                    try recordInspected(asset.localIdentifier, version: Self.version(asset, edited: edited))
-                    continue
+                    return .skipped(version)
                 }
                 try fm.createDirectory(at: folder, withIntermediateDirectories: true)
                 let image = folder.appendingPathComponent(filename)
@@ -149,23 +155,50 @@ final class PhotoLibraryService {
                 } else {
                     let row = RustCore.scanFile(image, relative: filename, direction: "to-apple")
                     if !row.isMotion && (row.confirmedStatic || row.detail == PhotoFormat.notMotion) {
-                        result.skipped += 1; try? fm.removeItem(at: folder)
-                        try recordInspected(asset.localIdentifier, version: Self.version(asset, edited: edited))
-                        progress(index + 1, assets.count, "静态照片已跳过"); continue
+                        try? fm.removeItem(at: folder)
+                        return .skipped(version)
                     }
                     // Keep valid motion photos and malformed motion candidates in the queue for an actionable scan reason.
                 }
                 if let date = asset.creationDate { try fm.setAttributes([.modificationDate: date], ofItemAtPath: image.path) }
-                result.urls.append(image)
-                result.origins[image.path] = Self.origin(asset, edited: edited, filename: filename)
-                progress(index + 1, assets.count, "已识别 \(result.urls.count) 张动态候选 · 静态跳过 \(result.skipped)")
+                return .ready(image, LibraryOrigin(assetID: asset.localIdentifier, version: version, edited: edited,
+                    filename: filename, created: asset.creationDate, latitude: asset.location?.coordinate.latitude,
+                    longitude: asset.location?.coordinate.longitude))
             } catch {
                 try? fm.removeItem(at: folder)
-                if !token.isCancelled {
-                    result.deferred += 1
-                    result.warnings.append("\(photo?.originalFilename ?? "照片")：\(scope.networkAllowed ? "" : "未允许下载 iCloud 原件；")\(error.localizedDescription)")
+                if token.isCancelled { return .stopped }
+                return .deferred("\(photo?.originalFilename ?? "照片")：\(scope.networkAllowed ? "" : "未允许下载 iCloud 原件；")\(error.localizedDescription)")
+            }
+        }
+        // Keep only a small batch in flight. Publish in selection order and
+        // serialize ledger writes even when PhotoKit completes out of order.
+        let width = 3
+        for start in stride(from: 0, to: assets.count, by: width) {
+            if token.isCancelled { break }
+            let count = min(width, assets.count - start)
+            progress(start, assets.count, "读取原件 \(start + 1) / \(assets.count)")
+            let resultsLock = NSLock()
+            var batch = [Read](repeating: .stopped, count: count)
+            DispatchQueue.concurrentPerform(iterations: count) { offset in
+                let item = materialize(start + offset)
+                resultsLock.lock(); batch[offset] = item; resultsLock.unlock()
+            }
+            for (offset, item) in batch.enumerated() {
+                switch item {
+                case let .ready(url, origin):
+                    result.urls.append(url); result.origins[url.path] = origin
+                case .skipped(let version):
+                    result.skipped += 1
+                    if let version = version {
+                        do { try recordInspected(assets[start + offset].localIdentifier, version: version) }
+                        catch { result.warnings.append(error.localizedDescription) }
+                    }
+                case .deferred(let message):
+                    result.deferred += 1; result.warnings.append(message)
+                case .stopped: break
                 }
             }
+            progress(start + count, assets.count, "已识别 \(result.urls.count) 张动态候选 · 静态跳过 \(result.skipped)")
         }
         do { try flushInspected() }
         catch { result.warnings.append(error.localizedDescription) }
