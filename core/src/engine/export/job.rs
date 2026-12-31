@@ -52,7 +52,11 @@ impl OriginalExportJob {
             })
             .collect();
         if items.is_empty() || token.is_cancelled() {
-            return Ok(json!({"counts": {}, "report_data": {"files": []}}));
+            return Ok(json!({
+                "cancelled": token.is_cancelled(),
+                "counts": {},
+                "report_data": {"files": []},
+            }));
         }
         let planned = plan(
             native,

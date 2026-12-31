@@ -120,6 +120,38 @@ fn filtering_frozen_originals_keeps_export_preferences_and_undelivered_items() {
 }
 
 #[test]
+fn originals_job_reports_stop_before_writing_then_can_be_retried() {
+    use momentstays_core::engine::export::OriginalExportJob;
+
+    let dir = Dir::new("originals-stopped");
+    let source = photo(&dir.0.join("input"), "still.jpg");
+    let output_dir = dir.0.join("output");
+    let job = || OriginalExportJob {
+        output: output_dir.clone(),
+        direction: "to-apple".into(),
+        export_data_files: false,
+        existing: engine::batch::ExistingOutput::Resume,
+        unconverted_rows: vec![original(&source)["scan_row"].clone()],
+        conversion_rows: Vec::new(),
+    };
+
+    let stop = StopToken::new();
+    stop.cancel();
+    let stopped = job().run(&NoNative, &NoEvents, &stop, None).unwrap();
+    assert_eq!(stopped["cancelled"], true);
+    assert!(!output_dir.exists());
+
+    let retried = job()
+        .run(&NoNative, &NoEvents, &StopToken::new(), None)
+        .unwrap();
+    assert_eq!(retried["counts"]["copied"], 1);
+    assert_eq!(
+        std::fs::read(output(&retried)).unwrap(),
+        std::fs::read(source).unwrap()
+    );
+}
+
+#[test]
 fn originals_selected_scope_copy_resume_skip_overwrite_and_source_readonly() {
     let d = Dir::new("export-original");
     let a = photo(&d.0.join("in"), "a.jpg");

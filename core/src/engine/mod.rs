@@ -176,7 +176,6 @@ pub(crate) fn is_reflink_fallback_errno(errno: i32) -> bool {
             errno,
             libc::EXDEV
                 | libc::EOPNOTSUPP
-                | libc::ENOTSUP
                 | libc::EINVAL
                 | libc::ENOSYS
                 | libc::EBADF
