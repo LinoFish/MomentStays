@@ -2913,6 +2913,10 @@ T = {
  ("将可用的报告、清单和源文件归档与媒体一同保存。", "將可用的報告、清單和原始檔歸檔與媒體一同儲存。"),
 "Processed {done} / {total}":
  ("已处理 {done} / {total}", "已處理 {done} / {total}"),
+"Checking originals {done} / {total}":
+ ("正在检查原件 {done} / {total}", "正在檢查原件 {done} / {total}"),
+"Copying originals {done} / {total}":
+ ("正在复制原件 {done} / {total}", "正在複製原件 {done} / {total}"),
 "Unchanged export: new {copied} · reused {resumed} · skipped {skipped} · failed {failed}":
  ("原样导出：新增 {copied} · 复用 {resumed} · 跳过 {skipped} · 失败 {failed}", "原樣匯出：新增 {copied} · 複用 {resumed} · 跳過 {skipped} · 失敗 {failed}"),
 "Open Output Folder":

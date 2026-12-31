@@ -161,7 +161,7 @@ pub(crate) fn write(path: &Path, data: &[u8]) -> Result<()> {
 /// Whether a `clonefile` / `FICLONE` `errno` means the filesystem or volume
 /// pair does not support reflink (so callers should fall back to streaming
 /// copy) rather than a real I/O error (`ENOSPC`, `EIO`, `EACCES`, `EEXIST`, …).
-#[cfg(any(target_os = "macos", target_os = "ios", target_os = "linux", test))]
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "linux"))]
 pub(crate) fn is_reflink_fallback_errno(errno: i32) -> bool {
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     {
@@ -176,18 +176,12 @@ pub(crate) fn is_reflink_fallback_errno(errno: i32) -> bool {
             errno,
             libc::EXDEV
                 | libc::EOPNOTSUPP
-                | libc::ENOTSUP
                 | libc::EINVAL
                 | libc::ENOSYS
                 | libc::EBADF
                 | libc::EPERM
                 | libc::ETXTBSY
         )
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "linux")))]
-    {
-        let _ = errno;
-        true
     }
 }
 

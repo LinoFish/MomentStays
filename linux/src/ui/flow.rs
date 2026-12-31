@@ -1226,14 +1226,7 @@ fn results_panel(app: &Shared) -> gtk::Widget {
         ("dialog-information-symbolic", "dim-label")
     };
     let status = if running {
-        let p = app.progress.borrow().clone().unwrap_or_default();
-        fill(
-            &gettext("Processed {done} / {total}"),
-            &[
-                ("done", &p.done.to_string()),
-                ("total", &p.total.to_string()),
-            ],
-        )
+        app.progress.borrow().clone().unwrap_or_default().label()
     } else if let Some(l) = &last {
         if !l.report.status.is_empty() {
             l.report.status.clone()

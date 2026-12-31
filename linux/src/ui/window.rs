@@ -9,6 +9,7 @@ use crate::model::claims;
 use crate::model::flow::Step;
 use crate::model::queue::Base;
 use crate::model::settings::Unconverted;
+use crate::model::summary::ProgressSnapshot;
 use adw::prelude::*;
 use gtk::{gio, glib};
 use momentstays_core::engine::inspection_cache::InspectionCache;
@@ -485,30 +486,18 @@ pub(crate) fn sync(app: &Shared) {
             if app.stopping.get() {
                 gettext("Stopping")
             } else {
-                let p = app.progress.borrow().clone().unwrap_or_default();
-                fill(
-                    &gettext("Processed {done} / {total}"),
-                    &[
-                        ("done", &p.done.to_string()),
-                        ("total", &p.total.to_string()),
-                    ],
+                app.progress.borrow().as_ref().map_or_else(
+                    || ProgressSnapshot::default().label(),
+                    ProgressSnapshot::label,
                 )
             },
         )
     } else if scanning {
         let progress = app.progress.borrow();
-        let message = progress.as_ref().filter(|p| p.total > 0).map_or_else(
-            || gettext("Recognizing photos"),
-            |p| {
-                fill(
-                    &gettext("Processed {done} / {total}"),
-                    &[
-                        ("done", &p.done.to_string()),
-                        ("total", &p.total.to_string()),
-                    ],
-                )
-            },
-        );
+        let message = progress
+            .as_ref()
+            .filter(|p| p.total > 0)
+            .map_or_else(|| gettext("Recognizing photos"), ProgressSnapshot::label);
         (true, "view-refresh-symbolic", message)
     } else if failed > 0 {
         (

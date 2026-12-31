@@ -20,7 +20,7 @@ use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 // ---- DisplayEntry & SectionListModel -------------------------------------
@@ -28,6 +28,10 @@ use std::sync::Arc;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DisplayEntry {
     Photo(usize),
+    Section {
+        bucket: Bucket,
+        count: usize,
+    },
     BurstCard {
         group_id: String,
         member_indices: Vec<usize>,
@@ -106,24 +110,58 @@ impl QueueModel {
     }
 
     fn set_data(&self, entries: Vec<DisplayEntry>, spans: Vec<SectionSpan>) {
-        let old_len = self.imp().items.borrow().len() as u32;
         let new_len = entries.len() as u32;
-        *self.imp().items.borrow_mut() =
-            entries.into_iter().map(glib::BoxedAnyObject::new).collect();
+        let (start, removed, added) = {
+            let mut items = self.imp().items.borrow_mut();
+            let same = |(old, new): (&glib::BoxedAnyObject, &DisplayEntry)| {
+                *old.borrow::<DisplayEntry>() == *new
+            };
+            let start = items
+                .iter()
+                .zip(&entries)
+                .take_while(|&(a, b)| same((a, b)))
+                .count();
+            let suffix = items[start..]
+                .iter()
+                .rev()
+                .zip(entries[start..].iter().rev())
+                .take_while(|&(a, b)| same((a, b)))
+                .count();
+            let removed = items.len() - start - suffix;
+            let added = entries.len() - start - suffix;
+            items.splice(
+                start..start + removed,
+                entries
+                    .into_iter()
+                    .skip(start)
+                    .take(added)
+                    .map(glib::BoxedAnyObject::new),
+            );
+            (start as u32, removed as u32, added as u32)
+        };
+        let sections_changed = *self.imp().spans.borrow() != spans;
         *self.imp().spans.borrow_mut() = spans;
-        self.items_changed(0, old_len, new_len);
-        if new_len > 0 {
+        if removed != 0 || added != 0 {
+            self.items_changed(start, removed, added);
+        }
+        if sections_changed && new_len > 0 {
             self.sections_changed(0, new_len);
         }
     }
 
-    fn refresh_in_place(&self, spans: Vec<SectionSpan>) {
-        let len = self.imp().items.borrow().len() as u32;
-        *self.imp().spans.borrow_mut() = spans;
-        if len > 0 {
-            self.items_changed(0, len, len);
-            self.sections_changed(0, len);
-        }
+    fn position(&self, queue_index: usize) -> Option<u32> {
+        self.imp()
+            .items
+            .borrow()
+            .iter()
+            .position(|item| match &*item.borrow::<DisplayEntry>() {
+                DisplayEntry::Photo(index)
+                | DisplayEntry::BurstCard {
+                    rep_index: index, ..
+                } => *index == queue_index,
+                _ => false,
+            })
+            .map(|i| i as u32)
     }
 
     fn entry(&self, position: u32) -> Option<DisplayEntry> {
@@ -165,7 +203,6 @@ pub struct QueueView {
     browser: gtk::Stack,
     list_headings: gtk::Box,
     grid: gtk::GridView,
-    preview_grid_box: gtk::Box,
     list: gtk::ListView,
     back: gtk::Button,
     empty_page: adw::StatusPage,
@@ -174,7 +211,7 @@ pub struct QueueView {
     model: QueueModel,
     pub selection: gtk::SingleSelection,
     focused_index: Cell<Option<usize>>,
-    entries_cache: RefCell<Vec<DisplayEntry>>,
+    cells: RefCell<Vec<(Weak<Cell_>, bool)>>,
     context_popover: gtk::PopoverMenu,
     context_target: Cell<Option<usize>>,
 }
@@ -456,12 +493,6 @@ impl QueueView {
             .child(&clear_filters_btn)
             .build();
 
-        let preview_grid_box = gtk::Box::new(gtk::Orientation::Vertical, 14);
-        preview_grid_box.set_margin_start(18);
-        preview_grid_box.set_margin_end(18);
-        preview_grid_box.set_margin_top(16);
-        preview_grid_box.set_margin_bottom(16);
-
         let browser = gtk::Stack::new();
         browser.set_transition_type(gtk::StackTransitionType::Crossfade);
         browser.add_named(&empty_page, Some("empty"));
@@ -469,7 +500,6 @@ impl QueueView {
         browser.add_named(&scanning, Some("scanning"));
         browser.add_named(&no_match_page, Some("no-match"));
         browser.add_named(&scroll(grid.upcast_ref()), Some("grid"));
-        browser.add_named(&scroll(preview_grid_box.upcast_ref()), Some("preview-grid"));
         browser.add_named(&list_page, Some("list"));
 
         let back = gtk::Button::with_label(&gettext("Back to Photo List"));
@@ -522,7 +552,6 @@ impl QueueView {
             browser,
             list_headings,
             grid,
-            preview_grid_box,
             list,
             back,
             empty_page,
@@ -531,7 +560,7 @@ impl QueueView {
             model,
             selection,
             focused_index: Cell::new(None),
-            entries_cache: RefCell::default(),
+            cells: RefCell::default(),
             context_popover,
             context_target: Cell::new(None),
         }
@@ -547,7 +576,6 @@ pub fn focus_index(app: &Shared, queue_idx: usize) {
     if !app.w.queue.inspector_split.is_collapsed() {
         app.w.queue.inspector_split.set_show_sidebar(true);
     }
-    super::inspector::show(app);
     super::sync(app);
 }
 
@@ -614,6 +642,28 @@ pub fn connect(app: &Shared) {
     let q = &app.w.queue;
     q.grid.set_factory(Some(&item_factory(app, true)));
     q.list.set_factory(Some(&item_factory(app, false)));
+    q.grid.set_single_click_activate(true);
+    let a = app.clone();
+    q.grid.connect_activate(move |_, position| {
+        if a.flow.get().step() != Step::Preview
+            || a.w.queue.inspector_split.is_collapsed()
+            || a.w.queue.inspector_split.shows_sidebar()
+        {
+            return;
+        }
+        let index = match a.w.queue.model.entry(position) {
+            Some(
+                DisplayEntry::Photo(index)
+                | DisplayEntry::BurstCard {
+                    rep_index: index, ..
+                },
+            ) => Some(index),
+            _ => None,
+        };
+        if let Some(index) = index {
+            focus_index(&a, index);
+        }
+    });
     q.list.set_header_factory(Some(&header_factory(app)));
 
     // Drag & drop files and folders onto the photo browser.
@@ -798,12 +848,12 @@ pub fn connect(app: &Shared) {
                 DisplayEntry::Photo(i) => Some(i),
                 DisplayEntry::BurstCard { rep_index, .. } => Some(rep_index),
                 DisplayEntry::BurstHeader { member_indices, .. } => member_indices.first().copied(),
+                DisplayEntry::Section { .. } => None,
             });
         a.w.queue.focused_index.set(queue_idx);
         if queue_idx.is_some() && !a.w.queue.inspector_split.is_collapsed() {
             a.w.queue.inspector_split.set_show_sidebar(true);
         }
-        super::inspector::show(&a);
         super::sync(&a);
     });
 }
@@ -1114,21 +1164,20 @@ pub fn refresh(app: &Shared) {
         }
         app.binding.set(false);
     }
-    let groups = app.groups.borrow().clone();
-    q.burst_button.set_visible(!reviews && !groups.is_empty());
+    let (group_count, frame_count) = {
+        let groups = app.groups.borrow();
+        (
+            groups.len(),
+            groups.iter().map(|g| g.members.len()).sum::<usize>(),
+        )
+    };
+    q.burst_button.set_visible(!reviews && group_count > 0);
     q.burst_button.set_sensitive(!app.busy());
     q.burst_button.set_tooltip_text(Some(&fill(
         &gettext("Inspect burst groups: {groups} groups · {frames} frames"),
         &[
-            ("groups", &groups.len().to_string()),
-            (
-                "frames",
-                &groups
-                    .iter()
-                    .map(|g| g.members.len())
-                    .sum::<usize>()
-                    .to_string(),
-            ),
+            ("groups", &group_count.to_string()),
+            ("frames", &frame_count.to_string()),
         ],
     )));
     let expanded = app.search_expanded.get();
@@ -1206,6 +1255,13 @@ pub fn refresh(app: &Shared) {
                 continue;
             }
             let start = all_entries.len() as u32;
+            if grid {
+                // The supported GtkGridView has no full-width header factory.
+                all_entries.push(DisplayEntry::Section {
+                    bucket,
+                    count: subset.len(),
+                });
+            }
             let built = build_entries(app, &subset, grid);
             all_entries.extend(built);
             let end = all_entries.len() as u32;
@@ -1238,96 +1294,32 @@ pub fn refresh(app: &Shared) {
     };
 
     app.binding.set(true);
-    let same = *q.entries_cache.borrow() == entries;
-    if !same {
-        *q.entries_cache.borrow_mut() = entries.clone();
-        q.model.set_data(entries, spans);
-    } else {
-        q.model.refresh_in_place(spans);
-    }
-    if let Some(fi) = q.focused_index.get() {
-        let pos = q.entries_cache.borrow().iter().position(|e| match e {
-            DisplayEntry::Photo(i) => *i == fi,
-            DisplayEntry::BurstCard { rep_index, .. } => *rep_index == fi,
-            DisplayEntry::BurstHeader { .. } => false,
-        });
-        q.selection
-            .set_selected(pos.map_or(gtk::INVALID_LIST_POSITION, |p| p as u32));
-    } else {
-        q.selection.set_selected(gtk::INVALID_LIST_POSITION);
-    }
+    q.model.set_data(entries, spans);
+    let selection = q
+        .focused_index
+        .get()
+        .and_then(|index| q.model.position(index));
+    q.selection
+        .set_selected(selection.unwrap_or(gtk::INVALID_LIST_POSITION));
+    // GTK retains rows whose model object is unchanged. Refresh realized cells
+    // so step, selection, and result changes still reach those rows.
+    q.cells.borrow_mut().retain(|(cell, grid)| {
+        let Some(cell) = cell.upgrade() else {
+            return false;
+        };
+        let entry = cell.entry.borrow().clone();
+        if entry.is_some() {
+            if cell.root.is_mapped() {
+                cell.show(app, entry, *grid);
+            } else {
+                cell.needs_refresh.set(true);
+            }
+        }
+        true
+    });
     app.binding.set(false);
 
     let queue_empty = total_items == 0;
-    let is_preview_grid = step == Step::Preview && grid && !visible.is_empty() && !queue_empty;
-    if is_preview_grid {
-        while let Some(c) = q.preview_grid_box.first_child() {
-            q.preview_grid_box.remove(&c);
-        }
-        let spans = q.model.imp().spans.borrow().clone();
-        let all_entries = q.entries_cache.borrow().clone();
-        for span in spans {
-            if let Some(title) = span.title {
-                q.preview_grid_box
-                    .append(&make_bucket_header(span.bucket, &title, span.count));
-            }
-            let wrap = adw::WrapBox::builder()
-                .child_spacing(12)
-                .line_spacing(12)
-                .line_homogeneous(true)
-                .build();
-            let slice = all_entries
-                .get(span.start as usize..span.end as usize)
-                .unwrap_or(&[]);
-            for entry in slice {
-                let cell = Cell_::new(true);
-                cell.show(app, Some(entry.clone()), true);
-                let a = app.clone();
-                let focus_idx = match entry {
-                    DisplayEntry::Photo(i) => Some(*i),
-                    DisplayEntry::BurstCard { rep_index, .. } => Some(*rep_index),
-                    DisplayEntry::BurstHeader { member_indices, .. } => {
-                        member_indices.first().copied()
-                    }
-                };
-                let click = gtk::GestureClick::new();
-                click.connect_pressed(move |_, _, _, _| {
-                    if let Some(i) = focus_idx {
-                        focus_index(&a, i);
-                    }
-                });
-                cell.root.add_controller(click);
-                let rclick = gtk::GestureClick::builder().button(3).build();
-                let a = app.clone();
-                let root = cell.root.clone();
-                rclick.connect_pressed(move |_, _, x, y| {
-                    if let Some(idx) = focus_idx {
-                        if let Some(it) = a.queue.borrow().get(idx).cloned() {
-                            show_context_menu(&a, &it, idx, x, y, root.upcast_ref());
-                        }
-                    }
-                });
-                cell.root.add_controller(rclick);
-                let c = Rc::downgrade(&cell);
-                let listener: Rc<ThumbCallback> = Rc::new(move |path, sig, tex| {
-                    if let Some(cell) = c.upgrade() {
-                        let ps = cell.path_sig.borrow();
-                        if ps.0 == path && ps.1 == sig {
-                            cell.picture.set_paintable(Some(tex));
-                        }
-                    }
-                });
-                app.thumbs.listen(&listener);
-                // Keep listener alive while widget lives.
-                let holder = Rc::new(RefCell::new(Some(listener)));
-                cell.root.connect_destroy(move |_| {
-                    holder.borrow_mut().take();
-                });
-                wrap.append(&cell.root);
-            }
-            q.preview_grid_box.append(&wrap);
-        }
-    }
     let page = if app.scanning.get() && queue_empty {
         "scanning"
     } else if reviews && base_count == 0 {
@@ -1336,8 +1328,6 @@ pub fn refresh(app: &Shared) {
         "empty"
     } else if visible.is_empty() {
         "no-match"
-    } else if is_preview_grid {
-        "preview-grid"
     } else if grid {
         "grid"
     } else {
@@ -1570,6 +1560,7 @@ struct Cell_ {
     entry: RefCell<Option<DisplayEntry>>,
     path_sig: RefCell<(PathBuf, String)>,
     updating: Cell<bool>,
+    needs_refresh: Cell<bool>,
 }
 
 fn badge(text: Option<&str>, icon: Option<&str>, tooltip: &str) -> gtk::Widget {
@@ -1678,16 +1669,16 @@ impl Cell_ {
         text.set_valign(gtk::Align::Center);
         text.append(&name);
         text.append(&caption);
-        let footer = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        footer.append(&check);
-        footer.append(&expand_btn);
-        footer.append(&status_icon);
-        footer.append(&text);
         let root = if grid {
             frame.set_height_request(132);
             frame.add_overlay(&badges);
             frame.add_overlay(&state_pill);
             frame.add_overlay(&cover);
+            let footer = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            footer.append(&check);
+            footer.append(&expand_btn);
+            footer.append(&status_icon);
+            footer.append(&text);
             footer.add_css_class("photo-card-footer");
             footer.set_margin_start(10);
             footer.set_margin_end(10);
@@ -1712,7 +1703,6 @@ impl Cell_ {
             row.append(&check);
             row.append(&expand_btn);
             row.append(&frame);
-            text.set_hexpand(true);
             row.append(&text);
             row.append(&hdr_col);
             row.append(&cover_col);
@@ -1745,6 +1735,7 @@ impl Cell_ {
             entry: RefCell::new(None),
             path_sig: RefCell::default(),
             updating: Cell::new(false),
+            needs_refresh: Cell::new(false),
         })
     }
 
@@ -1984,6 +1975,7 @@ impl Cell_ {
     }
 
     fn show(&self, app: &Shared, entry: Option<DisplayEntry>, grid: bool) {
+        self.needs_refresh.set(false);
         self.updating.set(true);
         *self.entry.borrow_mut() = entry.clone();
         match entry {
@@ -2005,8 +1997,9 @@ impl Cell_ {
             }) => {
                 self.show_burst_header(app, &group_id, &member_indices);
             }
-            None => {
+            Some(DisplayEntry::Section { .. }) | None => {
                 self.picture.set_paintable(None::<&gdk::Paintable>);
+                *self.path_sig.borrow_mut() = Default::default();
             }
         }
         self.updating.set(false);
@@ -2021,7 +2014,31 @@ fn item_factory(app: &Shared, grid: bool) -> gtk::SignalListItemFactory {
             return;
         };
         let cell = Cell_::new(grid);
-        list_item.set_child(Some(&cell.root));
+        let weak = Rc::downgrade(&cell);
+        let app = a.clone();
+        cell.root.connect_map(move |_| {
+            if let Some(cell) = weak.upgrade().filter(|cell| cell.needs_refresh.get()) {
+                let entry = cell.entry.borrow().clone();
+                cell.show(&app, entry, grid);
+            }
+        });
+        a.w.queue
+            .cells
+            .borrow_mut()
+            .push((Rc::downgrade(&cell), grid));
+        let section = if grid {
+            let stack = gtk::Stack::new();
+            let header = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            header.set_valign(gtk::Align::Center);
+            header.set_halign(gtk::Align::Center);
+            stack.add_named(&cell.root, Some("photo"));
+            stack.add_named(&header, Some("section"));
+            list_item.set_child(Some(&stack));
+            Some((stack, header))
+        } else {
+            list_item.set_child(Some(&cell.root));
+            None
+        };
 
         let app = a.clone();
         let c = Rc::downgrade(&cell);
@@ -2064,7 +2081,7 @@ fn item_factory(app: &Shared, grid: bool) -> gtk::SignalListItemFactory {
                         super::sync(&app);
                     }
                 }
-                None => {}
+                Some(DisplayEntry::Section { .. }) | None => {}
             }
         });
 
@@ -2119,7 +2136,7 @@ fn item_factory(app: &Shared, grid: bool) -> gtk::SignalListItemFactory {
                 Some(DisplayEntry::BurstHeader { member_indices, .. }) => {
                     member_indices.first().copied()
                 }
-                None => None,
+                Some(DisplayEntry::Section { .. }) | None => None,
             };
             if let Some(idx) = index {
                 if let Some(it) = app.queue.borrow().get(idx).cloned() {
@@ -2157,6 +2174,25 @@ fn item_factory(app: &Shared, grid: bool) -> gtk::SignalListItemFactory {
                 .item()
                 .and_downcast::<glib::BoxedAnyObject>()
                 .map(|o| o.borrow::<DisplayEntry>().clone());
+            if let Some((stack, header)) = &section {
+                let is_section = matches!(entry, Some(DisplayEntry::Section { .. }));
+                li.set_selectable(!is_section);
+                li.set_activatable(!is_section);
+                li.set_focusable(!is_section);
+                if let Some(DisplayEntry::Section { bucket, count }) = entry {
+                    while let Some(child) = header.first_child() {
+                        header.remove(&child);
+                    }
+                    header.append(&make_bucket_header(
+                        Some(bucket),
+                        &gettext(bucket.heading()),
+                        count,
+                    ));
+                    stack.set_visible_child_name("section");
+                } else {
+                    stack.set_visible_child_name("photo");
+                }
+            }
             cell.show(&app, entry, grid);
         });
     });

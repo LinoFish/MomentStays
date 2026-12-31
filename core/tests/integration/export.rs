@@ -120,6 +120,125 @@ fn filtering_frozen_originals_keeps_export_preferences_and_undelivered_items() {
 }
 
 #[test]
+fn originals_job_reports_stop_before_writing_then_can_be_retried() {
+    use momentstays_core::engine::export::OriginalExportJob;
+
+    let dir = Dir::new("originals-stopped");
+    let source = photo(&dir.0.join("input"), "still.jpg");
+    let output_dir = dir.0.join("output");
+    let job = || OriginalExportJob {
+        output: output_dir.clone(),
+        direction: "to-apple".into(),
+        export_data_files: false,
+        existing: engine::batch::ExistingOutput::Resume,
+        unconverted_rows: vec![original(&source)["scan_row"].clone()],
+        conversion_rows: Vec::new(),
+    };
+
+    let stop = StopToken::new();
+    stop.cancel();
+    let stopped = job().run(&NoNative, &NoEvents, &stop, None).unwrap();
+    assert_eq!(stopped["cancelled"], true);
+    assert!(!output_dir.exists());
+
+    let retried = job()
+        .run(&NoNative, &NoEvents, &StopToken::new(), None)
+        .unwrap();
+    assert_eq!(retried["counts"]["copied"], 1);
+    assert_eq!(
+        std::fs::read(output(&retried)).unwrap(),
+        std::fs::read(source).unwrap()
+    );
+}
+
+#[test]
+fn originals_job_reports_preflight_and_cancels_without_publishing() {
+    use engine::batch::Progress;
+    use engine::export::OriginalExportJob;
+    use engine::request::ExportPhase;
+    use std::sync::Mutex;
+
+    type Update = (ExportPhase, usize, usize);
+    struct Observe<'a> {
+        updates: Mutex<Vec<Update>>,
+        stop_at_first_check: Option<&'a StopToken>,
+    }
+    impl Events for Observe<'_> {
+        fn export_progress(&self, phase: ExportPhase, p: &Progress) {
+            self.updates.lock().unwrap().push((phase, p.index, p.total));
+            if phase == ExportPhase::Preflight && p.index == 1 {
+                if let Some(token) = self.stop_at_first_check {
+                    token.cancel();
+                }
+            }
+        }
+    }
+
+    let dir = Dir::new("originals-preflight-progress");
+    let input = dir.0.join("input");
+    let dest = dir.0.join("output");
+    let sources = [photo(&input, "a.jpg"), photo(&input, "b.jpg")];
+    let job = || OriginalExportJob {
+        output: dest.clone(),
+        direction: "to-apple".into(),
+        export_data_files: false,
+        existing: engine::batch::ExistingOutput::Resume,
+        unconverted_rows: sources
+            .iter()
+            .map(|source| original(source)["scan_row"].clone())
+            .collect(),
+        conversion_rows: Vec::new(),
+    };
+    let token = StopToken::new();
+    let observe = Observe {
+        updates: Mutex::new(Vec::new()),
+        stop_at_first_check: Some(&token),
+    };
+    let stopped = job().run(&NoNative, &observe, &token, None).unwrap();
+    assert_eq!(stopped["cancelled"], true);
+    assert_eq!(stopped["report_data"]["files"], json!([]));
+    assert!(!dest.exists());
+    assert_eq!(
+        observe.updates.into_inner().unwrap(),
+        [
+            (ExportPhase::Preflight, 0, 2),
+            (ExportPhase::Preflight, 1, 2),
+        ]
+    );
+
+    let observe = Observe {
+        updates: Mutex::new(Vec::new()),
+        stop_at_first_check: None,
+    };
+    let retried = job()
+        .run(&NoNative, &observe, &StopToken::new(), None)
+        .unwrap();
+    assert_eq!(retried["counts"]["copied"], 2);
+    assert_eq!(
+        observe.updates.into_inner().unwrap(),
+        [
+            (ExportPhase::Preflight, 0, 2),
+            (ExportPhase::Preflight, 1, 2),
+            (ExportPhase::Preflight, 2, 2),
+            (ExportPhase::Copying, 0, 2),
+            (ExportPhase::Copying, 1, 2),
+            (ExportPhase::Copying, 2, 2),
+        ]
+    );
+    for (file, source) in retried["report_data"]["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(&sources)
+    {
+        assert_eq!(
+            std::fs::read(file["output"].as_str().unwrap()).unwrap(),
+            std::fs::read(source).unwrap()
+        );
+    }
+}
+
+#[test]
 fn originals_selected_scope_copy_resume_skip_overwrite_and_source_readonly() {
     let d = Dir::new("export-original");
     let a = photo(&d.0.join("in"), "a.jpg");
