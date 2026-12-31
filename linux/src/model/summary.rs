@@ -1,6 +1,8 @@
 //! Run progress and the unified conversion report (macOS `ConversionReport`).
 
 use super::queue::PhotoState;
+use crate::i18n::{fill, gettext};
+use momentstays_core::engine::request::ExportPhase;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -11,9 +13,25 @@ pub struct ProgressSnapshot {
     pub done: usize,
     pub total: usize,
     pub current: String,
+    pub export_phase: Option<ExportPhase>,
 }
 
 impl ProgressSnapshot {
+    pub fn label(&self) -> String {
+        let template = match self.export_phase {
+            Some(ExportPhase::Preflight) => gettext("Checking originals {done} / {total}"),
+            Some(ExportPhase::Copying) => gettext("Copying originals {done} / {total}"),
+            None => gettext("Processed {done} / {total}"),
+        };
+        fill(
+            &template,
+            &[
+                ("done", &self.done.to_string()),
+                ("total", &self.total.to_string()),
+            ],
+        )
+    }
+
     pub fn fraction(&self) -> f64 {
         if self.total == 0 {
             0.0
@@ -138,6 +156,7 @@ mod tests {
             done: 5,
             total: 4,
             current: String::new(),
+            export_phase: None,
         };
         assert_eq!(p.fraction(), 1.0);
         assert_eq!(ProgressSnapshot::default().fraction(), 0.0);

@@ -16,10 +16,23 @@ use std::path::{Path, PathBuf};
 mod batch_command;
 pub use batch_command::BatchCommand;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExportPhase {
+    Preflight,
+    Copying,
+}
+
 /// Callbacks from a running request to its host.
 pub trait Events: Sync {
     /// Batch progress (Swift `BatchProgress`).
     fn progress(&self, _p: &Progress) {}
+    /// Original export preflight is opt-in for hosts. Existing consumers of
+    /// copy progress continue to receive the same callbacks.
+    fn export_progress(&self, phase: ExportPhase, p: &Progress) {
+        if phase == ExportPhase::Copying && p.index > 0 {
+            self.progress(p);
+        }
+    }
     /// A decision for an output that already exists; None = use the
     /// request's `existing_output` policy (or keep the old result).
     fn existing_output(&self, _source: &Path, _target: &Path) -> Option<ExistingOutput> {

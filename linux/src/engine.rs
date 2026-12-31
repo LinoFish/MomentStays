@@ -9,7 +9,7 @@ use momentstays_core::engine::decisions::batch_outcome;
 use momentstays_core::engine::decisions::selection::{self, Url};
 use momentstays_core::engine::export::OriginalExportJob;
 use momentstays_core::engine::inspection_cache::InspectionCache;
-use momentstays_core::engine::request::{handle, row_json, Events};
+use momentstays_core::engine::request::{handle, row_json, Events, ExportPhase};
 use momentstays_core::engine::scanrow::ScanRow;
 use momentstays_core::engine::workspace_state::{self, WorkspaceSession};
 use momentstays_core::engine::StopToken;
@@ -39,20 +39,25 @@ impl SharedProgress {
             .take()
     }
 
-    fn set(&self, p: &Progress) {
+    fn set(&self, p: &Progress, phase: Option<ExportPhase>) {
         let mut s = self.status.lock().unwrap_or_else(|p| p.into_inner());
         s.done = p.index;
         s.total = p.total;
-        if !p.relative.is_empty() {
-            s.current = p.relative.clone();
+        if s.export_phase != phase || !p.relative.is_empty() {
+            s.current.clone_from(&p.relative);
         }
+        s.export_phase = phase;
     }
 }
 
 struct Host(Arc<SharedProgress>);
 impl Events for Host {
     fn progress(&self, p: &Progress) {
-        self.0.set(p);
+        self.0.set(p, None);
+    }
+
+    fn export_progress(&self, phase: ExportPhase, p: &Progress) {
+        self.0.set(p, Some(phase));
     }
 }
 
@@ -63,7 +68,7 @@ struct ScanEvents {
 
 impl Events for ScanEvents {
     fn progress(&self, p: &Progress) {
-        self.progress.set(p);
+        self.progress.set(p, None);
     }
 
     fn rows_ready(&self, rows: &[ScanRow]) {

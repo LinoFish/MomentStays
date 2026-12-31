@@ -4715,7 +4715,7 @@ msgstr ""
 msgid "Will export original as-is"
 msgstr ""
 
-#: src/core_messages.rs:1163 src/ui/inspector.rs:463 src/ui/queue.rs:1520 src/ui/queue.rs:1529
+#: src/core_messages.rs:1163 src/ui/inspector.rs:463 src/ui/queue.rs:1514 src/ui/queue.rs:1523
 msgid "Not converted in this run"
 msgstr ""
 
@@ -5156,7 +5156,7 @@ msgstr ""
 msgid "{title}; {formats}. Local static HDR is handled independently, subject to inspection."
 msgstr ""
 
-#: src/core_messages.rs:1270 src/ui/flow.rs:750 src/ui/queue.rs:1778
+#: src/core_messages.rs:1270 src/ui/flow.rs:750 src/ui/queue.rs:1773
 msgid "Live Photo"
 msgstr ""
 
@@ -5164,7 +5164,7 @@ msgstr ""
 msgid "Static HDR"
 msgstr ""
 
-#: src/core_messages.rs:1272 src/ui/flow.rs:780 src/ui/queue.rs:1769 src/ui/queue.rs:1771 src/ui/queue.rs:1894 src/ui/queue.rs:1896
+#: src/core_messages.rs:1272 src/ui/flow.rs:780 src/ui/queue.rs:1764 src/ui/queue.rs:1766 src/ui/queue.rs:1889 src/ui/queue.rs:1891
 msgid "Burst"
 msgstr ""
 
@@ -5304,7 +5304,7 @@ msgstr ""
 msgid "Stop"
 msgstr ""
 
-#: src/core_messages.rs:1307 src/ui/window.rs:488
+#: src/core_messages.rs:1307 src/ui/window.rs:489
 msgid "Stopping"
 msgstr ""
 
@@ -5326,7 +5326,7 @@ msgstr ""
 msgid "Run on {count} Photos"
 msgstr ""
 
-#: src/core_messages.rs:1312 src/ui/queue.rs:432
+#: src/core_messages.rs:1312 src/ui/queue.rs:469
 msgid "Back to Import Photos"
 msgstr ""
 
@@ -5417,7 +5417,7 @@ msgstr ""
 msgid "{first}, {rest}"
 msgstr ""
 
-#: src/main.rs:21 src/ui/window.rs:77 src/ui/window.rs:914
+#: src/main.rs:21 src/ui/window.rs:78 src/ui/window.rs:903
 msgid "MomentStays"
 msgstr ""
 
@@ -5477,6 +5477,21 @@ msgstr ""
 msgid "Still Photo"
 msgstr ""
 
+#: src/model/summary.rs:22
+#, python-brace-format
+msgid "Checking originals {done} / {total}"
+msgstr ""
+
+#: src/model/summary.rs:23
+#, python-brace-format
+msgid "Copying originals {done} / {total}"
+msgstr ""
+
+#: src/model/summary.rs:24
+#, python-brace-format
+msgid "Processed {done} / {total}"
+msgstr ""
+
 #: src/ui/burst.rs:39
 msgid "Trusted HONOR JPEG → Apple only. Missing frames are allowed; existing frame indices are preserved. No frames or video are synthesized. Filenames cannot establish the camera's original total; only currently available members are checked."
 msgstr ""
@@ -5507,7 +5522,7 @@ msgstr ""
 msgid "Original COVER"
 msgstr ""
 
-#: src/ui/burst.rs:133 src/ui/queue.rs:1634
+#: src/ui/burst.rs:133 src/ui/queue.rs:1629
 msgid "Select this photo"
 msgstr ""
 
@@ -5636,7 +5651,7 @@ msgstr ""
 msgid "An experimental direction is currently selected. Continue on the right, or click a card above to switch."
 msgstr ""
 
-#: src/ui/flow.rs:50 src/ui/window.rs:113
+#: src/ui/flow.rs:50 src/ui/window.rs:114
 msgid "Workflow"
 msgstr ""
 
@@ -5671,7 +5686,7 @@ msgstr ""
 msgid "Selected Direction"
 msgstr ""
 
-#: src/ui/flow.rs:425 src/ui/queue.rs:1154
+#: src/ui/flow.rs:425 src/ui/queue.rs:1207
 msgid "Choose a conversion direction first"
 msgstr ""
 
@@ -5691,7 +5706,7 @@ msgstr ""
 msgid "Sources"
 msgstr ""
 
-#: src/ui/flow.rs:507 src/ui/window.rs:881
+#: src/ui/flow.rs:507 src/ui/window.rs:870
 msgid "Rescan Sources"
 msgstr ""
 
@@ -5948,29 +5963,24 @@ msgstr ""
 msgid "Save available reports, manifests, and source archives with the media."
 msgstr ""
 
-#: src/ui/flow.rs:1214 src/ui/window.rs:492 src/ui/window.rs:506
-#, python-brace-format
-msgid "Processed {done} / {total}"
-msgstr ""
-
-#: src/ui/flow.rs:1267
+#: src/ui/flow.rs:1260
 #, python-brace-format
 msgid "Unchanged export: new {copied} · reused {resumed} · skipped {skipped} · failed {failed}"
 msgstr ""
 
-#: src/ui/flow.rs:1286 src/ui/window.rs:46
+#: src/ui/flow.rs:1279 src/ui/window.rs:47
 msgid "Open Output Folder"
 msgstr ""
 
-#: src/ui/flow.rs:1293
+#: src/ui/flow.rs:1286
 msgid "View Full Report"
 msgstr ""
 
-#: src/ui/flow.rs:1301 src/ui/window.rs:599
+#: src/ui/flow.rs:1294 src/ui/window.rs:588
 msgid "File generation and unchanged exports are recorded separately. Click a photo for its actual result and reason."
 msgstr ""
 
-#: src/ui/inspector.rs:66 src/ui/inspector.rs:201 src/ui/queue.rs:281 src/ui/queue.rs:477
+#: src/ui/inspector.rs:66 src/ui/inspector.rs:201 src/ui/queue.rs:318 src/ui/queue.rs:507
 msgid "Photo Inspector"
 msgstr ""
 
@@ -5978,7 +5988,7 @@ msgstr ""
 msgid "Click a frame to inspect the burst member"
 msgstr ""
 
-#: src/ui/inspector.rs:102 src/ui/queue.rs:1623
+#: src/ui/inspector.rs:102 src/ui/queue.rs:1618
 msgid "Choose Cover…"
 msgstr ""
 
@@ -6041,7 +6051,7 @@ msgstr ""
 msgid "Confirmed frame {frame} · Choose Again…"
 msgstr ""
 
-#: src/ui/inspector.rs:552 src/ui/queue.rs:584
+#: src/ui/inspector.rs:552 src/ui/queue.rs:611
 msgid "Choose Main Video Frame…"
 msgstr ""
 
@@ -6115,203 +6125,203 @@ msgstr ""
 msgid "Preview {seconds} s"
 msgstr ""
 
-#: src/ui/queue.rs:231
+#: src/ui/queue.rs:268
 msgid "Clear Feature Filters"
 msgstr ""
 
-#: src/ui/queue.rs:237 src/ui/queue.rs:1103
+#: src/ui/queue.rs:274 src/ui/queue.rs:1157
 msgid "Filter"
 msgstr ""
 
-#: src/ui/queue.rs:240
+#: src/ui/queue.rs:277
 msgid "Filter by photo features. Multiple choices show photos matching all selected features without changing task scope"
 msgstr ""
 
-#: src/ui/queue.rs:246
+#: src/ui/queue.rs:283
 msgid "Inspect Burst Groups"
 msgstr ""
 
-#: src/ui/queue.rs:248 src/ui/window.rs:879
+#: src/ui/queue.rs:285 src/ui/window.rs:868
 msgid "Search Photos"
 msgstr ""
 
-#: src/ui/queue.rs:252 src/ui/queue.rs:260
+#: src/ui/queue.rs:289 src/ui/queue.rs:297
 msgid "Search filenames, sources, or devices"
 msgstr ""
 
-#: src/ui/queue.rs:278
+#: src/ui/queue.rs:315
 msgid "Show or hide the photo inspector (Ctrl+Alt+P)"
 msgstr ""
 
-#: src/ui/queue.rs:284
+#: src/ui/queue.rs:321
 msgid "Switch to List"
 msgstr ""
 
-#: src/ui/queue.rs:288
+#: src/ui/queue.rs:325
 msgid "Select Filtered Photos"
 msgstr ""
 
-#: src/ui/queue.rs:291
+#: src/ui/queue.rs:328
 msgid "Deselect All"
 msgstr ""
 
-#: src/ui/queue.rs:293
+#: src/ui/queue.rs:330
 msgid "Restore Default Processing Scope"
 msgstr ""
 
-#: src/ui/queue.rs:299 src/ui/queue.rs:448
+#: src/ui/queue.rs:336 src/ui/queue.rs:485
 msgid "Clear Filters and View All"
 msgstr ""
 
-#: src/ui/queue.rs:306
+#: src/ui/queue.rs:343
 msgid "Selection and filtering actions"
 msgstr ""
 
-#: src/ui/queue.rs:347
+#: src/ui/queue.rs:384
 msgid "Filename"
 msgstr ""
 
-#: src/ui/queue.rs:352
+#: src/ui/queue.rs:389
 msgid "Format / HDR"
 msgstr ""
 
-#: src/ui/queue.rs:357
+#: src/ui/queue.rs:394
 msgid "Cover Time"
 msgstr ""
 
-#: src/ui/queue.rs:362
+#: src/ui/queue.rs:399
 msgid "Status"
 msgstr ""
 
-#: src/ui/queue.rs:389
+#: src/ui/queue.rs:426
 msgid "Import from Folder"
 msgstr ""
 
-#: src/ui/queue.rs:400
+#: src/ui/queue.rs:437
 msgid "Import Photo Files"
 msgstr ""
 
-#: src/ui/queue.rs:412
+#: src/ui/queue.rs:449
 msgid "Processed locally; originals stay read-only"
 msgstr ""
 
-#: src/ui/queue.rs:427
+#: src/ui/queue.rs:464
 msgid "Import Photos to Process"
 msgstr ""
 
-#: src/ui/queue.rs:437
+#: src/ui/queue.rs:474
 msgid "No photos selected for this run"
 msgstr ""
 
-#: src/ui/queue.rs:443 src/ui/window.rs:503
+#: src/ui/queue.rs:480 src/ui/window.rs:502
 msgid "Recognizing photos"
 msgstr ""
 
-#: src/ui/queue.rs:444
+#: src/ui/queue.rs:481
 msgid "Photos will appear here as they are scanned"
 msgstr ""
 
-#: src/ui/queue.rs:454
+#: src/ui/queue.rs:491
 msgid "No Matching Photos"
 msgstr ""
 
-#: src/ui/queue.rs:455
+#: src/ui/queue.rs:492
 msgid "Try another filter or search."
 msgstr ""
 
-#: src/ui/queue.rs:475
+#: src/ui/queue.rs:505
 msgid "Back to Photo List"
 msgstr ""
 
-#: src/ui/queue.rs:578
+#: src/ui/queue.rs:605
 msgid "Inspect Burst Group and Representative…"
 msgstr ""
 
-#: src/ui/queue.rs:586
+#: src/ui/queue.rs:613
 msgid "Choose High-Resolution Cover…"
 msgstr ""
 
-#: src/ui/queue.rs:591
+#: src/ui/queue.rs:618
 msgid "Preview and Plan"
 msgstr ""
 
-#: src/ui/queue.rs:594
+#: src/ui/queue.rs:621
 msgid "Copy File Path"
 msgstr ""
 
-#: src/ui/queue.rs:596
+#: src/ui/queue.rs:623
 msgid "Show Original File"
 msgstr ""
 
-#: src/ui/queue.rs:599 src/ui/report.rs:117
+#: src/ui/queue.rs:626 src/ui/report.rs:117
 msgid "Copy Details"
 msgstr ""
 
-#: src/ui/queue.rs:689 src/ui/queue.rs:701 src/ui/report.rs:266
+#: src/ui/queue.rs:738 src/ui/queue.rs:750 src/ui/report.rs:266
 msgid "Copied to clipboard"
 msgstr ""
 
-#: src/ui/queue.rs:917
+#: src/ui/queue.rs:966
 msgid "The scan stopped unexpectedly."
 msgstr ""
 
-#: src/ui/queue.rs:1105
+#: src/ui/queue.rs:1159
 #, python-brace-format
 msgid "Filter {count}"
 msgstr ""
 
-#: src/ui/queue.rs:1117
+#: src/ui/queue.rs:1177
 #, python-brace-format
 msgid "Inspect burst groups: {groups} groups · {frames} frames"
 msgstr ""
 
-#: src/ui/queue.rs:1358 src/ui/report.rs:53
+#: src/ui/queue.rs:1352 src/ui/report.rs:53
 msgid "All"
 msgstr ""
 
-#: src/ui/queue.rs:1412
+#: src/ui/queue.rs:1406
 msgid "Filter the view only, without changing this run's scope"
 msgstr ""
 
-#: src/ui/queue.rs:1507
+#: src/ui/queue.rs:1501
 msgid "Conversion failed · Exported unchanged"
 msgstr ""
 
-#: src/ui/queue.rs:1546
+#: src/ui/queue.rs:1540
 msgid "Partly executable; expand to inspect"
 msgstr ""
 
-#: src/ui/queue.rs:1548
+#: src/ui/queue.rs:1542
 msgid "Mixed results; expand to inspect"
 msgstr ""
 
-#: src/ui/queue.rs:1760
+#: src/ui/queue.rs:1755
 msgid "Cover: "
 msgstr ""
 
-#: src/ui/queue.rs:1785
+#: src/ui/queue.rs:1780
 msgid "Private HDR"
 msgstr ""
 
-#: src/ui/queue.rs:1793 src/ui/queue.rs:1795 src/ui/queue.rs:1853
+#: src/ui/queue.rs:1788 src/ui/queue.rs:1790 src/ui/queue.rs:1848
 msgid "Missing Date"
 msgstr ""
 
-#: src/ui/queue.rs:1833
+#: src/ui/queue.rs:1828
 msgid "Current preview"
 msgstr ""
 
-#: src/ui/queue.rs:1921
+#: src/ui/queue.rs:1916
 #, python-brace-format
 msgid "{count} photos · Preview for members"
 msgstr ""
 
-#: src/ui/queue.rs:1969
+#: src/ui/queue.rs:1964
 #, python-brace-format
 msgid "Burst · {count} photos"
 msgstr ""
 
-#: src/ui/queue.rs:1976
+#: src/ui/queue.rs:1971
 #, python-brace-format
 msgid "{selected} selected"
 msgstr ""
@@ -6353,7 +6363,7 @@ msgstr ""
 msgid "Results are in “{folder}”."
 msgstr ""
 
-#: src/ui/sources.rs:19 src/ui/window.rs:877
+#: src/ui/sources.rs:19 src/ui/window.rs:866
 msgid "Add Source Folder"
 msgstr ""
 
@@ -6369,7 +6379,7 @@ msgstr ""
 msgid "All Files"
 msgstr ""
 
-#: src/ui/sources.rs:63 src/ui/window.rs:878
+#: src/ui/sources.rs:63 src/ui/window.rs:867
 msgid "Add Photo Files"
 msgstr ""
 
@@ -6391,144 +6401,144 @@ msgstr ""
 msgid "Cannot watch “{folder}”: {error}"
 msgstr ""
 
-#: src/ui/window.rs:50
+#: src/ui/window.rs:51
 msgid "Processing Report…"
 msgstr ""
 
-#: src/ui/window.rs:55
+#: src/ui/window.rs:56
 msgid "User Guide"
 msgstr ""
 
-#: src/ui/window.rs:56
+#: src/ui/window.rs:57
 msgid "_Export Settings"
 msgstr ""
 
-#: src/ui/window.rs:57
+#: src/ui/window.rs:58
 msgid "_Keyboard Shortcuts"
 msgstr ""
 
-#: src/ui/window.rs:58
+#: src/ui/window.rs:59
 msgid "_About MomentStays"
 msgstr ""
 
-#: src/ui/window.rs:103
+#: src/ui/window.rs:104
 msgid "Export, share, reveal outputs, reports, and recent results without converting again"
 msgstr ""
 
-#: src/ui/window.rs:108
+#: src/ui/window.rs:109
 msgid "Results and Delivery"
 msgstr ""
 
-#: src/ui/window.rs:157
+#: src/ui/window.rs:158
 msgid "Task progress"
 msgstr ""
 
-#: src/ui/window.rs:189
+#: src/ui/window.rs:190
 msgid "Restore Default Scope"
 msgstr ""
 
-#: src/ui/window.rs:197
+#: src/ui/window.rs:198
 msgid "Preview Export…"
 msgstr ""
 
-#: src/ui/window.rs:341
+#: src/ui/window.rs:342
 msgid "Cannot Complete Operation"
 msgstr ""
 
-#: src/ui/window.rs:342
+#: src/ui/window.rs:343
 msgid "OK"
 msgstr ""
 
-#: src/ui/window.rs:352
+#: src/ui/window.rs:353
 msgid "Stopping task before closing…"
 msgstr ""
 
-#: src/ui/window.rs:519
+#: src/ui/window.rs:508
 msgid "Finished; some photos need attention"
 msgstr ""
 
-#: src/ui/window.rs:577
+#: src/ui/window.rs:566
 msgid "Show Reason"
 msgstr ""
 
-#: src/ui/window.rs:579
+#: src/ui/window.rs:568
 msgid "View Report"
 msgstr ""
 
-#: src/ui/window.rs:592
+#: src/ui/window.rs:581
 #, python-brace-format
 msgid "{count} photos expected to run. Click a photo for output resources and reasons. Estimates do not guarantee success."
 msgstr ""
 
-#: src/ui/window.rs:612
+#: src/ui/window.rs:601
 #, python-brace-format
 msgid "Export estimate · {count} photos · Source thumbnails"
 msgstr ""
 
-#: src/ui/window.rs:616
+#: src/ui/window.rs:605
 #, python-brace-format
 msgid "Results · {count} photos · Source thumbnails"
 msgstr ""
 
-#: src/ui/window.rs:619
+#: src/ui/window.rs:608
 msgid "Scope: all pending photos"
 msgstr ""
 
-#: src/ui/window.rs:622
+#: src/ui/window.rs:611
 #, python-brace-format
 msgid "{count} selected"
 msgstr ""
 
-#: src/ui/window.rs:628
+#: src/ui/window.rs:617
 #, python-brace-format
 msgid " · {count} selected items hidden"
 msgstr ""
 
-#: src/ui/window.rs:636
+#: src/ui/window.rs:625
 msgid "Click a photo to inspect it. Use the check mark or Ctrl-click to include it. Filtering and preview do not change the processing scope"
 msgstr ""
 
-#: src/ui/window.rs:644
+#: src/ui/window.rs:633
 #, python-brace-format
 msgid "Showing {shown} / {total}"
 msgstr ""
 
-#: src/ui/window.rs:874
+#: src/ui/window.rs:863
 msgid "General"
 msgstr ""
 
-#: src/ui/window.rs:880
+#: src/ui/window.rs:869
 msgid "Select Shown Photos"
 msgstr ""
 
-#: src/ui/window.rs:882
+#: src/ui/window.rs:871
 msgid "Next Step"
 msgstr ""
 
-#: src/ui/window.rs:883
+#: src/ui/window.rs:872
 msgid "Stop Task"
 msgstr ""
 
-#: src/ui/window.rs:886
+#: src/ui/window.rs:875
 msgid "Show or Hide the Photo Inspector"
 msgstr ""
 
-#: src/ui/window.rs:888
+#: src/ui/window.rs:877
 msgid "Export Settings"
 msgstr ""
 
-#: src/ui/window.rs:889
+#: src/ui/window.rs:878
 msgid "Keyboard Shortcuts"
 msgstr ""
 
-#: src/ui/window.rs:890
+#: src/ui/window.rs:879
 msgid "Quit"
 msgstr ""
 
-#: src/ui/window.rs:922
+#: src/ui/window.rs:911
 msgid "Convert Android Motion Photos and Apple Live Photos, keeping the moment."
 msgstr ""
 
-#: src/ui/window.rs:925
+#: src/ui/window.rs:914
 msgid "translator-credits"
 msgstr ""

@@ -575,7 +575,7 @@ pub fn show(app: &Shared) {
         && !item.requires_manual_frame
         && s.direction == Direction::ToApple
         && s.export_mode != ExportMode::AuxiliaryOnly
-        && app.has_cover_candidates_for(item);
+        && app.has_cover_candidates_for(&item);
     ins.cover.set_visible(can_cover);
     ins.cover.set_sensitive(!app.busy());
     let selected_cover = s.cover_selections.get(&item.id).copied();
@@ -601,6 +601,7 @@ pub fn show(app: &Shared) {
 
     // Media preview: cached thumbnail immediately, then higher-res decode & motion timeline.
     let path = item.source.clone();
+    let sig = item.manual_signature();
     let key = (path.clone(), sig.clone());
     let still = app.thumbs.cached(&path, &sig);
     if !app.busy() && item.is_motion && !item.requires_manual_frame {
