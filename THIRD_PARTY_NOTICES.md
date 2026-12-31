@@ -4,6 +4,13 @@ MomentStays's original source and documentation are **GPL-3.0-only**, copyright 
 
 ## 1. System dependencies and shipped assets
 
+The Linux AppImage embeds the [AppImage type-2 runtime](https://github.com/AppImage/type2-runtime/tree/20251108)
+(MIT, © 2004–24 Simon Peter and contributors). The runtime's MIT notice is
+inside the AppImage. It dynamically links the distribution's libfuse3
+(LGPL-2.1) and squashfuse (BSD-2-Clause) libraries. The
+[appimagetool](https://github.com/AppImage/appimagetool/tree/1.9.1) (MIT)
+download is a build tool and is not in the release asset.
+
 The native app uses Apple system frameworks (AppKit, SwiftUI, AVFoundation, ImageIO, PhotoKit and others), SF Symbols and system fonts. They are supplied by the operating system and are not bundled; Apple's terms apply. The Rust core is statically linked into the app; its dependencies are listed in section 2. The app icon and DMG background are drawn by the project's own Swift scripts.
 
 | Component | Use | Terms |
