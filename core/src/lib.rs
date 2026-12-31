@@ -36,6 +36,7 @@ pub mod model;
 pub mod mp4;
 pub mod oppo_uhdr;
 pub mod output;
+pub mod project;
 pub mod pyjpeg;
 pub mod pymotion;
 pub mod pyxml;

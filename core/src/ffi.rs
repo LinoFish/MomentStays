@@ -48,6 +48,16 @@ fn respond(operation: u32, data: &[u8]) -> Response {
                 still = r.gain.clone().unwrap_or_default();
                 r.to_json()
             }
+            4 => json!({
+                "website": crate::project::WEBSITE,
+                "repository": crate::project::REPOSITORY,
+                "latest_release_api": crate::project::LATEST_RELEASE_API,
+            }),
+            5 => {
+                let input = serde_json::from_slice(data)
+                    .map_err(|_| crate::Error::new("Rust bridge: invalid release check input"))?;
+                json!(crate::project::check_latest(input))
+            }
             _ => return crate::fail("Rust bridge: unknown operation"),
         };
         Ok(Response {
@@ -59,7 +69,7 @@ fn respond(operation: u32, data: &[u8]) -> Response {
 }
 
 /// Run `operation` (0 parse, 1 coding hash, 2 auxiliary hashes, 3 Apple HDR
-/// read) on `input`.
+/// read, 4 project links, 5 evaluate latest GitHub release) on `input`.
 ///
 /// # Safety
 /// `input` points to `len` readable bytes for the duration of the call

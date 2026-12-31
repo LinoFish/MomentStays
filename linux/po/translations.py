@@ -3185,6 +3185,8 @@ T = {
  ("退出", "結束"),
 "Convert Android Motion Photos and Apple Live Photos, keeping the moment.":
  ("在安卓动态照片与苹果实况照片之间转换，留住原来的瞬间。", "在 Android 動態照片與 Apple 原況照片之間轉換，留住原來的瞬間。"),
+"Source Code on GitHub":
+ ("GitHub 源代码", "GitHub 原始碼"),
 "translator-credits":
  ("Lino", "Lino"),
 }

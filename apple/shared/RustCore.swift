@@ -70,6 +70,53 @@ enum RustCore {
             return hashes
         }
     }
+
+    struct ProjectLinks: Decodable {
+        let website: URL
+        let repository: URL
+        let latest_release_api: URL
+    }
+
+    struct ReleaseResponse: Encodable {
+        let installed_version: String
+        let http_status: Int
+        let rate_limit_remaining: String?
+        let retry_after: String?
+        let body: String
+    }
+
+    struct ReleaseCheck: Decodable {
+        enum Status: String, Decodable {
+            case invalidResponse = "invalid_response"
+            case noStableRelease = "no_stable_release"
+            case rateLimited = "rate_limited"
+            case serviceUnavailable = "service_unavailable"
+            case current
+            case localNewer = "local_newer"
+            case updateAvailable = "update_available"
+        }
+
+        struct Release: Decodable {
+            let version: String
+            let url: URL
+        }
+
+        let status: Status
+        let release: Release?
+    }
+
+    static func projectLinks() throws -> ProjectLinks {
+        try call(4, []) { _, response in
+            try JSONDecoder().decode(ProjectLinks.self, from: Data(bytes(response, 0)))
+        }
+    }
+
+    static func checkLatestRelease(_ input: ReleaseResponse) throws -> ReleaseCheck {
+        let payload = try JSONEncoder().encode(input)
+        return try call(5, Array(payload)) { _, response in
+            try JSONDecoder().decode(ReleaseCheck.self, from: Data(bytes(response, 0)))
+        }
+    }
 }
 
 import AVFoundation

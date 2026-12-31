@@ -12,6 +12,7 @@ use crate::model::settings::Unconverted;
 use adw::prelude::*;
 use gtk::{gio, glib};
 use momentstays_core::engine::inspection_cache::InspectionCache;
+use momentstays_core::project;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -915,8 +916,8 @@ pub fn about(parent: &impl IsA<gtk::Widget>) {
         .application_icon(APP_ID)
         .developer_name("Lino")
         .version(VERSION)
-        .website("https://momentstays.linofish.com")
-        .issue_url("https://github.com/LinoFish/MomentStays/issues")
+        .website(project::WEBSITE)
+        .issue_url(project::ISSUE_TRACKER)
         .license_type(gtk::License::Gpl30Only)
         .copyright("© 2026 Lino")
         .comments(gettext(
@@ -924,5 +925,6 @@ pub fn about(parent: &impl IsA<gtk::Widget>) {
         ))
         .translator_credits(gettext("translator-credits"))
         .build();
+    dialog.add_link(&gettext("Source Code on GitHub"), project::REPOSITORY);
     dialog.present(Some(parent));
 }
