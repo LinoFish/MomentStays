@@ -1,5 +1,5 @@
 //! Execute the originals export that follows an approved conversion batch.
-use super::{plan, run, Events, ExistingOutput, Native, Result, StopToken};
+use super::{plan_with_events, run, Events, ExistingOutput, Native, Result, StopToken};
 use crate::engine::{decisions::file_export, paths};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -58,8 +58,9 @@ impl OriginalExportJob {
                 "report_data": {"files": []},
             }));
         }
-        let planned = plan(
+        let planned = plan_with_events(
             native,
+            events,
             token,
             &json!({
                 "kind": "originals", "direction": self.direction,

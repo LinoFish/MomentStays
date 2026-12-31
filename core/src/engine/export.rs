@@ -181,12 +181,17 @@ fn validate_resources(plan: &Value, token: &StopToken, verify_original_hashes: b
     }
     Ok(())
 }
-fn image_bytes(source: &Path) -> Result<Vec<u8>> {
-    let v = SourceVersion::read(source).ok_or_else(|| Error::new("原片不是可读普通文件"))?;
-    if v.size > super::burst::MAX_IMAGE {
-        return failure("原片检查超过 256 MiB 安全上限");
+fn image_bytes(source: &Path, before: SourceVersion, token: &StopToken) -> Result<Vec<u8>> {
+    let mut input = std::fs::File::open(source).map_err(|e| io_error(source, e))?;
+    let mut bytes = vec![0; before.size as usize];
+    for chunk in bytes.chunks_mut(1 << 20) {
+        check(token)?;
+        input.read_exact(chunk).map_err(|e| io_error(source, e))?;
     }
-    super::read(source)
+    if SourceVersion::read(source) != Some(before) {
+        return failure("原片在检查期间变化");
+    }
+    Ok(bytes)
 }
 #[derive(Default)]
 struct OriginalPairing {
@@ -242,21 +247,31 @@ fn hash_bytes(bytes: &[u8], token: &StopToken) -> Result<String> {
     Ok(crate::hex(&hash.finalize()))
 }
 
+type OriginalResources = (Value, Vec<PathBuf>, Value);
+
+enum OriginalCheck<'a> {
+    Full(&'a mut OriginalPairing),
+    Independent { budget: u64 },
+}
+
 fn original_resources(
     native: &dyn Native,
     item: &Value,
     direction: &str,
     token: &StopToken,
-    pairing: &mut OriginalPairing,
+    mode: OriginalCheck<'_>,
     for_library: bool,
-) -> Result<(Value, Vec<PathBuf>, Value)> {
+) -> Result<Option<OriginalResources>> {
     let source = Path::new(text(item, "source")?);
     let row = request::row_from_json(&item["scan_row"])
         .ok_or_else(|| Error::new("原样导出缺少冻结扫描记录"))?;
-    if paths::normalized(&row.source) != paths::normalized(source)
-        || row.version.is_none()
-        || row.version != SourceVersion::read(source)
-    {
+    let Some(before) = row
+        .version
+        .filter(|v| Some(*v) == SourceVersion::read(source))
+    else {
+        return failure("原片扫描版本已失效，请重新扫描");
+    };
+    if paths::normalized(&row.source) != paths::normalized(source) {
         return failure("原片扫描版本已失效，请重新扫描");
     }
     if !paths::PHOTO_EXTENSIONS.contains(&paths::extension(source).as_str()) {
@@ -268,23 +283,53 @@ fn original_resources(
     if !for_library && item["source_kind"] == "photos" && !row.is_motion {
         return failure("系统图库静态照片不在本轮原样导出范围");
     }
+    if before.size > super::burst::MAX_IMAGE {
+        return failure("原片检查超过 256 MiB 安全上限");
+    }
     check(token)?;
+    let (pairing, budget) = match mode {
+        OriginalCheck::Full(pairing) => (Some(pairing), None),
+        OriginalCheck::Independent { budget } => {
+            // Admit only standalone JPEGs whose compressed and decoded
+            // working sets fit the worker reservation. Everything else
+            // goes through the same checks serially after the workers join.
+            if !matches!(paths::extension(source).as_str(), "jpg" | "jpeg")
+                || before.size.saturating_mul(2) + (32 << 20) > budget
+            {
+                return Ok(None);
+            }
+            (None, Some(budget))
+        }
+    };
     let parent = source.parent().ok_or_else(|| Error::new("原片路径无效"))?;
     let dir_before =
         SourceVersion::read_directory(parent).ok_or_else(|| Error::new("来源目录不可读取"))?;
-    let bytes = image_bytes(source)?;
-    let before = row
-        .version
-        .ok_or_else(|| Error::new("原片扫描版本已失效，请重新扫描"))?;
+    let bytes = image_bytes(source, before, token)?;
+    let apple_id = crate::live::still_content_identifier(&bytes).ok().flatten();
+    let apple = apple_id.is_some() || (direction == "to-android" && row.is_motion);
+    if let Some(budget) = budget {
+        let mut decoder = jpeg_decoder::Decoder::new(bytes.as_slice());
+        let info = decoder.read_info().ok().and_then(|()| decoder.info());
+        if apple
+            || !info.is_some_and(|info| {
+                let pixels = u64::from(info.width) * u64::from(info.height);
+                // Covers progressive coefficient buffers and decoded pixels,
+                // plus compressed bytes and fixed overhead.
+                before.size.saturating_mul(2) + pixels * 16 + (32 << 20) <= budget
+            })
+        {
+            return Ok(None);
+        }
+    }
     let primary = snapshot_with_hash(source, before, hash_bytes(&bytes, token)?)?;
     let mut frozen = vec![primary];
     if native.image_decodes(&bytes) == Some(false) {
         return failure("原片图像无法完整解码，未原样导出");
     }
-    let apple_id = crate::live::still_content_identifier(&bytes).ok().flatten();
-    let apple = apple_id.is_some() || (direction == "to-android" && row.is_motion);
+    check(token)?;
     let mut files = vec![source.to_path_buf()];
     if apple {
+        let pairing = pairing.expect("Apple pairs are checked serially");
         pairing.check_directory(parent, dir_before, token)?;
         let (pair, bytes, before) = pair_media(source, &bytes, "auto", &pairing.index, token)?;
         let before = before.ok_or_else(|| Error::new("配对范围发生变化"))?;
@@ -308,11 +353,11 @@ fn original_resources(
     if SourceVersion::read_directory(parent) != Some(dir_before) {
         return failure("来源成员范围在检查期间变化");
     }
-    Ok((
+    Ok(Some((
         burst.unwrap_or(Value::Null),
         files,
         json!({"apple_live_photo":apple,"resources":frozen,"directory":paths::json(&paths::normalized(parent)),"directory_version":version(dir_before)}),
-    ))
+    )))
 }
 
 fn result_files(
@@ -355,6 +400,15 @@ fn result_files(
 
 /// Freeze complete resources and hashes; no output directory is written.
 pub fn plan(native: &dyn Native, token: &StopToken, req: &Value) -> Result<Value> {
+    plan_with_events(native, &request::NoEvents, token, req)
+}
+
+fn plan_with_events(
+    native: &dyn Native,
+    events: &dyn Events,
+    token: &StopToken,
+    req: &Value,
+) -> Result<Value> {
     let kind = text(req, "kind")?;
     if !["originals", "results"].contains(&kind) {
         return failure("未知导出类型");
@@ -370,31 +424,119 @@ pub fn plan(native: &dyn Native, token: &StopToken, req: &Value) -> Result<Value
     let mut units: BTreeMap<String, Vec<(Value, Vec<PathBuf>)>> = BTreeMap::new();
     let mut failures = Vec::new();
     let mut seen = HashSet::new();
-    let mut pairing = OriginalPairing::default();
+    let mut items_to_check = Vec::new();
     for item in items {
         if token.is_cancelled() {
             break;
         }
         let source = item["source"].as_str().unwrap_or("");
+        let normalized = paths::normalized(Path::new(source));
         let scope = item["verification"]["flat_namespace"]
             .as_str()
             .unwrap_or("");
-        if !seen.insert((paths::normalized(Path::new(source)), scope)) {
+        if seen.insert((normalized.clone(), scope)) {
+            items_to_check.push((item, normalized));
+        }
+    }
+    let mut pairing = OriginalPairing::default();
+    let originals = kind == "originals";
+    let mut progress = Progress {
+        index: 0,
+        total: items_to_check.len(),
+        relative: String::new(),
+        status: String::new(),
+        detail: String::new(),
+    };
+    if originals && !items_to_check.is_empty() && !token.is_cancelled() {
+        events.export_progress(request::ExportPhase::Preflight, &progress);
+    }
+    let mut checked = Vec::new();
+    let mut advance = |source: &str| {
+        progress.index += 1;
+        source.clone_into(&mut progress.relative);
+        events.export_progress(request::ExportPhase::Preflight, &progress);
+    };
+    if cfg!(all(target_os = "linux", feature = "linux-native"))
+        && originals
+        && !for_library
+        && direction != "to-android"
+    {
+        // Restrict concurrency to the measured Linux JPEG path. Complex HEIF
+        // items and Live Photo pairing stay ordered and exclusive.
+        let workers = crate::engine::decisions::scheduling::worker_limit_for(
+            false,
+            true,
+            &crate::engine::decisions::scheduling::Host::current(),
+        );
+        let indices: Vec<_> = items_to_check
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, path))| matches!(paths::extension(path).as_str(), "jpg" | "jpeg"))
+            .map(|(index, _)| index)
+            .collect();
+        if workers > 1 && indices.len() > 1 {
+            let budget = crate::platform::memory_budget().min(512 << 20);
+            let per_worker = budget / workers as u64;
+            let costs = vec![per_worker; indices.len()];
+            checked.resize_with(items_to_check.len(), || None);
+            super::batch::perform_costs(
+                &costs,
+                budget,
+                workers,
+                token,
+                |offset| {
+                    original_resources(
+                        native,
+                        items_to_check[indices[offset]].0,
+                        direction,
+                        token,
+                        OriginalCheck::Independent { budget: per_worker },
+                        for_library,
+                    )
+                },
+                |offset, result| {
+                    if !token.is_cancelled() {
+                        let index = indices[offset];
+                        checked[index] = result.transpose();
+                        if checked[index].is_some() {
+                            advance(items_to_check[index].0["source"].as_str().unwrap_or(""));
+                        }
+                    }
+                },
+            );
+        }
+    }
+    // Join results in request order. This also keeps group member order and
+    // report precedence independent of codec completion order.
+    for (index, (item, normalized)) in items_to_check.into_iter().enumerate() {
+        if token.is_cancelled() && checked.is_empty() {
+            break;
+        }
+        let source = item["source"].as_str().unwrap_or("");
+        let ready = checked.get_mut(index).and_then(Option::take);
+        let checked_in_parallel = ready.is_some();
+        if token.is_cancelled() && !checked_in_parallel {
             continue;
         }
         let result = (|| -> Result<(String, Value, Vec<PathBuf>)> {
-            if kind == "originals" {
-                let (burst, files, checks) =
-                    original_resources(native, item, direction, token, &mut pairing, for_library)?;
+            if originals {
+                let (burst, files, checks) = match ready {
+                    Some(result) => result?,
+                    None => original_resources(
+                        native,
+                        item,
+                        direction,
+                        token,
+                        OriginalCheck::Full(&mut pairing),
+                        for_library,
+                    )?
+                    .expect("serial preflight checks every supported original"),
+                };
                 let key = (!for_library)
                     .then(|| burst["group_id"].as_str())
                     .flatten()
                     .map(str::to_owned)
-                    .unwrap_or_else(|| {
-                        paths::normalized(Path::new(source))
-                            .to_string_lossy()
-                            .into_owned()
-                    });
+                    .unwrap_or_else(|| normalized.to_string_lossy().into_owned());
                 Ok((key, checks, files))
             } else {
                 let folder = Path::new(source);
@@ -405,11 +547,13 @@ pub fn plan(native: &dyn Native, token: &StopToken, req: &Value) -> Result<Value
                 };
                 output::verify_manifest(folder, &m)?;
                 let files = result_files(folder, &m, folder_export, data)?;
-                let key = paths::normalized(folder);
                 let scope = m["flat_namespace"].as_str().unwrap_or("");
-                Ok((format!("{}{scope}", key.display()), m, files))
+                Ok((format!("{}{scope}", normalized.display()), m, files))
             }
         })();
+        if token.is_cancelled() && !checked_in_parallel {
+            continue;
+        }
         match result {
             Ok((key, m, files)) => {
                 let mut i = item.clone();
@@ -417,6 +561,9 @@ pub fn plan(native: &dyn Native, token: &StopToken, req: &Value) -> Result<Value
                 units.entry(key).or_default().push((i, files));
             }
             Err(e) => failures.push(json!({"source":source,"status":"failed","detail":e.0})),
+        }
+        if originals && !checked_in_parallel {
+            advance(source);
         }
     }
     let mut plans = Vec::new();
@@ -442,6 +589,7 @@ pub fn plan(native: &dyn Native, token: &StopToken, req: &Value) -> Result<Value
             let mut resources = Vec::new();
             let mut names = HashSet::new();
             for p in paths {
+                check(token)?;
                 let r = if kind == "originals" {
                     unit.iter()
                         .flat_map(|(i, _)| {
@@ -538,6 +686,9 @@ pub fn plan(native: &dyn Native, token: &StopToken, req: &Value) -> Result<Value
             p["signature"] = json!(fingerprint(&p));
             Ok(p)
         })();
+        if token.is_cancelled() {
+            break;
+        }
         match made {
             Ok(p) => plans.push(p),
             Err(e) => {
@@ -877,6 +1028,18 @@ pub fn run(events: &dyn Events, token: &StopToken, req: &Value) -> Result<Value>
         })
         .sum();
     let mut completed = 0;
+    if total > 0 && !token.is_cancelled() {
+        events.export_progress(
+            request::ExportPhase::Copying,
+            &Progress {
+                index: 0,
+                total,
+                relative: String::new(),
+                status: String::new(),
+                detail: String::new(),
+            },
+        );
+    }
     for plan in plans {
         if token.is_cancelled() {
             break;
@@ -901,13 +1064,16 @@ pub fn run(events: &dyn Events, token: &StopToken, req: &Value) -> Result<Value>
             *n += amount;
         }
         completed += amount;
-        events.progress(&Progress {
-            index: completed,
-            total,
-            relative: plan["source"].as_str().unwrap_or("").into(),
-            status: status.into(),
-            detail: result["detail"].as_str().unwrap_or("").into(),
-        });
+        events.export_progress(
+            request::ExportPhase::Copying,
+            &Progress {
+                index: completed,
+                total,
+                relative: plan["source"].as_str().unwrap_or("").into(),
+                status: status.into(),
+                detail: result["detail"].as_str().unwrap_or("").into(),
+            },
+        );
         files.push(result);
     }
     Ok(
