@@ -27,9 +27,9 @@ chmod +x "$tool"
 
 # Build the MIT type-2 runtime with the distro shared libraries. The stock
 # runtime embeds libfuse statically, so it is used only by the build tool.
-runtime_commit=dd6cebedcbddde9c82f89b011e8e1d40b6e43868
+runtime_commit=8f39b89e2ac31e1640b3d3f7e9a5108e6ce805fa
 download "https://codeload.github.com/AppImage/type2-runtime/tar.gz/$runtime_commit" \
-    "$work/runtime.tar.gz" f5fec23be76e50e2445ed2d018bac49b367490fc483c62c4637e99ec705d27ba
+    "$work/runtime.tar.gz" c449eb42c2190820872631f5e22f8e15b1e985a36dc4a9e2de3585bb7536c785
 mkdir "$work/runtime" "$work/include" "$work/include/squashfuse"
 tar -xf "$work/runtime.tar.gz" -C "$work/runtime" --strip-components=1
 # Ubuntu ships squashfuse 0.5.2 but omits this private header from the dev package.
@@ -54,23 +54,25 @@ appdir="$work/MomentStays.AppDir"
 app_id=com.linofish.MomentStays
 install -Dm755 linux/target/release/momentstays "$appdir/usr/bin/momentstays"
 install -Dm755 linux/appimage/AppRun "$appdir/AppRun"
-install -Dm644 "linux/data/icons/hicolor/scalable/apps/$app_id.svg" "$appdir/$app_id.svg"
+icon="usr/share/icons/hicolor/scalable/apps/$app_id.svg"
+install -Dm644 "linux/data/icons/hicolor/scalable/apps/$app_id.svg" "$appdir/$icon"
+ln -s "$icon" "$appdir/$app_id.svg"
 install -Dm644 "linux/data/$app_id.metainfo.xml" "$appdir/usr/share/metainfo/$app_id.metainfo.xml"
 sed 's/^DBusActivatable=true$/DBusActivatable=false/' "linux/data/$app_id.desktop" > "$appdir/$app_id.desktop"
 desktop-file-validate "$appdir/$app_id.desktop"
 
-# i18n also looks for a locale directory beside the executable.
+# Use i18n's executable-relative fallback for AppDir locales.
 while IFS= read -r lang; do
-    locale="$appdir/usr/bin/locale/$lang/LC_MESSAGES"
+    locale="$appdir/usr/share/locale/$lang/LC_MESSAGES"
     mkdir -p "$locale"
     msgfmt --check -o "$locale/momentstays.mo" "linux/po/$lang.po"
 done < linux/po/LINGUAS
-install -Dm644 "$appdir/usr/bin/locale/zh_TW/LC_MESSAGES/momentstays.mo" \
-    "$appdir/usr/bin/locale/zh_HK/LC_MESSAGES/momentstays.mo"
+ln -s zh_TW "$appdir/usr/share/locale/zh_HK"
+ln -s share/locale "$appdir/usr/locale"
 
 doc="$appdir/usr/share/doc/momentstays"
 mkdir -p "$doc"
-cp LICENSE THIRD_PARTY_NOTICES.md "$doc/"
+cp COPYRIGHT LICENSE THIRD_PARTY_NOTICES.md "$doc/"
 sed '/^The AppImage runtime executable contains/,$d' "$work/runtime/LICENSE" > "$doc/AppImage-runtime.LICENSE"
 
 name="MomentStays-$PRODUCT_VERSION-linux-$ARCH.AppImage"

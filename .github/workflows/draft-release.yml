@@ -168,14 +168,19 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.96.0'
       - name: Build the native AppImage on Ubuntu 26.04
         run: |
-          docker run --rm -e ARCH -e PRODUCT_VERSION -v "$PWD:/src" -w /src ubuntu:26.04 bash -euc '
+          docker run --rm -e ARCH -e PRODUCT_VERSION -v "$PWD:/src" \
+            -v "$(rustc --print sysroot):/opt/rust:ro" -w /src ubuntu:26.04 bash -euc '
             apt-get update -q
             DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends \
-              build-essential ca-certificates curl cargo pkg-config gettext desktop-file-utils \
+              build-essential ca-certificates curl pkg-config gettext desktop-file-utils \
               libadwaita-1-dev libgtk-4-dev libturbojpeg0-dev liblcms2-dev libheif-dev \
               libgstreamer-plugins-base1.0-dev libfuse3-dev libsquashfuse-dev
+            export PATH="/opt/rust/bin:$PATH"
             bash linux/appimage/package.sh
           '
       - name: Launch the AppImage in a clean runtime container

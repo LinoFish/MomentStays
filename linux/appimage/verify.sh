@@ -28,7 +28,7 @@ test -z "$(find "$root" -name '*.so*' -print)"
 test -x "$root/AppRun"
 desktop-file-validate "$root/com.linofish.MomentStays.desktop"
 for lang in zh_CN zh_TW zh_HK; do
-    test -s "$root/usr/bin/locale/$lang/LC_MESSAGES/momentstays.mo"
+    test -s "$root/usr/locale/$lang/LC_MESSAGES/momentstays.mo"
 done
 
 # Start the artifact by absolute path from an unrelated directory, under a

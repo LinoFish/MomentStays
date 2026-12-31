@@ -4,7 +4,7 @@ MomentStays's original source and documentation are **GPL-3.0-only**, copyright 
 
 ## 1. System dependencies and shipped assets
 
-The Linux AppImage embeds the [AppImage type-2 runtime](https://github.com/AppImage/type2-runtime/tree/20251108)
+The Linux AppImage embeds the [AppImage type-2 runtime](https://github.com/AppImage/type2-runtime/tree/8f39b89e2ac31e1640b3d3f7e9a5108e6ce805fa)
 (MIT, © 2004–24 Simon Peter and contributors). The runtime's MIT notice is
 inside the AppImage. It dynamically links the distribution's libfuse3
 (LGPL-2.1) and squashfuse (BSD-2-Clause) libraries. The
