@@ -385,7 +385,7 @@ msgstr "连拍原片 SHA-256 与扫描计划不符，请重新检查"
 msgid "The existing burst result differs in source, scope or representative frame; overwrite explicitly"
 msgstr "已有连拍结果与来源、范围或代表帧不同，请显式覆盖"
 
-#: src/core_messages.rs:104
+#: src/core_messages.rs:104 src/ui/flow.rs:1241
 msgid "Stopped"
 msgstr "已停止"
 
@@ -5162,7 +5162,7 @@ msgstr "荣耀 → Google：仅支持已识别荣耀实况 JPEG；静态 HDR 独
 msgid "{title}; {formats}. Local static HDR is handled independently, subject to inspection."
 msgstr "{title}；{formats}。本地静态 HDR 独立处理，具体支持以照片检查结果为准。"
 
-#: src/core_messages.rs:1270 src/ui/flow.rs:750 src/ui/queue.rs:1782
+#: src/core_messages.rs:1270 src/ui/flow.rs:750 src/ui/flow.rs:898 src/ui/queue.rs:1782
 msgid "Live Photo"
 msgstr "实况"
 
@@ -5310,7 +5310,7 @@ msgstr "待进行"
 msgid "Stop"
 msgstr "停止"
 
-#: src/core_messages.rs:1307 src/ui/window.rs:489
+#: src/core_messages.rs:1307 src/ui/window.rs:486
 msgid "Stopping"
 msgstr "停止中"
 
@@ -5423,7 +5423,7 @@ msgstr "{first}。{rest}"
 msgid "{first}, {rest}"
 msgstr "{first}，{rest}"
 
-#: src/main.rs:21 src/ui/window.rs:78 src/ui/window.rs:915
+#: src/main.rs:21 src/ui/window.rs:78 src/ui/window.rs:910
 msgid "MomentStays"
 msgstr "留刻"
 
@@ -5642,7 +5642,7 @@ msgstr "包含苹果到安卓与 Google → 荣耀"
 msgid "An experimental direction is currently selected. Continue on the right, or click a card above to switch."
 msgstr "当前选择了实验性方向。可在右侧继续操作，或点击上方卡片切换。"
 
-#: src/ui/flow.rs:50 src/ui/window.rs:114
+#: src/ui/flow.rs:50 src/ui/window.rs:110 src/ui/window.rs:113
 msgid "Workflow"
 msgstr "操作步骤"
 
@@ -5697,7 +5697,7 @@ msgstr "更改方向后复用有效解析，重新检查适用范围；保留来
 msgid "Sources"
 msgstr "来源"
 
-#: src/ui/flow.rs:507 src/ui/window.rs:882
+#: src/ui/flow.rs:507 src/ui/window.rs:877
 msgid "Rescan Sources"
 msgstr "重新检查来源"
 
@@ -5818,6 +5818,18 @@ msgstr "其他 HDR 转换（旧版 / 实验性，默认关闭）"
 msgid "Covers legacy Apple HDR, experimental OPPO UHDR, and similar paths, independent of the Honor EHDR switch. Unsupported items are listed in preview."
 msgstr "涵盖旧版 Apple HDR、实验性 OPPO UHDR 等路径，独立于荣耀 EHDR 开关。不支持的项目会在预览中列出。"
 
+#: src/ui/flow.rs:899
+msgid "Live Photo + Auxiliary Video"
+msgstr "实况照片 + 辅助视频"
+
+#: src/ui/flow.rs:900
+msgid "Auxiliary Video Only"
+msgstr "仅辅助视频"
+
+#: src/ui/flow.rs:901
+msgid "Live Photo + High-resolution Covers"
+msgstr "实况照片 + 高分辨率封面"
+
 #: src/ui/flow.rs:912
 msgid "Output content"
 msgstr "导出内容"
@@ -5834,6 +5846,14 @@ msgstr "每张都导出为 Live Photo"
 msgid "High-resolution Cover Output"
 msgstr "高清封面输出"
 
+#: src/ui/flow.rs:942
+msgid "Motion Video"
+msgstr "动态视频"
+
+#: src/ui/flow.rs:943
+msgid "Auxiliary Video"
+msgstr "辅助视频"
+
 #: src/ui/flow.rs:950
 msgid "Video Source"
 msgstr "视频来源"
@@ -5841,6 +5861,26 @@ msgstr "视频来源"
 #: src/ui/flow.rs:962
 msgid "A high-resolution cover is selected; the motion video is required."
 msgstr "已选择高清封面，固定使用动态视频。"
+
+#: src/ui/flow.rs:968
+msgid "Export only the silent auxiliary video, without creating a Live Photo."
+msgstr "只导出无声辅助视频。"
+
+#: src/ui/flow.rs:971
+msgid "The auxiliary video may contain only one frame and cannot replace the motion video."
+msgstr "辅助视频可能只有一帧，无法代替动态视频。"
+
+#: src/ui/flow.rs:974
+msgid "The auxiliary video is saved separately as .auxiliary.mov and is not part of the Live Photo pair."
+msgstr "辅助视频单独保存为 .auxiliary.mov。"
+
+#: src/ui/flow.rs:977
+msgid "Each high-resolution cover becomes a separate Live Photo, using more space."
+msgstr "每张高分辨率封面分别保存为实况照片，会占用更多空间。"
+
+#: src/ui/flow.rs:979
+msgid "The main photo stays live; other high-resolution covers are saved as still photos."
+msgstr "保留主照片的实况效果，其他高分辨率封面保存为静态照片。"
 
 #: src/ui/flow.rs:987
 msgid "Use Choose Cover beside a photo to select a high-resolution candidate. New covers are JPEG and do not preserve the original cover's HDR."
@@ -5934,45 +5974,77 @@ msgstr "请选择不同的原文件导出目录"
 msgid "Use this conversion’s output location. Unchanged exports are counted separately."
 msgstr "使用本次转换的输出位置。原样导出单独计数。"
 
-#: src/ui/flow.rs:1153
-msgid "When a Result Exists"
-msgstr "已有输出时"
+#: src/ui/flow.rs:1163 src/ui/window.rs:884
+msgid "Export Settings"
+msgstr "导出设置"
 
-#: src/ui/flow.rs:1170
+#: src/ui/flow.rs:1171
+msgid "When a Result Exists"
+msgstr "输出冲突"
+
+#: src/ui/flow.rs:1178
+msgid "Verify and Reuse"
+msgstr "校验并复用"
+
+#: src/ui/flow.rs:1179
+msgid "Skip"
+msgstr "跳过"
+
+#: src/ui/flow.rs:1180
+msgid "Replace"
+msgstr "替换"
+
+#: src/ui/flow.rs:1188
 msgid "Existing Output"
 msgstr "已有输出时"
 
-#: src/ui/flow.rs:1175
+#: src/ui/flow.rs:1193
 msgid "Verify and Reuse keeps complete results that match the current export."
 msgstr "校验并复用会保留与本次导出一致的完整结果。"
 
-#: src/ui/flow.rs:1182
+#: src/ui/flow.rs:1200
 msgid "Export Additional Data Files"
 msgstr "导出附加数据文件"
 
-#: src/ui/flow.rs:1183
+#: src/ui/flow.rs:1201
 msgid "Save available reports, manifests, and source archives with the media."
 msgstr "将可用的报告、清单和源文件归档与媒体一同保存。"
 
-#: src/ui/flow.rs:1214 src/ui/window.rs:493 src/ui/window.rs:507
+#: src/ui/flow.rs:1231 src/ui/window.rs:490 src/ui/window.rs:504
 #, python-brace-format
 msgid "Processed {done} / {total}"
 msgstr "已处理 {done} / {total}"
 
-#: src/ui/flow.rs:1267
+#: src/ui/flow.rs:1243
+msgid "Conversion Complete"
+msgstr "转换完成"
+
+#: src/ui/flow.rs:1245
+msgid "Task incomplete"
+msgstr "任务未完成"
+
+#: src/ui/flow.rs:1263
+msgid "Running"
+msgstr "正在执行"
+
+#: src/ui/flow.rs:1265
+msgid "This Run's Results"
+msgstr "本轮结果"
+
+#: src/ui/flow.rs:1280
 #, python-brace-format
 msgid "Unchanged export: new {copied} · reused {resumed} · skipped {skipped} · failed {failed}"
 msgstr "原样导出：新增 {copied} · 复用 {resumed} · 跳过 {skipped} · 失败 {failed}"
 
-#: src/ui/flow.rs:1286 src/ui/window.rs:47
+#: src/ui/flow.rs:1299 src/ui/window.rs:47
 msgid "Open Output Folder"
 msgstr "打开输出文件夹"
 
-#: src/ui/flow.rs:1293
+#: src/ui/flow.rs:1306
 msgid "View Full Report"
 msgstr "查看完整报告"
 
-#: src/ui/flow.rs:1301 src/ui/window.rs:600
+#: src/ui/flow.rs:1314 src/ui/window.rs:597
 msgid "File generation and unchanged exports are recorded separately. Click a photo for its actual result and reason."
 msgstr "文件生成与原样输出分别记录；点击照片查看实际结果与原因。"
 
@@ -6137,7 +6209,7 @@ msgstr "按照片特性筛选；多项勾选时只显示同时具备的照片，
 msgid "Inspect Burst Groups"
 msgstr "检查连拍组"
 
-#: src/ui/queue.rs:248 src/ui/window.rs:880
+#: src/ui/queue.rs:248 src/ui/window.rs:875
 msgid "Search Photos"
 msgstr "搜索照片"
 
@@ -6209,7 +6281,7 @@ msgstr "导入待处理照片"
 msgid "No photos selected for this run"
 msgstr "本轮没有选定照片"
 
-#: src/ui/queue.rs:443 src/ui/window.rs:504
+#: src/ui/queue.rs:443 src/ui/window.rs:501
 msgid "Recognizing photos"
 msgstr "正在识别照片"
 
@@ -6359,7 +6431,7 @@ msgstr "转换意外中止。"
 msgid "Results are in “{folder}”."
 msgstr "结果已保存到“{folder}”。"
 
-#: src/ui/sources.rs:19 src/ui/window.rs:878
+#: src/ui/sources.rs:19 src/ui/window.rs:873
 msgid "Add Source Folder"
 msgstr "添加来源文件夹"
 
@@ -6375,7 +6447,7 @@ msgstr "照片与实况视频"
 msgid "All Files"
 msgstr "所有文件"
 
-#: src/ui/sources.rs:63 src/ui/window.rs:879
+#: src/ui/sources.rs:63 src/ui/window.rs:874
 msgid "Add Photo Files"
 msgstr "添加照片文件"
 
@@ -6406,8 +6478,8 @@ msgid "User Guide"
 msgstr "使用手册"
 
 #: src/ui/window.rs:57
-msgid "_Export Settings"
-msgstr "导出设置(_E)"
+msgid "_Export Settings…"
+msgstr "导出设置(_E)…"
 
 #: src/ui/window.rs:58
 msgid "_Keyboard Shortcuts"
@@ -6417,128 +6489,132 @@ msgstr "键盘快捷键(_K)"
 msgid "_About MomentStays"
 msgstr "关于留刻(_A)"
 
-#: src/ui/window.rs:104
-msgid "Export, share, reveal outputs, reports, and recent results without converting again"
-msgstr "导出、共享、打开输出、处理报告与最近结果；不重新转换"
+#: src/ui/window.rs:104 src/ui/window.rs:107
+msgid "Main Menu"
+msgstr "主菜单"
 
-#: src/ui/window.rs:109
-msgid "Results and Delivery"
-msgstr "结果与交付"
-
-#: src/ui/window.rs:158
+#: src/ui/window.rs:155
 msgid "Task progress"
 msgstr "任务进度"
 
-#: src/ui/window.rs:190
+#: src/ui/window.rs:187
 msgid "Restore Default Scope"
 msgstr "恢复默认范围"
 
-#: src/ui/window.rs:198
+#: src/ui/window.rs:195
 msgid "Preview Export…"
 msgstr "预览导出…"
 
-#: src/ui/window.rs:342
+#: src/ui/window.rs:339
 msgid "Cannot Complete Operation"
 msgstr "无法完成操作"
 
-#: src/ui/window.rs:343
+#: src/ui/window.rs:340
 msgid "OK"
 msgstr "好"
 
-#: src/ui/window.rs:353
+#: src/ui/window.rs:350
 msgid "Stopping task before closing…"
 msgstr "正在停止任务后关闭…"
 
-#: src/ui/window.rs:520
+#: src/ui/window.rs:517
 msgid "Finished; some photos need attention"
 msgstr "已完成，部分照片需要检查"
 
-#: src/ui/window.rs:578
+#: src/ui/window.rs:575
 msgid "Show Reason"
 msgstr "查看原因"
 
-#: src/ui/window.rs:580
+#: src/ui/window.rs:577
 msgid "View Report"
 msgstr "查看报告"
 
-#: src/ui/window.rs:593
+#: src/ui/window.rs:590
 #, python-brace-format
 msgid "{count} photos expected to run. Click a photo for output resources and reasons. Estimates do not guarantee success."
 msgstr "预计可执行 {count} 张；点击照片查看输出资源与原因。预估不代表实际成功。"
 
-#: src/ui/window.rs:613
+#: src/ui/window.rs:610
 #, python-brace-format
 msgid "Export estimate · {count} photos · Source thumbnails"
 msgstr "导出预估 · {count} 张 · 原片缩略图"
 
-#: src/ui/window.rs:617
+#: src/ui/window.rs:614
 #, python-brace-format
 msgid "Results · {count} photos · Source thumbnails"
 msgstr "执行结果 · {count} 张 · 原片缩略图"
 
-#: src/ui/window.rs:620
+#: src/ui/window.rs:617
 msgid "Scope: all pending photos"
 msgstr "范围：全部待处理照片"
 
-#: src/ui/window.rs:623
+#: src/ui/window.rs:620
 #, python-brace-format
 msgid "{count} selected"
 msgstr "已选 {count} 张"
 
-#: src/ui/window.rs:629
+#: src/ui/window.rs:626
 #, python-brace-format
 msgid " · {count} selected items hidden"
 msgstr " · 隐藏选中 {count} 张"
 
-#: src/ui/window.rs:637
+#: src/ui/window.rs:634
 msgid "Click a photo to inspect it. Use the check mark or Ctrl-click to include it. Filtering and preview do not change the processing scope"
 msgstr "点击照片查看特性与处理计划；用勾选标记或 Ctrl 点击纳入本轮。筛选与预览不改变处理范围"
 
-#: src/ui/window.rs:645
+#: src/ui/window.rs:642
 #, python-brace-format
 msgid "Showing {shown} / {total}"
 msgstr "显示 {shown} / {total}"
 
-#: src/ui/window.rs:875
+#: src/ui/window.rs:650
+msgid "Inspect ready, manual, and unsupported photos"
+msgstr "查看就绪、需要手动处理及不支持的照片"
+
+#: src/ui/window.rs:652
+msgid "Add photos to preview the export"
+msgstr "添加照片以预览导出"
+
+#: src/ui/window.rs:654
+msgid "Preview becomes available after recognition finishes and at least one photo is selected"
+msgstr "识别完成且已选至少一张照片后，可预览导出"
+
+#: src/ui/window.rs:870
 msgid "General"
 msgstr "常规"
 
-#: src/ui/window.rs:881
+#: src/ui/window.rs:876
 msgid "Select Shown Photos"
 msgstr "全选当前显示"
 
-#: src/ui/window.rs:883
+#: src/ui/window.rs:878
 msgid "Next Step"
 msgstr "下一步"
 
-#: src/ui/window.rs:884
+#: src/ui/window.rs:879
 msgid "Stop Task"
 msgstr "停止任务"
 
-#: src/ui/window.rs:887
+#: src/ui/window.rs:882
 msgid "Show or Hide the Photo Inspector"
 msgstr "展开或收起照片检查器"
 
-#: src/ui/window.rs:889
-msgid "Export Settings"
-msgstr "导出设置"
-
-#: src/ui/window.rs:890
+#: src/ui/window.rs:885
 msgid "Keyboard Shortcuts"
 msgstr "键盘快捷键"
 
-#: src/ui/window.rs:891
+#: src/ui/window.rs:886
 msgid "Quit"
 msgstr "退出"
 
-#: src/ui/window.rs:923
+#: src/ui/window.rs:918
 msgid "Convert Android Motion Photos and Apple Live Photos, keeping the moment."
 msgstr "在安卓动态照片与苹果实况照片之间转换，留住原来的瞬间。"
 
-#: src/ui/window.rs:926
+#: src/ui/window.rs:921
 msgid "translator-credits"
 msgstr "Lino"
 
-#: src/ui/window.rs:928
+#: src/ui/window.rs:923
 msgid "Source Code on GitHub"
 msgstr "GitHub 源代码"

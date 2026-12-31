@@ -894,12 +894,12 @@ fn features_panel(app: &Shared) -> gtk::Widget {
 }
 
 fn mode_title(m: ExportMode) -> String {
-    gettext(match m {
-        ExportMode::LivePhoto => "Live Photo",
-        ExportMode::WithAuxiliary => "Live Photo + Auxiliary Video",
-        ExportMode::AuxiliaryOnly => "Auxiliary Video Only",
-        ExportMode::WithCandidates => "Live Photo + High-resolution Covers",
-    })
+    match m {
+        ExportMode::LivePhoto => gettext("Live Photo"),
+        ExportMode::WithAuxiliary => gettext("Live Photo + Auxiliary Video"),
+        ExportMode::AuxiliaryOnly => gettext("Auxiliary Video Only"),
+        ExportMode::WithCandidates => gettext("Live Photo + High-resolution Covers"),
+    }
 }
 
 fn apple_options(app: &Shared, s: &crate::model::settings::ExportSettings, exp: &adw::ExpanderRow) {
@@ -938,10 +938,10 @@ fn apple_options(app: &Shared, s: &crate::model::settings::ExportSettings, exp: 
         .map(|t| {
             (
                 *t,
-                gettext(match t {
-                    VideoTrack::Primary => "Motion Video",
-                    VideoTrack::Secondary => "Auxiliary Video",
-                }),
+                match t {
+                    VideoTrack::Primary => gettext("Motion Video"),
+                    VideoTrack::Secondary => gettext("Auxiliary Video"),
+                },
             )
         })
         .collect();
@@ -965,23 +965,23 @@ fn apple_options(app: &Shared, s: &crate::model::settings::ExportSettings, exp: 
     }
     let note = match s.export_mode {
         ExportMode::AuxiliaryOnly => {
-            Some("Export only the silent auxiliary video, without creating a Live Photo.")
+            Some(gettext("Export only the silent auxiliary video, without creating a Live Photo."))
         }
         _ if s.track == VideoTrack::Secondary => {
-            Some("The auxiliary video may contain only one frame and cannot replace the motion video.")
+            Some(gettext("The auxiliary video may contain only one frame and cannot replace the motion video."))
         }
         ExportMode::WithAuxiliary => Some(
-            "The auxiliary video is saved separately as .auxiliary.mov and is not part of the Live Photo pair.",
+            gettext("The auxiliary video is saved separately as .auxiliary.mov and is not part of the Live Photo pair."),
         ),
         ExportMode::WithCandidates => Some(if s.candidate_delivery == CandidateDelivery::LivePhotos {
-            "Each high-resolution cover becomes a separate Live Photo, using more space."
+            gettext("Each high-resolution cover becomes a separate Live Photo, using more space.")
         } else {
-            "The main photo stays live; other high-resolution covers are saved as still photos."
+            gettext("The main photo stays live; other high-resolution covers are saved as still photos.")
         }),
         ExportMode::LivePhoto => None,
     };
     if let Some(n) = note {
-        exp.add_row(&note_row(&gettext(n)));
+        exp.add_row(&note_row(&n));
     }
     if s.export_mode != ExportMode::AuxiliaryOnly {
         exp.add_row(&note_row(&gettext("Use Choose Cover beside a photo to select a high-resolution candidate. New covers are JPEG and do not preserve the original cover's HDR.")));
@@ -1149,18 +1149,36 @@ fn delivery_panel(app: &Shared) -> gtk::Widget {
         }
     }
     b.append(&g);
+    b.append(&export_options(app));
+    b.upcast()
+}
 
+pub fn show_export_settings(app: &Shared) {
+    if app.w.window.visible_dialog().is_some() {
+        return;
+    }
+    let page = adw::PreferencesPage::new();
+    page.add(&export_options(app));
+    let dialog = adw::PreferencesDialog::builder()
+        .title(gettext("Export Settings"))
+        .search_enabled(false)
+        .build();
+    dialog.add(&page);
+    dialog.present(Some(&app.w.window));
+}
+
+fn export_options(app: &Shared) -> adw::PreferencesGroup {
     let g = group(Some(&gettext("When a Result Exists")));
     let existing: Vec<_> = ExistingOutput::ALL
         .iter()
         .map(|e| {
             (
                 *e,
-                gettext(match e {
-                    ExistingOutput::Resume => "Verify and Reuse",
-                    ExistingOutput::Skip => "Skip",
-                    ExistingOutput::Overwrite => "Replace",
-                }),
+                match e {
+                    ExistingOutput::Resume => gettext("Verify and Reuse"),
+                    ExistingOutput::Skip => gettext("Skip"),
+                    ExistingOutput::Overwrite => gettext("Replace"),
+                },
             )
         })
         .collect();
@@ -1186,8 +1204,7 @@ fn delivery_panel(app: &Shared) -> gtk::Widget {
         s.export_data_files,
         |a, v| a.update_settings(|s| s.export_data_files = v),
     ));
-    b.append(&g);
-    b.upcast()
+    g
 }
 
 // ---- Step 5 -------------------------------------------------------------
@@ -1220,14 +1237,12 @@ fn results_panel(app: &Shared) -> gtk::Widget {
     } else if let Some(l) = &last {
         if !l.report.status.is_empty() {
             l.report.status.clone()
+        } else if l.report.cancelled {
+            gettext("Stopped")
+        } else if l.report.ok() {
+            gettext("Conversion Complete")
         } else {
-            gettext(if l.report.cancelled {
-                "Stopped"
-            } else if l.report.ok() {
-                "Conversion Complete"
-            } else {
-                "Task incomplete"
-            })
+            gettext("Task incomplete")
         }
     } else {
         String::new()
@@ -1244,14 +1259,12 @@ fn results_panel(app: &Shared) -> gtk::Widget {
     let icon = gtk::Image::from_icon_name(icon_name);
     icon.add_css_class(icon_cls);
     head.append(&icon);
-    head.append(&label(
-        &gettext(if running {
-            "Running"
-        } else {
-            "This Run's Results"
-        }),
-        &["heading"],
-    ));
+    let heading = if running {
+        gettext("Running")
+    } else {
+        gettext("This Run's Results")
+    };
+    head.append(&label(&heading, &["heading"]));
     inner.append(&head);
     if !status.is_empty() {
         inner.append(&label(&status, &[]));

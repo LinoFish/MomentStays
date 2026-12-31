@@ -40,7 +40,7 @@ pub struct Canvas {
     preview_export: gtk::Button,
 }
 
-fn result_menu() -> gio::Menu {
+fn main_menu() -> gio::Menu {
     let menu = gio::Menu::new();
     let results = gio::Menu::new();
     results.append(
@@ -54,7 +54,7 @@ fn result_menu() -> gio::Menu {
     menu.append_section(None, &results);
     let app = gio::Menu::new();
     app.append(Some(&gettext("User Guide")), Some("win.user-guide"));
-    app.append(Some(&gettext("_Export Settings")), Some("win.preferences"));
+    app.append(Some(&gettext("_Export Settings…")), Some("win.preferences"));
     app.append(Some(&gettext("_Keyboard Shortcuts")), Some("win.shortcuts"));
     app.append(Some(&gettext("_About MomentStays")), Some("app.about"));
     menu.append_section(None, &app);
@@ -98,27 +98,24 @@ pub fn build(application: &adw::Application) -> adw::ApplicationWindow {
     title_box.set_hexpand(true);
     title_box.append(&title);
     title_box.append(&detail);
-    let result_button = gtk::MenuButton::builder()
-        .icon_name("task-due-symbolic")
-        .menu_model(&result_menu())
-        .tooltip_text(gettext(
-            "Export, share, reveal outputs, reports, and recent results without converting again",
-        ))
+    let menu_button = gtk::MenuButton::builder()
+        .icon_name("open-menu-symbolic")
+        .menu_model(&main_menu())
+        .tooltip_text(gettext("Main Menu"))
         .primary(true)
         .build();
-    result_button.update_property(&[gtk::accessible::Property::Label(&gettext(
-        "Results and Delivery",
-    ))]);
+    menu_button.update_property(&[gtk::accessible::Property::Label(&gettext("Main Menu"))]);
     let flow_toggle = gtk::ToggleButton::builder()
         .icon_name("sidebar-show-right-symbolic")
         .tooltip_text(gettext("Workflow"))
         .visible(false)
         .build();
+    flow_toggle.update_property(&[gtk::accessible::Property::Label(&gettext("Workflow"))]);
     let header = adw::HeaderBar::new();
     header.set_show_end_title_buttons(false);
     header.set_title_widget(Some(&title_box));
     header.pack_end(&flow_toggle);
-    header.pack_end(&result_button);
+    header.pack_end(&menu_button);
 
     let queue_view = queue::QueueView::new(&window);
 
@@ -649,13 +646,14 @@ pub(crate) fn sync(app: &Shared) {
     c.preview_export.set_visible(!reviews);
     let facts = app.facts();
     c.preview_export.set_sensitive(facts.can_review());
-    c.preview_export.set_tooltip_text(Some(&gettext(if facts.can_review() {
-        "Inspect ready, manual, and unsupported photos"
+    let tooltip = if facts.can_review() {
+        gettext("Inspect ready, manual, and unsupported photos")
     } else if facts.items == 0 {
-        "Add photos to preview the export"
+        gettext("Add photos to preview the export")
     } else {
-        "Preview becomes available after recognition finishes and at least one photo is selected"
-    })));
+        gettext("Preview becomes available after recognition finishes and at least one photo is selected")
+    };
+    c.preview_export.set_tooltip_text(Some(&tooltip));
 
     let enable = |name: &str, on: bool| {
         if let Some(action) = app
@@ -668,6 +666,7 @@ pub(crate) fn sync(app: &Shared) {
         }
     };
     let has_output = last.is_some() || app.output.borrow().is_some();
+    enable("preferences", !running);
     enable("open-output", has_output && !running);
     enable("open-report", last.is_some() && !running);
     enable("review", facts.can_review());
@@ -731,11 +730,7 @@ fn install_actions(app: &Shared) {
     let a = app.clone();
     add(
         "preferences",
-        Box::new(move || {
-            let f = a.facts();
-            a.update_flow(|flow| flow.open_settings(&f));
-            super::sync(&a);
-        }),
+        Box::new(move || flow::show_export_settings(&a)),
     );
     let a = app.clone();
     add(
