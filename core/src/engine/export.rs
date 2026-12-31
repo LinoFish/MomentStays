@@ -1125,7 +1125,11 @@ mod tests {
             assert_eq!(std::fs::read(&src).unwrap(), b"mutated-source");
         }
 
-        if cfg!(any(target_os = "macos", target_os = "ios", target_os = "linux")) {
+        if cfg!(any(
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "linux"
+        )) {
             let missing = dir.path().join("does-not-exist.bin");
             assert!(super::super::try_reflink(&missing, &dir.path().join("out.bin")).is_err());
         } else {
