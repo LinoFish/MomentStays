@@ -720,23 +720,31 @@ impl Queue {
         let Some(updates) = reply["updates"].as_array() else {
             return;
         };
-        for u in updates {
-            let sources: HashSet<&str> = u["sources"]
-                .as_array()
-                .map(|a| a.iter().filter_map(Value::as_str).collect())
-                .unwrap_or_default();
+        // Like conversion results, look up the last update for each source.
+        // One original-export result can cover every member of a group.
+        let by_source: HashMap<&str, &Value> = updates
+            .iter()
+            .flat_map(|u| {
+                u["sources"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(move |source| (source, u))
+            })
+            .collect();
+        for item in &mut self.items {
+            let Some(u) = by_source.get(item.id.as_str()) else {
+                continue;
+            };
             let delivery = core_field_opt(u, "original_delivery");
             let state = u["original_export_state"]
                 .as_str()
                 .and_then(ResultState::from_status);
             let output = u["original_export_output"].as_str().map(PathBuf::from);
-            for item in &mut self.items {
-                if sources.contains(item.id.as_str()) {
-                    item.original_delivery = delivery.clone();
-                    item.original_export_state = state;
-                    item.original_export_output = output.clone();
-                }
-            }
+            item.original_delivery = delivery;
+            item.original_export_state = state;
+            item.original_export_output = output;
         }
         self.bump();
     }
@@ -996,5 +1004,37 @@ mod tests {
         let plain = q.get(4).expect("plain");
         assert_eq!(plain.original_export_state, Some(ResultState::Copied));
         assert!(plain.original_delivery.is_some());
+    }
+
+    #[test]
+    fn original_results_keep_group_members_and_last_update_per_source() {
+        let mut q = queue();
+        q.set_results(
+            ["/p/IMG_1.jpg".into(), "/p/plain.jpg".into()].into(),
+            &[json!({"source":"/p/IMG_1.jpg","status":"converted","output":"/out/live"})],
+        );
+        q.apply_original_export_files(&[
+            json!({"source":"/p/IMG_1.jpg","sources":["/p/plain.jpg","/p/plain.jpg"],
+                "status":"copied","output":"/orig/group"}),
+            json!({"source":"/p/plain.jpg","status":"failed","detail":"copy failed"}),
+        ]);
+        let converted = q.get(0).unwrap();
+        assert_eq!(q.result(converted).unwrap().0, ResultState::Converted);
+        assert_eq!(
+            converted.result_output.as_deref(),
+            Some(Path::new("/out/live"))
+        );
+        assert_eq!(
+            converted.original_export_output.as_deref(),
+            Some(Path::new("/orig/group"))
+        );
+        let plain = q.get(4).unwrap();
+        assert_eq!(q.result(plain).unwrap().0, ResultState::Failed);
+        assert!(plain.original_export_output.is_none());
+        assert!(plain
+            .original_delivery
+            .as_deref()
+            .unwrap()
+            .contains("copy failed"));
     }
 }
