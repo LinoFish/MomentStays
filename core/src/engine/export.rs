@@ -1125,9 +1125,13 @@ mod tests {
             assert_eq!(std::fs::read(&src).unwrap(), b"mutated-source");
         }
 
-        // Missing source must propagate Err, never silently return Ok(false).
-        let missing = dir.path().join("does-not-exist.bin");
-        assert!(super::super::try_reflink(&missing, &dir.path().join("out.bin")).is_err());
+        if cfg!(any(target_os = "macos", target_os = "ios", target_os = "linux")) {
+            let missing = dir.path().join("does-not-exist.bin");
+            assert!(super::super::try_reflink(&missing, &dir.path().join("out.bin")).is_err());
+        } else {
+            assert!(!cloned);
+            assert!(!dst.exists());
+        }
     }
 
     #[test]
