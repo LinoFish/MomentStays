@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <strong>macOS 12+ · 原生 SwiftUI · 本地处理 · 版本 2.2.4</strong>
+  <strong>macOS 12+（SwiftUI）· Linux（GTK 4 / libadwaita）· 本地处理 · 版本 2.2.4</strong>
 </p>
 
 # 留刻（MomentStays）— 安卓与 iPhone 之间的照片迁移工具
@@ -31,7 +31,16 @@
 
 旧40字节华为格式须人工选择主视频帧，保留相机静态照片及可逆原始备份。升级改名与标识迁移见[升级说明](apple/macos/packaging/UPGRADING.txt)。
 
-**下载：** 在 [Releases](https://github.com/LinoFish/MomentStays/releases) 获取最新 DMG/ZIP，也可以按下方说明从源码构建。
+**下载 v2.2.4**
+
+- **macOS 12+ · Apple 芯片（`arm64`）** — [DMG](https://github.com/LinoFish/MomentStays/releases/download/v2.2.4/MomentStays-2.2.4-macos-arm64.dmg) · [ZIP](https://github.com/LinoFish/MomentStays/releases/download/v2.2.4/MomentStays-2.2.4-macos-arm64.zip)
+- **macOS 12+ · Intel（`x86_64`）** — [DMG](https://github.com/LinoFish/MomentStays/releases/download/v2.2.4/MomentStays-2.2.4-macos-x86_64.dmg) · [ZIP](https://github.com/LinoFish/MomentStays/releases/download/v2.2.4/MomentStays-2.2.4-macos-x86_64.zip)
+- **Linux · `x86_64`** — [AppImage](https://github.com/LinoFish/MomentStays/releases/download/v2.2.4/MomentStays-2.2.4-linux-x86_64.AppImage) · [Flatpak](https://github.com/LinoFish/MomentStays/releases/download/v2.2.4/MomentStays-2.2.4-linux-x86_64.flatpak)
+- **Linux · `aarch64`** — [AppImage](https://github.com/LinoFish/MomentStays/releases/download/v2.2.4/MomentStays-2.2.4-linux-aarch64.AppImage) · [Flatpak](https://github.com/LinoFish/MomentStays/releases/download/v2.2.4/MomentStays-2.2.4-linux-aarch64.flatpak)
+
+AppImage 在 Ubuntu 26.04 上构建和验证，使用系统库。详见 [Linux 运行要求](https://github.com/LinoFish/MomentStays/tree/v2.2.4/linux#run-the-appimage)。
+
+[v2.2.4 全部下载与校验和](https://github.com/LinoFish/MomentStays/releases/tag/v2.2.4) · [所有发布版本](https://github.com/LinoFish/MomentStays/releases) · [从源码构建](#构建与运行)
 
 在安卓与苹果之间迁移照片，留住你选定的封面瞬间：实况互转、连拍成组，复用原始音视频，保留支持的图像与 HDR 数据，并把结果直接送回系统图库。
 

@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <strong>macOS 12+ · Native SwiftUI · Local processing · Version 2.2.4</strong>
+  <strong>macOS 12+ (SwiftUI) · Linux (GTK 4 / libadwaita) · Local processing · Version 2.2.4</strong>
 </p>
 
 # MomentStays — Android ⇄ iPhone Photo Migration for macOS
@@ -31,7 +31,16 @@ Move your photos between Android and iPhone, intact. MomentStays converts Androi
 
 Legacy Huawei 40-byte trailers require manual main-video frame selection; the camera still and reversible source archives are retained. See [upgrade and identity migration](apple/macos/packaging/UPGRADING.txt).
 
-**Download:** get the latest DMG/ZIP from [Releases](https://github.com/LinoFish/MomentStays/releases), or build from source below.
+**Download v2.2.4**
+
+- **macOS 12+ · Apple Silicon (`arm64`)** — [DMG](https://github.com/LinoFish/MomentStays/releases/download/v2.2.4/MomentStays-2.2.4-macos-arm64.dmg) · [ZIP](https://github.com/LinoFish/MomentStays/releases/download/v2.2.4/MomentStays-2.2.4-macos-arm64.zip)
+- **macOS 12+ · Intel (`x86_64`)** — [DMG](https://github.com/LinoFish/MomentStays/releases/download/v2.2.4/MomentStays-2.2.4-macos-x86_64.dmg) · [ZIP](https://github.com/LinoFish/MomentStays/releases/download/v2.2.4/MomentStays-2.2.4-macos-x86_64.zip)
+- **Linux · `x86_64`** — [AppImage](https://github.com/LinoFish/MomentStays/releases/download/v2.2.4/MomentStays-2.2.4-linux-x86_64.AppImage) · [Flatpak](https://github.com/LinoFish/MomentStays/releases/download/v2.2.4/MomentStays-2.2.4-linux-x86_64.flatpak)
+- **Linux · `aarch64`** — [AppImage](https://github.com/LinoFish/MomentStays/releases/download/v2.2.4/MomentStays-2.2.4-linux-aarch64.AppImage) · [Flatpak](https://github.com/LinoFish/MomentStays/releases/download/v2.2.4/MomentStays-2.2.4-linux-aarch64.flatpak)
+
+The AppImages were built and tested on Ubuntu 26.04 and use system libraries. See the [Linux runtime requirements](https://github.com/LinoFish/MomentStays/tree/v2.2.4/linux#run-the-appimage).
+
+[All v2.2.4 assets and checksums](https://github.com/LinoFish/MomentStays/releases/tag/v2.2.4) · [All releases](https://github.com/LinoFish/MomentStays/releases) · [Build from source](#build--run)
 
 Move photos between Android and Apple while keeping the moment you chose as the cover: Motion ⇄ Live Photos and burst groups, original video and audio remuxed, supported image and HDR data preserved, and results delivered straight into your Photos library.
 
