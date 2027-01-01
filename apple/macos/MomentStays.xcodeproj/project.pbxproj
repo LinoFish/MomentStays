@@ -218,6 +218,16 @@
 			"isa" = "PBXBuildFile";
 			"fileRef" = "CCCB19DED82661CFAA787BEC";
 		};
+		"27314650FD3742AF95565457" = {
+			"isa" = "PBXFileReference";
+			"lastKnownFileType" = "sourcecode.swift";
+			"path" = "AboutControls.swift";
+			"sourceTree" = "<group>";
+		};
+		"A75E4C375B26496F98FEE177" = {
+			"isa" = "PBXBuildFile";
+			"fileRef" = "27314650FD3742AF95565457";
+		};
 		"CC3A9734136A9C8CC1260A3B" = {
 			"isa" = "PBXFileReference";
 			"lastKnownFileType" = "sourcecode.c.h";
@@ -246,6 +256,7 @@
 				"0E4A03147CDFADCF1A52A4C2",
 				"A88745F8EE2ECA3447DC8226",
 				"CCCB19DED82661CFAA787BEC",
+				"27314650FD3742AF95565457",
 			);
 			"path" = "Sources";
 			"sourceTree" = "<group>";
@@ -614,6 +625,7 @@
 				"49B6F2DC7EB23B1D9314776B",
 				"D9DC949143266A5A0310E79D",
 				"5E18D06EF92CE5E64E73D802",
+				"A75E4C375B26496F98FEE177",
 			);
 			"runOnlyForDeploymentPostprocessing" = "0";
 		};

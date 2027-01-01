@@ -2896,9 +2896,15 @@ T = {
 "Use this conversion’s output location. Unchanged exports are counted separately.":
  ("使用本次转换的输出位置。原样导出单独计数。", "使用本次轉換的輸出位置。原樣匯出單獨計數。"),
 "When a Result Exists":
- ("已有输出时", "已有輸出時"),
+ ("输出冲突", "輸出衝突"),
 "Existing Output":
  ("已有输出时", "已有輸出時"),
+"Verify and Reuse":
+ ("校验并复用", "驗證並重複使用"),
+"Skip":
+ ("跳过", "略過"),
+"Replace":
+ ("替换", "取代"),
 "Verify and Reuse keeps complete results that match the current export.":
  ("校验并复用会保留与本次导出一致的完整结果。", "校驗並複用會保留與本次匯出一致的完整結果。"),
 "Export Additional Data Files":
@@ -3127,16 +3133,14 @@ T = {
  ("处理报告…", "處理報告…"),
 "User Guide":
  ("使用手册", "使用手冊"),
-"_Export Settings":
- ("导出设置(_E)", "匯出設定(_E)"),
+"_Export Settings…":
+ ("导出设置(_E)…", "匯出設定(_E)…"),
 "_Keyboard Shortcuts":
  ("键盘快捷键(_K)", "鍵盤快捷鍵(_K)"),
 "_About MomentStays":
  ("关于留刻(_A)", "關於留刻(_A)"),
-"Export, share, reveal outputs, reports, and recent results without converting again":
- ("导出、共享、打开输出、处理报告与最近结果；不重新转换", "匯出、共享、開啟輸出、處理報告與最近結果；不重新轉換"),
-"Results and Delivery":
- ("结果与交付", "結果與交付"),
+"Main Menu":
+ ("主菜单", "主選單"),
 "Task progress":
  ("任务进度", "任務進度"),
 "Restore Default Scope":
@@ -3189,6 +3193,42 @@ T = {
  ("退出", "結束"),
 "Convert Android Motion Photos and Apple Live Photos, keeping the moment.":
  ("在安卓动态照片与苹果实况照片之间转换，留住原来的瞬间。", "在 Android 動態照片與 Apple 原況照片之間轉換，留住原來的瞬間。"),
+"Source Code on GitHub":
+ ("GitHub 源代码", "GitHub 原始碼"),
 "translator-credits":
  ("Lino", "Lino"),
+"Live Photo + Auxiliary Video":
+ ("实况照片 + 辅助视频", "原況照片 + 輔助影片"),
+"Auxiliary Video Only":
+ ("仅辅助视频", "僅輔助影片"),
+"Live Photo + High-resolution Covers":
+ ("实况照片 + 高分辨率封面", "原況照片 + 高解析度封面"),
+"Motion Video":
+ ("动态视频", "動態影片"),
+"Auxiliary Video":
+ ("辅助视频", "輔助影片"),
+"Export only the silent auxiliary video, without creating a Live Photo.":
+ ("只导出无声辅助视频。", "只匯出無聲輔助影片。"),
+"The auxiliary video may contain only one frame and cannot replace the motion video.":
+ ("辅助视频可能只有一帧，无法代替动态视频。", "輔助影片可能只有一個影格，無法取代動態影片。"),
+"The auxiliary video is saved separately as .auxiliary.mov and is not part of the Live Photo pair.":
+ ("辅助视频单独保存为 .auxiliary.mov。", "輔助影片會另存為 .auxiliary.mov。"),
+"Each high-resolution cover becomes a separate Live Photo, using more space.":
+ ("每张高分辨率封面分别保存为实况照片，会占用更多空间。", "每張高解析度封面各自儲存為原況照片，會占用更多空間。"),
+"The main photo stays live; other high-resolution covers are saved as still photos.":
+ ("保留主照片的实况效果，其他高分辨率封面保存为静态照片。", "保留主照片的原況效果，其他高解析度封面儲存為靜態照片。"),
+"Inspect ready, manual, and unsupported photos":
+ ("查看就绪、需要手动处理及不支持的照片", "檢視就緒、需要手動處理及不支援的照片"),
+"Add photos to preview the export":
+ ("添加照片以预览导出", "加入照片以預覽匯出"),
+"Preview becomes available after recognition finishes and at least one photo is selected":
+ ("识别完成且已选至少一张照片后，可预览导出", "辨識完成且已選取至少一張照片後，即可預覽匯出"),
+"Conversion Complete":
+ ("转换完成", "轉換完成"),
+"Task incomplete":
+ ("任务未完成", "任務未完成"),
+"Running":
+ ("正在执行", "正在執行"),
+"This Run's Results":
+ ("本轮结果", "本次結果"),
 }

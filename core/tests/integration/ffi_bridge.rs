@@ -1,6 +1,7 @@
 //! The `ms_core_*` ABI the Swift apps call (`apple/shared/RustCore.swift`):
 //! op 0 parse (+ still bytes in slot 1), op 1 coding hash, op 2 auxiliary
-//! hashes. The JSON keys here are what `RustCore.Reply` decodes.
+//! hashes, op 3 Apple HDR facts, op 4 project links, op 5 release check.
+//! The JSON keys here are what the Swift bridge decodes.
 
 use base64::Engine;
 use momentstays_core::ffi::{ms_core_bytes, ms_core_call, ms_core_free};
@@ -32,6 +33,30 @@ fn call(op: u32, input: &[u8]) -> (serde_json::Value, Vec<u8>) {
         ms_core_free(r);
         out
     }
+}
+
+#[test]
+fn release_check_decodes_the_json_envelope_sent_by_the_host() {
+    let (links, _) = call(4, &[]);
+    assert_eq!(links["website"], momentstays_core::project::WEBSITE);
+    assert_eq!(
+        links["latest_release_api"],
+        momentstays_core::project::LATEST_RELEASE_API
+    );
+
+    let body = serde_json::json!({
+        "tag_name": "v2.10.0", "draft": false, "prerelease": false
+    });
+    let input = serde_json::json!({
+        "installed_version": "2.2.3", "http_status": 200, "body": body.to_string()
+    });
+    let (reply, _) = call(5, &serde_json::to_vec(&input).unwrap());
+    assert_eq!(reply["status"], "update_available");
+    assert_eq!(reply["release"]["version"], "2.10.0");
+    assert_eq!(
+        reply["release"]["url"],
+        "https://github.com/LinoFish/MomentStays/releases/tag/v2.10.0"
+    );
 }
 
 #[test]

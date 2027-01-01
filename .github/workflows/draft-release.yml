@@ -62,6 +62,13 @@ jobs:
         run: |
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
           cargo fetch --locked --manifest-path core/Cargo.toml
+      - name: Verify the Xcode app target
+        if: github.event_name == 'pull_request'
+        run: |
+          xcodebuild -project apple/macos/MomentStays.xcodeproj \
+            -scheme MomentStays-macOS -configuration Debug -destination 'platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/momentstays-xcode" CODE_SIGNING_ALLOWED=NO build
+          test -x "$RUNNER_TEMP/momentstays-xcode/Build/Products/Debug/MomentStays.app/Contents/MacOS/MomentStays"
       - name: Build, package and verify
         run: |
           python3 -m pip install --target .build/dmg-tools -r apple/macos/packaging/dmg-requirements.txt

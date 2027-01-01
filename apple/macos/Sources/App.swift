@@ -192,10 +192,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         NSWorkspace.shared.open(UserGuide.url(for: .current))
     }
     @objc private func about() {
-        guard window.attachedSheet == nil else { return }
-        let alert = NSAlert(); alert.messageText = AppText.text(AppName.display)
-        alert.informativeText = AppText.text("Android 动态照片 ↔ Apple Live Photo\n\n原生 SwiftUI 界面，适用于 macOS 12 或更新版本。\n转换在本机完成，原片只读。\n图库中的 iCloud 原件可能需要下载。")
-        alert.addButton(withTitle: AppText.text("好")); alert.beginSheetModal(for: window)
+        guard let window, window.attachedSheet == nil else { return }
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let alert = NSAlert()
+        alert.messageText = AppText.text(AppName.display)
+        let versionLine = version.isEmpty ? AppText.text("版本未知") : AppText.text("版本 \(version)")
+        let description = AppText.text("Android 动态照片 ↔ Apple Live Photo\n\n原生 SwiftUI 界面，适用于 macOS 12 或更新版本。\n转换在本机完成，原片只读。\n图库中的 iCloud 原件可能需要下载。")
+        alert.informativeText = versionLine + "\n\n" + description
+        let controls = NSHostingView(rootView: AboutControls(installedVersion: version))
+        controls.frame.size = controls.fittingSize
+        alert.accessoryView = controls
+        alert.addButton(withTitle: AppText.text("好"))
+        alert.beginSheetModal(for: window)
     }
 
     func application(_ sender: NSApplication, openFiles filenames: [String]) {

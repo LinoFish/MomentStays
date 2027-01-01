@@ -281,11 +281,6 @@ impl Flow {
         self.inner.direction_changed(&f.to_core());
     }
 
-    /// Export Settings from the menu opens the step that holds them.
-    pub fn open_settings(&mut self, f: &Facts) {
-        self.inner.open_settings(&f.to_core());
-    }
-
     /// Preview Export… from the queue's status bar.
     pub fn open_review(&mut self, f: &Facts) {
         self.inner.open_review(&f.to_core());
