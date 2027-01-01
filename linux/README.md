@@ -2,8 +2,9 @@
 
 GTK 4 + libadwaita app (`momentstays-gnome`, binary `momentstays`) on top of
 `momentstays-core` (`../core`, public API only: `engine::request::handle`
-with the same JSON requests as the macOS app). Ships only as a Flatpak on
-`org.gnome.Platform//51`. App ID: `com.linofish.MomentStays` (`src/config.rs`).
+with the same JSON requests as the macOS app). Releases include a Flatpak on
+`org.gnome.Platform//51` and an AppImage built on Ubuntu 26.04. App ID:
+`com.linofish.MomentStays` (`src/config.rs`).
 
 ## Layout
 
@@ -15,6 +16,22 @@ with the same JSON requests as the macOS app). Ships only as a Flatpak on
 | `data/` | `style.css` (brand accent), GResource, desktop file, metainfo, icon |
 | `po/` | gettext catalogs: `zh_CN` (zh-Hans), `zh_TW` (zh-Hant, also installed as `zh_HK`); English is the source |
 | `flatpak/` | Draft Flatpak manifest |
+| `appimage/` | Native AppImage packager and startup verification used by Draft Release |
+
+## Run the AppImage
+
+Use the AppImage matching your CPU and make it executable with `chmod +x`.
+The AppImage uses distribution libraries. On Ubuntu 26.04, install the
+following runtime packages if needed:
+
+```sh
+sudo apt install fuse3 libfuse3-4 libsquashfuse0 libadwaita-1-0 libgtk-4-1 \
+  libturbojpeg0 liblcms2-2 libheif1 libgstreamer1.0-0 libgstreamer-plugins-base1.0-0
+```
+
+On systems where FUSE mounts are unavailable, add `--appimage-extract-and-run`
+when launching the AppImage. The shared libraries are still required. Install
+your distribution's GStreamer and libheif plugins for the media formats you use.
 
 ## Build and test
 

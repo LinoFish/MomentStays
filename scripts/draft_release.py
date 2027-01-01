@@ -34,6 +34,8 @@ def package_names(version):
         ],
         "packages-linux-x86_64": [f"MomentStays-{version}-linux-x86_64.flatpak"],
         "packages-linux-aarch64": [f"MomentStays-{version}-linux-aarch64.flatpak"],
+        "packages-appimage-x86_64": [f"MomentStays-{version}-linux-x86_64.AppImage"],
+        "packages-appimage-aarch64": [f"MomentStays-{version}-linux-aarch64.AppImage"],
     }
 
 

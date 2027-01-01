@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+
+appdir=$(dirname "$(readlink -f "$0")")
+export XDG_DATA_DIRS="$appdir/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+exec "$appdir/usr/bin/momentstays" "$@"

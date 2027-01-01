@@ -14,7 +14,7 @@ path = "src/main.rs"
 [dependencies]
 momentstays-core = { path = "../core" }
 # gtk4-rs / libadwaita-rs: MIT bindings; GTK and libadwaita themselves (LGPL)
-# come from the org.gnome.Platform runtime and are linked dynamically.
+# come from the org.gnome.Platform runtime or the distribution and are linked dynamically.
 gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
 adw = { package = "libadwaita", version = "0.9", features = ["v1_7"] }
 serde_json = { version = "1", features = ["preserve_order"] }
@@ -26,8 +26,8 @@ glib-build-tools = "0.22"
 [features]
 default = ["linux-native"]
 # Linux system codec backend of the core (libjpeg-turbo, lcms2, libheif and
-# GStreamer from the GNOME runtime, linked dynamically). On by default: the
-# app ships only as a Flatpak on org.gnome.Platform//51, which has them all.
+# GStreamer from the GNOME runtime or distribution, linked dynamically).
+# Enabled by default for release packages.
 # `--no-default-features` builds the app without system codecs.
 linux-native = ["momentstays-core/linux-native"]
 
