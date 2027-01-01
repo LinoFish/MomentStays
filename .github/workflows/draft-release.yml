@@ -177,7 +177,7 @@ jobs:
             -v "$(rustc --print sysroot):/opt/rust:ro" -w /src ubuntu:26.04 bash -euc '
             apt-get update -q
             DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends \
-              build-essential ca-certificates curl pkg-config gettext desktop-file-utils \
+              build-essential ca-certificates curl file pkg-config gettext desktop-file-utils \
               libadwaita-1-dev libgtk-4-dev libturbojpeg0-dev liblcms2-dev libheif-dev \
               libgstreamer-plugins-base1.0-dev libfuse3-dev libsquashfuse-dev
             export PATH="/opt/rust/bin:$PATH"
