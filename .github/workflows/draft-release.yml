@@ -188,7 +188,7 @@ jobs:
           docker run --rm -e ARCH -e PRODUCT_VERSION -v "$PWD:/src:ro" -w /src ubuntu:26.04 bash -euc '
             apt-get update -q
             DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends \
-              binutils desktop-file-utils dbus-x11 fonts-dejavu-core xauth xdotool xvfb \
+              binutils desktop-file-utils dbus-x11 fonts-dejavu-core libglib2.0-bin xauth xdotool xvfb \
               libadwaita-1-0 libgtk-4-1 libturbojpeg0 liblcms2-2 libheif1 \
               libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 libfuse3-4 libsquashfuse0
             bash linux/appimage/verify.sh "dist/MomentStays-$PRODUCT_VERSION-linux-$ARCH.AppImage"

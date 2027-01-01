@@ -35,9 +35,14 @@ done
 # fresh home and session bus. Require a visible window, not just a live PID.
 export HOME="$work/home"
 mkdir "$HOME"
-LC_ALL=C.UTF-8 GDK_BACKEND=x11 GTK_A11Y=none xvfb-run -a dbus-run-session -- bash -euc '
+LC_ALL=C.UTF-8 GDK_BACKEND=x11 GTK_A11Y=none timeout --kill-after=5 45 \
+    xvfb-run -a dbus-run-session -- bash -euc '
     "$1" --appimage-extract-and-run &
     app=$!
     trap '\''kill "$app" 2>/dev/null || true; wait "$app" 2>/dev/null || true'\'' EXIT
     timeout 30 xdotool search --sync --onlyvisible --name "^MomentStays$" getwindowname %@
+    gdbus call --session --dest com.linofish.MomentStays --object-path /com/linofish/MomentStays \
+        --method org.gtk.Actions.Activate quit "[]" "{}"
+    wait "$app"
+    trap - EXIT
 ' bash "$image"
